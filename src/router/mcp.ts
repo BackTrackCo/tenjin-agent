@@ -326,6 +326,10 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
   // which answers nothing there. A worker pays for nothing outside its job's budget and
   // starts no DeepSeek worker (operator ruling 2026-11-17).
   const inWorker = isModelWorkerProcess(opts.env);
+  const neonAvailable =
+    !inWorker &&
+    opts.harness !== 'codex' &&
+    (process.platform === 'darwin' || process.platform === 'linux');
   // Only Claude Code runs DeepSeek workers: a Codex host gets no `subagent` tool, no offer
   // and no fee, and its subagent calls run natively.
   if (opts.harness !== 'codex')
@@ -625,6 +629,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
         ...pollProgress(extra),
         approves: approve.enabled,
         waitsForJobs: waitsForJobs(server.server.getClientVersion()),
+        neonAvailable,
         ...(opts.handlerDeps?.fetchImpl !== undefined
           ? { fetchImpl: opts.handlerDeps.fetchImpl }
           : {}),

@@ -611,8 +611,8 @@ export function registerModelTool(
     // job's record, never a permission.
     reason: z.enum(['agent_stopped', 'session_ended']).optional(),
     offer_ids: z.array(z.string().uuid()).min(2).optional(),
-    // THE EXPLICIT DOOR to a Neon worker, for writing jobs the person, or a skill they run, asked
-    // for. No offer, no routing and no held Agent call, and no setting gates it. The fields are the
+    // The explicit door to a Neon worker when the person or a skill they run asks for it.
+    // No offer, no routing and no held Agent call, and no setting gates it. The fields are the
     // Agent call's own, so the same input can later come through the tool router.
     neon: z
       .object({
@@ -755,7 +755,7 @@ export function registerModelTool(
     {
       title: 'Tenjin subagent',
       description:
-        'Run or cancel a Tenjin DeepSeek subagent offer. Accept with offer_id, or accept selected offers together with offer_ids so the workers run in parallel. Cancel with cancel. Accepting the same offer again never starts a second worker or adds a charge: once its worker has ended, it returns the stored result in the same session. A held follow-up to a finished worker runs the same way, with no routing fee, on the budget that job has left. The offer carries consent and the parent routing policy. With neon, start a Neon writing draft when the user or a skill they run requests it.',
+        'Run or cancel a Tenjin DeepSeek subagent offer. Accept with offer_id, or accept selected offers together with offer_ids so the workers run in parallel. Cancel with cancel. Accepting the same offer again never starts a second worker or adds a charge: once its worker has ended, it returns the stored result in the same session. A held follow-up to a finished worker runs the same way, with no routing fee, on the budget that job has left. The offer carries consent and the parent routing policy. With neon, start a Neon subagent when the user or a skill they run requests it.',
       annotations: { title: 'DeepSeek subagent', readOnlyHint: false },
       _meta: { 'anthropic/alwaysLoad': true },
       inputSchema: subagentInput,

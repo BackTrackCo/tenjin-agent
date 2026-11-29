@@ -76,6 +76,8 @@ Setup asks about spending limits and, on a fresh install, whether to turn on Dee
 
 DeepSeek subagents are off by default. Turn them on during setup or with `tenjin config subagents on`, and Tenjin can offer DeepSeek V4.1 Flash for eligible Claude Code subagent jobs; Claude accepts or declines each one. A job costs up to your per-call limit ($1 by default), within your daily budget. Existing users keep their settings. Turn them off with `tenjin config subagents off`. [Sharing, charges and controls →](./docs/subagents.md)
 
+On Claude Code for macOS or Linux, ask your agent to browse for Neon or to start a Neon subagent for a task. [Gemini 4 Neon subagent →](./docs/subagents.md#gemini-4-neon)
+
 Claude Code is supported; Codex is experimental. [Supported systems, setup and permissions →](./docs/agent-permissions.md)
 
 ## Try it

@@ -479,7 +479,7 @@ it('describes the neon option in exactly one sentence', async () => {
   const description = tools.find((tool) => tool.name === 'subagent')!.description!;
   expect(
     description.endsWith(
-      'With neon, start a Neon writing draft when the user or a skill they run requests it.',
+      'With neon, start a Neon subagent when the user or a skill they run requests it.',
     ),
   ).toBe(true);
   expect(description.match(/With neon/g)).toHaveLength(1);

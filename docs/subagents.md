@@ -4,7 +4,7 @@
 
 ## Gemini 4 Neon
 
-- **What it is.** A Claude Code subagent that runs on Gemini 4 Neon, for writing jobs: documentation, release notes, essays, edits to prose. It starts only when you, or a skill you run, ask for it. Tenjin never offers it and never routes to it on its own.
+- **What it is.** A Claude Code subagent that runs on Gemini 4 Neon. It starts only when you, or a skill you run, ask for it. Tenjin never offers it and never routes to it on its own.
 - **No setting.** There is nothing to turn on or off. The DeepSeek subagent setting, on or off, does not start it, stop it or change it: that setting only decides whether Tenjin offers to route held subagent calls.
 - **Who sees what.** The model provider Tenjin looks up for the job receives the prompt the parent writes, the `CLAUDE.md` files its agent type loads (none for `Explore`) and anything the worker reads with its tools, except your wallet and job-secret values. Each provider handles what it receives under its own terms. Tenjin's router receives none of it and charges no routing fee. The worker has no web search. Each job's provider is on record in `tenjin payments`, which lists who each call paid.
 - **Cost.** Each model call is one payment from your wallet to that provider, at the price the Tenjin router lists for the service, within your per-call limit ($1 by default), your daily budget and the job's ceiling. A job costs up to your per-call limit, as it stands at each call, unless you approve more. A turn can write up to 16,000 tokens, thinking included, and is cut down to what the ceiling and your budget leave. A call that fails after you paid is not repeated.
@@ -12,7 +12,7 @@
 
 ### Start a worker
 
-Ask your agent to use a Neon subagent for the job. The agent calls the `subagent` tool with a `neon` assignment: a `prompt`, an optional `description`, an optional `subagent_type` and an optional `effort` (`none`, `minimal`, `low`, `medium` or `high`, `low` when none is given). There is no offer to accept and no routing: the call starts the worker, and the Tenjin router is asked once, free, which provider serves the job. If that lookup fails, the job fails and nothing is sent or paid.
+Ask your agent to use a Neon subagent for the job, or find it with `request({browse: "Neon"})` or `request({browse: "subagent"})`. The agent calls the `subagent` tool with a `neon` assignment: a `prompt`, an optional `description`, an optional `subagent_type` and an optional `effort` (`none`, `minimal`, `low`, `medium` or `high`, `low` when none is given). There is no offer to accept and no routing: the call starts the worker, and the Tenjin router is asked once, free, which provider serves the job. If that lookup fails, the job fails and nothing is sent or paid.
 
 A revision goes back to the same writer through its `worker_handle`, with its history. The writer starts at once, but its text comes back like a background agent's: the host delivers it when the parent's turn ends, not during it. The parent should send the revision and end its turn, not wait or poll. If the job's ceiling has no room for another call, the answer is `needs_approval` with what one more ceiling would cost, and nothing is sent until you approve it. A first draft that your per-call limit or your day's budget cannot carry is asked about the same way before anything is sent. The CLI sends your draft once without payment to get its price. It signs and pays only after the price passes your limits.
 
