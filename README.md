@@ -74,8 +74,6 @@ tenjin install
 
 Setup asks about spending limits. It then offers **Add funds**, which opens the fund page in your browser to pay or enter a code; Tenjin carries on as soon as the money lands. With **Not now**, your agent asks when a task first needs a paid tool. Follow the activation step.
 
-DeepSeek subagents are off. Setup asks no question about them, no command turns them on, and a subagent setting saved by an earlier version is ignored and left in your config file. [What an earlier version offered →](./docs/subagents.md)
-
 Claude Code is supported; Codex is experimental. [Supported systems, setup and permissions →](./docs/agent-permissions.md)
 
 ## Try it
@@ -151,7 +149,7 @@ Calls on your own account bill its plan, not your Tenjin balance. [Your own acco
 
 ## Privacy and help
 
-Routing sends relevant task context to Tenjin, with known secrets masked. Tool-result bodies are excluded. The wallet key stays local, also for a DeepSeek worker, which masks nothing else it reads and forwards to Tenjin and DeepSeek; only its job's tokens and your wallet key and passphrase are removed. [What is sent and retained →](./docs/agent-permissions.md#what-the-hooks-send)
+Routing sends relevant task context to Tenjin, with known secrets masked. Tool-result bodies are excluded. The wallet key stays local. [What is sent and retained →](./docs/agent-permissions.md#what-the-hooks-send)
 
 - [Setup and permissions](./docs/agent-permissions.md): installation, activation, spending and sharing.
 - [Troubleshooting](./docs/troubleshooting.md): a failed install, locked wallet or missing tool.

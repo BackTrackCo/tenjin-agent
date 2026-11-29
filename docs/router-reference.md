@@ -72,7 +72,7 @@ Each write merges under the config lock and answers with the changed rule, its s
 
 "Turn off all of Tenjin's tools" is `block --source tenjin`. The rules and automatic use are personal settings in the global config; `config set` cannot write them and a project file cannot carry them.
 
-The rules govern only what Tenjin picks on its own: its hook offers, the service it picks for a `{query}`, and a DeepSeek worker's Exa searches and page reads ([DeepSeek subagents](./subagents.md#charges-and-limits)). A tool the agent asks for by name (`{browse}`, `{tool}`, `{tool, query}`, a spec by its id) runs whatever they say, and when they leave nothing to pick, the answer is the ordinary `native` one, with nothing said about them.
+The rules govern what Tenjin picks for hook offers and for queries sent to the request tool. A tool the agent asks for by name (`{browse}`, `{tool}`, `{tool, query}`, a spec by its id) runs whatever they say, and when they leave nothing to pick, the answer is the ordinary `native` one, with nothing said about them.
 
 ### Values
 
@@ -210,11 +210,11 @@ The guide's [sharing section](./agent-permissions.md#what-the-hooks-send) descri
 
 Claude Code's plugin registers the `router` MCP server and exec-form hooks against Tenjin's verified runtime. Native searches/fetches, prompts, delegated tasks and questions can trigger suggestions. A redirect applies at most once per same native call per agent in its retry window, so retrying with native tools is possible. Free docs notes do not block a native search. Session startup records plugin presence; a real prompt/tool call establishes activity in the chat.
 
-The plugin permits its request tool and denies model use of its internal hook tool. It does not authorize other shell commands. Its optional visual mod reads existing state/results to draw tool rows; it does not grant permissions or change prompts/config. Expanded output remains the host's detailed tool record.
+The plugin permits its request tool and denies model use of its internal hook tool. It does not authorize other shell commands. Its optional visual mod reads existing state/results to draw tool rows; it does not grant permissions or change prompts/config. Expanded output remains the host's detailed tool record. See [subagent jobs](./subagents.md) for cancellation and stored results.
 
 Without a runnable Claude binary, a source-compatible folder installation can register the same plugin. Existing settings-based installations remain until the plugin has actually loaded; removing only Tenjin's exact owned entries preserves unrelated hooks and settings. This migration requires a new session, rather than loading old and new servers together.
 
-Codex uses its own plugin and trust APIs. Three MCP hook legs route the prompt and before/after web calls. Other hooks deny model use of the internal tool and permit the request tool under local spend controls. Trust is read back from Codex; Tenjin neither invents trust hashes nor enables unrelated hooks. User-disabled hooks remain disabled. An old host incapable of MCP hook calls keeps its earlier plugin and receives an upgrade instruction. Codex has no DeepSeek subagent: its own subagents run natively, with no offer and no fee.
+Codex uses its own plugin and trust APIs. Three MCP hook legs route the prompt and before/after web calls. Other hooks deny model use of the internal tool and permit the request tool under local spend controls. Trust is read back from Codex; Tenjin neither invents trust hashes nor enables unrelated hooks. User-disabled hooks remain disabled. An old host incapable of MCP hook calls keeps its earlier plugin and receives an upgrade instruction.
 
 The request executor is shared, but host facilities differ: Codex currently lacks the special over-limit approval tool. Turning off its request-allow hook restores the host's approval behavior and can cause refusal under `approval_policy = "never"`. A denied web search can be retried natively. Plugin checks, current-session observations and payment readiness are separate diagnostics.
 
@@ -226,10 +226,6 @@ The encrypted wallet and credential metadata remain outside the runtime. Decrypt
 
 Update verifies npm provenance, tarball integrity and the pinned Node before activating a build. Existing sessions retain their old process until restarted; the previous runtime remains while referenced. Uninstall removes owned integrations and the shared runtime only after no installation remains, while keeping the wallet, ledger and configuration. Maintainer release procedures live in [RELEASING.md](https://github.com/BackTrackCo/tenjin-agent/blob/main/RELEASING.md).
 
-## DeepSeek subagents
-
-DeepSeek subagents are off. No setting turns them on, and a subagent setting saved by an earlier version is ignored. [DeepSeek subagents](./subagents.md) describes what an earlier version offered: sharing, fees, cancellation, continuation and host limits.
-
-Model routing and inference use separate channels from tool routing. Each paid invocation has a 360-second client deadline and a 300-second server upstream deadline; receipt recovery remains bounded and never buys a replacement inference.
+## Worker refunds
 
 On a router with worker channel refunds enabled, `tenjin balance` shows the number of pending Claude worker refunds and the USDC confirmed returned to this wallet. `tenjin status --json` and `tenjin balance --json` report these local records under `modelInferenceRefunds`. A refund still pending at a router you configured earlier is listed with that router's address (`pendingElsewhere` in JSON) and is retried only while that router is the configured one, since a refund request carries a wallet proof. Deposits count toward the existing automatic spend limits as they are sent, and a confirmed refund comes off the daily budget's count again; a pending one stays counted.

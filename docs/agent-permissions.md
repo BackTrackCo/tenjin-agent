@@ -6,9 +6,7 @@ Your agent can also browse and choose a tool directly. Browsing and inspection a
 
 ## Install and activate
 
-Ask your agent to install Tenjin from tenjin.sh, or follow the [terminal instructions](../README.md#install). Setup links the Terms and the Privacy Policy, which says what is shared, lets you accept or customize spending limits. It then offers **Add funds**, which opens the fund page in your browser to pay or enter a code; the terminal or your agent waits and carries on when the money lands. **Not now** skips funding; your agent asks when a task first needs a paid tool. `--yes` accepts setup and spending defaults. Checkout requires its own choice.
-
-DeepSeek subagents are off. No setting and no setup question turns them on, and a subagent setting saved by an earlier version is ignored, left in your config file and charged nothing. [What an earlier version offered →](./subagents.md)
+Ask your agent to install Tenjin from tenjin.sh, or follow the [terminal instructions](../README.md#install). Setup links to the Terms and the Privacy Policy. It asks you to accept or customize spending limits. It then offers **Add funds**, which opens the fund page in your browser to pay or enter a code; the terminal or your agent waits and carries on when the money lands. **Not now** skips funding; your agent asks when a task first needs a paid tool. `--yes` accepts setup and spending defaults. Checkout requires its own choice.
 
 Use the activation step the installer returns:
 
@@ -131,8 +129,6 @@ Run `tenjin wallet repair` yourself in a terminal when the saved passphrase is m
 ## Codex
 
 Codex support is experimental. It shares the wallet, limits and request executor, but activation and permission behavior differ.
-
-DeepSeek subagents run on Claude Code only. Codex runs its own subagents natively and Tenjin offers none of them to DeepSeek.
 
 Installation uses Codex's plugin commands and trusts only Tenjin's own hook rows through Codex's configuration API. It leaves hooks you disabled off. If trust cannot be saved, approve the hooks in `/hooks`.
 

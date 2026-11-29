@@ -199,7 +199,6 @@ it.each(
     try {
       const listed = await client.listTools();
       const tool = listed.tools.find((tool) => tool.name === 'subagent');
-      expect(tool?.description).toContain('Accept with offer_id');
       expect(tool?.description).not.toContain(parentPolicy);
       expect(tool?._meta?.['anthropic/alwaysLoad']).toBe(true);
       const captured = await client.callTool({
@@ -729,7 +728,7 @@ it.each(['startup failed', 'cleanup unconfirmed', 'already released'] as const)(
   },
 );
 
-it('advertises read-only display activity and write-capable single and batch acceptance', async () => {
+it('advertises existing-worker operations and read-only display activity', async () => {
   const f = await ownedClaudeFixture();
   try {
     const tools = (await f.client.listTools()).tools;
@@ -742,7 +741,9 @@ it('advertises read-only display activity and write-capable single and batch acc
     ]);
     expect(activity?.inputSchema.required).toEqual(['offer_id']);
     const subagent = tools.find((tool) => tool.name === 'subagent');
-    expect(subagent?.description).toContain('accept selected offers together with offer_ids');
+    expect(subagent?.description).toContain('cancel');
+    expect(subagent?.description).toContain('offer_id');
+    expect(subagent?.description).not.toMatch(/DeepSeek|accept|start/i);
     expect(subagent?.annotations?.readOnlyHint).toBe(false);
     // No field carries a permission, a mode or an answer to a worker: a parent's text
     // reaches a worker only as its assignment or a held follow-up.

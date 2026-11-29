@@ -1,18 +1,6 @@
-# Windows DeepSeek worker
+# Windows worker launcher
 
-Tenjin uses this launcher to run native Claude Code tools under a standard local Windows account. The shell runs with that account’s file and network permissions.
-
-No command sets the launcher up in this version: `tenjin config subagents` is gone, and a Windows grant an earlier version saved is ignored. Tenjin starts no worker on Windows until a later version brings one back.
-
-## Setup
-
-1. Provision a standard local account for the worker and note its SID. Add a Generic credential named `Tenjin.WindowsWorker` in Windows Credential Manager under the controller’s sign-in. Enter `.\username` and the worker account’s password.
-2. Build the launcher and install it alongside a native Claude Code executable, version 2.1.325 or newer, in a trusted directory. The worker account needs read and execute access. Keep the executables and their containing paths protected against replacement by the worker account.
-3. Grant the worker account access to the intended workspace and prepare a shared Claude configuration directory with the settings and instructions to use. Keep controller credentials and Tenjin data in its private home. Start the parent Claude Code session with `CLAUDE_CONFIG_DIR` set to the shared directory. Its active `claude.exe` must be the executable used below.
-
-For the parent session, supply Claude Code credentials through its own environment. A Claude Console API key or a subscription token created with `claude setup-token` can be used this way. Keep `.credentials.json`, keys and tokens out of the shared profile. Tenjin gives the worker its own scoped inference credential. [Claude Code authentication](https://code.claude.com/docs/en/authentication)
-
-On each launch the worker checks its Windows access to the controller data and settings and refuses to start if it can read or change them. It also checks its ability to replace the launcher or Claude binary. A launch refusal can follow an already-paid routing fee.
+The launcher runs native Claude Code tools under a standard local Windows account. The shell uses that account’s file and network permissions. The qualification fixture provisions the account, credential and workspace on a disposable Windows runner.
 
 ## Launcher and qualification
 

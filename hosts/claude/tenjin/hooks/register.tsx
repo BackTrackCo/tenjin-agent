@@ -162,14 +162,10 @@ export const register: Register = (on) => {
     if (translated.unavailable) return unavailable();
     if (e.tool === 'SendMessage' && !owned) return next(e);
     try {
-      // NO SETTING TURNS THE HOLD ON: a new call is never captured and runs natively. Only a
-      // follow-up addressed to a worker handle this plugin once issued reaches the CLI, which
-      // refuses it without a consent.
+      // New assignments run natively. The CLI checks follow-ups addressed to a Tenjin
+      // worker, and an owned handle must never fall through to a native tool.
       if (!owned || (await $.env.get('TENJIN_MODEL_WORKER')) === '1')
         return owned ? unavailable() : next(e);
-      // A held call is never rewritten: the parent keeps it native by sending it
-      // again unchanged, and that repeat runs here as it was reviewed. The model
-      // request that made it tells that repeat from a second call of one response.
       const step = modelStep(e.agentId);
       const agent = e.agentId === undefined ? undefined : await callerOf($, e.agentId);
       const response = await $.tool.call({

@@ -39,25 +39,6 @@ function native(on: On) {
   return ran;
 }
 
-test('an explicit native decision or invalid offer passes the original Agent call through', async ($, on) => {
-  machine(on);
-  let reply = '';
-  on('tool.call', { tool: SUBAGENT }, async () => ({ result: reply, text: reply }));
-  const ran = native(on);
-  for (const [id, value] of [
-    ['native', JSON.stringify({ action: 'native' })],
-    ['invalid', '{not json'],
-    ['started', JSON.stringify({ action: 'offer', started: true, offer_id: OFFER })],
-    ['unbound', JSON.stringify({ action: 'offer', started: false })],
-    ['invalid_id', JSON.stringify({ action: 'offer', started: false, offer_id: 'not-a-job' })],
-  ]) {
-    reply = value!;
-    const result = await $.tool.call({ tool: 'Agent', tool_use_id: id!, ...ASSIGNMENT });
-    expect(result.result).toBe('native child result');
-  }
-  expect(ran).toEqual(['native', 'invalid', 'started', 'unbound', 'invalid_id']);
-});
-
 test('disabled inference calls Agent without asking the subagent transport', async ($, on) => {
   machine(on);
   let asked = false;

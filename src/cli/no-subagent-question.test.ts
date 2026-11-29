@@ -149,22 +149,26 @@ const receipts = (output: string) => {
   }[];
 };
 
-it.each([[['claude']], [['claude', 'codex']]] as ('claude' | 'codex')[][][])(
-  'a fresh setup on %j says the terms and asks no subagent question or setting',
-  async (hosts) => {
+it.each([
+  { hosts: ['claude'], args: [] },
+  { hosts: ['claude'], args: ['--yes'] },
+  { hosts: ['codex'], args: [] },
+  { hosts: ['codex'], args: ['--yes'] },
+  { hosts: ['claude', 'codex'], args: [] },
+  { hosts: ['claude', 'codex'], args: ['--yes'] },
+] satisfies { hosts: (typeof seams)['hosts']; args: string[] }[])(
+  'a fresh setup on $hosts with $args says the terms and asks no subagent question or setting',
+  async ({ hosts, args }) => {
     seams.hosts = hosts;
-    for (const args of [[], ['--yes']]) {
-      const out = await install(args);
-      expect(out.code).toBe(0);
-      for (const receipt of receipts(out.stdout))
-        expect(receipt.nextSteps?.map(({ id }) => id) ?? []).not.toContain('subagents');
-      // The terms sentence stays; only the subagent question is gone.
-      expect(out.stdout).toContain(DISCLOSURE[0]);
-      expect(out.stdout).not.toMatch(/cheap model|DeepSeek|--subagents/i);
-      expect(out.config.router ?? {}).not.toHaveProperty('subagents');
-      expect(out.config.router ?? {}).not.toHaveProperty('subagentConsent');
-      expect(out.config.install ?? {}).not.toHaveProperty('freshSetup');
-    }
+    const out = await install(args);
+    expect(out.code).toBe(0);
+    for (const receipt of receipts(out.stdout))
+      expect(receipt.nextSteps?.map(({ id }) => id) ?? []).not.toContain('subagents');
+    expect(out.stdout).toContain(DISCLOSURE[0]);
+    expect(out.stdout).not.toMatch(/cheap model|DeepSeek|--subagents/i);
+    expect(out.config.router ?? {}).not.toHaveProperty('subagents');
+    expect(out.config.router ?? {}).not.toHaveProperty('subagentConsent');
+    expect(out.config.install ?? {}).not.toHaveProperty('freshSetup');
   },
 );
 

@@ -47,10 +47,8 @@ export function asRecord(value: unknown): Json | undefined {
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
- * WHETHER THIS SESSION HAS A WORKER JOB: the CLI's job record for `jobId` names this session.
- * No setting is read: a job's progress view depends on the job alone, so a worker started by
- * hand shows as one an offer started does, and a session with no job shows nothing. The record
- * is read, never written, and never inside a worker's own process.
+ * A worker progress view requires a CLI job record owned by this session.
+ * The viewer reads the record only in a parent process.
  */
 export async function sessionHasJob($: Dollar, jobId: string): Promise<boolean> {
   if (!JOB_ID.test(jobId) || (await $.env.get('TENJIN_MODEL_WORKER')) === '1') return false;
