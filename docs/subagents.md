@@ -1,6 +1,6 @@
 # Subagents
 
-[Gemini 4 Neon](#gemini-4-neon) · [DeepSeek](#deepseek)
+[Gemini 4 Neon](#gemini-4-neon) · [DeepSeek](#deepseek-subagents)
 
 ## Gemini 4 Neon
 
@@ -24,7 +24,7 @@ Each job leaves a record next to the job store (`model-jobs/<id>.neon.json`): th
 
 Both workers share the [sandbox and permissions](#permissions) and access to the [`~/.claude` folder](#your-claude-folder) described below.
 
-## DeepSeek
+## DeepSeek subagents
 
 - **What it is.** Tenjin can offer DeepSeek V4.1 Flash, a cheap model, for an eligible Claude Code subagent job. Claude keeps its own model and accepts or declines each offer. DeepSeek subagents are off by default.
 - **Who sees what.** Before each offer, Tenjin and TypeSafe get the task and recent conversation. When Claude accepts, Tenjin and DeepSeek get the task, its instructions and the worker's tool results, including what the worker reads in `~/.claude`. Each provider handles what it receives under its own terms. A web search runs inside the DeepSeek call; a page its WebFetch could not fetch goes to Exa.
