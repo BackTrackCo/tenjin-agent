@@ -100,13 +100,20 @@ export async function admitPlan(
     dataDir: string;
     policy: SpendPolicy;
     now?: () => number;
+    /**
+     * What the caller already holds in the automatic ledger for this very payment, which the plan
+     * replaces rather than adds to: counted once, not twice.
+     */
+    heldAtomic?: bigint;
   },
 ): Promise<PlanAdmission> {
   const totalAtomic = payments.reduce((sum, payment) => sum + payment.amountAtomic, 0n);
   const ledger = await readSpendSummary(opts.dataDir, {
     ...(opts.now !== undefined ? { now: opts.now } : {}),
   });
-  const spentAtomic = ledger === null ? 0n : spentOf(ledger);
+  const ledgerSpent = ledger === null ? 0n : spentOf(ledger);
+  const held = opts.heldAtomic ?? 0n;
+  const spentAtomic = ledgerSpent > held ? ledgerSpent - held : 0n;
   const evaluation = evaluatePlan(opts.policy, payments, spentAtomic);
   if (evaluation.reason === 'not_allowlisted') return { refused: { message: evaluation.message } };
   const over = evaluation.decision !== 'allow';

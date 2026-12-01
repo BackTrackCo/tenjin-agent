@@ -72,6 +72,13 @@ export type PaymentApproval = {
 export class VoucherSpend {
   private reservation: string | undefined;
   private held = false;
+  /**
+   * What this call holds in the automatic ledger right now: its ceiling, reserved before the
+   * deposit is sized. The deposit is the money that backs that ceiling, so the limits meet it
+   * without this call's own hold counted against it a second time. An approved (manual) payment
+   * is not in the automatic ledger and credits nothing.
+   */
+  heldAtomic = 0n;
   constructor(
     private authorizer: SpendAuthorizer,
     private creator: string,
@@ -90,6 +97,7 @@ export class VoucherSpend {
         requestKey: this.requestKey,
       });
     let authorization = await ask('automatic');
+    let approved = false;
     // THE TOOL PAYER'S RULE: a payment over the per-call limit or the day's budget is the
     // person's to approve, and their yes (a quote for this job) pays that one payment as an
     // approved payment: the allowlist still applies, and it is recorded in the ledger as
@@ -104,6 +112,7 @@ export class VoucherSpend {
       (await this.approval.consume(ceilingAtomic))
     ) {
       authorization = await ask('manual');
+      approved = true;
       // An approved payment comes back as `confirm`: the person's yes already answered it.
       if (authorization.decision === 'confirm')
         authorization = { ...authorization, decision: 'allow' };
@@ -113,6 +122,7 @@ export class VoucherSpend {
       return { abort: true, reason: authorization.message ?? 'Over your spend limits.' };
     this.reservation = authorization.reservationId;
     this.held = true;
+    this.heldAtomic = authorization.reservationId !== undefined && !approved ? ceilingAtomic : 0n;
   }
   /**
    * After the call: the real charge, or the ceiling where it is not known and a voucher left.
@@ -129,6 +139,7 @@ export class VoucherSpend {
   ) {
     if (!this.held) return;
     this.held = false;
+    this.heldAtomic = 0n;
     if (!transmitted) return this.authorizer.release(this.reservation);
     const charged = costAtomic ?? ceilingAtomic;
     await this.authorizer.commit(this.reservation, charged, {
@@ -249,7 +260,7 @@ export type BatchSellerOptions = {
   terms: SellerTerms;
   provider: WalletProvider;
   /** The person's own limits meet a deposit before it is signed (see {@link channelDeposit}). */
-  admit: (amountAtomic: bigint) => Promise<bigint | void>;
+  admit: (amountAtomic: bigint, heldAtomic?: bigint) => Promise<bigint | void>;
   /** Where each call's ceiling and real charge are counted, pre-funded channel or not. */
   authorizer?: SpendAuthorizer;
   /** Names the call, so one request in flight cannot become two. */
@@ -288,6 +299,14 @@ export class BatchSeller {
   transmitted = false;
   /** The deposit authorization the call signed, where it signed one. */
   signed?: SignedDeposit;
+  /**
+   * Why nothing was signed, where the person's limits or the channel refused the call. The
+   * payment wrapper of the SDK keeps only the text of what a payment hook throws, so the typed
+   * refusal is kept here and thrown again as it was.
+   */
+  refusal?: Error;
+  /** What the call holds in the automatic ledger now (see {@link VoucherSpend.heldAtomic}). */
+  private holding: () => bigint = () => 0n;
   constructor(private options: BatchSellerOptions) {}
 
   /**
@@ -335,21 +354,37 @@ export class BatchSeller {
         // What the channel held for the seller before this deposit: the voucher needs the deposit
         // to be claimable only where this is nothing.
         deposits.unspent = unspentInChannel(ctx);
-        return channelDeposit(
-          {
-            minimumDepositAmount: ctx.minimumDepositAmount,
-            // What the channel still holds for the seller to charge, not its whole balance: the
-            // balance keeps what was already charged, so after a refund it can stay far above
-            // the cap with nothing left in the channel.
-            currentBalance: unspentInChannel(ctx).toString(),
-            ...(ctx.maxDeposit !== undefined ? { maxDeposit: ctx.maxDeposit } : {}),
-          },
-          this.options.admit,
-          deposits,
+        return this.keepRefusal(() =>
+          channelDeposit(
+            {
+              minimumDepositAmount: ctx.minimumDepositAmount,
+              // What the channel still holds for the seller to charge, not its whole balance: the
+              // balance keeps what was already charged, so after a refund it can stay far above
+              // the cap with nothing left in the channel.
+              currentBalance: unspentInChannel(ctx).toString(),
+              ...(ctx.maxDeposit !== undefined ? { maxDeposit: ctx.maxDeposit } : {}),
+            },
+            (amount) => this.options.admit(amount, this.holding()),
+            deposits,
+          ),
         );
       },
     });
     return { scheme, payer, address: signer.address };
+  }
+
+  /** Runs a step that may refuse the call, and keeps the typed refusal before it passes on. */
+  private async keepRefusal<T>(step: () => Promise<T>): Promise<T> {
+    try {
+      return await step();
+    } catch (error) {
+      if (
+        error instanceof ChannelDepositRefused ||
+        (error instanceof CliError && error.code === 'POLICY_REFUSED')
+      )
+        this.refusal = error;
+      throw error;
+    }
   }
 
   /** One chat completion, paid from the channel, with its ceiling held to `room`. */
@@ -398,6 +433,7 @@ export class BatchSeller {
           this.options.approval,
         )
       : undefined;
+    this.holding = () => spend?.heldAtomic ?? 0n;
     // WHAT WAS SIGNED, kept so a payment the seller did not answer with a charge is never released
     // on its word: the deposit authorization's nonce and expiry are what a chain read can prove.
     client.onAfterPaymentCreation(async (ctx) => {
@@ -430,7 +466,10 @@ export class BatchSeller {
     // Before anything is signed: the person's limits, then the channel's config is kept.
     client.onBeforePaymentCreation(async (ctx) => {
       const refused = await spend?.before(BigInt(ctx.selectedRequirements.amount));
-      if (refused) return refused;
+      if (refused) {
+        this.refusal = new ChannelDepositRefused(refused.reason);
+        return refused;
+      }
       if (channel && this.options.onChannel) {
         try {
           await this.options.onChannel(channel);
@@ -467,6 +506,8 @@ export class BatchSeller {
       // A payee that is not the row's is told apart from any other refusal to sign.
       if (!this.transmitted && wrongPayees.length > 0 && ceiling === undefined)
         throw new PayeeMismatch(terms.payTo, wrongPayees);
+      // The limits or the channel refused it before anything was signed: the refusal as it was.
+      if (!this.transmitted && this.refusal) throw this.refusal;
       throw error;
     }
     const cost = response.headers.get('x-request-cost-atomic');

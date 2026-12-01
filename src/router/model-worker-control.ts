@@ -153,24 +153,40 @@ export function timedOut(error: unknown): boolean {
 export function modelCallStop(error: unknown): unknown {
   if (!(error instanceof ModelCallFailed)) return error;
   const { cause, status, payer, code } = error.detail;
-  return new ModelWorkerStopped({
-    kind: cause === 'budget' ? 'harness_limit' : 'execution_failure',
-    reason:
-      cause === 'budget'
-        ? 'budget_guard'
-        : cause === 'timeout'
-          ? 'model_call_timeout'
-          : cause === 'payment_refused'
-            ? 'payment_refused'
-            : cause === 'provider'
-              ? 'provider_failed'
-              : 'model_call_failed',
-    ...(status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599
-      ? { status }
-      : {}),
-    ...(payer !== undefined && /^[a-z][a-z_]{0,47}$/.test(payer) ? { payer } : {}),
-    ...(code !== undefined && /^[a-z][a-z0-9_]{0,63}$/.test(code) ? { code } : {}),
-  });
+  return new ModelWorkerStopped(
+    {
+      kind: cause === 'budget' ? 'harness_limit' : 'execution_failure',
+      reason:
+        cause === 'budget'
+          ? 'budget_guard'
+          : cause === 'timeout'
+            ? 'model_call_timeout'
+            : cause === 'payment_refused'
+              ? 'payment_refused'
+              : cause === 'provider'
+                ? 'provider_failed'
+                : 'model_call_failed',
+      ...(status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599
+        ? { status }
+        : {}),
+      ...(payer !== undefined && /^[a-z][a-z_]{0,47}$/.test(payer) ? { payer } : {}),
+      ...(code !== undefined && /^[a-z][a-z0-9_]{0,63}$/.test(code) ? { code } : {}),
+    },
+    { cause: error },
+  );
+}
+
+/**
+ * WHAT A STOPPED WORKER'S PARENT READS WHEN ITS LAST MODEL CALL WAS REFUSED BEFORE ANYTHING WAS
+ * SENT (the person's limits, the allowlist or the channel): that nothing was sent, charged or
+ * reserved, and the refusal's own words, which carry the amounts. Undefined for any other stop.
+ */
+export function unsentCall(error: unknown): string | undefined {
+  const cause = error instanceof ModelWorkerStopped ? error.cause : undefined;
+  if (!(cause instanceof ModelCallFailed)) return undefined;
+  if (cause.detail.cause !== 'budget' || cause.detail.uncharged !== true) return undefined;
+  const why = cause.message.replace(/^The Neon call was not sent to its seller:\s*/, '').trim();
+  return `${why.slice(0, 300).replace(/[.]$/, '')}. Nothing was sent, nothing was charged and nothing is reserved.`;
 }
 
 /** Only bounded machine-readable diagnostics cross the worker boundary. */

@@ -205,11 +205,14 @@ export function depositAdmitter(options: {
   policy: Parameters<typeof admitPlan>[1]['policy'];
   creator: string;
   now?: () => number;
-}): (amountAtomic: bigint) => Promise<bigint | undefined> {
-  return async (amountAtomic) => {
+}): (amountAtomic: bigint, heldAtomic?: bigint) => Promise<bigint | undefined> {
+  return async (amountAtomic, heldAtomic) => {
+    // `heldAtomic` is what this very call already holds in the ledger as its voucher ceiling: the
+    // deposit is the money that backs it, so the call is counted once, not as ceiling plus deposit.
     const admission = await admitPlan([{ amountAtomic, creator: options.creator }], {
       dataDir: options.dataDir,
       policy: options.policy,
+      ...(heldAtomic ? { heldAtomic } : {}),
       ...(options.now ? { now: options.now } : {}),
     });
     if ('admitted' in admission) return undefined;

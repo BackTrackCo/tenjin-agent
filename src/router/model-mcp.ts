@@ -27,7 +27,7 @@ import type { WorkerRequest } from './model-worker-web';
 import type { Identities } from './identities';
 import { ModelLifecycle } from './model-lifecycle';
 import { claudeWorkerPermissionMode } from './claude-model-policy';
-import { workerEnd, workerEndText, workerStop } from './model-worker-control';
+import { unsentCall, workerEnd, workerEndText, workerStop } from './model-worker-control';
 import { unpaid } from './fee';
 import { claudeWorkerConfigDir } from './claude-worker-session';
 import { continuationRefusal, nativeBackground, ownedModelReference } from './model-continuation';
@@ -1408,6 +1408,10 @@ export function registerModelTool(
                   // and the unchanged repeat of the offered call runs native with no second fee.
                   const notStarted = !abort.signal.aborted && stop?.kind === 'not_started';
                   const endedBy = abort.signal.aborted ? abortedBy : workerEnd(stop);
+                  // A Neon call that the limits or the channel refused before anything was sent:
+                  // said plainly, with no receipt to inspect (nothing was sent or reserved).
+                  const unsent =
+                    provider === 'neon' && !abort.signal.aborted ? unsentCall(error) : undefined;
                   // The error itself, for the person: the handback carries fixed codes only. A
                   // job somebody ended (a cancel, the session's end, the host) has no error to
                   // keep, and its record still says who ended it: such a job once left no
@@ -1429,7 +1433,9 @@ export function registerModelTool(
                           ? 'stopped'
                           : 'unknown',
                     endedBy,
-                    ended: workerEndText(endedBy, provider),
+                    ended: unsent
+                      ? `Its next model call was stopped before it was sent: ${unsent}`
+                      : workerEndText(endedBy, provider),
                     // A model call the payer could not complete: why, and what the person can do,
                     // in the words Tenjin uses for an unpaid routing fee.
                     ...(stop?.payer && unpaid(stop.payer) ? { payment: unpaid(stop.payer) } : {}),
@@ -1450,8 +1456,9 @@ export function registerModelTool(
                       : {}),
                     // An initial offer's held call has a free repeat. A continuation has none,
                     // though it runs with the original job's fields.
-                    nextStep:
-                      notStarted && !resumed && job.nativeTool
+                    nextStep: unsent
+                      ? 'There is no receipt to inspect: nothing was sent, charged or reserved. If the cause is the spend limits, tell the person what they stopped and let them decide; do not send the same call again before they have made room.'
+                      : notStarted && !resumed && job.nativeTool
                         ? `No worker started: Claude Code did not start within its start-up window. Keep it native: send the original ${job.nativeTool} call again unchanged; that repeat costs no second routing fee.`
                         : activeConversation
                           ? 'Inspect pending invocation receipts; do not rebuy an uncertain turn. This owned conversation is fenced. Do not pass its handle to native tools; explicitly create a fresh native assignment with the needed context if required.'

@@ -7,7 +7,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { USDC_ADDRESS } from '../lib/usdc';
 import { readSpendSummary, spentOf } from '../lib/spend-ledger';
 import { createLocalSpendAuthorizer, releaseUnchargedExposure } from '../lib/wallet/spend';
-import { BatchSeller, channelDirectory, PayeeMismatch, type SellerTerms } from './neon-seller';
+import {
+  BatchSeller,
+  ChannelDepositRefused,
+  channelDirectory,
+  PayeeMismatch,
+  type SellerTerms,
+} from './neon-seller';
+import { depositAdmitter } from './neon-transport';
 
 /** The row's terms for the seller stub below. */
 const PAYEE = '0x6Be3A763E0FAddAa2f2FCBbaFf60f1A91d49227A';
@@ -452,6 +459,76 @@ describe('what the seller quotes and accepts', () => {
         (await readSpendSummary(dir)) ?? ({ committedAtomic: '0', reservations: [] } as never),
       ),
     ).toBe(0n);
+  });
+
+  // Failure caught by a live run: a deposit the limits refused was thrown inside the SDK's payment
+  // wrapper, which keeps only the text of what a hook throws, so the worker could not tell it from a
+  // transient failure, tried the same refused deposit six times and ended the job as an uncertain
+  // model call. The typed refusal is thrown again as it was, with nothing sent or held.
+  it('throws the limits refusal of a deposit as it was, with nothing sent and nothing held', async () => {
+    const account = await payer();
+    const { fetchImpl, paid, unpaid } = recording();
+    const authorizer = createLocalSpendAuthorizer({
+      dir,
+      policy: {
+        maxAutoSpendAtomic: 1_000_000n,
+        sessionBudgetAtomic: 5_000_000n,
+        allowlistCreators: [],
+      },
+    });
+    const batch = new BatchSeller({
+      dataDir: dir,
+      terms: TERMS,
+      provider: { getSigner: async () => account } as never,
+      admit: async () => 10_000n,
+      authorizer,
+      fetchImpl,
+    });
+    const failure = await batch
+      .post(body, new AbortController().signal, 1_000_000n)
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ChannelDepositRefused);
+    expect((failure as Error).message).toMatch(/spend limits admit a deposit of \$0\.01 at most/);
+    expect(unpaid).toHaveLength(1);
+    expect(paid).toHaveLength(0);
+    expect(batch.transmitted).toBe(false);
+    expect(
+      spentOf(
+        (await readSpendSummary(dir)) ?? ({ committedAtomic: '0', reservations: [] } as never),
+      ),
+    ).toBe(0n);
+  });
+
+  // Failure caught by a live run: the call's ceiling is reserved in the day's ledger before its
+  // deposit is sized, and the deposit was then met by the limits with that reservation counted too,
+  // so one call needed twice its quote of free budget (402,197 free, a 322,900 deposit, and the
+  // limits "admitted" 79,300). The deposit is the money that backs the ceiling: it is counted once.
+  it('needs room for what one call can cost once, not for its ceiling and its deposit', async () => {
+    const account = await payer();
+    const { fetchImpl, paid } = recording();
+    const ceiling = BigInt(priceOf(body));
+    const policy = {
+      maxAutoSpendAtomic: 1_000_000n,
+      sessionBudgetAtomic: 5_000_000n,
+      allowlistCreators: [],
+    };
+    const authorizer = createLocalSpendAuthorizer({ dir, policy });
+    // Free budget: the ceiling and 30,000 more, which is less than twice the ceiling.
+    const free = ceiling + 30_000n;
+    await authorizer.commit(undefined, 5_000_000n - free, { mode: 'automatic' });
+    const batch = new BatchSeller({
+      dataDir: dir,
+      terms: TERMS,
+      provider: { getSigner: async () => account } as never,
+      admit: depositAdmitter({ dataDir: dir, policy, creator: 'seller.example' }),
+      authorizer,
+      fetchImpl,
+    });
+    const answer = await batch.post(body, new AbortController().signal, 1_000_000n);
+    expect(answer.status).toBe(200);
+    expect(paid).toHaveLength(1);
+    // The deposit is sized down to what the limits admit for this one call, no further.
+    expect(answer.depositedAtomic).toBe(free);
   });
 
   // A status from the party that holds the signature is not proof that it cannot use what was
