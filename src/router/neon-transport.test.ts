@@ -1219,6 +1219,8 @@ describe('a side request goes to the classifier model', () => {
   it('tells a side request from a worker turn by its tools', () => {
     expect(isSideRequest(MESSAGES)).toBe(true);
     expect(isSideRequest(TURN)).toBe(false);
+    // A streamed request with no tools is the worker's own turn, which is the writing.
+    expect(isSideRequest(MESSAGES, true)).toBe(false);
   });
 
   it('sends it to the classifier model, finds the row once a job, and keeps the turns on the job model', async () => {
@@ -1244,6 +1246,20 @@ describe('a side request goes to the classifier model', () => {
       'test/model',
     ]);
     expect(record!.spentAtomic).toBe(String(7321 * 3));
+  });
+
+  it('keeps a streamed request with no tools on the job model, priced and recorded as such', async () => {
+    const f = await sideFixture(async () => SIDE);
+    const sent = job(f.repo);
+    const relay = vi.fn();
+    await f.transport.messages(sent, MESSAGES, signal(), undefined, undefined, relay);
+    expect(bodyOf(f.batch, 0)).toMatchObject({ model: 'test/model', reasoning_effort: 'low' });
+    // No lookup is made for a turn that is not a side request.
+    expect(f.looked).not.toHaveBeenCalled();
+    expect((await readNeonRecord(f.data, sent.id))!.calls[0]!.model).toBe('test/model');
+    // The same request unstreamed is a side request and goes to the classifier row.
+    await f.transport.messages(sent, MESSAGES, signal());
+    expect(bodyOf(f.batch, 1).model).toBe('test/side-model');
   });
 
   it('prices a side request by the classifier row: a tight limit leaves it room for more output', async () => {
