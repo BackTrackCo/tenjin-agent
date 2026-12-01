@@ -11,7 +11,7 @@ import { neonMissApproval } from './neon-approve';
 import { neonAwaitingApproval } from './neon-transport';
 import { approveCall } from './plan';
 import { quoteClosed, readQuote } from '../lib/spend-quotes';
-import { neonJobLabel, workerNameOf, type NeonTerms } from './neon-terms';
+import { directJobId, neonJobLabel, workerNameOf, type NeonTerms } from './neon-terms';
 import { LockTimeoutError } from '../lib/lock';
 import { ModelJobStore, sweepModelRecords, type ModelJob, type NoOffer } from './model-job';
 import { modelSettings, providerOf, type WorkerProvider } from './model-settings';
@@ -582,9 +582,6 @@ export function registerModelTool(
   const subagentInput = {
     offer_id: z.string().uuid().optional(),
     cancel: z.string().uuid().optional(),
-    // From the plugin alone, for a direct `neon` call: the job id its hook gave the call, so the row
-    // shows from the first frame. The model sends none; it is taken only where no job uses it.
-    job_id: z.string().uuid().optional(),
     // From the plugin alone, at the end of its session: the id of the session that closed.
     end_session: z.string().min(1).max(200).optional(),
     // Mod transport only. The same MCP process has already seen the owned root hook.
@@ -730,16 +727,8 @@ export function registerModelTool(
   const neonDoor =
     (base: ToolCallback<typeof subagentInput>): ToolCallback<typeof subagentInput> =>
     async (args, extra) => {
-      const { neon, job_id: jobId, ...rest } = args;
-      if (neon === undefined) {
-        if (jobId !== undefined)
-          return answer({
-            action: 'refused',
-            reason: 'A job id goes with a neon call only',
-            charged: false,
-          });
-        return base(args, extra);
-      }
+      const { neon, ...rest } = args;
+      if (neon === undefined) return base(args, extra);
       const refused = (reason: string) => answer({ action: 'refused', reason, charged: false });
       if (Object.values(rest).some((value) => value !== undefined))
         return refused('Use one subagent operation');
@@ -753,7 +742,19 @@ export function registerModelTool(
       await repaired;
       let created: Record<string, unknown>;
       try {
-        created = await (await getHandoff()).neon(session, neon, extra.signal, jobId);
+        // The host's own id of this call, in the call's metadata, gives the job an id the plugin's
+        // hook derives too, so its row can follow the job with no change to the call's input.
+        const callId = extra._meta?.['claudecode/toolUseId'];
+        created = await (
+          await getHandoff()
+        ).neon(
+          session,
+          neon,
+          extra.signal,
+          typeof callId === 'string' && callId.length > 0 && callId.length <= 200
+            ? directJobId(session.sessionId, callId)
+            : undefined,
+        );
       } catch {
         return refused('The Neon job could not be prepared. Nothing was sent or charged.');
       }

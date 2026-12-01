@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { INFERENCE_ACCEPT, requestToolSpec, type DecisionDeps, type OfferSpec } from './decision';
 
@@ -107,6 +108,16 @@ export async function lookupNeonTerms(
 /** `tokens` at `perMillion` atomic USDC, rounded up. */
 export const tokenCostAtomic = (tokens: bigint | number, perMillion: string): bigint =>
   (BigInt(tokens) * BigInt(perMillion) + 999_999n) / 1_000_000n;
+
+/**
+ * THE ID OF A DIRECT NEON CALL'S JOB, from the session and the host's own id of the call (its
+ * `claudecode/toolUseId`), so the plugin's hook, which has the same two, finds the job with no
+ * change to the call's input. The hook (`model-viewer.tsx`) derives it the same way.
+ */
+export function directJobId(sessionId: string, toolUseId: string): string {
+  const h = createHash('sha256').update(`neon-call\n${sessionId}\n${toolUseId}`).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 
 /** The name a Neon job shows: the label of the row it was started under. */
 export function neonJobLabel(decision: Record<string, unknown>): string {

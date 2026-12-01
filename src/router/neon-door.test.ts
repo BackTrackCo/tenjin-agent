@@ -35,7 +35,7 @@ import { isNeonRevisionQuote, runNeonApprove } from './neon-approve';
 import { freshNeonRecord, neonRecordPath, readNeonRecord } from './neon-transport';
 import { ModelWorkerStopped } from './model-worker-control';
 import { readQuote } from '../lib/spend-quotes';
-import type { NeonTerms } from './neon-terms';
+import { directJobId, type NeonTerms } from './neon-terms';
 import type { ModelSession } from './model-handoff';
 import type { ModelTransport, WorkerTransport } from './model-transport';
 
@@ -125,8 +125,12 @@ async function door(
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
   await client.connect(b);
-  const call = async (args: Record<string, unknown>) => {
-    const reply = await client.callTool({ name: 'subagent', arguments: args });
+  const call = async (args: Record<string, unknown>, _meta?: Record<string, unknown>) => {
+    const reply = await client.callTool({
+      name: 'subagent',
+      arguments: args,
+      ...(_meta ? { _meta } : {}),
+    });
     return JSON.parse((reply.content as Array<{ text: string }>)[0]!.text);
   };
   const listTools = async () => (await client.listTools()).tools;
@@ -473,45 +477,32 @@ it('takes no other operation beside it', async () => {
   expect(worker.run).not.toHaveBeenCalled();
 });
 
-// The plugin's hook gives a direct call its job id before the call runs, so the row shows from the
-// first frame. The id is taken only where no job uses it, whoever owns that job, with nothing started.
-it('runs a direct call under the id the plugin hook gave it, and refuses an id a job already uses', async () => {
-  const { call } = await door({});
+// The plugin's hook finds a direct call's job by an id both sides derive from the session and the host's
+// own id of the call (its `_meta`), so the call's input never changes. A taken id is no refusal: the job
+// has an id of its own.
+it('gives a direct call the job id derived from the host call id, and an id of its own where that one is used', async () => {
+  const { call, session } = await door({});
   worker.run.mockResolvedValue('Written.');
-  const given = '0b6f2f0e-7a5e-4c1f-8f0d-1d9a3e5c7b21';
-  expect(await call({ ...request, job_id: given })).toMatchObject({ status: 'completed' });
+  const meta = { 'claudecode/toolUseId': 'toolu_direct_1' };
+  expect(await call(request, meta)).toMatchObject({ status: 'completed' });
   const [job] = worker.run.mock.calls[0]! as [{ id: string }];
-  expect(job.id).toBe(given);
-  // The same id again, now a used one: refused, and no second worker.
+  expect(job.id).toBe(directJobId(session.sessionId, 'toolu_direct_1'));
+  // The same host call id again (a used id): the job runs under an id of its own, never refused.
   worker.run.mockClear();
-  expect(await call({ ...request, job_id: given })).toMatchObject({
-    action: 'refused',
-    charged: false,
-  });
-  expect(worker.run).not.toHaveBeenCalled();
-  // An id with no neon call is no operation.
-  expect(await call({ job_id: '1b6f2f0e-7a5e-4c1f-8f0d-1d9a3e5c7b21' })).toMatchObject({
-    action: 'refused',
-  });
+  expect(await call(request, meta)).toMatchObject({ status: 'completed' });
+  const [again] = worker.run.mock.calls[0]! as [{ id: string }];
+  expect(again.id).not.toBe(job.id);
+  // No host call id (a headless run): an id of its own, as before.
+  worker.run.mockClear();
+  expect(await call(request)).toMatchObject({ status: 'completed' });
+  // Another session's call id never derives the same job id.
+  expect(directJobId('another-session', 'toolu_direct_1')).not.toBe(job.id);
 });
 
-it('refuses an id that names a job of another session, and reveals nothing of it', async () => {
-  const { call, session } = await door({});
-  const store = new ModelJobStore(dir);
-  const other = await store.offer({
-    sessionId: 'another-session',
-    turnId: 'turn',
-    callId: 'c',
-    task: 'PRIVATE PROMPT',
-    root: session.cwd,
-    native: { prompt: 'PRIVATE PROMPT' },
-    decision: { action: 'model' },
-    capAtomic: '1000000',
-  });
-  const reply = await call({ ...request, job_id: other.id });
-  expect(reply).toMatchObject({ action: 'refused', charged: false });
-  expect(JSON.stringify(reply)).not.toContain('PRIVATE PROMPT');
-  expect(worker.run).not.toHaveBeenCalled();
+it('takes no job id from the model: the tool has no such field', async () => {
+  const { listTools } = await door({});
+  const subagent = (await listTools()).find((tool) => tool.name === 'subagent')!;
+  expect(Object.keys(subagent.inputSchema.properties ?? {})).not.toContain('job_id');
 });
 
 // The one sentence a teammate asked for, which the operator kept.

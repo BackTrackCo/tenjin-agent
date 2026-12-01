@@ -468,6 +468,11 @@ export async function neonJobOf(
     return undefined;
   }
 }
+/** A direct Neon call's job id, as the door derives it (`directJobId`, src/router/neon-terms.ts). */
+async function directJobId(sessionId: string, toolUseId: string): Promise<string> {
+  const h = await hex(`neon-call\n${sessionId}\n${toolUseId}`);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 async function readAlias($: Dollar, nativeId: unknown): Promise<Alias | undefined> {
   if (!short(nativeId)) return;
   const a = record(await $.store.get(await aliasKey(nativeId)));
@@ -1935,19 +1940,21 @@ async function watchAccept(
 }
 
 /**
- * A DIRECT `subagent({neon})` CALL, given its job id by this hook before it runs. The call is sent on
- * with `job_id` set (the server takes a fresh, unused id only; the model sends none), and once the
- * job runs it is watched as an accepted offer is: its row reads the worker's name and counts, and
- * the viewer is listed. A call that ends in an approval or a refusal never ran a job, so it drew
- * nothing and left no record. Without this hook the call runs as it did, with an id of its own.
+ * A DIRECT `subagent({neon})` CALL, followed by its job id. The call goes on UNCHANGED (a hook that
+ * changed a call's input would keep auto mode from reviewing what runs). The door gives the job an id
+ * derived from the session and the host's own id of the call, which this hook has too, so it finds the
+ * job by that id; once it runs it is watched as an accepted offer is: its row reads the worker's name
+ * and counts, and the viewer is listed. A call that ends in an approval or a refusal never ran a job,
+ * so it drew nothing and left no record. Without this hook the call runs the same.
  */
 async function directNeon(
   $: Dollar,
   e: Json & { tool_use_id?: string; agentId?: string },
   next: (event: Json) => Promise<{ text?: unknown }>,
 ) {
-  const jobId = globalThis.crypto.randomUUID();
   const callId = short(e.tool_use_id) ? e.tool_use_id : undefined;
+  // The same id the door derives from the host's id of this call: no input of the call changes.
+  const jobId = await directJobId(await $.session.id(), callId!);
   let watcher: Awaited<ReturnType<typeof watchAccept>> | undefined;
   let inflight: Promise<void> | undefined;
   let over = false;
@@ -1979,7 +1986,7 @@ async function directNeon(
   };
   let outcome: Awaited<ReturnType<typeof next>>;
   try {
-    outcome = await next({ ...e, job_id: jobId });
+    outcome = await next(e);
   } catch (error) {
     await settle();
     watcher?.stop();
@@ -2177,17 +2184,16 @@ export function registerModelViewer(on: On): void {
     // A viewer's own loop and a DeepSeek worker's process start none (neither has the tool).
     // THE PLUGIN GIVES A DIRECT NEON CALL ITS JOB ID, so the row and the list entry show from the
     // first frame. The model sends no id; a call that carries one is not the model's.
-    if (e.job_id !== undefined && next.origin.plugin !== 'tenjin')
-      return { deny: 'Tenjin gives a Neon job its id by itself; never send job_id yourself.' };
     if (
       directNeonCall(e) &&
+      short(e.tool_use_id) &&
       !raisedByThisPlugin(next.origin) &&
       (e.agentId === undefined ||
         !(
           liveViewerGuards.has(e.agentId) || (await knownViewer($, e.agentId).catch(() => true))
         )) &&
       (await $.env.get('TENJIN_MODEL_WORKER').catch(() => undefined)) !== '1' &&
-      typeof globalThis.crypto?.randomUUID === 'function'
+      typeof globalThis.crypto?.subtle?.digest === 'function'
     )
       return directNeon($, e, next);
     const offerIds = acceptedIds(e, true);

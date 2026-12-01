@@ -4170,30 +4170,37 @@ test('an accept of another session’s Neon job stores none of it in this sessio
   expect(f.state.snapshot?.records ?? []).toEqual([]);
 });
 
-// The direct call: the plugin hook gives the call its job id, and its row and list entry show as an
-// accepted offer's do, in place of the host's raw tool row with the prompt as its argument.
-test('a direct Neon call draws the worker row and is listed, as an accepted offer is', async ($, on) => {
+// The direct call: its row and list entry show as an accepted offer's do, in place of the host's raw
+// tool row with the prompt as its argument, and the hook leaves the call's input as the model wrote it
+// (a hook that changed it would keep auto mode from reviewing what runs). The door and the hook both
+// derive the job id from the session and the host's id of the call.
+async function derivedJobId(toolUseId: string) {
+  const h = await sha256Hex(`neon-call\n${SESSION}\n${toolUseId}`);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+test('a direct Neon call draws the worker row and is listed, with its input unchanged', async ($, on) => {
   const f = setup($, on);
   f.files.set(DATA + '/config.json', JSON.stringify({ router: { subagents: false } }));
   let release: () => void = () => undefined;
   const blocked = new Promise<void>((resolve) => {
     release = resolve;
   });
-  let given: unknown;
+  const received: Record<string, unknown>[] = [];
+  const id = await derivedJobId('direct');
   f.state.work = async (e) => {
-    given = (e as { job_id?: unknown }).job_id;
-    // The CLI makes the job under the given id, then runs it.
+    received.push(structuredClone(e as Record<string, unknown>));
+    // The CLI makes the job under the id it derives from the call's own id, then runs it.
     f.files.set(
-      `${DATA}/model-jobs/${given}.json`,
+      `${DATA}/model-jobs/${id}.json`,
       JSON.stringify({
-        id: given,
+        id,
         sessionId: SESSION,
         state: 'running',
         decision: { provider: 'neon', neonTerms: { label: 'Gemini 4 Neon' } },
         native: { prompt: 'Draft a short note.', description: 'Draft a note' },
       }),
     );
-    f.state.offer = String(given);
+    f.state.offer = id;
     await blocked;
     return { result: '{"status":"completed"}', text: '{"status":"completed"}' };
   };
@@ -4201,16 +4208,13 @@ test('a direct Neon call draws the worker row and is listed, as an accepted offe
   const input = { neon: { prompt: 'Draft a short note.', description: 'Draft a note' } };
   const running = $.tool.call({ tool: ACCEPT, tool_use_id: 'direct', ...input });
   await f.clock.settle();
-  // The model sent no id; the hook gave one, and the host's raw row is not drawn before the job runs.
-  expect(typeof given).toBe('string');
-  const raw = await $.ui.mount({
-    plugin: 'tenjin',
-    surface: SURFACES[0]!,
-    component: 'ToolUse',
-    props: toolRow('direct', ACCEPT, input),
-  });
   await f.clock.advance(400);
-  await raw.unmount();
+  // The call reached the server exactly as the model wrote it: no field added, none changed.
+  expect(received).toHaveLength(1);
+  expect(received[0]!.neon).toEqual(input.neon);
+  expect(Object.keys(received[0]!).filter((key) => !['tool', 'tool_use_id'].includes(key))).toEqual(
+    ['neon'],
+  );
   for (const surface of SURFACES) {
     const row = await $.ui.mount({
       plugin: 'tenjin',
@@ -4236,17 +4240,6 @@ test('a direct Neon call that ends in a refusal leaves no row, no entry and no s
   await f.clock.settle();
   expect(f.state.calls).toBe(0);
   expect(JSON.stringify(f.state.snapshot ?? {})).not.toContain('PRIVATE DRAFT');
-});
-
-test('a model that sends its own job id to the accept tool is refused', async ($, on) => {
-  const f = setup($, on);
-  const answer = await $.tool.call({
-    tool: ACCEPT,
-    neon: { prompt: 'x' },
-    job_id: '0b6f2f0e-7a5e-4c1f-8f0d-1d9a3e5c7b21',
-  });
-  expect(JSON.stringify(answer)).toContain('never send job_id');
-  expect(f.state.accepted).toBe(0);
 });
 
 // A Neon job that ends badly names its own worker where a DeepSeek job names DeepSeek.

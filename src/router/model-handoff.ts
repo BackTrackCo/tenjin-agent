@@ -416,7 +416,7 @@ export class ModelHandoff {
     session: ModelSession,
     input: { prompt: string; description?: string; subagent_type?: string; effort?: string },
     signal?: AbortSignal,
-    /** The id the plugin's hook gave this call: taken only when no job uses it. */
+    /** The id both the hook and the door derive from the call's own id: taken only when no job uses it. */
     jobId?: string,
   ): Promise<Record<string, unknown>> {
     const refuse = (reason: string) => ({ action: 'refused' as const, reason, charged: false });
@@ -483,13 +483,13 @@ export class ModelHandoff {
       ...(input.description !== undefined ? { description: input.description } : {}),
       subagent_type: agentType,
     };
-    const job = await this.store
-      .offer({
+    const offer = (givenId: string | undefined) =>
+      this.store.offer({
         sessionId: session.sessionId,
         turnId: session.turnId,
         // A door call is no held call: its id is its own, so a repeat is a second job.
         callId: `neon-${randomUUID()}`,
-        ...(jobId !== undefined ? { givenId: jobId } : {}),
+        ...(givenId !== undefined ? { givenId } : {}),
         root: settings.root,
         task: input.prompt,
         native,
@@ -508,13 +508,13 @@ export class ModelHandoff {
           claudeWorkspace: worker.claudeWorkspace,
         },
         capAtomic: settings.maxJobAtomic.toString(),
-      })
-      .catch((error: unknown) => {
-        if (error instanceof JobIdTaken) return null;
-        throw error;
       });
-    if (job === null)
-      return refuse('That job id is already used. Nothing was sent and nothing was charged.');
+    // The id the call's own key gives it is taken only where no job uses it; else the job has an id of
+    // its own, as any other, and only its row waits for the next call.
+    const job = await offer(jobId).catch((error: unknown) => {
+      if (error instanceof JobIdTaken) return offer(undefined);
+      throw error;
+    });
     if (shortfall)
       return neonFirstCallApproval(
         this.options.dataDir,
