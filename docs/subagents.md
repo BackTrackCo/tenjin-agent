@@ -7,7 +7,7 @@
 - **What it is.** A Claude Code subagent that runs on Gemini 4 Neon. It starts only when you, or a skill you run, ask for it. Tenjin never offers it and never routes to it on its own.
 - **No setting.** There is nothing to turn on or off. The DeepSeek subagent setting, on or off, does not start it, stop it or change it: that setting only decides whether Tenjin offers to route held subagent calls.
 - **Who sees what.** The model provider Tenjin looks up for the job receives the prompt the parent writes, the `CLAUDE.md` files its agent type loads (none for `Explore`) and anything the worker reads with its tools, except your wallet and job-secret values. Each provider handles what it receives under its own terms. Tenjin's router receives none of it and charges no routing fee. The worker has no web search. Each job's provider is on record in `tenjin payments`, which lists who each call paid.
-- **Cost.** Each model call is one payment from your wallet to that provider, at the price the Tenjin router lists for the service, within your per-call limit ($1 by default), your daily budget and the job's ceiling. A job costs up to your per-call limit, as it stands at each call, unless you approve more. A turn can write up to 16,000 tokens, thinking included, and is cut down to what the ceiling and your budget leave. A call that fails after you paid is not repeated.
+- **Cost.** Each model call is one payment from your wallet to that provider, at the price the Tenjin router lists for the service, within your per-call limit ($1 by default), your daily budget and the job's ceiling. A job costs up to your per-call limit, as it stands at each call, unless you approve more. A turn can write up to 16,000 tokens, thinking included, and is cut down to what the ceiling and your budget leave. A call that fails after you paid is not repeated. In auto mode, the worker's own classifier requests, not its turns, go to Gemini 4 Hydrogen, a cheaper model of the same provider and channel, where the Tenjin router lists it; where it does not, they run on Gemini 4 Neon as its turns do.
 - **The payment channel.** The provider takes payment through a channel that holds up to $0.50 of your money while a job runs. When the last Neon job that uses the channel ends, Tenjin asks for what is left and it returns to your wallet. A job that ends while another one still runs on the same channel leaves it to that one. If that fails, `tenjin refund` asks again, and where the provider does not answer it starts the channel's timed withdrawal on chain, which costs a little gas and waits at least 900 seconds.
 
 ### Start a worker
@@ -367,7 +367,7 @@ These run natively:
 
 ### Hosts
 
-Claude Code is primary and requires a qualified installed version with observed Manual, Accept edits, Auto, `dontAsk` or bypass-permissions mode. In auto mode the worker's native classifier runs on Flash. Plan mode, a bypass mode that settings disable, and unavailable modes stay native.
+Claude Code is primary and requires a qualified installed version with observed Manual, Accept edits, Auto, `dontAsk` or bypass-permissions mode. In auto mode the worker's native classifier runs on Flash (a Neon worker's, on Gemini 4 Hydrogen). Plan mode, a bypass mode that settings disable, and unavailable modes stay native.
 
 DeepSeek subagents run on Claude Code only. Codex and other agents keep running their own subagents natively, with no offer and no routing fee, and Tenjin's tool routing there is unchanged.
 

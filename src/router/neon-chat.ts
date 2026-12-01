@@ -28,6 +28,13 @@ const NEON_BYTES_PER_INPUT_TOKEN = 2;
 export const NEON_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high'] as const;
 export type NeonEffort = (typeof NEON_EFFORTS)[number];
 export const NEON_DEFAULT_EFFORT: NeonEffort = 'low';
+/**
+ * HOW MUCH THE CLASSIFIER'S MODEL THINKS, for a side request that goes to its own row. `low`, the
+ * default of a job, so the verdict is not changed by the move. Google's own review runs at `medium`;
+ * with the classifier's 2,112-token cap, thought that counts in the output can spend the cap and lose
+ * the verdict, so `medium` waits for a live test.
+ */
+export const NEON_CLASSIFIER_EFFORT: NeonEffort = 'low';
 /** How long one paid call waits. */
 export const NEON_CALL_TIMEOUT_MS = 300_000;
 

@@ -37,6 +37,8 @@ export type NeonTerms = z.infer<typeof neonTermsSchema>;
 /** The row's id in a lookup. EVAL ONLY: `TENJIN_NEON_MODEL` names another row. */
 export const NEON_ROW_ID = 'x402inference-gemini-4-neon';
 export const NEON_ROW_ENV = 'TENJIN_NEON_MODEL';
+/** The row of the model that answers a Neon worker's side requests (the auto-mode classifier's). */
+export const NEON_CLASSIFIER_ROW_ID = 'x402inference-gemini-4-hydrogen';
 export function neonRowId(env: NodeJS.ProcessEnv = process.env): string {
   const asked = env[NEON_ROW_ENV];
   return asked !== undefined && /^[A-Za-z0-9._:-]{1,200}$/.test(asked) ? asked : NEON_ROW_ID;
