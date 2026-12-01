@@ -750,6 +750,8 @@ it('advertises read-only display activity and write-capable single and batch acc
       // The id of the session that closed, from the plugin alone: it ends that session's
       // background workers and nothing else.
       'end_session',
+      // The job id the plugin's hook gives a direct Neon call; taken only where no job uses it.
+      'job_id',
       // The explicit Neon door: an assignment for a Neon writing worker, which carries no
       // permission and needs the person's own Neon consent.
       'neon',

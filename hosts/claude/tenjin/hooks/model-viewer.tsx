@@ -237,6 +237,27 @@ const HOST_IDLE_ABORT = /sent no response or progress for \d+s/;
 const movedTasks = new Map<string, readonly string[]>();
 /** Accept calls by their tool use id, for the same. */
 const acceptCalls = new Map<string, readonly string[]>();
+/**
+ * The job id the plugin gave a direct `subagent({neon})` call, by the call's own id, once the job
+ * runs: that call's row is the worker's row, as an accepted offer's is (see `directNeonCall`).
+ */
+const directJobs = new Map<string, string>();
+/** The ids a call runs: its own offer ids, or the job the plugin gave a direct Neon call. */
+function idsOfCall(input: unknown, toolUseId: string | undefined): string[] | undefined {
+  const own = acceptedIds(input);
+  if (own) return own;
+  const job = toolUseId !== undefined ? directJobs.get(toolUseId) : undefined;
+  return job !== undefined ? [job] : undefined;
+}
+/** A direct Neon call as the model writes it: the `neon` field alone. */
+function directNeonCall(input: unknown): boolean {
+  const given = record(input);
+  if (!given) return false;
+  const keys = Object.keys(given).filter(
+    (key) => !['tool', 'tool_use_id', 'agentId', 'requestMeta'].includes(key),
+  );
+  return keys.length === 1 && keys[0] === 'neon' && record(given.neon) !== undefined;
+}
 const ENDED = ['completed', 'cancelled', 'unknown'];
 const ALIASES = 'deepseek-viewer-alias-v1:';
 const SERIAL = 'deepseek-viewer-serial-v1';
@@ -427,17 +448,21 @@ async function progressPath($: Dollar, offerId: string): Promise<string | undefi
 export async function neonJobOf(
   $: Dollar,
   offerId: string,
-): Promise<{ worker: string; native: Json } | undefined> {
+): Promise<{ worker: string; native: Json; state: string } | undefined> {
   try {
     const data = await tenjinDataDir($);
     if (!data || !UUID.test(offerId)) return undefined;
     const job = record(parseJson(await $.fs.read(`${data}/model-jobs/${offerId}.json`)));
-    const decision = record(job?.decision);
+    // ANOTHER SESSION'S JOB IS READ FOR NOTHING: its prompt and name stay out of this session's
+    // state, whatever the server later answers to an accept of its id.
+    if (!job || job.sessionId !== (await $.session.id())) return undefined;
+    const decision = record(job.decision);
     if (decision?.provider !== 'neon') return undefined;
     const label = record(decision.neonTerms)?.label;
     return {
       worker: short(label) ? clean(label, 64) || 'Neon writer' : 'Neon writer',
-      native: record(job?.native) ?? {},
+      native: record(job.native) ?? {},
+      state: typeof job.state === 'string' ? job.state : '',
     };
   } catch {
     return undefined;
@@ -1139,7 +1164,10 @@ function endedByOf(code: unknown): code is string {
  * The end word of a worker that did not complete: from the job's end code, which a read
  * carries once the job's record holds its handback, and from its state until then.
  */
-function stopWord(status: unknown, endedBy: unknown): string {
+function stopWord(status: unknown, endedBy: unknown, worker = 'DeepSeek'): string {
+  // Two end words name the worker: a Neon job's own name stands where DeepSeek's does.
+  if (endedBy === 'provider') return worker + ' unavailable';
+  if (endedBy === 'refused') return worker + ' refused';
   if (endedByOf(endedBy)) return ENDED_BY[endedBy]!;
   return status === 'cancelled' ? 'Interrupted' : 'Stopped';
 }
@@ -1156,7 +1184,8 @@ function endingText({ word, parts }: WorkerEnding): string {
 function workerEnding(live: TenjinModelWorker): WorkerEnding {
   const time = live.elapsedMs !== undefined ? [duration(live.elapsedMs)] : [];
   if (live.ended === 'not_started') return { word: 'Not started', parts: time };
-  const word = live.ended === 'completed' ? 'Done' : stopWord(live.ended, live.endedBy);
+  const word =
+    live.ended === 'completed' ? 'Done' : stopWord(live.ended, live.endedBy, live.worker);
   const parts = [
     ...(live.toolUses !== undefined || time.length ? [toolUses(live.toolUses ?? 0)] : []),
     ...(live.tokens !== undefined ? [tokens(live.tokens)] : []),
@@ -1905,6 +1934,71 @@ async function watchAccept(
   };
 }
 
+/**
+ * A DIRECT `subagent({neon})` CALL, given its job id by this hook before it runs. The call is sent on
+ * with `job_id` set (the server takes a fresh, unused id only; the model sends none), and once the
+ * job runs it is watched as an accepted offer is: its row reads the worker's name and counts, and
+ * the viewer is listed. A call that ends in an approval or a refusal never ran a job, so it drew
+ * nothing and left no record. Without this hook the call runs as it did, with an id of its own.
+ */
+async function directNeon(
+  $: Dollar,
+  e: Json & { tool_use_id?: string; agentId?: string },
+  next: (event: Json) => Promise<{ text?: unknown }>,
+) {
+  const jobId = globalThis.crypto.randomUUID();
+  const callId = short(e.tool_use_id) ? e.tool_use_id : undefined;
+  let watcher: Awaited<ReturnType<typeof watchAccept>> | undefined;
+  let inflight: Promise<void> | undefined;
+  let over = false;
+  const look = () => {
+    if (watcher || inflight || over) return;
+    inflight = (async () => {
+      try {
+        const job = await neonJobOf($, jobId);
+        if (!job || over || ['offered', 'routing'].includes(job.state)) return;
+        watcher = await watchAccept($, jobId, e.agentId, false);
+        if (callId) {
+          directJobs.set(callId, jobId);
+          acceptCalls.set(callId, [jobId]);
+          acceptSeen.set(jobId, { call: callId, batched: false, started: true });
+        }
+        $.ui.invalidate('ui.render');
+      } catch {
+        /* Display only. */
+      } finally {
+        inflight = undefined;
+      }
+    })();
+  };
+  const timer = $.clock.every(DIRECT_POLL_MS, look);
+  const settle = async () => {
+    over = true;
+    timer.cancel();
+    while (inflight) await inflight;
+  };
+  let outcome: Awaited<ReturnType<typeof next>>;
+  try {
+    outcome = await next({ ...e, job_id: jobId });
+  } catch (error) {
+    await settle();
+    watcher?.stop();
+    throw error;
+  }
+  // A job that ended before the first look still gets its row, drawn from its ended record.
+  if (!watcher) look();
+  await settle();
+  if (watcher) {
+    const said = typeof outcome.text === 'string' ? outcome.text : '';
+    const answer = acceptResponse(said);
+    if (!answer && HOST_MOVED.test(said)) watcher.move();
+    else if (startedInBackground(answer)) watcher.follow();
+    else watcher.stop(endedFrom(answer));
+  }
+  return outcome;
+}
+const DIRECT_POLL_MS = 150;
+
 /** Whether a call is this plugin's own (its activity read, its viewer agent), by who raised it. */
 export function raisedByThisPlugin(origin: { plugin?: string } | undefined): boolean {
   return origin?.plugin === 'tenjin';
@@ -2081,6 +2175,21 @@ export function registerModelViewer(on: On): void {
     // Capture/cancel calls are never execution accepts. A NATIVE SUBAGENT'S ACCEPT is one:
     // its worker gets the same row, viewer and end line, the viewer under that subagent.
     // A viewer's own loop and a DeepSeek worker's process start none (neither has the tool).
+    // THE PLUGIN GIVES A DIRECT NEON CALL ITS JOB ID, so the row and the list entry show from the
+    // first frame. The model sends no id; a call that carries one is not the model's.
+    if (e.job_id !== undefined && next.origin.plugin !== 'tenjin')
+      return { deny: 'Tenjin gives a Neon job its id by itself; never send job_id yourself.' };
+    if (
+      directNeonCall(e) &&
+      !raisedByThisPlugin(next.origin) &&
+      (e.agentId === undefined ||
+        !(
+          liveViewerGuards.has(e.agentId) || (await knownViewer($, e.agentId).catch(() => true))
+        )) &&
+      (await $.env.get('TENJIN_MODEL_WORKER').catch(() => undefined)) !== '1' &&
+      typeof globalThis.crypto?.randomUUID === 'function'
+    )
+      return directNeon($, e, next);
     const offerIds = acceptedIds(e, true);
     if (
       !offerIds ||
@@ -2410,7 +2519,19 @@ export function registerModelViewer(on: On): void {
       });
     }
     if (tool === ACCEPT) {
-      const offerIds = acceptedIds(input);
+      const offerIds = idsOfCall(input, e.props.tool_use_id);
+      // A DIRECT NEON CALL draws nothing of its own while it runs, so the host's raw tool row
+      // (with the whole prompt as its argument) never stands in for the worker's row.
+      if (
+        !offerIds &&
+        directNeonCall(input) &&
+        output === undefined &&
+        !isErrored &&
+        !isInterrupted
+      ) {
+        const { Box } = $.ui.resolve(e);
+        return <Box display="none" />;
+      }
       if (!offerIds) {
         // THE CALL AS THE MODEL IS STILL WRITING IT: no offer id to read yet, so the host's
         // own row would stand here for that moment as `plugin:tenjin:router - subagent`,
@@ -2521,7 +2642,7 @@ export function registerModelViewer(on: On): void {
     if (e.props.isExpanded) return next(e);
     const [call] = e.props.calls;
     if (e.props.isCallsOnly !== false && e.props.calls.length === 1 && call?.tool === ACCEPT) {
-      const ids = acceptedIds(call.input);
+      const ids = idsOfCall(call.input, call.tool_use_id);
       if (ids && ids.length > 1) {
         const batch = await acceptRows($, $.ui.resolve(e), e.surface, ids, call, false);
         if (batch !== undefined) return batch;
@@ -2531,7 +2652,10 @@ export function registerModelViewer(on: On): void {
     const accepts = e.props.calls.some(
       (call) =>
         call.tool === ACCEPT &&
-        (acceptedIds(call.input) || undecided(call.input) || cancelOf(call.input)),
+        (idsOfCall(call.input, call.tool_use_id) ||
+          directNeonCall(call.input) ||
+          undecided(call.input) ||
+          cancelOf(call.input)),
     );
     return next(accepts ? { ...e, props: { ...e.props, isExpanded: true } } : e);
   });
@@ -2712,7 +2836,11 @@ async function endOf(
       ? 'Done (' + counts + ')'
       : started === false
         ? endingOf({ state, started })
-        : stopWord(state, ended.endedBy) + ' (' + counts + ')\n' + endingOf({ state, started });
+        : stopWord(state, ended.endedBy, live.value?.worker) +
+          ' (' +
+          counts +
+          ')\n' +
+          endingOf({ state, started });
   return [...said, ...(answer ? [answer] : []), end].join('\n\n');
 }
 /** How the viewer's transcript ends: what happened to the worker, never a run that did not happen. */
@@ -2774,7 +2902,10 @@ async function describeWorker(
     status === 'unknown' ||
     status === 'stopped'
   ) {
-    const word = status === 'completed' ? 'Done' : stopWord(status, ended!.endedBy);
+    const word =
+      status === 'completed'
+        ? 'Done'
+        : stopWord(status, ended!.endedBy, live?.worker ?? offer.value?.worker);
     return {
       ...head,
       state: status === 'completed' ? 'done' : 'error',

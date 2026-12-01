@@ -114,7 +114,12 @@ export async function sweepModelRecords(dataDir: string, now = Date.now()): Prom
     );
   }
 }
-type NewJob = Omit<ModelJob, 'id' | 'state' | 'expiresAt'>;
+type NewJob = Omit<ModelJob, 'id' | 'state' | 'expiresAt'> & {
+  /** An id the caller gives the job: taken only where no job uses it, whoever owns that job. */
+  givenId?: string;
+};
+/** The id a caller gave to a job is already used. */
+export class JobIdTaken extends Error {}
 /** A held call whose offer never ran to completion: its unchanged repeat keeps it native. */
 const REPEATABLE: readonly ModelJob['state'][] = ['offered', 'cancelled', 'unknown'];
 /** How long an offer can be accepted, and how long after a worker stopped its call repeats free. */
@@ -254,9 +259,18 @@ export class ModelJobStore {
           return old;
         throw new Error('This call id already names another unresolved delegation');
       }
+      if (
+        input.givenId !== undefined &&
+        (await lstat(this.path(input.givenId)).then(
+          () => true,
+          () => false,
+        ))
+      )
+        throw new JobIdTaken('That job id is already used');
+      const { givenId, ...fields } = input;
       const job: ModelJob = {
-        ...input,
-        id: randomUUID(),
+        ...fields,
+        id: givenId ?? randomUUID(),
         state,
         expiresAt: Date.now() + OFFER_MS,
       };

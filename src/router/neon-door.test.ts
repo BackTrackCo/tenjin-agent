@@ -473,6 +473,47 @@ it('takes no other operation beside it', async () => {
   expect(worker.run).not.toHaveBeenCalled();
 });
 
+// The plugin's hook gives a direct call its job id before the call runs, so the row shows from the
+// first frame. The id is taken only where no job uses it, whoever owns that job, with nothing started.
+it('runs a direct call under the id the plugin hook gave it, and refuses an id a job already uses', async () => {
+  const { call } = await door({});
+  worker.run.mockResolvedValue('Written.');
+  const given = '0b6f2f0e-7a5e-4c1f-8f0d-1d9a3e5c7b21';
+  expect(await call({ ...request, job_id: given })).toMatchObject({ status: 'completed' });
+  const [job] = worker.run.mock.calls[0]! as [{ id: string }];
+  expect(job.id).toBe(given);
+  // The same id again, now a used one: refused, and no second worker.
+  worker.run.mockClear();
+  expect(await call({ ...request, job_id: given })).toMatchObject({
+    action: 'refused',
+    charged: false,
+  });
+  expect(worker.run).not.toHaveBeenCalled();
+  // An id with no neon call is no operation.
+  expect(await call({ job_id: '1b6f2f0e-7a5e-4c1f-8f0d-1d9a3e5c7b21' })).toMatchObject({
+    action: 'refused',
+  });
+});
+
+it('refuses an id that names a job of another session, and reveals nothing of it', async () => {
+  const { call, session } = await door({});
+  const store = new ModelJobStore(dir);
+  const other = await store.offer({
+    sessionId: 'another-session',
+    turnId: 'turn',
+    callId: 'c',
+    task: 'PRIVATE PROMPT',
+    root: session.cwd,
+    native: { prompt: 'PRIVATE PROMPT' },
+    decision: { action: 'model' },
+    capAtomic: '1000000',
+  });
+  const reply = await call({ ...request, job_id: other.id });
+  expect(reply).toMatchObject({ action: 'refused', charged: false });
+  expect(JSON.stringify(reply)).not.toContain('PRIVATE PROMPT');
+  expect(worker.run).not.toHaveBeenCalled();
+});
+
 // The one sentence a teammate asked for, which the operator kept.
 it('describes the neon option in exactly one sentence', async () => {
   const { tools } = await door({}).then(async (d) => ({ tools: await d.listTools() }));

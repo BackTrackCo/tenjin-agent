@@ -9,7 +9,7 @@ import { qualifiedModelWorker } from './model-worker';
 import { z } from 'zod';
 import { mask } from '../lib/redact';
 import { buildPromptPacket } from './context';
-import { ModelJobStore, routingAuthorizedAtomic, type NoOffer } from './model-job';
+import { JobIdTaken, ModelJobStore, routingAuthorizedAtomic, type NoOffer } from './model-job';
 import {
   modelSettings,
   NEON_ROUTER_ORIGIN,
@@ -416,9 +416,13 @@ export class ModelHandoff {
     session: ModelSession,
     input: { prompt: string; description?: string; subagent_type?: string; effort?: string },
     signal?: AbortSignal,
+    /** The id the plugin's hook gave this call: taken only when no job uses it. */
+    jobId?: string,
   ): Promise<Record<string, unknown>> {
     const refuse = (reason: string) => ({ action: 'refused' as const, reason, charged: false });
     if (isModelWorkerProcess()) return refuse('A worker starts no other worker.');
+    if (jobId !== undefined && !z.uuid().safeParse(jobId).success)
+      return refuse('The job id is not well formed. Nothing was sent and nothing was charged.');
     const settings = await this.currentConsent(session.cwd, 'neon');
     if (!settings)
       return refuse('Tenjin is switched off here. Nothing was sent and nothing was charged.');
@@ -479,30 +483,38 @@ export class ModelHandoff {
       ...(input.description !== undefined ? { description: input.description } : {}),
       subagent_type: agentType,
     };
-    const job = await this.store.offer({
-      sessionId: session.sessionId,
-      turnId: session.turnId,
-      // A door call is no held call: its id is its own, so a repeat is a second job.
-      callId: `neon-${randomUUID()}`,
-      root: settings.root,
-      task: input.prompt,
-      native,
-      decision: {
-        action: 'model',
-        provider: 'neon',
-        model: terms.model,
-        routerOrigin: NEON_ROUTER_ORIGIN,
-        // The row's terms, saved: every call, revision and refund of this job uses these.
-        neonTerms: terms,
-        neonEffort: effort as NeonEffort,
-        // No routing call was paid: the job starts with nothing spent.
-        routingAuthorizedAtomic: '0',
-        maxOutputTokens: NEON_TURN_MAX_TOKENS,
-        claudePermissionMode: session.claudePermissionMode,
-        claudeWorkspace: worker.claudeWorkspace,
-      },
-      capAtomic: settings.maxJobAtomic.toString(),
-    });
+    const job = await this.store
+      .offer({
+        sessionId: session.sessionId,
+        turnId: session.turnId,
+        // A door call is no held call: its id is its own, so a repeat is a second job.
+        callId: `neon-${randomUUID()}`,
+        ...(jobId !== undefined ? { givenId: jobId } : {}),
+        root: settings.root,
+        task: input.prompt,
+        native,
+        decision: {
+          action: 'model',
+          provider: 'neon',
+          model: terms.model,
+          routerOrigin: NEON_ROUTER_ORIGIN,
+          // The row's terms, saved: every call, revision and refund of this job uses these.
+          neonTerms: terms,
+          neonEffort: effort as NeonEffort,
+          // No routing call was paid: the job starts with nothing spent.
+          routingAuthorizedAtomic: '0',
+          maxOutputTokens: NEON_TURN_MAX_TOKENS,
+          claudePermissionMode: session.claudePermissionMode,
+          claudeWorkspace: worker.claudeWorkspace,
+        },
+        capAtomic: settings.maxJobAtomic.toString(),
+      })
+      .catch((error: unknown) => {
+        if (error instanceof JobIdTaken) return null;
+        throw error;
+      });
+    if (job === null)
+      return refuse('That job id is already used. Nothing was sent and nothing was charged.');
     if (shortfall)
       return neonFirstCallApproval(
         this.options.dataDir,
