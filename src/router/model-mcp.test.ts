@@ -730,6 +730,8 @@ it('advertises read-only display activity and write-capable single and batch acc
     const tools = (await f.client.listTools()).tools;
     const activity = tools.find((tool) => tool.name === 'subagent_activity');
     expect(activity?.annotations?.readOnlyHint).toBe(true);
+    // One tool starts DeepSeek and Neon jobs, so no title names either.
+    expect(activity?.annotations?.title).toBe('Tenjin worker activity');
     expect(Object.keys(activity?.inputSchema.properties ?? {}).sort()).toEqual([
       'after',
       'follow',
@@ -739,6 +741,7 @@ it('advertises read-only display activity and write-capable single and batch acc
     const subagent = tools.find((tool) => tool.name === 'subagent');
     expect(subagent?.description).toContain('accept selected offers together with offer_ids');
     expect(subagent?.annotations?.readOnlyHint).toBe(false);
+    expect(subagent?.annotations?.title).toBe('Tenjin subagent');
     // No field carries a permission, a mode or an answer to a worker: a parent's text
     // reaches a worker only as its assignment or a held follow-up.
     expect(Object.keys(subagent?.inputSchema.properties ?? {}).sort()).toEqual([

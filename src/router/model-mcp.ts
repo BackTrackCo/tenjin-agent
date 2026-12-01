@@ -486,12 +486,12 @@ export function registerModelTool(
     server.registerTool(
       'subagent_activity',
       {
-        title: 'DeepSeek worker activity',
+        title: 'Tenjin worker activity',
         // Worded so the parent model has no reason to call it: it once polled a running
         // worker with it and read 75,000 characters of activity into its own context.
         description:
           "Called by the Tenjin plugin's own DeepSeek worker viewer, not by you. A worker's result arrives by itself, as the result of your `subagent` call or as that task's notification, so never check on a worker with this. Display only; it starts no work.",
-        annotations: { title: 'DeepSeek worker activity', readOnlyHint: true },
+        annotations: { title: 'Tenjin worker activity', readOnlyHint: true },
         inputSchema: {
           offer_id: z.string().uuid(),
           follow: z.boolean().optional(),
@@ -756,7 +756,7 @@ export function registerModelTool(
       title: 'Tenjin subagent',
       description:
         'Run or cancel a Tenjin DeepSeek subagent offer. Accept with offer_id, or accept selected offers together with offer_ids so the workers run in parallel. Cancel with cancel. Accepting the same offer again never starts a second worker or adds a charge: once its worker has ended, it returns the stored result in the same session. A held follow-up to a finished worker runs the same way, with no routing fee, on the budget that job has left. The offer carries consent and the parent routing policy. With neon, start a Neon subagent when the user or a skill they run requests it.',
-      annotations: { title: 'DeepSeek subagent', readOnlyHint: false },
+      annotations: { title: 'Tenjin subagent', readOnlyHint: false },
       _meta: { 'anthropic/alwaysLoad': true },
       inputSchema: subagentInput,
     },
@@ -1286,6 +1286,7 @@ export function registerModelTool(
                         .elicitInput(
                           workerPermissionForm(tool, input, ask, {
                             jobChoice: true,
+                            worker: workerNameOf(job.decision),
                           }),
                           { signal, timeout: PROMPT_WAIT_MS },
                         )

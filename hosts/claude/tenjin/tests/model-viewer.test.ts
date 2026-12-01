@@ -4045,3 +4045,102 @@ test('the held calls of a parallel Agent summary get a notice above the prompt o
   await batch('held_single');
   expect(await bandNow()).toEqual(gone);
 });
+
+// Failure caught on a live Neon job: its tool row read `DeepSeek(subagent) · starting`, its status
+// band read the DeepSeek model, and no subagent showed in the list at the bottom, because a Neon job
+// is no held Agent call (nothing remembered it) and every name was fixed to DeepSeek. The job's own
+// record now names it, lists it and draws it as a DeepSeek worker is, with no DeepSeek setting.
+test('an approved Neon job is named, drawn and listed as its own worker from the first frame', async ($, on) => {
+  const f = setup($, on);
+  f.files.set(DATA + '/config.json', JSON.stringify({ router: { subagents: false } }));
+  f.files.set(
+    `${DATA}/model-jobs/${OFFER}.json`,
+    JSON.stringify({
+      id: OFFER,
+      decision: { provider: 'neon', neonTerms: { label: 'Gemini 4 Neon' } },
+      native: {
+        prompt: 'Draft a short note.',
+        description: 'Draft a note',
+        subagent_type: 'Explore',
+      },
+    }),
+  );
+  let release: () => void = () => undefined;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  f.state.work = async () => {
+    await blocked;
+    return { result: 'only parent answer' };
+  };
+  // No held Agent call and no `remember`: the job came by `subagent({neon})` and was approved.
+  f.state.liveFile = false;
+  const running = $.tool.call({ tool: ACCEPT, offer_id: OFFER, tool_use_id: 'parent_accept' });
+  await f.clock.settle();
+  // The agent list holds a viewer for it, as for a DeepSeek worker.
+  expect(f.state.calls).toBe(1);
+  const accept = toolRow('parent_accept', ACCEPT, { offer_id: OFFER });
+  for (const surface of SURFACES) {
+    const row = await $.ui.mount({
+      plugin: 'tenjin',
+      surface,
+      component: 'ToolUse',
+      props: accept,
+    });
+    expect((await shownLines(row)).join('')).toBe('⏺Gemini 4 Neon(Draft a note) · starting · 0s');
+    await row.unmount();
+  }
+  release();
+  await running;
+});
+
+test('a running Neon job is listed with its own name in the status band', async ($, on) => {
+  const f = setup($, on);
+  f.files.set(DATA + '/config.json', JSON.stringify({ router: { subagents: false } }));
+  f.files.set(
+    `${DATA}/model-jobs/${OFFER}.json`,
+    JSON.stringify({
+      id: OFFER,
+      decision: { provider: 'neon', neonTerms: { label: 'Gemini 4 Neon' } },
+      native: {
+        prompt: 'Draft a short note.',
+        description: 'Draft a note',
+        subagent_type: 'Explore',
+      },
+    }),
+  );
+  f.state.work = async () => {
+    f.state.phase = 'completed';
+    return { result: 'only parent answer' };
+  };
+  const { running } = await startWithViewer($, f);
+  await f.clock.advance(1000);
+  expect(f.state.calls).toBe(1);
+  const ui = await $.ui.mount({
+    plugin: 'tenjin',
+    surface: 'terminal',
+    component: 'AbovePrompt',
+    props: band(),
+  });
+  expect((await shownLines(ui))[0]).toMatch(/^Gemini 4 Neon · /);
+  await ui.unmount();
+  await running;
+});
+
+test('a DeepSeek job keeps its names beside a Neon one', async ($, on) => {
+  const f = setup($, on);
+  f.state.work = async () => ({ result: 'only parent answer' });
+  await remember($);
+  f.state.liveFile = false;
+  const running = $.tool.call({ tool: ACCEPT, offer_id: OFFER, tool_use_id: 'parent_accept' });
+  await f.clock.settle();
+  const row = await $.ui.mount({
+    plugin: 'tenjin',
+    surface: SURFACES[0]!,
+    component: 'ToolUse',
+    props: toolRow('parent_accept', ACCEPT, { offer_id: OFFER }),
+  });
+  expect((await shownLines(row)).join('')).toMatch(/^⏺DeepSeek\(Read selected source\)/);
+  await row.unmount();
+  await running;
+});

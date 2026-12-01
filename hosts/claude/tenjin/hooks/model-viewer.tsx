@@ -11,6 +11,7 @@ import {
   subagentsEnabled as enabled,
   HELD_NOT_STARTED,
   HELD_WITH_OFFER,
+  parseJson,
   tenjinDataDir,
   textOf,
   withDelegatedHint,
@@ -418,6 +419,30 @@ async function progressPath($: Dollar, offerId: string): Promise<string | undefi
   const session = await $.session.id();
   return `${data}/progress/model-workers/${await hex(session)}-${await hex(offerId)}.json`;
 }
+/**
+ * A NEON JOB, READ FROM THE JOB'S OWN RECORD: its worker name (the label of the row it was started
+ * under) and the call it was made from. A Neon job comes by `subagent({neon})`, so no held Agent
+ * call told this module of it; undefined for a DeepSeek job, or a record that cannot be read.
+ */
+export async function neonJobOf(
+  $: Dollar,
+  offerId: string,
+): Promise<{ worker: string; native: Json } | undefined> {
+  try {
+    const data = await tenjinDataDir($);
+    if (!data || !UUID.test(offerId)) return undefined;
+    const job = record(parseJson(await $.fs.read(`${data}/model-jobs/${offerId}.json`)));
+    const decision = record(job?.decision);
+    if (decision?.provider !== 'neon') return undefined;
+    const label = record(decision.neonTerms)?.label;
+    return {
+      worker: short(label) ? clean(label, 64) || 'Neon writer' : 'Neon writer',
+      native: record(job?.native) ?? {},
+    };
+  } catch {
+    return undefined;
+  }
+}
 async function readAlias($: Dollar, nativeId: unknown): Promise<Alias | undefined> {
   if (!short(nativeId)) return;
   const a = record(await $.store.get(await aliasKey(nativeId)));
@@ -466,9 +491,11 @@ export async function rememberModelOffer(
   $: Dollar,
   offerId: string,
   nativeInput: Json,
+  /** A worker that is not DeepSeek, named by its row: no DeepSeek setting gates it. */
+  worker?: string,
 ): Promise<void> {
   try {
-    if (!UUID.test(offerId) || !(await enabled($))) return;
+    if (!UUID.test(offerId) || (worker === undefined && !(await enabled($)))) return;
     const profile = nativeInput.subagent_type ?? 'general-purpose';
     if (!profileOf(profile)) return;
     const priorSerial = await serial($);
@@ -508,6 +535,7 @@ export async function rememberModelOffer(
         {
           at: await $.clock.now(),
           state: 'offered',
+          ...(worker !== undefined ? { worker } : {}),
           // The host may hand the field over as the string "true" (2.1.327).
           ...(nativeInput.run_in_background === true || nativeInput.run_in_background === 'true'
             ? { background: true as const }
@@ -1746,7 +1774,16 @@ async function watchAccept(
       liveWorkers.delete(offerId);
     }
   };
-  if (await enabled($).catch(() => false)) {
+  // A Neon job is no held Agent call, so nothing remembered it: its own record names it, and it is
+  // listed and drawn as a DeepSeek worker is, with its own name and with no DeepSeek setting.
+  const neon = await neonJobOf($, offerId);
+  if (neon) {
+    const listed = (await $.state.get(STATE).catch(() => undefined))?.value?.records.some(
+      (r) => r.offerId === offerId,
+    );
+    if (!listed) await rememberModelOffer($, offerId, neon.native, neon.worker);
+  }
+  if (neon || (await enabled($).catch(() => false))) {
     // THE LIVE ROW comes first and stands alone: it reads the CLI's own activity
     // file, so it needs neither the viewer, nor its bookkeeping below, nor a
     // second call on this connection. Followed here before its record is written.
@@ -1759,6 +1796,7 @@ async function watchAccept(
         {
           offerId,
           title: known?.title ?? 'subagent',
+          ...(neon ? { worker: neon.worker } : {}),
           startedAt: await $.clock.now(),
           elapsedMs: 0,
           state: 'starting',
@@ -2136,7 +2174,15 @@ export function registerModelViewer(on: On): void {
       marked = true;
       guardViewer(e.agentId, e.turnId);
       const owned = await identify($, e.agentId, e.turnId);
-      if (!owned || !(await enabled($)) || (owned.item.turnId && owned.item.turnId !== e.turnId))
+      // A Neon job's viewer runs with no DeepSeek setting: its offer carries the worker's name.
+      const neonOwned =
+        owned !== undefined &&
+        (await $.state.get({ ...OFFERS, id: owned.item.offerId })).value?.worker !== undefined;
+      if (
+        !owned ||
+        !(neonOwned || (await enabled($))) ||
+        (owned.item.turnId && owned.item.turnId !== e.turnId)
+      )
         return yield* finish(
           e,
           'DeepSeek activity unavailable. Continue through the owned worker handle.',
@@ -2280,8 +2326,9 @@ export function registerModelViewer(on: On): void {
     // counts and spend. What the worker does is the transcript's to show, not
     // this band's. While it runs, only what has settled: never a reservation
     // that reads as a price.
+    const worker = (await $.state.get({ ...WORKERS, id: item.offerId })).value?.worker;
     const line = [
-      'DeepSeek V4.1 Flash 1017',
+      worker ?? 'DeepSeek V4.1 Flash 1017',
       displayState(item),
       a?.toolUses !== undefined ? toolUses(a.toolUses) : undefined,
       a?.tokens ? tokens(a.tokens) : undefined,
@@ -2530,6 +2577,8 @@ export function registerModelViewer(on: On): void {
       const finished = statuses.filter((status) => status === 'completed').length;
       const unconfirmed = statuses.filter((status) => !status || status === 'unknown').length;
       const other = moved.length - finished - unconfirmed;
+      const names = new Set(workers.map((worker) => worker?.worker ?? 'DeepSeek'));
+      const who = names.size === 1 ? [...names][0] : 'DeepSeek';
       const summary = [
         finished ? finished + ' finished' : undefined,
         other ? other + ' ended without completing' : undefined,
@@ -2538,11 +2587,11 @@ export function registerModelViewer(on: On): void {
         .filter(Boolean)
         .join(' · ');
       if (e.props.isExpanded)
-        return next({ ...e, props: { ...e.props, text: 'DeepSeek workers · ' + summary } });
+        return next({ ...e, props: { ...e.props, text: who + ' workers · ' + summary } });
       const { Box, Text } = $.ui.resolve(e);
       return (
         <Box marginTop={1}>
-          <Text dimColor>{'› Message from @DeepSeek (ctrl+o to expand)'}</Text>
+          <Text dimColor>{'› Message from @' + who + ' (ctrl+o to expand)'}</Text>
         </Box>
       );
     }
@@ -2550,8 +2599,10 @@ export function registerModelViewer(on: On): void {
       const live = (await $.state.get({ ...WORKERS, id: moved[0] })).value;
       if (!live) return next(e);
       const how = live.ended ?? (task?.status === 'completed' ? 'completed' : undefined);
+      const name = live.worker ?? 'DeepSeek';
       const text =
-        'DeepSeek "' +
+        name +
+        ' "' +
         live.title +
         '" ' +
         (how === 'completed'
@@ -2571,7 +2622,7 @@ export function registerModelViewer(on: On): void {
       const { Box, Text } = $.ui.resolve(e);
       return (
         <Box marginTop={1}>
-          <Text dimColor>{'› Message from @DeepSeek (ctrl+o to expand)'}</Text>
+          <Text dimColor>{'› Message from @' + name + ' (ctrl+o to expand)'}</Text>
         </Box>
       );
     }
@@ -2596,8 +2647,9 @@ export function registerModelViewer(on: On): void {
       ? (await $.state.get({ ...ASSIGNMENTS, id: item.offerId })).value
       : undefined;
     // After a restart the prompt is no longer held: say whose viewer this is.
+    const worker = (await $.state.get({ ...OFFERS, id: offerId })).value?.worker ?? 'DeepSeek';
     const text =
-      assignment || 'DeepSeek worker for: ' + description.replace(/^DeepSeek #\d+ · /, '');
+      assignment || worker + ' worker for: ' + description.replace(/^DeepSeek #\d+ · /, '');
     return next({ ...e, props: { ...e.props, text } });
   });
   // THE VIEWER'S ROW IN THE AGENT LIST reads as the worker's: `DeepSeek` where a native
@@ -2614,7 +2666,13 @@ export function registerModelViewer(on: On): void {
       live?.elapsedMs !== undefined ? duration(live.elapsedMs) : undefined,
     ].filter((part): part is string => part !== undefined);
     const task = clean(e.props.label.split('\n')[0] ?? '', 200) || clean(e.props.description, 200);
-    return next({ ...e, props: { ...e.props, body: ['DeepSeek ' + task, ...counts].join(' · ') } });
+    return next({
+      ...e,
+      props: {
+        ...e.props,
+        body: [(live?.worker ?? 'DeepSeek') + ' ' + task, ...counts].join(' · '),
+      },
+    });
   });
 }
 
@@ -2708,7 +2766,7 @@ async function describeWorker(
     known.value?.records.find((r) => r.offerId === offerId)?.title ??
     described ??
     'subagent';
-  const head = { name: 'DeepSeek', argument: title };
+  const head = { name: live?.worker ?? offer.value?.worker ?? 'DeepSeek', argument: title };
   const status = ended?.status;
   if (
     status === 'completed' ||
@@ -2867,11 +2925,13 @@ function workerGroup({ Box, Text }: Elements, rows: WorkerRow[], offerIds: strin
   const finished = rows.filter((row) => row.state === 'done').length;
   const running = rows.some((row) => row.state === 'running');
   const allFinished = finished === rows.length;
+  const names = new Set(rows.map((row) => row.name));
+  const who = names.size === 1 ? [...names][0] : 'DeepSeek';
   const summary = running
-    ? `Running ${rows.length} DeepSeek agents…`
+    ? `Running ${rows.length} ${who} agents…`
     : allFinished
-      ? `${rows.length} DeepSeek agents finished`
-      : `${finished} of ${rows.length} DeepSeek agents finished`;
+      ? `${rows.length} ${who} agents finished`
+      : `${finished} of ${rows.length} ${who} agents finished`;
   const dot = running ? { dimColor: true } : { color: allFinished ? 'success' : 'error' };
   return (
     <Box flexDirection="column" marginTop={1}>
