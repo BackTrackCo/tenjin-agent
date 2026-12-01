@@ -384,8 +384,8 @@ export type NeonTransportOptions = {
  * A SIDE REQUEST, as the worker's normalizer shapes it: no tools and no stream, such as the
  * auto-mode classifier's two requests (`model-messages.ts`). A worker's own turn offers tools.
  */
-export function isSideRequest(messages: Record<string, unknown>): boolean {
-  return messages.tools === undefined;
+export function isSideRequest(messages: Record<string, unknown>, streamed = false): boolean {
+  return messages.tools === undefined && !streamed;
 }
 
 /** Whether the job's payment channel pays a row of the same seller: what the channel is keyed by. */
@@ -538,11 +538,15 @@ export class NeonTransport {
     signal: AbortSignal,
     beforeSend?: () => Promise<void>,
     _observe?: unknown,
-    _stream?: unknown,
+    stream?: unknown,
   ): Promise<Record<string, unknown>> {
     signal.throwIfAborted();
     this.touched.add(job.id);
-    return inOrder(job.id, () => this.send(job, messages, signal, beforeSend));
+    // The worker passes a stream relay only for a request that asked for a stream (`model-worker.ts`:
+    // `relayEvent` is set when `raw.stream === true`), and none for the classifier's requests.
+    return inOrder(job.id, () =>
+      this.send(job, messages, signal, beforeSend, stream !== undefined),
+    );
   }
 
   /** Whether any of these jobs sent a voucher whose charge was never settled. */
@@ -570,6 +574,7 @@ export class NeonTransport {
     messages: Record<string, unknown>,
     signal: AbortSignal,
     beforeSend?: () => Promise<void>,
+    streamed = false,
   ): Promise<Record<string, unknown>> {
     const { dataDir, ctx } = this.options;
     const nothingSigned = (
@@ -609,7 +614,7 @@ export class NeonTransport {
     // job's channel can pay it; every other request, and a side request with no such row, goes to
     // the job's own model. `priced` is the terms of the model the request really goes to: the
     // channel, the refund and the deposit stay the job's own (same seller, same channel).
-    const side = isSideRequest(messages) ? await this.sideTerms(job, terms) : null;
+    const side = isSideRequest(messages, streamed) ? await this.sideTerms(job, terms) : null;
     const priced = side ?? terms;
     const effort = side ? NEON_CLASSIFIER_EFFORT : effortOfJob(job);
     // The body's size is the input estimate's basis; the output cap is stepped down to fit.
