@@ -730,6 +730,8 @@ it('advertises read-only display activity and write-capable single and batch acc
     const tools = (await f.client.listTools()).tools;
     const activity = tools.find((tool) => tool.name === 'subagent_activity');
     expect(activity?.annotations?.readOnlyHint).toBe(true);
+    // One tool starts DeepSeek and Neon jobs, so no title names either.
+    expect(activity?.annotations?.title).toBe('Tenjin worker activity');
     expect(Object.keys(activity?.inputSchema.properties ?? {}).sort()).toEqual([
       'after',
       'follow',
@@ -739,6 +741,7 @@ it('advertises read-only display activity and write-capable single and batch acc
     const subagent = tools.find((tool) => tool.name === 'subagent');
     expect(subagent?.description).toContain('accept selected offers together with offer_ids');
     expect(subagent?.annotations?.readOnlyHint).toBe(false);
+    expect(subagent?.annotations?.title).toBe('Tenjin subagent');
     // No field carries a permission, a mode or an answer to a worker: a parent's text
     // reaches a worker only as its assignment or a held follow-up.
     expect(Object.keys(subagent?.inputSchema.properties ?? {}).sort()).toEqual([
@@ -747,6 +750,9 @@ it('advertises read-only display activity and write-capable single and batch acc
       // The id of the session that closed, from the plugin alone: it ends that session's
       // background workers and nothing else.
       'end_session',
+      // The explicit Neon door: an assignment for a Neon writing worker, which carries no
+      // permission and needs the person's own Neon consent.
+      'neon',
       'offer_id',
       'offer_ids',
       // With cancel: a label for the job's record of who ended it, fixed values.
