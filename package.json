@@ -65,8 +65,8 @@
     "githooks": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.326",
-    "@anthropic-ai/sdk": "1.7.0",
+    "@anthropic-ai/claude-agent-sdk": "0.3.332",
+    "@anthropic-ai/sdk": "1.10.0",
     "@changesets/cli": "^3.0.3",
     "@clack/prompts": "^1.7.0",
     "@eslint/js": "^10",
@@ -84,7 +84,7 @@
     "eslint-config-prettier": "^10",
     "hash-wasm": "4.13.0",
     "lean-qr": "^2.7.4",
-    "ox": "1.8.9",
+    "ox": "1.8.21",
     "prettier": "^3",
     "tsup": "^9.0.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
