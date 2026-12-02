@@ -138,14 +138,6 @@ export const register: Register = (on) => {
   );
   on('classic.UserPromptSubmit', async ($, e, next) => ((await inWorker($)) ? {} : next(e)));
   registerModelViewer(on);
-  on('tool.describe', { tool: ['Agent', 'Task'] }, async ($, e, next) => {
-    const data = await tenjinDataDir($);
-    const router = data ? asRecord((await readJson($, `${data}/config.json`))?.router) : undefined;
-    if (router?.subagents !== true) return next(e);
-    return {
-      description: `${e.description}\n\nCopy complete assignments verbatim, including the final line, literal commands and output format. Add only missing known context. Preserve all binding details, actors and scope; never truncate. Add no model/routing advice. Compare the full assignment with the source before calling.`,
-    };
-  });
   on('tool.call', { tool: ['Agent', 'Task', 'SendMessage'] }, async ($, e, next) => {
     // THE PLUGIN'S OWN AGENT IS NOT THE PARENT'S CALL. The host raises this mod's start of
     // the worker's viewer agent as an Agent call too (seen live: a no-offer record,
@@ -170,22 +162,10 @@ export const register: Register = (on) => {
     if (translated.unavailable) return unavailable();
     if (e.tool === 'SendMessage' && !owned) return next(e);
     try {
-      const data = await tenjinDataDir($);
-      const router = data
-        ? asRecord((await readJson($, `${data}/config.json`))?.router)
-        : undefined;
-      // THE SUBAGENT SETTING ONLY DECIDES WHETHER A HELD CALL IS OFFERED FOR ROUTING. A follow-up
-      // to a worker already owned by this session is no routing: it goes to the handoff with the
-      // setting on or off, which refuses it for a DeepSeek worker without the setting and runs it
-      // for a Neon worker, which no setting gates.
-      if (
-        (router?.subagents !== true && !owned) ||
-        (await $.env.get('TENJIN_MODEL_WORKER')) === '1'
-      )
+      // New assignments run natively. The CLI checks follow-ups addressed to a Tenjin
+      // worker, and an owned handle must never fall through to a native tool.
+      if (!owned || (await $.env.get('TENJIN_MODEL_WORKER')) === '1')
         return owned ? unavailable() : next(e);
-      // A held call is never rewritten: the parent keeps it native by sending it
-      // again unchanged, and that repeat runs here as it was reviewed. The model
-      // request that made it tells that repeat from a second call of one response.
       const step = modelStep(e.agentId);
       const agent = e.agentId === undefined ? undefined : await callerOf($, e.agentId);
       const response = await $.tool.call({

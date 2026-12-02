@@ -8,7 +8,7 @@ import type {
 import { update } from 'claude-code';
 import {
   asRecord as record,
-  subagentsEnabled as enabled,
+  sessionHasJob as hasJob,
   HELD_NOT_STARTED,
   HELD_WITH_OFFER,
   parseJson,
@@ -525,7 +525,8 @@ export async function rememberModelOffer(
   worker?: string,
 ): Promise<void> {
   try {
-    if (!UUID.test(offerId) || (worker === undefined && !(await enabled($)))) return;
+    // A Neon worker is named by its row; its record, like a DeepSeek worker's, must be this session's.
+    if (!UUID.test(offerId) || !(await hasJob($, offerId))) return;
     const profile = nativeInput.subagent_type ?? 'general-purpose';
     if (!profileOf(profile)) return;
     const priorSerial = await serial($);
@@ -1809,7 +1810,7 @@ async function watchAccept(
     }
   };
   // A Neon job is no held Agent call, so nothing remembered it: its own record names it, and it is
-  // listed and drawn as a DeepSeek worker is, with its own name and with no DeepSeek setting.
+  // listed and drawn as a DeepSeek worker is, with its own name.
   const neon = await neonJobOf($, offerId);
   if (neon) {
     const listed = (await $.state.get(STATE).catch(() => undefined))?.value?.records.some(
@@ -1817,7 +1818,7 @@ async function watchAccept(
     );
     if (!listed) await rememberModelOffer($, offerId, neon.native, neon.worker);
   }
-  if (neon || (await enabled($).catch(() => false))) {
+  if (neon || (await hasJob($, offerId).catch(() => false))) {
     // THE LIVE ROW comes first and stands alone: it reads the CLI's own activity
     // file, so it needs neither the viewer, nor its bookkeeping below, nor a
     // second call on this connection. Followed here before its record is written.
@@ -2017,7 +2018,8 @@ export function registerModelViewer(on: On): void {
     // A module the host keeps across `/clear` serves the next session too.
     sessionEnding = false;
     try {
-      if (await enabled($)) await registerType($);
+      // A session that kept viewer records already has a job; a first job registers the type itself.
+      if (((await $.state.get(STATE)).value?.records.length ?? 0) > 0) await registerType($);
     } catch {
       /* Optional viewer. */
     }
@@ -2289,13 +2291,10 @@ export function registerModelViewer(on: On): void {
       marked = true;
       guardViewer(e.agentId, e.turnId);
       const owned = await identify($, e.agentId, e.turnId);
-      // A Neon job's viewer runs with no DeepSeek setting: its offer carries the worker's name.
-      const neonOwned =
-        owned !== undefined &&
-        (await $.state.get({ ...OFFERS, id: owned.item.offerId })).value?.worker !== undefined;
+      // A Neon job's viewer passes the same check: its record belongs to this session too.
       if (
         !owned ||
-        !(neonOwned || (await enabled($))) ||
+        !(await hasJob($, owned.item.offerId)) ||
         (owned.item.turnId && owned.item.turnId !== e.turnId)
       )
         return yield* finish(

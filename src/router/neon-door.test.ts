@@ -30,7 +30,7 @@ import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 
 import { registerModelTool } from './model-mcp';
 import { ModelJobStore } from './model-job';
-import { modelConsent } from './model-settings';
+import { modelConsent } from './saved-consent-test-utils';
 import { isNeonRevisionQuote, runNeonApprove } from './neon-approve';
 import { freshNeonRecord, neonRecordPath, readNeonRecord } from './neon-transport';
 import { ModelWorkerStopped } from './model-worker-control';
