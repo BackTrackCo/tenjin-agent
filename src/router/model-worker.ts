@@ -996,8 +996,6 @@ async function runQualifiedWorker(
     const parentScratchpads = parent.scratchpads.filter((scratchpad) =>
       parentFolders.includes(dirname(scratchpad)),
     );
-    // Skill and plugin folders: none on Windows, whose read rules are left as they were.
-    const scriptFolders = binary.windows ? [] : privatePaths.scripts;
     settingsFiles = privatePaths.readable;
     await refreshWalletSecrets(resolved.effective.env);
     // A GitHub token in the person's settings env reaches the worker's commands too.
@@ -1005,6 +1003,31 @@ async function runQualifiedWorker(
     const dropped = workspace.droppedDirectories;
     const otherTemps = await jobTempPatterns();
     const otherGithub = await workerGithubPatterns();
+    // Skill and plugin folders: none on Windows, whose read rules are left as they were. The
+    // folder a linked skill leads to is opened again in the sandbox by `allowRead`, which wins
+    // over `denyRead`: one that is, holds or lies in a folder the sandbox closes below (another
+    // session's or job's temp, another job's GitHub folder, a dropped directory) stays closed.
+    const sandboxClosed = [
+      ...dropped,
+      ...(temp?.shared ?? []),
+      ...(temp?.others ?? otherTemps),
+      ...(github?.others ?? otherGithub),
+    ];
+    const closedToSandbox = (path: string) =>
+      sandboxClosed.some((entry) => {
+        const star = entry.indexOf('*');
+        if (star < 0) return pathsOverlap(path, entry);
+        const prefix = entry.slice(0, star);
+        return path.startsWith(prefix) || prefix.startsWith(`${path}/`);
+      });
+    const scriptTargets = binary.windows
+      ? []
+      : privatePaths.scriptTargets.filter((target) => !closedToSandbox(target));
+    const scriptFolders = binary.windows
+      ? []
+      : privatePaths.scripts.filter(
+          (path) => !privatePaths.scriptTargets.includes(path) || scriptTargets.includes(path),
+        );
     if (!managedPolicyHolds({ resolved, disclosure }))
       throw new Error('Managed Claude worker policy changed; keep native');
     const startSettings = ({
@@ -1198,6 +1221,8 @@ async function runQualifiedWorker(
                       ...(temp ? [temp.directory] : []),
                       ...privatePaths.readable,
                       ...parentFolders,
+                      // The folder each linked skill or plugin leads to.
+                      ...scriptTargets,
                     ],
                     ...(github ? { allowWrite: [github.directory] } : {}),
                     denyRead: [
