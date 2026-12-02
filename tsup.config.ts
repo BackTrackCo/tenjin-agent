@@ -58,8 +58,8 @@ function writeMetafile(name: string): NonNullable<Options['esbuildPlugins']>[num
   };
 }
 
-// commander is CommonJS; bundled into ESM its internal require('events') would
-// hit esbuild's throwing `__require` shim. A real createRequire satisfies that
+// Bundled CommonJS dependencies still call require() for Node builtins, which in
+// ESM hits esbuild's throwing `__require` shim. A real createRequire satisfies that
 // shim's `typeof require` check. This banner lands on every chunk (esbuild
 // keeps it below the entry's hashbang, verified); on index.js it is an inert
 // node:module import that cannot crash old Node, so the version guard below it

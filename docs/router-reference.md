@@ -72,7 +72,7 @@ Each write merges under the config lock and answers with the changed rule, its s
 
 "Turn off all of Tenjin's tools" is `block --source tenjin`. The rules and automatic use are personal settings in the global config; `config set` cannot write them and a project file cannot carry them.
 
-The rules govern only what Tenjin picks on its own: its hook offers, the service it picks for a `{query}`, and a DeepSeek worker's Exa searches and page reads ([DeepSeek subagents](./subagents.md#charges-and-limits)). A tool the agent asks for by name (`{browse}`, `{tool}`, `{tool, query}`, a spec by its id) runs whatever they say, and when they leave nothing to pick, the answer is the ordinary `native` one, with nothing said about them.
+The rules govern what Tenjin picks for hook offers and for queries sent to the request tool. A tool the agent asks for by name (`{browse}`, `{tool}`, `{tool, query}`, a spec by its id) runs whatever they say, and when they leave nothing to pick, the answer is the ordinary `native` one, with nothing said about them.
 
 ### Values
 
@@ -125,7 +125,7 @@ The balance lookup takes at most two seconds, inside the call's own deadline. Wi
 
 A deposit meets your automatic limits (per-call limit, daily budget, creator allowlist) before it is signed, and counts against automatic spending once. Fees drawn from it do not consume the daily budget again. Each fee still obeys the per-payment policy and creator allowlist; a zero daily budget stops automatic fees even from an already-funded balance. A deposit counts from the moment it is sent. An answered 4xx or 5xx response releases it, because the server settles nothing on those. An unanswered request does not release it or prove that no money moved. Unused routing funds stay yours and pay later routing fees, never provider calls.
 
-`tenjin status --json` keeps both the routing credit and lifetime cost; the terminal status stays with Balance, Today, Subagents, Accounts and Settings. `tenjin balance` shows the cost beside the funds set aside. This lifetime cost is the deposits sent less the credit they still hold, a local estimate from the routing channel files with no extra network read; it is separate from the rolling daily spend in Today. Offers show no fee, so this is where the cost appears. An install that did not approve limits on these terms is told them once, on its first routing call after the update, in the hook's message or the request tool's result. The notice is shared between them; browsing, inspection and selected-tool calls neither show nor consume it. No spend limit changes. A free answer does not clear a wallet warning. A completed signed routing payment clears it once with “Paid routing is working again.”; that message does not claim new funds were added.
+`tenjin status --json` keeps both the routing credit and lifetime cost; the terminal status stays with Balance, Today, Accounts and Settings. `tenjin balance` shows the cost beside the funds set aside. This lifetime cost is the deposits sent less the credit they still hold, a local estimate from the routing channel files with no extra network read; it is separate from the rolling daily spend in Today. Offers show no fee, so this is where the cost appears. An install that did not approve limits on these terms is told them once, on its first routing call after the update, in the hook's message or the request tool's result. The notice is shared between them; browsing, inspection and selected-tool calls neither show nor consume it. No spend limit changes. A free answer does not clear a wallet warning. A completed signed routing payment clears it once with “Paid routing is working again.”; that message does not claim new funds were added.
 
 The facilitator checks the wallet's funds when it verifies the deposit. If it answers that the wallet holds less, that call gets no route, the wallet is reported as too low, and Tenjin does not retry.
 
@@ -210,11 +210,11 @@ The guide's [sharing section](./agent-permissions.md#what-the-hooks-send) descri
 
 Claude Code's plugin registers the `router` MCP server and exec-form hooks against Tenjin's verified runtime. Native searches/fetches, prompts, delegated tasks and your answers to the agent's questions can trigger suggestions. The agent's questions themselves are not routed, so Tenjin never stops one from being asked. A redirect applies at most once per same native call per agent in its retry window, so retrying with native tools is possible. Free docs notes do not block a native search. Session startup records plugin presence; a real prompt/tool call establishes activity in the chat.
 
-The plugin permits its request tool and denies model use of its internal hook tool. It does not authorize other shell commands. Its optional visual mod reads existing state/results to draw tool rows; it does not grant permissions or change prompts/config. Expanded output remains the host's detailed tool record.
+The plugin permits its request tool and denies model use of its internal hook tool. It does not authorize other shell commands. Its optional visual mod reads existing state/results to draw tool rows; it does not grant permissions or change prompts/config. Expanded output remains the host's detailed tool record. See [subagent jobs](./subagents.md) for cancellation and stored results.
 
 Without a runnable Claude binary, a source-compatible folder installation can register the same plugin. Existing settings-based installations remain until the plugin has actually loaded; removing only Tenjin's exact owned entries preserves unrelated hooks and settings. This migration requires a new session, rather than loading old and new servers together.
 
-Codex uses its own plugin and trust APIs. Three MCP hook legs route the prompt and before/after web calls. Other hooks deny model use of the internal tool and permit the request tool under local spend controls. Trust is read back from Codex; Tenjin neither invents trust hashes nor enables unrelated hooks. User-disabled hooks remain disabled. An old host incapable of MCP hook calls keeps its earlier plugin and receives an upgrade instruction. Codex has no DeepSeek subagent: its own subagents run natively, with no offer and no fee.
+Codex uses its own plugin and trust APIs. Three MCP hook legs route the prompt and before/after web calls. Other hooks deny model use of the internal tool and permit the request tool under local spend controls. Trust is read back from Codex; Tenjin neither invents trust hashes nor enables unrelated hooks. User-disabled hooks remain disabled. An old host incapable of MCP hook calls keeps its earlier plugin and receives an upgrade instruction.
 
 The request executor is shared, but host facilities differ: Codex currently lacks the special over-limit approval tool. Turning off its request-allow hook restores the host's approval behavior and can cause refusal under `approval_policy = "never"`. A denied web search can be retried natively. Plugin checks, current-session observations and payment readiness are separate diagnostics.
 
@@ -226,11 +226,6 @@ The encrypted wallet and credential metadata remain outside the runtime. Decrypt
 
 Update verifies npm provenance, tarball integrity and the pinned Node before activating a build. Existing sessions retain their old process until restarted; the previous runtime remains while referenced. Uninstall removes owned integrations and the shared runtime only after no installation remains, while keeping the wallet, ledger and configuration. Maintainer release procedures live in [RELEASING.md](https://github.com/BackTrackCo/tenjin-agent/blob/main/RELEASING.md).
 
-## DeepSeek subagents
-
-DeepSeek subagents are off by default. `tenjin config subagents on` turns them on, `off` turns them off, and a bare `tenjin config subagents` prints the state, the scope and the cap.
-See [DeepSeek subagents](./subagents.md) for setup, sharing, fees, cancellation, continuation and host limits.
-
-Model routing and inference use separate channels from tool routing. Each paid invocation has a 360-second client deadline and a 300-second server upstream deadline; receipt recovery remains bounded and never buys a replacement inference.
+## Worker refunds
 
 On a router with worker channel refunds enabled, `tenjin balance` shows the number of pending Claude worker refunds and the USDC confirmed returned to this wallet. `tenjin status --json` and `tenjin balance --json` report these local records under `modelInferenceRefunds`. A refund still pending at a router you configured earlier is listed with that router's address (`pendingElsewhere` in JSON) and is retried only while that router is the configured one, since a refund request carries a wallet proof. Deposits count toward the existing automatic spend limits as they are sent, and a confirmed refund comes off the daily budget's count again; a pending one stays counted.

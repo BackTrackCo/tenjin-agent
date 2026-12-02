@@ -17,6 +17,16 @@ it('shows the command and why it asks instead of the raw tool input JSON', () =>
   expect(form.requestedSchema.properties.decision.enum).toEqual(['once', 'job', 'deny']);
 });
 
+// Failure caught on a live Neon job: the worker's permission form read "DeepSeek worker request".
+it('names the worker that asks: DeepSeek as before, a Neon job by its own label', () => {
+  const deepseek = workerPermissionForm('Bash', { command: 'ls' });
+  expect(deepseek.message).toContain('DeepSeek worker wants to use Bash');
+  expect(deepseek.requestedSchema.properties.decision.title).toBe('DeepSeek worker request');
+  const neon = workerPermissionForm('Bash', { command: 'ls' }, {}, { worker: 'Gemini 4 Neon' });
+  expect(neon.message).toContain('Gemini 4 Neon worker wants to use Bash');
+  expect(neon.requestedSchema.properties.decision.title).toBe('Gemini 4 Neon worker request');
+});
+
 it('offers no job-wide allow where the host keeps none', () => {
   const form = workerPermissionForm('Bash', { command: 'ls' }, {}, { jobChoice: false });
   expect(form.requestedSchema.properties.decision.enum).toEqual(['once', 'deny']);

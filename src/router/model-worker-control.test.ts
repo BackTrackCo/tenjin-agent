@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ModelCallFailed,
   modelCallStop,
+  retryableModelCall,
   ModelWorkerStopped,
   timedOut,
+  unsentCall,
   WorkerRepeatReminder,
   withModelRetry,
   WORKER_ENDS,
@@ -194,6 +196,25 @@ it('turns a failed model call into a stop of fixed codes, and leaves every other
   expect(workerStop(modelCallStop(failed))).not.toHaveProperty('message');
   const other = new Error('Model consent revoked or origin changed');
   expect(modelCallStop(other)).toBe(other);
+});
+
+// Failure caught by a live run: a refusal by the spend limits, before anything was sent, ended the
+// job as `model_call_failed` ("returned no result; that call stays reserved") after six identical
+// tries. It is a budget stop, never tried again, and says that nothing was sent, charged or held.
+it('ends a call the limits refused before it was sent as a budget stop, without a retry, and says nothing was sent', () => {
+  const refused = new ModelCallFailed(
+    'The Neon call was not sent to its seller: Your spend limits admit a deposit of $0.0793 at most, and this call needs a channel deposit of at least $0.3229',
+    { cause: 'budget', uncharged: true },
+  );
+  expect(retryableModelCall(refused)).toBe(false);
+  const stopped = modelCallStop(refused);
+  expect(workerStop(stopped)).toEqual({ kind: 'harness_limit', reason: 'budget_guard' });
+  expect(unsentCall(stopped)).toBe(
+    'Your spend limits admit a deposit of $0.0793 at most, and this call needs a channel deposit of at least $0.3229. Nothing was sent, nothing was charged and nothing is reserved.',
+  );
+  // A failure that may have been charged says nothing of the kind.
+  expect(unsentCall(modelCallStop(new ModelCallFailed('x', { cause: 'failed' })))).toBeUndefined();
+  expect(unsentCall(new Error('x'))).toBeUndefined();
 });
 
 it("tells a timer's abort from another failure, also as a cause", () => {
