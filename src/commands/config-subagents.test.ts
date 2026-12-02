@@ -59,9 +59,16 @@ it('records explicit accepted-worker instruction consent while preserving wallet
   expect(JSON.stringify(result.data)).toContain(
     'A Claude worker may read and write in every named directory',
   );
-  // Review of b7974566: the text said the worker can read the skills and plugins under
-  // ~/.claude. Claude Code loads them as instructions; the worker's file tools do not.
-  expect(JSON.stringify(result.data)).toContain('file tools and commands do not read those files');
+  // Review of 40b8c1bc: the worker now reads the files of the skills and plugins under ~/.claude
+  // (linked skill folders too) and the parent session's temp folder, and its consent text said
+  // its file tools and commands do not read those files.
+  expect(JSON.stringify(result.data)).not.toContain('do not read those files');
+  expect(JSON.stringify(result.data)).toContain(
+    'the files of your skills and installed plugins, also a skill’s folder that is a link to elsewhere',
+  );
+  expect(JSON.stringify(result.data)).toContain(
+    'the parent session’s own temp folder, its scratchpad and its commands’ output included, and writes in that scratchpad',
+  );
   expect(JSON.stringify(result.data)).not.toContain(
     'it can read the skills, plugins, agents, commands and rules under ~/.claude',
   );

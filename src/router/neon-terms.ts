@@ -5,8 +5,14 @@ import { INFERENCE_ACCEPT, requestToolSpec, type DecisionDeps, type OfferSpec } 
 /**
  * THE TERMS OF THE NEON WORKER'S SELLER, all of them from the Tenjin router's provider row. The
  * CLI names no seller, URL, payee, model or price: the door reads the row through the router's
- * free `{tool}` lookup, keeps these terms with the job, and every call and every refund of that
- * job uses the saved terms, so a later change of the row never moves a running job's money.
+ * free `{tool}` lookup and keeps these terms with the job. Every payment, channel, deposit and
+ * refund of that job uses the saved terms, and so does the price and model of every call but one
+ * kind: a side request (the auto-mode classifier's) is priced by the classifier's row, which the
+ * worker looks up once per job at its first side request and keeps in memory for that job, and
+ * uses only where its seller, URL, payee, network, asset, scheme and wire are the saved terms'
+ * own. A later change of the job's row never moves a running job's money; a change of the
+ * classifier's row before a job's first side request sets that job's classifier price. Each call
+ * is still quoted by the seller and held to the limits before anything is signed.
  * This file is the one place that reads the row's wire fields.
  */
 const atomic = z.string().regex(/^\d{1,30}$/);
