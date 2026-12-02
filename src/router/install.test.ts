@@ -1778,6 +1778,14 @@ describe('tenjin install --fund', () => {
     ]);
   });
 
+  // `--fund` is not the person's answer to the spend question: only `--yes` or the limit flags are.
+  it('without --yes writes no limit and leaves the terms to the first routing call', async () => {
+    await runRouterInstall({ fundUsd: '7' }, ctx(), deps({ env: HARNESS_ENV }));
+    expect(await loadRawConfig(data)).toEqual({});
+    const { termsNotice } = await import('./terms-notice');
+    expect(await termsNotice(data)).not.toBeNull();
+  });
+
   it('in a terminal, asks the limits question as a plain install does and offers the named amount', async () => {
     const promptLimits = vi.fn(async () => 'approve' as const);
     const result = await runRouterInstall(

@@ -39,12 +39,10 @@ export function registerCore(reg: Registration): void {
       `
 Examples:
   $ tenjin install
-  $ tenjin install --yes --fund 5
+  $ tenjin install --fund 5
   $ tenjin install --project
   $ tenjin install --yes
   $ tenjin install --max-auto-spend 0.50 --session-budget 10
-
-A skill's agent runs \`tenjin install --yes --fund <usd>\` with the amount the person chose to add.
 
 The daily budget is shared across chats. Its spending counter resets 24 hours after its window starts;
 opening a new chat does not reset it. The per-call limit bounds each call, and the wallet balance is
