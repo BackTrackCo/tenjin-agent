@@ -10,6 +10,7 @@ import {
   MAX_INPUT_BYTES,
   unmetRequires,
   type DecisionDeps,
+  type DecisionOutcome,
   type OperationRow,
   type ToolSpec,
 } from './decision';
@@ -24,13 +25,14 @@ import type { WireSettings } from './settings-wire';
 import { requestRunOnce, requestOperationRead } from './operation-request';
 import {
   closeRun,
+  forgetOperationRead,
   readRun,
   readOperationKept,
   readOffer,
   storeRun,
   storeOperationRead,
 } from './operation-store';
-import type { RunDecision, Operation } from './operation-wire';
+import type { RunDecision, Operation, RunResponse } from './operation-wire';
 import {
   costLines,
   fail,
@@ -193,7 +195,16 @@ export async function runOperationForm(
   let read: { operation: Operation } | { legacy: true } | { refused: RequestToolResult };
   if (bazaar !== undefined && bazaar.operation !== null) read = { operation: bazaar.operation };
   else read = await readOperation(operation, deps, env, settings);
-  if ('legacy' in read) return LEGACY_ROUTER;
+  // Only a named operation has an old `{tool}` read to fall back to. An offer's id
+  // would name the same kept offer again, and read the same operation again.
+  if ('legacy' in read) {
+    if (args.operation !== undefined) return LEGACY_ROUTER;
+    return fail(
+      'failed',
+      'The router no longer runs operations, so this offer cannot run. Nothing was sent or paid.',
+      { nextStep: 'Call request({query}) for a new offer, or use your own tools.' },
+    );
+  }
   if ('refused' in read) return read.refused;
   if (args.input === undefined) return showOperation(read.operation);
   const serialized = JSON.stringify(args.input);
@@ -570,7 +581,7 @@ export async function runOperation(
   // service reply, and a paid job's resume.
   const run = randomUUID();
   const host = hostOfInput(operation, call.input);
-  const route = deps.route?.(settings.baseUrl, caps.fee);
+  const route = deps.route?.(settings.baseUrl, caps.fee, feeSlot.approved);
   const asked = await requestRunOnce(
     {
       operation: call.operation,
@@ -582,44 +593,16 @@ export async function runOperation(
     },
     { ...decisionDeps, ...(route !== undefined ? { route } : {}) },
   );
-  if (asked.status === 'skipped') {
-    await footer.done('native');
-    // A reason that lasts (money, the wallet, a limit, the fee's price) is the
-    // user's to hear once; a busy channel, a slow unlock or a top-up still on
-    // its way is not.
-    const lasting = unpaidSentence(asked.why, 'agent', asked.quotedAtomic);
-    return fail(
-      'native',
-      asked.why === DEADLINE_AFTER_PAYMENT_SENT
-        ? 'A routing payment went out, and this call ran out of time before its answer. `tenjin mcp` lets it finish so it is recorded; no service was paid.'
-        : `${lasting ?? 'Tenjin could not pay the routing fee in time for this run (another routing payment was in progress, the wallet was still unlocking, or its balance could not be read); the next call usually works.'} Nothing was routed and no service was paid.`,
-      {
-        nextStep:
-          lasting !== null
-            ? 'Tell the user this once, and use your own tools for now.'
-            : 'Use your own tools for this one.',
-      },
-    );
-  }
-  if (asked.status === 'failed') {
-    await footer.done('failed');
-    return fail('failed', asked.reason, {
-      ...(asked.errorCode !== undefined ? { errorCode: asked.errorCode } : {}),
-    });
-  }
-  const served = asked.decision.decision;
-  const settingsHash = asked.decision.settingsHash;
-  if (served.action === 'native' || served.action === 'needs_input') {
-    await footer.done(served.action);
-    return fail(served.action, served.reason ?? 'The router did not run this operation.', {
-      diagnostics: served.diagnostics,
-      ...(asked.decision.note !== undefined ? { note: asked.decision.note } : {}),
-    });
-  }
-  if (served.action === 'no_run') {
-    await footer.done('native');
-    return noRun(served.code, served.reason, operation.label);
-  }
+  const answered = await runAnswer(
+    asked,
+    'this run',
+    operation.label,
+    [call.operation],
+    deps,
+    footer,
+  );
+  if ('stop' in answered) return answered.stop;
+  const { served, settingsHash, resent } = answered;
   if (served.action === 'run_set') {
     await footer.done('failed');
     return fail(
@@ -635,7 +618,7 @@ export async function runOperation(
     );
   }
   const answer = served;
-  const feePaid = recordRunFee(feeSlot, served.routingFeeAtomic, asked.resent);
+  const feePaid = recordRunFee(feeSlot, served.routingFeeAtomic, resent);
   await storeRun(dataDir, {
     answer: served,
     ...(settingsHash !== undefined ? { settingsHash } : {}),
@@ -662,6 +645,84 @@ export async function runOperation(
   // A DELIVERED RUN IS CLOSED: nothing serves it to a later call.
   if (attempt.delivered) await closeRun(dataDir, answer.run);
   return attempt.result;
+}
+
+/** A run answer that names a service: one run, or a set of them. */
+type Served = Extract<RunResponse['decision'], { action: 'run' | 'run_set' }>;
+
+/**
+ * THE STOPS OF A RUN ANSWER, BEFORE ANY SERVICE, in one place for a run and a
+ * set: the fee not paid (`skipped`), no answer (`failed`), the router's refusal
+ * with its note, and `no_run`. A routing payment that went out with no answer
+ * says so, and is marked `routingPaymentSent`, so `tenjin request` exits as a
+ * payment failure. Otherwise the answer that names a service.
+ */
+async function runAnswer(
+  asked: DecisionOutcome<RunResponse> & { resent?: true },
+  noun: 'this run' | 'this set of runs',
+  label: string,
+  operations: readonly string[],
+  deps: RequestToolDeps,
+  footer: LookupFooter,
+): Promise<
+  | { stop: RequestToolResult }
+  | { served: Served; settingsHash: string | undefined; resent: boolean }
+> {
+  if (asked.status === 'skipped') {
+    await footer.done('native');
+    if (asked.why === DEADLINE_AFTER_PAYMENT_SENT) {
+      const sent = fail(
+        'native',
+        'A routing payment went out, and this call ran out of time before its answer. `tenjin mcp` lets it finish so it is recorded; no service was paid.',
+        { nextStep: 'Use your own tools for this one.' },
+      );
+      return { stop: { ...sent, envelope: { ...sent.envelope, routingPaymentSent: true } } };
+    }
+    // A reason that lasts (money, the wallet, a limit, the fee's price) is the
+    // user's to hear once; a busy channel, a slow unlock or a top-up still on
+    // its way is not.
+    const lasting = unpaidSentence(asked.why, 'agent', asked.quotedAtomic);
+    return {
+      stop: fail(
+        'native',
+        `${lasting ?? `Tenjin could not pay the routing fee in time for ${noun} (another routing payment was in progress, the wallet was still unlocking, or its balance could not be read); the next call usually works.`} Nothing was routed and no service was paid.`,
+        {
+          nextStep:
+            lasting !== null
+              ? 'Tell the user this once, and use your own tools for now.'
+              : 'Use your own tools for this one.',
+        },
+      ),
+    };
+  }
+  if (asked.status === 'failed') {
+    await footer.done('failed');
+    return {
+      stop: fail('failed', asked.reason, {
+        ...(asked.errorCode !== undefined ? { errorCode: asked.errorCode } : {}),
+      }),
+    };
+  }
+  const served = asked.decision.decision;
+  if (served.action === 'native' || served.action === 'needs_input') {
+    await footer.done(served.action);
+    return {
+      stop: fail(served.action, served.reason ?? 'The router did not run this operation.', {
+        diagnostics: served.diagnostics,
+        ...(asked.decision.note !== undefined ? { note: asked.decision.note } : {}),
+      }),
+    };
+  }
+  if (served.action === 'no_run') {
+    await footer.done('native');
+    // A RUN OVER ITS CAPS was quoted from a read that is now stale: the next
+    // read asks the router for the current price.
+    if (served.code === 'over_caps') {
+      for (const operation of operations) await forgetOperationRead(deps.ctx.dataDir, operation);
+    }
+    return { stop: noRun(served.code, served.reason, label) };
+  }
+  return { served, settingsHash: asked.decision.settingsHash, resent: asked.resent === true };
 }
 
 function recordRunFee(slot: PlanSlot, feeAtomic: string, resent: boolean | undefined): bigint {
@@ -879,7 +940,10 @@ async function attemptService(
     const { refused } = prepared;
     if (refused.envelope['status'] !== 'needs_input') return stopped(refused);
     // THE SERVICE'S CURRENT FIELDS: the fee of this run is paid, nothing is sent
-    // to the service, and the next call starts a new run.
+    // to the service, and the next call starts a new run. The kept read holds
+    // the old fields, so it goes: the next call checks the input against a
+    // fresh read, not against the fields this answer replaced.
+    await forgetOperationRead(deps.ctx.dataDir, operation.id);
     const fields = serviceFields(spec);
     const reason = `The input does not fit the service now behind ${operation.label}: ${String(refused.envelope['reason'] ?? '').replace(/^The input does not fit [^:]*: /, '')}`;
     const result = fail('needs_input', reason, {
@@ -1113,8 +1177,6 @@ export async function retryOperation(
     await footer.done('failed');
     return fail('failed', 'The quote holds no service payment, so nothing was paid.');
   }
-  const settings = await resolveContextSettings(deps.ctx);
-  void settings;
   const read = await readOperationKept(dataDir, call.operation);
   const operation: Operation =
     read?.operation ??
@@ -1300,7 +1362,7 @@ export async function runOperationSet(
     ...(deps.harness !== undefined ? { harness: deps.harness } : {}),
   };
   const run = randomUUID();
-  const route = deps.route?.(settings.baseUrl, caps.fee);
+  const route = deps.route?.(settings.baseUrl, caps.fee, feeSlot.approved);
   const asked = await requestRunOnce(
     {
       operation: call.operation,
@@ -1311,38 +1373,16 @@ export async function runOperationSet(
     },
     { ...decisionDeps, ...(route !== undefined ? { route } : {}) },
   );
-  if (asked.status === 'skipped') {
-    await footer.done('native');
-    const lasting = unpaidSentence(asked.why, 'agent', asked.quotedAtomic);
-    return fail(
-      'native',
-      `${lasting ?? 'Tenjin could not pay the routing fee in time for this set of runs.'} Nothing was routed and no service was paid.`,
-      {
-        nextStep:
-          lasting !== null
-            ? 'Tell the user this once, and use your own tools for now.'
-            : 'Use your own tools for this one.',
-      },
-    );
-  }
-  if (asked.status === 'failed') {
-    await footer.done('failed');
-    return fail('failed', asked.reason, {
-      ...(asked.errorCode !== undefined ? { errorCode: asked.errorCode } : {}),
-    });
-  }
-  const served = asked.decision.decision;
-  const settingsHash = asked.decision.settingsHash;
-  if (served.action === 'native' || served.action === 'needs_input') {
-    await footer.done(served.action);
-    return fail(served.action, served.reason ?? 'The router did not run this operation.', {
-      diagnostics: served.diagnostics,
-    });
-  }
-  if (served.action === 'no_run') {
-    await footer.done('native');
-    return noRun(served.code, served.reason, call.label);
-  }
+  const answered = await runAnswer(
+    asked,
+    'this set of runs',
+    call.label,
+    [...new Set(wanted.map(({ operation }) => operation))],
+    deps,
+    footer,
+  );
+  if ('stop' in answered) return answered.stop;
+  const { served, settingsHash, resent } = answered;
   if (served.action !== 'run_set' || served.run !== run || served.calls.length > members.length) {
     await footer.done('failed');
     return fail(
@@ -1350,7 +1390,7 @@ export async function runOperationSet(
       'The router answered something other than the set asked for, so nothing was paid to a service.',
     );
   }
-  const feePaid = recordRunFee(feeSlot, served.routingFeeAtomic, asked.resent);
+  const feePaid = recordRunFee(feeSlot, served.routingFeeAtomic, resent);
   const results: { key?: string; label: string; result: RequestToolResult; maybePaid: boolean }[] =
     [];
   for (const [index, member] of served.calls.entries()) {

@@ -346,8 +346,14 @@ function deps(
   stub: Stub,
   over: Partial<RequestToolDeps> = {},
   route?: (send: DecisionRoute['send']) => DecisionRoute['send'],
-): RequestToolDeps & { routed: { sent: number; limits: (bigint | undefined)[] } } {
-  const routed = { sent: 0, limits: [] as (bigint | undefined)[] };
+): RequestToolDeps & {
+  routed: { sent: number; limits: (bigint | undefined)[]; approved: (boolean | undefined)[] };
+} {
+  const routed = {
+    sent: 0,
+    limits: [] as (bigint | undefined)[],
+    approved: [] as (boolean | undefined)[],
+  };
   const open = resolveSpendAuthorizer(ctx(), {
     maxAutoSpendAtomic: 250_000n,
     sessionBudgetAtomic: 5_000_000n,
@@ -378,8 +384,9 @@ function deps(
       authorizer,
       destination: { resolveHostname: async () => [{ address: '93.184.216.34', family: 4 }] },
     },
-    route: (_baseUrl: string, limit?: bigint) => {
+    route: (_baseUrl: string, limit?: bigint, approved?: boolean) => {
       routed.limits.push(limit);
+      routed.approved.push(approved);
       const send: DecisionRoute['send'] = async (url, options) => {
         routed.sent += 1;
         return httpRequest(url, { ...options, fetchImpl: stub.fetch });
@@ -491,8 +498,10 @@ describe("the input is checked against the run answer's own spec", () => {
     expect(stub.serviceRequests()).toBe(0);
     expect(stub.feePayments).toBe(1);
     for (const name of NAMES) expect(textOf(stopped)).not.toContain(name);
-    // The next call, with the new fields, is a new run: a second fee.
-    await storeOperationRead(dir, { ...OPERATION, input: changed.input } as never, undefined);
+    // The next call, with the new fields, is a new run: a second fee. The stop
+    // dropped the kept read, so the new fields are checked against the
+    // router's current read, not the one this answer replaced.
+    stub.answer.operationsById = { [OP]: { ...OPERATION, input: changed.input } };
     const again = await runRequestTool({ operation: OP, input: { handle: 'ana' } }, d);
     expect(again.envelope).toMatchObject({ status: 'fulfilled' });
     expect(stub.feePayments).toBe(2);
@@ -569,6 +578,34 @@ describe('one quote for both payments', () => {
     expect(ran.envelope).toMatchObject({ status: 'fulfilled' });
     expect(stub.feePayments).toBe(1);
     expect(stub.signatures.get(SERVICE_A)).toBe(1);
+    // The payer hears that the fee is in the quote the person approved.
+    expect(d.routed.approved).toEqual([true]);
+  });
+
+  it('tells the payer an automatic run fee is not approved', async () => {
+    const stub = new Stub({ lead: SPEC_A() }, [A]);
+    const d = deps(stub);
+    await runRequestTool({ operation: OP, input: INPUT }, d);
+    expect(d.routed.approved).toEqual([false]);
+  });
+});
+
+describe('a run over its caps', () => {
+  it('drops the kept read, so the read its next step names shows the current price', async () => {
+    const stub = new Stub({ lead: SPEC_A(), noRun: 'over_caps' }, [A]);
+    const d = deps(stub);
+    const stopped = await runRequestTool({ operation: OP, input: INPUT }, d);
+    expect(stopped.envelope).toMatchObject({ status: 'needs_input' });
+    expect(String(stopped.envelope.nextStep)).toContain('request({operation})');
+    stub.answer.operationsById = {
+      [OP]: {
+        ...OPERATION,
+        price: { expectedAtomic: '7000', maxAtomic: '7700', feeAtomic: '1050' },
+      },
+    };
+    const read = await runRequestTool({ operation: OP }, d);
+    expect(read.envelope).toMatchObject({ price: { expected: '$0.007', routingFee: '$0.00105' } });
+    expect(stub.serviceRequests()).toBe(0);
   });
 });
 
@@ -868,6 +905,66 @@ describe('a router that predates routed operations', () => {
     expect(JSON.parse(calls[0]!)).toHaveProperty('operation', 'some-service');
     expect(JSON.parse(calls[1]!)).toHaveProperty('tool', 'some-service');
     expect(result.envelope).toBeDefined();
+  });
+});
+
+describe('a kept offer on a router that no longer knows operations', () => {
+  it('stops after one read when its id is run, with nothing paid', async () => {
+    const stub = new Stub({ lead: SPEC_A() }, [A]);
+    let rolledBack = false;
+    const reads: unknown[] = [];
+    const fetchImpl = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      if (rolledBack && String(input) === `${ROUTER}${ROUTER_PATH}`) {
+        reads.push(init?.body);
+        // A bound on the test, not on the code: a loop ends here.
+        if (reads.length > 5) throw new Error('the read was sent again and again');
+        return new Response(
+          JSON.stringify({ error: { code: 'validation_failed', message: 'Invalid request body' } }),
+          { status: 400, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return stub.fetch(input, init);
+    }) as typeof fetch;
+    const d = { ...deps(stub), fetchImpl };
+    const offered = await runRequestTool({ query: 'search X for x402 posts' }, d);
+    expect(offered.envelope.status).toBe('offer');
+    rolledBack = true;
+    const ran = await runRequestTool({ id: OFFER_ID, input: INPUT }, d);
+    expect(reads).toHaveLength(1);
+    expect(ran.envelope).toMatchObject({ status: 'failed' });
+    expect(String(ran.envelope.nextStep)).toContain('request({query})');
+    expect(stub.paidRouteRequests()).toBe(0);
+    expect(stub.serviceRequests()).toBe(0);
+  });
+});
+
+describe('a routing payment that went out with no answer', () => {
+  const lost =
+    (send: DecisionRoute['send']): DecisionRoute['send'] =>
+    async (url, options) => {
+      await send(url, options);
+      throw new RouteSkipped(DEADLINE_AFTER_PAYMENT_SENT);
+    };
+
+  it.each([undefined, 2])('says so for a run and a set alike (count %s)', async (count) => {
+    const stub = new Stub({ lead: SPEC_A(), set: [SET[0]!] }, [A]);
+    const result = await runRequestTool(
+      { operation: OP, input: INPUT, ...(count !== undefined ? { count } : {}) },
+      deps(stub, {}, lost),
+    );
+    expect(result.envelope).toMatchObject({ status: 'native', routingPaymentSent: true });
+    expect(String(result.envelope.reason)).toContain('A routing payment went out');
+    expect(stub.totalSignatures()).toBe(0);
+  });
+
+  it('makes tenjin request exit as a payment failure', async () => {
+    const stub = new Stub({ lead: SPEC_A() }, [A]);
+    const refused = await runRequestCommand(
+      ctx(),
+      { operation: OP, input: JSON.stringify(INPUT) },
+      { ...deps(stub, {}, lost), provider: testWalletProvider() },
+    ).catch((err: unknown) => err);
+    expect((refused as CliError).exitCode).toBe(4);
   });
 });
 

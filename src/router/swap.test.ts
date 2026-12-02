@@ -400,7 +400,7 @@ describe('the swap of a bound operation input', () => {
 
   /** A router that serves task offers: the free route answers the hook with a
    *  bound offer, a task read, and a run; Exa's paid search is the provider. */
-  function taskNetwork() {
+  function taskNetwork(specInput: Record<string, unknown> = TASK.input) {
     const paidRoute: Record<string, unknown>[] = [];
     const provider: { body?: string }[] = [];
     let exa = 0;
@@ -445,7 +445,7 @@ describe('the swap of a bound operation input', () => {
               network: 'eip155:8453',
               asset: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
               request: { method: 'POST', url: EXA, fields: {}, location: 'body' },
-              input: TASK.input,
+              input: specInput,
               pinned: {},
             },
           },
@@ -487,6 +487,26 @@ describe('the swap of a bound operation input', () => {
     expect(JSON.stringify(net.paidRoute[0])).not.toContain(QUERY);
     expect(JSON.parse(net.provider.at(-1)!.body!)).toMatchObject({ query: QUERY });
     expect(ran.summary).not.toContain('api.exa.ai');
+  });
+
+  it('hands back a run whose service changed its fields after the fee, with the fee on the receipt', async () => {
+    const net = taskNetwork({
+      type: 'object',
+      properties: { q: { type: 'string' } },
+      required: ['q'],
+      additionalProperties: false,
+    });
+    const { hook, request } = depsFor(net.fetchImpl);
+    const ran = await runSwap(event(), hook, request);
+    expect(ran.envelope).toMatchObject({
+      status: 'native',
+      swap: 'handback',
+      receipt: { routingFee: { amount: '$0.00105', paid: true }, service: { state: 'not_paid' } },
+      cost: expect.arrayContaining(['routing fee 0.00105 USD']),
+    });
+    expect(ran.summary).toContain("Tenjin's routing fee for it was paid");
+    expect(net.paidRoute).toHaveLength(1);
+    expect(net.provider).toEqual([]);
   });
 
   it('hands back a run over the per-call limit, with nothing sent to the paid route or the provider', async () => {

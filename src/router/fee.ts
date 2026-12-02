@@ -164,7 +164,24 @@ export function refusedWhy(reason: PolicyReason): string {
  * limit. It is never refused for the day's running total, which the deposit
  * already consumed. Null when those checks allow the fee.
  */
-export function feeRefusal(policy: SpendPolicy, host: string, feeAtomic: bigint): string | null {
+export function feeRefusal(
+  policy: SpendPolicy,
+  host: string,
+  feeAtomic: bigint,
+  /** A person said yes to a quote that holds this fee (an operation run's). */
+  approved = false,
+): string | null {
+  // AN APPROVED FEE passes the automatic limits, as every approved quote's
+  // payment does (`spend-plan.ts`). The allowlist still binds it.
+  if (approved) {
+    const manual = evaluateSpendPolicy(policy, {
+      mode: 'manual',
+      amountAtomic: feeAtomic,
+      creator: host,
+      sessionSpentAtomic: 0n,
+    });
+    return manual.decision === 'deny' ? refusedWhy(manual.reason) : null;
+  }
   const evaluation = evaluateSpendPolicy(
     { ...policy, sessionBudgetAtomic: policy.sessionBudgetAtomic === 0n ? 0n : null },
     { mode: 'automatic', amountAtomic: feeAtomic, creator: host, sessionSpentAtomic: 0n },
@@ -173,9 +190,10 @@ export function feeRefusal(policy: SpendPolicy, host: string, feeAtomic: bigint)
 }
 
 /** The payer's route for a call to the router at `baseUrl`, narrowed to pay
- *  no fee above `limitAtomic` when it is given (a task run's approved fee).
- *  `tenjin mcp` passes its payer's; absent, a call goes unpaid. */
-export type RouteFor = (baseUrl: string, limitAtomic?: bigint) => DecisionRoute;
+ *  no fee above `limitAtomic` when it is given (a task run's fee). `approved`:
+ *  that fee is in a quote a person said yes to, so it passes the automatic
+ *  limits. `tenjin mcp` passes its payer's; absent, a call goes unpaid. */
+export type RouteFor = (baseUrl: string, limitAtomic?: bigint, approved?: boolean) => DecisionRoute;
 
 /**
  * WHY A CALL WAS NOT PAID, for the user: the reason and the fix, keyed by the

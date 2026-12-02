@@ -34,7 +34,10 @@ function failureOf(result: RequestToolResult): CliError {
   const details = result.envelope;
   if (status === 'needs_input') return new CliError('USAGE', message, { details });
   if (status === 'needs_approval') return new CliError('POLICY_REFUSED', message, { details });
-  if (status === 'native') return new CliError('REFUSED', message, { details });
+  // A routing payment that went out with no answer is money that moved.
+  if (status === 'native' && result.envelope['routingPaymentSent'] !== true)
+    return new CliError('REFUSED', message, { details });
+  if (status === 'native') return new CliError('PAYMENT_FAILED', message, { details });
   type ServicePayment = { state?: string } | null;
   const receipt = result.envelope['receipt'] as
     | { service?: ServicePayment; services?: ServicePayment[]; routingFee?: { paid?: boolean } }

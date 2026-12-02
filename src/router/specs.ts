@@ -318,6 +318,13 @@ export async function readChoices(dataDir: string, id: string): Promise<KeptChoi
   }
 }
 
+/** Drop an id's sidecar of this kind, so the next read asks again. Never throws. */
+export async function removeSidecar(dataDir: string, id: string, suffix: string): Promise<void> {
+  await rm(join(dataDir, SPECS_DIR, `${digest(id)}.${suffix}.json`), { force: true }).catch(
+    () => undefined,
+  );
+}
+
 /**
  * A SIDECAR FILE BESIDE AN ID'S SPEC, for a kind of record of its own: the
  * routed-task offers, task reads and runs (`operation-store.ts`). One file per id

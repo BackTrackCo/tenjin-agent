@@ -320,8 +320,8 @@ export async function runRequestTool(
       ? call
       : {
           ...call,
-          route: (baseUrl, limitAtomic) => {
-            const picked = route(baseUrl, limitAtomic);
+          route: (baseUrl, limitAtomic, approved) => {
+            const picked = route(baseUrl, limitAtomic, approved);
             routes.push(picked);
             return picked;
           },
@@ -649,7 +649,8 @@ async function requestTool(
   const operationTurn = await runOperationForm(args, deps, operationEnv);
   if (operationTurn === LEGACY_ROUTER) {
     // A router that predates routed operations: the old read of the same id, which
-    // it answers with a spec to run by its own id.
+    // it answers with a spec to run by its own id. Only a call that named an
+    // operation gets this answer, so the recursion reads a `{tool}` and ends.
     const legacy: RequestToolArgs = { ...args, tool: args.operation! };
     delete legacy.operation;
     delete legacy.input;

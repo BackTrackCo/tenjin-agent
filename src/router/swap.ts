@@ -148,6 +148,19 @@ async function runOperationSwap(
   const status = String(envelope.status);
   if (NOT_STARTED.has(status) && envelope.refused === undefined) {
     await decided.unmark();
+    // A RUN CAN STOP AFTER ITS ROUTING FEE WAS PAID (the service behind the
+    // operation changed its fields): the native call still runs, and the
+    // hand-back keeps that fee's receipt and cost.
+    const receipt = envelope.receipt as { routingFee?: { paid?: unknown } } | undefined;
+    if (receipt?.routingFee?.paid === true) {
+      const back = handBack(
+        `it stopped before the service was paid (${String(envelope.reason ?? status)}). Tenjin's routing fee for it was paid`,
+      );
+      return {
+        ...back,
+        envelope: { ...back.envelope, receipt: envelope.receipt, cost: envelope.cost },
+      };
+    }
     return handBack(`it stopped before anything was sent (${String(envelope.reason ?? status)})`);
   }
   const row =

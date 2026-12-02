@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readSidecar, writeSidecar } from './specs';
+import { readSidecar, removeSidecar, writeSidecar } from './specs';
 import { SettingsHashSchema } from './settings-wire';
 import {
   OfferChoicesSchema as TaskOfferChoices,
@@ -73,6 +73,12 @@ export async function storeOperationRead(
 
 export function readOperationKept(dataDir: string, id: string): Promise<KeptOperation | null> {
   return readSidecar(dataDir, operationKey(id), 'operation', OperationKeptSchema);
+}
+
+/** Drop the kept read of an operation whose price or fields changed, so the next
+ *  call reads it from the router again. */
+export function forgetOperationRead(dataDir: string, id: string): Promise<void> {
+  return removeSidecar(dataDir, operationKey(id), 'operation');
 }
 
 /** The run answer as kept: what the router served, the rules it was decided
