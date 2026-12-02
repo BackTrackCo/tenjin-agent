@@ -221,6 +221,58 @@ test('reserved worker and unstarted-offer addresses never reach a native tool', 
   expect(ran).toEqual([]);
 });
 
+test('a follow-up to a Neon worker reaches the handoff and runs with the DeepSeek setting off', async ($, on) => {
+  machine(on);
+  const asked: unknown[] = [];
+  const message = `The Test Writer worker ${WORKER} continues with your message.`;
+  const text = JSON.stringify({
+    action: 'continued',
+    worker_handle: WORKER,
+    offer_id: OFFER,
+    message,
+  });
+  on('tool.call', { tool: SUBAGENT }, async (_$, e) => {
+    asked.push(e.capture);
+    return { result: text, text };
+  });
+  const ran = native(on);
+  const input = { to: WORKER, message: 'Make it shorter.' };
+  const result = await $.tool.call({ tool: 'SendMessage', tool_use_id: 'neon_off', ...input });
+  expect(asked).toEqual([
+    { session_id: SESSION, tool_use_id: 'neon_off', input, tool: 'SendMessage' },
+  ]);
+  expect(ran).toEqual([]);
+  expect(result.result).toEqual({ success: true, message });
+});
+
+test('a held follow-up to a Neon worker names it, not DeepSeek, and keeps its context', async ($, on) => {
+  const { files } = machine(on);
+  enabled(files);
+  const neonOffer = JSON.stringify({
+    action: 'offer',
+    started: false,
+    continuation: true,
+    offer_id: OFFER,
+    label: 'Test Writer',
+    capAtomic: '1000000',
+    parentPolicy: 'This follow-up continues a Test Writer worker that was already accepted.',
+    consent: { version: 1, repository: '/repo' },
+  });
+  on('tool.call', { tool: SUBAGENT }, async () => ({ result: neonOffer, text: neonOffer }));
+  native(on);
+  const result = await $.tool.call({
+    tool: 'SendMessage',
+    tool_use_id: 'neon_held',
+    to: WORKER,
+    message: 'Make it shorter.',
+  });
+  const said = (result.result as { message: string }).message;
+  expect(said).toContain('the follow-up to the Test Writer worker is held');
+  expect(said).not.toMatch(/DeepSeek/);
+  expect(result.context?.join(' ')).toContain('no continuation started');
+  expect(result.context?.join(' ')).not.toMatch(/DeepSeek/);
+});
+
 test('owned continuations never fall through after a transport error or invalid response', async ($, on) => {
   machine(on);
   let reply: string | undefined;

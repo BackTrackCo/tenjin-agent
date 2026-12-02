@@ -734,6 +734,8 @@ it('advertises existing-worker operations and read-only display activity', async
     const tools = (await f.client.listTools()).tools;
     const activity = tools.find((tool) => tool.name === 'subagent_activity');
     expect(activity?.annotations?.readOnlyHint).toBe(true);
+    // One tool starts DeepSeek and Neon jobs, so no title names either.
+    expect(activity?.annotations?.title).toBe('Tenjin worker activity');
     expect(Object.keys(activity?.inputSchema.properties ?? {}).sort()).toEqual([
       'after',
       'follow',
@@ -743,8 +745,13 @@ it('advertises existing-worker operations and read-only display activity', async
     const subagent = tools.find((tool) => tool.name === 'subagent');
     expect(subagent?.description).toContain('cancel');
     expect(subagent?.description).toContain('offer_id');
-    expect(subagent?.description).not.toMatch(/DeepSeek|accept|start/i);
+    // It starts no DeepSeek offer; it starts a Neon job only on the person's own request.
+    expect(subagent?.description).not.toMatch(/DeepSeek|accept/i);
+    expect(subagent?.description).toContain(
+      'With neon, start a Neon subagent when the user or a skill they run requests it.',
+    );
     expect(subagent?.annotations?.readOnlyHint).toBe(false);
+    expect(subagent?.annotations?.title).toBe('Tenjin subagent');
     // No field carries a permission, a mode or an answer to a worker: a parent's text
     // reaches a worker only as its assignment or a held follow-up.
     expect(Object.keys(subagent?.inputSchema.properties ?? {}).sort()).toEqual([
@@ -753,6 +760,9 @@ it('advertises existing-worker operations and read-only display activity', async
       // The id of the session that closed, from the plugin alone: it ends that session's
       // background workers and nothing else.
       'end_session',
+      // The explicit Neon door: an assignment for a Neon writing worker, which carries no
+      // permission and needs the person's own Neon consent.
+      'neon',
       'offer_id',
       'offer_ids',
       // With cancel: a label for the job's record of who ended it, fixed values.

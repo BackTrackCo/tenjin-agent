@@ -196,12 +196,14 @@ function setup(_$: Engine, on: On, env: Record<string, string> = {}) {
       )
         return { value: JSON.stringify(activity(offer)) };
     // A worker job of this session is what shows the viewer, never a setting: the CLI's record
-    // of the job names its session. The test makes that record here, directly.
+    // of the job names its session. The test makes that record here, directly, unless the test
+    // wrote the job's own record (a Neon job's names its provider).
+    const text = files.get(e.path);
+    if (text !== undefined) return { value: text };
     const job = /\/model-jobs\/([^/]+)\.json$/.exec(e.path);
     if (job && e.path.startsWith(DATA + '/') && state.jobSession !== false)
       return { value: JSON.stringify({ id: job[1], sessionId: state.jobSession }) };
-    const text = files.get(e.path);
-    return text === undefined ? { deny: `ENOENT: ${e.path}` } : { value: text };
+    return { deny: `ENOENT: ${e.path}` };
   });
   on('mcp.call', async (_$, e) => {
     const offer = typeof e.args.offer_id === 'string' ? e.args.offer_id : state.offer;
@@ -4039,3 +4041,233 @@ test('the held calls of a parallel Agent summary get a notice above the prompt o
   await batch('held_single');
   expect(await bandNow()).toEqual(gone);
 });
+
+// Failure caught on a live Neon job: its tool row read `DeepSeek(subagent) · starting`, its status
+// band read the DeepSeek model, and no subagent showed in the list at the bottom, because a Neon job
+// is no held Agent call (nothing remembered it) and every name was fixed to DeepSeek. The job's own
+// record now names it, lists it and draws it as a DeepSeek worker is, with no DeepSeek setting.
+test('an approved Neon job is named, drawn and listed as its own worker from the first frame', async ($, on) => {
+  const f = setup($, on);
+  f.files.set(DATA + '/config.json', JSON.stringify({ router: { subagents: false } }));
+  f.files.set(
+    `${DATA}/model-jobs/${OFFER}.json`,
+    JSON.stringify({
+      id: OFFER,
+      sessionId: SESSION,
+      decision: { provider: 'neon', neonTerms: { label: 'Gemini 4 Neon' } },
+      native: {
+        prompt: 'Draft a short note.',
+        description: 'Draft a note',
+        subagent_type: 'Explore',
+      },
+    }),
+  );
+  let release: () => void = () => undefined;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  f.state.work = async () => {
+    await blocked;
+    return { result: 'only parent answer' };
+  };
+  // No held Agent call and no `remember`: the job came by `subagent({neon})` and was approved.
+  f.state.liveFile = false;
+  const running = $.tool.call({ tool: ACCEPT, offer_id: OFFER, tool_use_id: 'parent_accept' });
+  await f.clock.settle();
+  // The agent list holds a viewer for it, as for a DeepSeek worker.
+  expect(f.state.calls).toBe(1);
+  const accept = toolRow('parent_accept', ACCEPT, { offer_id: OFFER });
+  for (const surface of SURFACES) {
+    const row = await $.ui.mount({
+      plugin: 'tenjin',
+      surface,
+      component: 'ToolUse',
+      props: accept,
+    });
+    expect((await shownLines(row)).join('')).toBe('⏺Gemini 4 Neon(Draft a note) · starting · 0s');
+    await row.unmount();
+  }
+  release();
+  await running;
+});
+
+test('a running Neon job is listed with its own name in the status band', async ($, on) => {
+  const f = setup($, on);
+  f.files.set(DATA + '/config.json', JSON.stringify({ router: { subagents: false } }));
+  f.files.set(
+    `${DATA}/model-jobs/${OFFER}.json`,
+    JSON.stringify({
+      id: OFFER,
+      sessionId: SESSION,
+      decision: { provider: 'neon', neonTerms: { label: 'Gemini 4 Neon' } },
+      native: {
+        prompt: 'Draft a short note.',
+        description: 'Draft a note',
+        subagent_type: 'Explore',
+      },
+    }),
+  );
+  f.state.work = async () => {
+    f.state.phase = 'completed';
+    return { result: 'only parent answer' };
+  };
+  const { running } = await startWithViewer($, f);
+  await f.clock.advance(1000);
+  expect(f.state.calls).toBe(1);
+  const ui = await $.ui.mount({
+    plugin: 'tenjin',
+    surface: 'terminal',
+    component: 'AbovePrompt',
+    props: band(),
+  });
+  expect((await shownLines(ui))[0]).toMatch(/^Gemini 4 Neon · /);
+  await ui.unmount();
+  await running;
+});
+
+test('a DeepSeek job keeps its names beside a Neon one', async ($, on) => {
+  const f = setup($, on);
+  f.state.work = async () => ({ result: 'only parent answer' });
+  await remember($);
+  f.state.liveFile = false;
+  const running = $.tool.call({ tool: ACCEPT, offer_id: OFFER, tool_use_id: 'parent_accept' });
+  await f.clock.settle();
+  const row = await $.ui.mount({
+    plugin: 'tenjin',
+    surface: SURFACES[0]!,
+    component: 'ToolUse',
+    props: toolRow('parent_accept', ACCEPT, { offer_id: OFFER }),
+  });
+  expect((await shownLines(row)).join('')).toMatch(/^⏺DeepSeek\(Read selected source\)/);
+  await row.unmount();
+  await running;
+});
+
+// Failure caught in review: a session that accepted the id of another session's Neon job had that
+// job's private prompt stored in its own state for the viewer before the server's own ownership
+// check refused it. A job of another session is read for nothing.
+test('an accept of another session’s Neon job stores none of it in this session', async ($, on) => {
+  const f = setup($, on);
+  f.files.set(
+    `${DATA}/model-jobs/${OFFER}.json`,
+    JSON.stringify({
+      id: OFFER,
+      sessionId: 'another-session',
+      decision: { provider: 'neon', neonTerms: { label: 'Gemini 4 Neon' } },
+      native: { prompt: 'PRIVATE PROMPT OF ANOTHER SESSION', description: 'Secret job' },
+    }),
+  );
+  f.state.work = async () => ({ result: '{"action":"refused"}' });
+  await $.tool.call({ tool: ACCEPT, offer_id: OFFER, tool_use_id: 'parent_accept' });
+  await f.clock.settle();
+  expect(f.state.calls).toBe(0);
+  expect(JSON.stringify(f.state.snapshot ?? {})).not.toContain('Secret job');
+  // No record means no stored prompt: the assignment is kept only for a recorded job.
+  expect(f.state.snapshot?.records ?? []).toEqual([]);
+});
+
+// The direct call: its row and list entry show as an accepted offer's do, in place of the host's raw
+// tool row with the prompt as its argument, and the hook leaves the call's input as the model wrote it
+// (a hook that changed it would keep auto mode from reviewing what runs). The door and the hook both
+// derive the job id from the session and the host's id of the call.
+async function derivedJobId(toolUseId: string) {
+  const h = await sha256Hex(`neon-call\n${SESSION}\n${toolUseId}`);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+test('a direct Neon call draws the worker row and is listed, with its input unchanged', async ($, on) => {
+  const f = setup($, on);
+  f.files.set(DATA + '/config.json', JSON.stringify({ router: { subagents: false } }));
+  let release: () => void = () => undefined;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const received: Record<string, unknown>[] = [];
+  const id = await derivedJobId('direct');
+  f.state.work = async (e) => {
+    received.push(structuredClone(e as Record<string, unknown>));
+    // The CLI makes the job under the id it derives from the call's own id, then runs it.
+    f.files.set(
+      `${DATA}/model-jobs/${id}.json`,
+      JSON.stringify({
+        id,
+        sessionId: SESSION,
+        state: 'running',
+        decision: { provider: 'neon', neonTerms: { label: 'Gemini 4 Neon' } },
+        native: { prompt: 'Draft a short note.', description: 'Draft a note' },
+      }),
+    );
+    f.state.offer = id;
+    await blocked;
+    return { result: '{"status":"completed"}', text: '{"status":"completed"}' };
+  };
+  f.state.liveFile = false;
+  const input = { neon: { prompt: 'Draft a short note.', description: 'Draft a note' } };
+  const running = $.tool.call({ tool: ACCEPT, tool_use_id: 'direct', ...input });
+  await f.clock.settle();
+  await f.clock.advance(400);
+  // The call reached the server exactly as the model wrote it: no field added, none changed.
+  expect(received).toHaveLength(1);
+  expect(received[0]!.neon).toEqual(input.neon);
+  expect(Object.keys(received[0]!).filter((key) => !['tool', 'tool_use_id'].includes(key))).toEqual(
+    ['neon'],
+  );
+  for (const surface of SURFACES) {
+    const row = await $.ui.mount({
+      plugin: 'tenjin',
+      surface,
+      component: 'ToolUse',
+      props: toolRow('direct', ACCEPT, input),
+    });
+    const shown = (await shownLines(row)).join('');
+    expect(shown).toMatch(/^⏺Gemini 4 Neon\(Draft a note\) · starting/);
+    expect(shown).not.toContain('neon');
+    await row.unmount();
+  }
+  expect(f.state.calls).toBe(1);
+  release();
+  await running;
+});
+
+test('a direct Neon call that ends in a refusal leaves no row, no entry and no stored prompt', async ($, on) => {
+  const f = setup($, on);
+  f.state.work = async () => ({ result: '{"action":"refused"}', text: '{"action":"refused"}' });
+  const input = { neon: { prompt: 'PRIVATE DRAFT', description: 'Draft' } };
+  await $.tool.call({ tool: ACCEPT, tool_use_id: 'direct', ...input });
+  await f.clock.settle();
+  expect(f.state.calls).toBe(0);
+  expect(JSON.stringify(f.state.snapshot ?? {})).not.toContain('PRIVATE DRAFT');
+});
+
+// A Neon job that ends badly names its own worker where a DeepSeek job names DeepSeek.
+for (const [endedBy, word] of [
+  ['provider', 'Gemini 4 Neon unavailable'],
+  ['refused', 'Gemini 4 Neon refused'],
+] as const)
+  test(`a Neon job ended by ${endedBy} reads its own name`, async ($, on) => {
+    const f = setup($, on);
+    f.files.set(DATA + '/config.json', JSON.stringify({ router: { subagents: false } }));
+    f.files.set(
+      `${DATA}/model-jobs/${OFFER}.json`,
+      JSON.stringify({
+        id: OFFER,
+        sessionId: SESSION,
+        decision: { provider: 'neon', neonTerms: { label: 'Gemini 4 Neon' } },
+        native: { prompt: 'Draft', description: 'Draft a note' },
+      }),
+    );
+    const ended = JSON.stringify({ status: 'stopped', endedBy, toolUses: 0, tokens: 0 });
+    f.state.work = async () => ({ result: ended, text: ended });
+    f.state.liveFile = false;
+    await $.tool.call({ tool: ACCEPT, offer_id: OFFER, tool_use_id: 'parent_accept' });
+    await f.clock.settle();
+    const row = await $.ui.mount({
+      plugin: 'tenjin',
+      surface: SURFACES[0]!,
+      component: 'ToolUse',
+      props: toolRow('parent_accept', ACCEPT, { offer_id: OFFER }, ended),
+    });
+    const shown = (await shownLines(row)).join('');
+    expect(shown).toContain(word);
+    expect(shown).not.toContain('DeepSeek');
+    await row.unmount();
+  });

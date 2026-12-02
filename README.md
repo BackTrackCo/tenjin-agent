@@ -113,6 +113,7 @@ Use Tenjin to make a 10-second welcome voiceover for my app.
 | Papers and SEC filings            | arXiv, PubMed, SEC EDGAR        | 0.3¢ to 4¢     |
 | Instagram, TikTok and Google Maps | Scrape Creators, Google Maps    | 2¢             |
 | PDFs, screenshots and hosting     | Cloudflare and others           | 0.2¢ to 50¢    |
+| Subagents                         | Gemini 4 Neon                   | Usage-based    |
 
 Example provider prices vary by tool and inputs and exclude Tenjin's routing fee. The quote for your call applies; [the full catalog has every tool and its current price →](https://tenjin.sh/tools)
 

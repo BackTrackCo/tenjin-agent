@@ -1,9 +1,10 @@
 import { realpathSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, sep } from 'node:path';
+import { vi } from 'vitest';
 import { z } from 'zod';
 import { loadRawConfig, resolveSettings, type PartialConfig } from '../lib/config';
-import type { ModelSettings } from './model-settings';
+import type { ModelSettings, WorkerProvider } from './model-settings';
 import { routerSettings } from './settings';
 
 /**
@@ -65,11 +66,19 @@ function namedDirectories(repositories: readonly string[] | undefined): string[]
   });
 }
 
-/** The reader the offer path used before no setting turned an offer on. */
+/**
+ * The reader the offer path used before no setting turned an offer on. A Neon call goes to
+ * the real reader: a Neon job never had a saved consent.
+ */
 export async function savedModelSettings(
   dataDir: string,
   cwd: string,
+  provider: WorkerProvider = 'deepseek',
 ): Promise<ModelSettings | null> {
+  if (provider === 'neon') {
+    const real = await vi.importActual<typeof import('./model-settings')>('./model-settings');
+    return real.modelSettings(dataDir, cwd, provider);
+  }
   const config = await loadRawConfig(dataDir);
   const settings = await routerSettings({ cwd, dataDir, config });
   const block = config.router as Record<string, unknown> | undefined;

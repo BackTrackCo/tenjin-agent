@@ -88,3 +88,31 @@ it('keeps the saved setting and consent through a change of another setting', as
   expect(after.maxAutoSpend).toBe('250000');
   expect(after.router).toMatchObject(saved);
 });
+
+// A Neon job needs no consent and no switch, so what runs it is the router's own off switch and
+// the person's spend limits. An older build's `router.neon` and `router.neonConsent` stay in the
+// file, load without an error, and change nothing. Neither does a saved DeepSeek setting.
+it('runs a Neon job with no consent, under the per-call limit, and ignores the keys an older build wrote', async () => {
+  const old = { neon: true, neonConsent: { version: 1, recipients: ['BlockRun', 'Google'] } };
+  for (const router of [{}, old, { subagents: false }, { ...old, subagents: false }, saved]) {
+    const config = JSON.stringify({ maxAutoSpend: '400000', router }, null, 2) + '\n';
+    await writeFile(file(), config);
+    expect(await modelSettings(dir, repo, 'neon')).toEqual({
+      version: 1,
+      scope: 'native-workspace',
+      root: repo,
+      repositories: [repo],
+      maxJobAtomic: 400000n,
+      routerOrigin: 'tenjin:neon',
+      context: 'session',
+    });
+    // No saved setting starts a DeepSeek job.
+    expect(await modelSettings(dir, repo)).toBeNull();
+    expect(await readFile(file(), 'utf8')).toBe(config);
+  }
+});
+
+it('stops a Neon job where the router is switched off', async () => {
+  await writeFile(file(), JSON.stringify({ router: { enabled: false } }));
+  expect(await modelSettings(dir, repo, 'neon')).toBeNull();
+});
