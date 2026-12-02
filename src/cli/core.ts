@@ -40,7 +40,8 @@ export function registerCore(reg: Registration): void {
 Examples:
   $ tenjin install
   $ tenjin install --fund 5
-  $ tenjin install --max-auto-spend 1 --session-budget 5 --fund 5
+  $ tenjin install --yes --fund 5
+  $ tenjin install --max-auto-spend 0.50 --session-budget 10 --fund 5
   $ tenjin install --project
   $ tenjin install --yes
   $ tenjin install --max-auto-spend 0.50 --session-budget 10
