@@ -1,0 +1,5 @@
+---
+'tenjin-cli': patch
+---
+
+A DeepSeek or Neon worker can now read the parent session's own temp folder and write in its scratchpad, as a native subagent of that session can, so a parent can hand it a file there or ask for one back. Other sessions' temp files stay closed. In auto mode a worker can also run a skill's or a plugin's own script (`node ~/.claude/skills/<skill>/scripts/<script>.mjs`), and the classifier still judges that command.

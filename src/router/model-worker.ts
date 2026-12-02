@@ -65,6 +65,8 @@ import {
   claudeWorkerPrivatePaths,
   jobTempPatterns,
   prepareClaudeWorkerSession,
+  parentSessionTemp,
+  pathsOverlap,
   prepareClaudeWorkerTemp,
   type ClaudeWorkerSession,
 } from './claude-worker-session';
@@ -461,6 +463,16 @@ async function runQualifiedWorker(
   // The job's own temp folder, as a native session has its scratchpad. Without one the
   // worker uses the shared temp root, as before.
   const temp = await prepareClaudeWorkerTemp().catch(() => undefined);
+  // THE PARENT SESSION'S OWN TEMP FOLDER, which a native subagent of the session reads and
+  // writes, and which a parent's assignment names when it hands over a file or asks for one
+  // back. Its folder is read as a read exception, its scratchpad is a working directory, and
+  // the sandbox opens the folder again under the shared temp root it closes. Other sessions'
+  // folders there stay closed. Its path is the same for every job of the session, and it is
+  // in neither the start key nor the prompt read: those are as before. Not on Windows, which
+  // has no sandbox here and no such folder.
+  const parent = binary.windows
+    ? { folders: [], scratchpads: [] }
+    : await parentSessionTemp(job.sessionId).catch(() => ({ folders: [], scratchpads: [] }));
   const agentType = String(job.native.subagent_type ?? 'general-purpose');
   // The temp folder is a working directory, so the file tools take its literal paths.
   // The linked worktrees are granted through the worker's settings, not `--add-dir`: a
@@ -469,6 +481,7 @@ async function runQualifiedWorker(
   // cost 0.5 s of the child's start and put 160 duplicate skills in its list), and a
   // directory the settings name is a working directory of the session all the same, so the
   // sandbox lets git write that worktree's administrative folder. Windows keeps the flag.
+  // The parent's scratchpad is granted the same way, further down.
   const settingsDirectories = binary.windows ? [] : worktrees;
   const additionalDirectories = [
     ...workspace.workingDirectories.slice(1),
@@ -975,6 +988,16 @@ async function runQualifiedWorker(
       },
     );
     diagnostics.mark('workspaceRead');
+    // PROTECTION WINS OVER OPENNESS, as in `claudeWorkerPrivatePaths`: a parent folder that
+    // holds or lies in a protected path stays closed, and its scratchpad with it.
+    const parentFolders = parent.folders.filter(
+      (folder) => !privatePaths.paths.some((kept) => pathsOverlap(folder, kept)),
+    );
+    const parentScratchpads = parent.scratchpads.filter((scratchpad) =>
+      parentFolders.includes(dirname(scratchpad)),
+    );
+    // Skill and plugin folders: none on Windows, whose read rules are left as they were.
+    const scriptFolders = binary.windows ? [] : privatePaths.scripts;
     settingsFiles = privatePaths.readable;
     await refreshWalletSecrets(resolved.effective.env);
     // A GitHub token in the person's settings env reaches the worker's commands too.
@@ -1091,7 +1114,9 @@ async function runQualifiedWorker(
             ...(temp ? { CLAUDE_CODE_TMPDIR: temp.directory } : {}),
           },
           permissions: {
-            ...(settingsDirectories.length ? { additionalDirectories: settingsDirectories } : {}),
+            ...(settingsDirectories.length || parentScratchpads.length
+              ? { additionalDirectories: [...settingsDirectories, ...parentScratchpads] }
+              : {}),
             blockReadsOutsideWorkingDirectories: true,
             blockWritesOutsideWorkingDirectories: true,
             workingDirectoriesAsGiven: [
@@ -1099,19 +1124,28 @@ async function runQualifiedWorker(
                 ...workspace.workingDirectorySpellings,
                 ...worktrees,
                 ...(temp ? [temp.directory] : []),
+                ...parentScratchpads,
               ]),
             ].sort(),
-            // Session history and the user's settings, as a native subagent reads them.
-            blockReadsExemptPaths: [...workspace.readExceptions, ...privatePaths.readable],
+            // Session history and the user's settings, as a native subagent reads them, the
+            // parent session's own temp folder, and the skill and plugin folders.
+            blockReadsExemptPaths: [
+              ...workspace.readExceptions,
+              ...privatePaths.readable,
+              ...parentFolders,
+              ...scriptFolders,
+            ],
             // The read block still asks about a command that names one of them, and in auto
             // and bypass mode nobody can answer: a Read rule lifts that ask, and the mode
             // still judges the command. Default mode keeps the native asks.
             ...(nobodyAsked
               ? {
-                  allow: privatePaths.readable.flatMap((path) => {
-                    const absolute = `//${path.replaceAll('\\', '/').replace(/^\/+/, '')}`;
-                    return [`Read(${absolute})`, `Read(${absolute}/**)`];
-                  }),
+                  allow: [...privatePaths.readable, ...parentFolders, ...scriptFolders].flatMap(
+                    (path) => {
+                      const absolute = `//${path.replaceAll('\\', '/').replace(/^\/+/, '')}`;
+                      return [`Read(${absolute})`, `Read(${absolute}/**)`];
+                    },
+                  ),
                 }
               : {}),
             deny: [
@@ -1155,12 +1189,15 @@ async function runQualifiedWorker(
                     : {}),
                   filesystem: {
                     // The job's own temp and GitHub folders, which `denyRead` names with every
-                    // other job's below: `allowRead` wins over `denyRead`, and deeper denies
-                    // inside them still hold.
+                    // other job's below, and the parent session's own temp folder under the
+                    // shared temp root it names: `allowRead` wins over `denyRead`, and deeper
+                    // denies inside them still hold. A link in the parent's folder leads to
+                    // where it points, which stays closed.
                     allowRead: [
                       ...(github ? [github.directory] : []),
                       ...(temp ? [temp.directory] : []),
                       ...privatePaths.readable,
+                      ...parentFolders,
                     ],
                     ...(github ? { allowWrite: [github.directory] } : {}),
                     denyRead: [
@@ -1169,7 +1206,8 @@ async function runQualifiedWorker(
                         NESTED_PRIVATE.map((name) => `${root}/**/${name}`),
                       ),
                       ...dropped,
-                      // Other sessions' temp files; this job's own are in its temp folder.
+                      // Other sessions' temp files; this job's own are in its temp folder, and
+                      // the parent session's own folder is opened again above.
                       ...(temp?.shared ?? []),
                       // Other jobs' temp, GitHub and settings folders: their commands' output and
                       // files as written, gh caches, and their bridge and GitHub tokens. The file

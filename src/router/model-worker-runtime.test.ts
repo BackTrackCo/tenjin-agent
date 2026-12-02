@@ -82,12 +82,13 @@ vi.mock('./claude-workspace', async (original) => ({
   ...(await original<typeof import('./claude-workspace')>()),
   claudeWorkspaceWorktrees: vi.fn(async () => native.worktrees),
 }));
-// No job temp folder unless a test asks for the real one.
+// No job temp folder unless a test asks for the real one, and no parent session folder.
 vi.mock('./claude-worker-session', async (original) => ({
   ...(await original<typeof import('./claude-worker-session')>()),
   prepareClaudeWorkerTemp: vi.fn(async () => undefined),
+  parentSessionTemp: vi.fn(async () => ({ folders: [], scratchpads: [] })),
 }));
-import { prepareClaudeWorkerTemp } from './claude-worker-session';
+import { parentSessionTemp, prepareClaudeWorkerTemp } from './claude-worker-session';
 // Reading the native agent prompt starts Claude Code: here it is unreadable unless a test says.
 vi.mock('./model-worker-agent-prompt', async (original) => {
   const actual = await original<typeof import('./model-worker-agent-prompt')>();
@@ -1703,11 +1704,68 @@ it('lets the worker read session history and the user settings, and write neithe
     }
     // Nothing else is opened: backups, ~/.tenjin and the rest stay under the read block.
     // The job root's own settings file is listed too, absent here, and is never writable.
+    // The skill and plugin folders are read exceptions for a command only: the sandbox
+    // already lets a command read them, so it opens nothing more.
     const project = '/repo/.claude/settings.json';
+    const scripts = [join(config, 'skills'), join(config, 'plugins', 'cache')];
     expect(new Set(filesystem.allowRead)).toEqual(new Set(['/job', ...opened, project]));
-    expect(new Set(permissions.blockReadsExemptPaths)).toEqual(new Set([...opened, project]));
+    expect(new Set(permissions.blockReadsExemptPaths)).toEqual(
+      new Set([...opened, project, ...scripts]),
+    );
     expect(filesystem.denyWrite).toContain(project);
   } finally {
+    vi.unstubAllEnvs();
+    await rm(config, { recursive: true, force: true });
+  }
+});
+
+// Eight auto-mode workers of a job-search run failed before any work: the Read tool refused the
+// words file in the parent session's scratchpad, and the read check refused
+// `node ~/.claude/skills/job-search/scripts/jobs.mjs ...`. A native subagent did both.
+it("opens the parent session's own temp folder, its scratchpad to write, and the skill folders to a command", async () => {
+  const config = await mkdtemp(join(tmpdir(), 'worker-claude-config-'));
+  vi.stubEnv('CLAUDE_CONFIG_DIR', config);
+  const folder = '/tmp/claude-501/-Users-someone-repo/11111111-2222-4333-8444-555555555555';
+  const scratchpad = join(folder, 'scratchpad');
+  vi.mocked(parentSessionTemp).mockResolvedValueOnce({
+    // A folder in the Tenjin data folder is never opened, nor its scratchpad.
+    folders: [folder, '/data/held'],
+    scratchpads: [scratchpad, '/data/held/scratchpad'],
+  });
+  // The folder is found by the parent's own session id, which the job holds.
+  const session = job as { sessionId?: string };
+  session.sessionId = '11111111-2222-4333-8444-555555555555';
+  try {
+    const out = await throughBridge('{}', 'read the words file', 'auto');
+    expect(vi.mocked(parentSessionTemp).mock.calls.at(-1)?.[0]).toBe(session.sessionId);
+    const filesystem = out.sent.sandbox!.filesystem!;
+    const permissions = (out.sent.settings as { permissions: Record<string, string[]> })
+      .permissions;
+    const rule = (tool: string, path: string) => `${tool}(/${path}/**)`;
+    // Read: the file tools, a command's text and the sandbox, which closes the shared root.
+    expect(permissions.blockReadsExemptPaths).toContain(folder);
+    expect(permissions.allow).toContain(rule('Read', folder));
+    expect(filesystem.allowRead).toContain(folder);
+    // Write: the scratchpad is a working directory, by the settings, not by `--add-dir`.
+    expect(permissions.additionalDirectories).toEqual([scratchpad]);
+    expect(permissions.workingDirectoriesAsGiven).toContain(scratchpad);
+    expect(out.sent.additionalDirectories ?? []).not.toContain(scratchpad);
+    for (const path of ['/data/held', '/data/held/scratchpad']) {
+      expect(filesystem.allowRead).not.toContain(path);
+      expect(permissions.blockReadsExemptPaths).not.toContain(path);
+      expect(permissions.workingDirectoriesAsGiven).not.toContain(path);
+    }
+    // A skill's or a plugin's script: readable by a command's text in auto mode, the mode's
+    // classifier still judges the command, and nothing there becomes writable.
+    for (const path of [join(config, 'skills'), join(config, 'plugins', 'cache')]) {
+      expect(permissions.blockReadsExemptPaths).toContain(path);
+      expect(permissions.allow).toContain(rule('Read', path));
+      expect(permissions.allow).not.toContain(rule('Bash', path));
+      expect(permissions.workingDirectoriesAsGiven).not.toContain(path);
+      expect(filesystem.allowRead).not.toContain(path);
+    }
+  } finally {
+    delete session.sessionId;
     vi.unstubAllEnvs();
     await rm(config, { recursive: true, force: true });
   }

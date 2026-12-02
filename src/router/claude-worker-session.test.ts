@@ -182,6 +182,29 @@ it('opens the user settings files for reading, never for writing, whatever they 
   }
 });
 
+it('lists the skill and plugin folders for a command that runs their scripts, unless one leads into a protected path', async () => {
+  // The failure: an auto-mode worker was refused `node ~/.claude/skills/<skill>/scripts/x.mjs`,
+  // which a native subagent runs, and so could do none of the skill's work.
+  links['/cfg/plugins/cache'] = '/store/plugins';
+  const result = await claudeWorkerPrivatePaths('/repo/private', '/repo', {
+    CLAUDE_CONFIG_DIR: '/cfg',
+  });
+  expect(result.scripts).toEqual(
+    expect.arrayContaining(['/cfg/skills', '/cfg/plugins/cache', '/store/plugins']),
+  );
+  // Never the plugins' own state, and nothing protected.
+  expect(result.scripts).not.toContain('/cfg/plugins');
+  for (const path of result.scripts) expect(isSecretPath(path, result.paths)).toBe(false);
+  // A skills folder that is a link to the home folder would open every key file there.
+  links['/cfg/skills'] = homedir();
+  const linked = await claudeWorkerPrivatePaths('/repo/private', '/repo', {
+    CLAUDE_CONFIG_DIR: '/cfg',
+  });
+  expect(linked.scripts).not.toContain('/cfg/skills');
+  expect(linked.scripts).not.toContain(homedir());
+  expect(linked.scripts).toContain('/cfg/plugins/cache');
+});
+
 it("opens every working directory's own .claude/settings.json for reading, never for writing", async () => {
   // The failure: a tracked project settings file was closed, which a native subagent reads.
   files['/repo/.claude/settings.json'] = JSON.stringify({ env: { DEPLOY_KEY: 'dk-Zq81-xY7w' } });
