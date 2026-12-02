@@ -31,19 +31,20 @@ export function registerCore(reg: Registration): void {
       'your own non-negative per-call limit (default 1.00; 0 blocks positive automatic payments)',
     )
     .option(
-      '--for-skill <name>',
-      'install for a skill that already asked the person what to add: asks nothing, shows no limits (needs --fund)',
+      '--fund <usd>',
+      'the amount the funding step adds, offered also when the wallet already has a balance',
     )
-    .option('--fund <usd>', 'with --for-skill: the amount the person chose to add')
     .addHelpText(
       'after',
       `
 Examples:
   $ tenjin install
-  $ tenjin install --for-skill job-search --fund 5
+  $ tenjin install --yes --fund 5
   $ tenjin install --project
   $ tenjin install --yes
   $ tenjin install --max-auto-spend 0.50 --session-budget 10
+
+A skill's agent runs \`tenjin install --yes --fund <usd>\` with the amount the person chose to add.
 
 The daily budget is shared across chats. Its spending counter resets 24 hours after its window starts;
 opening a new chat does not reset it. The per-call limit bounds each call, and the wallet balance is
@@ -69,12 +70,17 @@ Learn more:
           ...(harness !== undefined ? { harness } : {}),
           ...(o.project === true ? { project: true } : {}),
           ...(o.refresh === true ? { refresh: true } : {}),
-          // A skill install asks nothing, not even which host.
-          ...(o.yes === true || typeof o.forSkill === 'string' ? { yes: true } : {}),
+          ...(o.yes === true ? { yes: true } : {}),
         };
-        const hosts = await installHosts(hostArgs, ctx);
-        const { fundingOncePerRun, finishTerminalFunding } =
+        const { fundingOncePerRun, finishTerminalFunding, namedFund } =
           await import('../router/install-funding');
+        // A bad amount, or one with a flag that never funds, stops before anything asks or writes.
+        const fundUsd = namedFund({
+          fundUsd: typeof o.fund === 'string' ? o.fund : undefined,
+          refresh: o.refresh === true,
+          noWallet: o.wallet === false,
+        });
+        const hosts = await installHosts(hostArgs, ctx);
         const funding = fundingOncePerRun();
         // Both hosts run from the same runtime: it is set up, and said, once.
         const runtime = (await import('../router/install')).runtimeOncePerRun();
@@ -99,7 +105,7 @@ Learn more:
                       ...(typeof o.sessionBudget === 'string'
                         ? { sessionBudget: o.sessionBudget }
                         : {}),
-                      ...skillArgs(o),
+                      ...(fundUsd !== undefined ? { fundUsd } : {}),
                     },
                     ctx,
                     { runtime, funding },
@@ -113,7 +119,8 @@ Learn more:
             o.refresh === true
               ? installed
               : await finishTerminalFunding(installed, ctx, {
-                  yes: o.yes === true || typeof o.forSkill === 'string',
+                  yes: o.yes === true,
+                  ...(fundUsd !== undefined ? { amountUsd: fundUsd } : {}),
                 });
           const note = await otherHostNote(hostArgs, ctx.dataDir);
           return installOutput(withNote(finished, note), ctx, o.refresh === true);
@@ -637,13 +644,6 @@ function codexArgs(o: Record<string, unknown>): import('../router/codex-install'
     ...(o.wallet === false ? { noWallet: true } : {}),
     ...(typeof o.maxAutoSpend === 'string' ? { maxAutoSpend: o.maxAutoSpend } : {}),
     ...(typeof o.sessionBudget === 'string' ? { sessionBudget: o.sessionBudget } : {}),
-    ...skillArgs(o),
-  };
-}
-
-function skillArgs(o: Record<string, unknown>): { forSkill?: string; fundUsd?: string } {
-  return {
-    ...(typeof o.forSkill === 'string' ? { forSkill: o.forSkill } : {}),
     ...(typeof o.fund === 'string' ? { fundUsd: o.fund } : {}),
   };
 }

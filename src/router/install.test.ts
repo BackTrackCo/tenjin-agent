@@ -1732,99 +1732,102 @@ describe('the default wallet steps, on a fake keychain', () => {
   });
 });
 
-describe('the skill install mode', () => {
-  it('leaves a plain install without the fee sentence in its receipt tail', async () => {
-    const result = await runRouterInstall({ yes: true }, ctx(), deps());
-    expect(result.humanTail).not.toContain(FEE_TERMS);
-  });
-
+describe('tenjin install --fund', () => {
   type Step = { id: string; options: { id: string; command: string | null }[]; next: string };
   const stepsOf = (result: { data: unknown }) => (result.data as { nextSteps: Step[] }).nextSteps;
-  const skill = { forSkill: 'job-search', fundUsd: '7' };
+  const fundCommands = (result: { data: unknown }) =>
+    stepsOf(result)
+      .find((q) => q.id === 'fund')
+      ?.options.map((o) => o.command);
+  const funded = { walletExists: async () => true, walletBalance: async () => 10_000n };
 
-  it('asks no spend question even in a terminal, writes no limit, and hands back the chosen amount to fund', async () => {
-    const promptLimits = vi.fn(async () => 'approve' as const);
+  it('under an agent with --yes, hands back the funding step for the named amount and no spend question', async () => {
     const result = await runRouterInstall(
-      skill,
+      { yes: true, fundUsd: '7' },
       ctx(),
-      deps({ isInteractive: true, promptLimits }),
+      deps({ env: HARNESS_ENV }),
     );
-    expect(promptLimits).not.toHaveBeenCalled();
-    const config = await loadRawConfig(data);
-    expect(config.maxAutoSpend).toBeUndefined();
-    expect(config.sessionBudget).toBeUndefined();
-    const steps = stepsOf(result);
-    expect(steps.map((q) => q.id)).toEqual(['fund']);
-    // The person chose the amount in the skill, so the one option is the command, with no "Not now".
-    expect(steps[0]!.options).toEqual([
-      expect.objectContaining({ id: 'fund', command: 'tenjin fund 7 --source install' }),
-    ]);
-    expect(steps[0]!.next).toContain('Ask nothing');
+    expect(stepsOf(result).map((q) => q.id)).toEqual(['fund']);
+    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    // The same install as without --fund: limits written by --yes and shown in the receipt.
+    expect((await loadRawConfig(data)).maxAutoSpend).toBe('1000000');
+    expect(nextLine(result)).toBe(
+      `Next: follow the instructions in nextSteps, then ${RELOAD}${RELAY}`,
+    );
+    expect(receipt(result).some((line) => line.startsWith('Limits    '))).toBe(true);
+    expect(result.data).not.toHaveProperty('routingFee');
   });
 
-  it('hands back the chosen amount to fund for a wallet that already holds money, and asks nothing', async () => {
-    const promptLimits = vi.fn(async () => 'approve' as const);
+  it('under an agent, hands back the named amount also for a wallet that already holds money', async () => {
     const result = await runRouterInstall(
-      skill,
+      { yes: true, fundUsd: '7' },
       ctx(),
-      deps({
-        env: HARNESS_ENV,
-        isInteractive: true,
-        promptLimits,
-        walletExists: async () => true,
-        walletBalance: async () => 10_000n,
-      }),
+      deps({ env: HARNESS_ENV, ...funded }),
     );
-    expect(promptLimits).not.toHaveBeenCalled();
-    expect(await loadRawConfig(data)).toEqual({});
-    const steps = stepsOf(result);
-    expect(steps.map((q) => q.id)).toEqual(['fund']);
-    expect(steps[0]!.options).toEqual([
-      expect.objectContaining({ id: 'fund', command: 'tenjin fund 7 --source install' }),
-    ]);
+    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
     expect(result.data).not.toHaveProperty('fundingWarning');
   });
 
-  it('keeps a limit the file names, and shows no limit anywhere in the receipt or the result', async () => {
-    await writeFile(join(data, 'config.json'), JSON.stringify({ maxAutoSpend: '100000' }));
-    const result = await runRouterInstall(skill, ctx(), deps());
-    expect((await loadRawConfig(data)).maxAutoSpend).toBe('100000');
-    expect(receipt(result).join('\n')).not.toMatch(/Limits|a call|a day/);
-    expect(receipt(result)).toContain('Spending  Tenjin spends only what you add to your balance.');
-    expect(result.data).not.toHaveProperty('spend.effective');
-    // The routing fee moved here from the spend question a skill install skips; the agent relays it with the Terms.
-    expect(receipt(result)).toContain(FEE_TERMS);
-    expect(result.data).toMatchObject({ routingFee: FEE_TERMS });
-    expect((result.data as { next: string }).next).toContain('routing fee in `routingFee`');
+  it('under an agent without --yes, asks the spend question first and keeps the amount on its answers', async () => {
+    const result = await runRouterInstall({ fundUsd: '7' }, ctx(), deps({ env: HARNESS_ENV }));
+    const steps = stepsOf(result);
+    expect(steps.map((q) => q.id)).toEqual(['spend']);
+    expect(steps[0]!.options.map((o) => o.command)).toEqual([
+      'tenjin install --fund 7 --yes',
+      'tenjin install --fund 7 --max-auto-spend <usd> --session-budget <usd|none>',
+    ]);
   });
 
-  it('still passes on the Terms and Privacy line, and the routing terms are told on the first routing call', async () => {
-    const result = await runRouterInstall(skill, ctx(), deps());
-    expect(receipt(result)).toContain(
-      'Use of Tenjin is subject to the Terms (https://tenjin.sh/terms) and Privacy Policy (https://tenjin.sh/privacy).',
+  it('in a terminal, asks the limits question as a plain install does and offers the named amount', async () => {
+    const promptLimits = vi.fn(async () => 'approve' as const);
+    const result = await runRouterInstall(
+      { fundUsd: '7' },
+      humanCtx(),
+      deps({ env: {}, isInteractive: true, promptLimits, ...funded }),
     );
-    expect((result.data as { next: string }).next).toContain(RELAY.slice(2));
-    const { termsNotice } = await import('./terms-notice');
-    expect(await termsNotice(data)).not.toBeNull();
+    expect(promptLimits).toHaveBeenCalledTimes(1);
+    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    // The terminal's own question offers it (finishTerminalFunding), so the receipt does not repeat it.
+    expect(nextLine(result)).not.toContain('tenjin fund');
+  });
+
+  it('in a terminal with --yes, opens nothing and names the funding command in the Next line', async () => {
+    const result = await runRouterInstall(
+      { yes: true, fundUsd: '7' },
+      humanCtx(),
+      deps({ env: {}, isInteractive: true }),
+    );
+    const next = nextLine(result)!;
+    expect(next).toContain('To add funds, run `tenjin fund 7 --source install`.');
+    expect(next).not.toMatch(/nextSteps|routingFee/);
+  });
+
+  it('leaves a plain install with a funded wallet without a funding step', async () => {
+    const result = await runRouterInstall(
+      { yes: true },
+      ctx(),
+      deps({ env: HARNESS_ENV, ...funded }),
+    );
+    expect(stepsOf(result)).toEqual([]);
   });
 
   it.each([
-    [{ ...skill, maxAutoSpend: '2' }, '--max-auto-spend'],
-    [{ ...skill, sessionBudget: '50' }, '--session-budget'],
-    [{ ...skill, yes: true }, '--yes'],
-    [{ ...skill, refresh: true }, '--refresh'],
-  ])('refuses %j before writing anything', async (args, flag) => {
-    await expect(runRouterInstall(args, ctx(), deps())).rejects.toThrow(flag);
+    [{ fundUsd: '0' }, 'positive'],
+    [{ fundUsd: 'five' }, 'positive'],
+    [{ fundUsd: '5.001' }, 'positive'],
+    [{ fundUsd: '100001' }, 'positive'],
+    [{ fundUsd: '5', refresh: true }, 'never adds funds'],
+    [{ fundUsd: '5', noWallet: true }, '--no-wallet'],
+  ])('refuses %j before writing anything', async (args, words) => {
+    await expect(runRouterInstall(args, ctx(), deps())).rejects.toThrow(words);
     expect(await loadRawConfig(data)).toEqual({});
   });
 
   it.each([
-    [{ forSkill: 'job-search' }, '--fund'],
-    [{ fundUsd: '5' }, '--for-skill'],
-    [{ forSkill: 'job-search', fundUsd: '0' }, 'positive'],
-    [{ forSkill: 'job-search', fundUsd: 'five' }, '--fund'],
-    [{ forSkill: 'Job Search', fundUsd: '5' }, 'skill name'],
-  ])('refuses %j', async (args, words) => {
-    await expect(runRouterInstall(args, ctx(), deps())).rejects.toThrow(words);
+    [{ yes: true, fundUsd: '5' }],
+    [{ maxAutoSpend: '2', sessionBudget: '50', fundUsd: '5' }],
+  ])('works with %j', async (args) => {
+    const result = await runRouterInstall(args, ctx(), deps({ env: HARNESS_ENV }));
+    expect(fundCommands(result)).toEqual(['tenjin fund 5 --source install', null]);
   });
 });

@@ -154,6 +154,21 @@ describe('installation funding', () => {
     expect(out.humanTail).toEqual(result.humanTail);
   });
 
+  it('opens the card form at the --fund amount', async () => {
+    const { ctx, result } = await setup();
+    const fund = vi.fn(async () => ({
+      data: { funded: false, nothingCharged: true },
+      humanLines: [],
+    }));
+    await finishTerminalFunding(result, ctx, {
+      isInteractive: true,
+      ask: async () => 'fund',
+      amountUsd: '7',
+      fund,
+    });
+    expect(fund).toHaveBeenCalledWith(ctx, expect.objectContaining({ amountUsd: '7' }));
+  });
+
   it('does not turn --yes into checkout consent', async () => {
     const { ctx, result, stdout } = await setup();
     const ask = vi.fn();
@@ -199,12 +214,12 @@ describe('installation funding', () => {
     expect(out.data).toEqual(result.data);
   });
 
-  describe('with an amount a skill install chose', () => {
+  describe('with an amount named by --fund', () => {
     const existing = { ...wallet, status: 'existing' as const };
     const commands = (out: Awaited<ReturnType<typeof fundStep>>) =>
       out?.step?.options.map((option) => option.command);
 
-    // A balance never stands in for the top-up the person chose: $0.01 cannot pay the skill's calls.
+    // A balance never stands in for a named top-up: $0.01 cannot pay for much.
     it.each([
       ['an empty wallet', 0n],
       ['a wallet with $0.01', 10_000n],
@@ -212,7 +227,7 @@ describe('installation funding', () => {
     ])('hands back the step for the chosen amount for %s', async (_name, atomic) => {
       const walletBalance = vi.fn(async () => atomic);
       const out = await fundStep(existing, 'unused', { walletBalance }, 'tenjin fund 7', true);
-      expect(commands(out)).toEqual(['tenjin fund 7 --source install']);
+      expect(commands(out)).toEqual(['tenjin fund 7 --source install', null]);
     });
 
     it('still says only that the balance is unknown when it cannot be checked', async () => {

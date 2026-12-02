@@ -718,6 +718,25 @@ describe('Codex install, uninstall and doctor', () => {
     expect(out.humanLines?.join('\n')).not.toContain('0x111111');
   });
 
+  it('hands Codex the funding step for the --fund amount, also for a wallet that holds money', async () => {
+    const { deps } = host();
+    deps.env = { CODEX_SESSION_ID: 'session' };
+    deps.walletExists = async () => true;
+    deps.walletAddress = async () => '0x1111111111111111111111111111111111111111';
+    deps.walletBalance = async () => 10_000n;
+    deps.walletSigning = async () => ({ signing: { status: 'ready', source: 'file' } });
+    const out = await runCodexInstall({ yes: true, fundUsd: '7' }, ctx(), deps);
+    expect(out.data).toMatchObject({
+      nextSteps: [
+        {
+          id: 'fund',
+          options: [{ command: 'tenjin fund 7 --source install' }, { command: null }],
+        },
+      ],
+    });
+    expect(out.data).not.toHaveProperty('routingFee');
+  });
+
   it.each([
     ['0', '0', '0.00'],
     ['0.000001', '1', '0.000001'],

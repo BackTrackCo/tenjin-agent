@@ -2,6 +2,7 @@ import type { WalletOutcome } from '../commands/install-wallet';
 import type { FundOptions, runFund } from '../commands/fund';
 import type { CommandContext, CommandResult } from '../context';
 import { selectOne } from '../lib/clack';
+import { CliError } from '../lib/errors';
 import { emitSuccess } from '../lib/output';
 import { SUGGESTED_FUND_USD, usd } from './fee';
 import type { QuestionStep } from './install';
@@ -16,7 +17,7 @@ type FundingCheck = (
   rpcUrl: string,
   deps: FundingDeps,
   command: string,
-  chosen?: boolean,
+  named?: boolean,
 ) => Promise<Funding>;
 
 export interface FundingDeps {
@@ -24,13 +25,47 @@ export interface FundingDeps {
   funding?: FundingCheck;
 }
 
-/** Installation prepares funding instructions; the separate command creates the link. */
+const MAX_FUND_USD = 100_000;
+
+/**
+ * `tenjin install --fund <usd>`: the amount of the funding step, and nothing else.
+ * Checked before any write; a refresh and `--no-wallet` never fund, so they refuse it.
+ */
+export function namedFund(args: {
+  fundUsd?: string | undefined;
+  refresh?: boolean | undefined;
+  noWallet?: boolean | undefined;
+}): string | undefined {
+  const amount = args.fundUsd;
+  if (amount === undefined) return undefined;
+  if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0 || Number(amount) > MAX_FUND_USD) {
+    throw new CliError(
+      'USAGE',
+      `--fund takes a positive USD amount up to ${MAX_FUND_USD}, such as 5.`,
+    );
+  }
+  if (args.refresh === true) {
+    throw new CliError('USAGE', '--fund cannot go with --refresh: a refresh never adds funds.', {
+      fix: `Run \`tenjin fund ${amount}\` to add funds.`,
+    });
+  }
+  if (args.noWallet === true) {
+    throw new CliError('USAGE', '--fund cannot go with --no-wallet: funds go to the wallet.');
+  }
+  return amount;
+}
+
+/**
+ * Installation prepares funding instructions; the separate command creates the link.
+ * `named`: the install named its amount with `--fund`, so a balance already in the
+ * wallet does not stand in for that top-up.
+ */
 export async function fundStep(
   wallet: WalletOutcome,
   rpcUrl: string,
   deps: FundingDeps,
   command: string,
-  chosen = false,
+  named = false,
 ): Promise<Funding> {
   const address = wallet.address;
   if (
@@ -48,31 +83,12 @@ export async function fundStep(
           (atomic) => atomic > 0n,
           () => null,
         );
-  // A balance satisfies a plain install, never the top-up a skill install chose.
-  if (funded === true && !chosen) return undefined;
+  if (funded === true && !named) return undefined;
   if (funded === null)
     return {
       warning:
         'Could not check your Tenjin funds. This does not mean you need to add money again. Ask your agent to check your balance later.',
     };
-  // A skill install: the person chose the amount in the skill's own setup, so there is nothing to ask.
-  if (chosen) {
-    return {
-      step: {
-        id: 'fund',
-        question: 'Add the funds the person chose.',
-        options: [
-          {
-            id: 'fund',
-            label: FUND_LABEL,
-            recommended: true,
-            command: `${command} --source install`,
-          },
-        ],
-        next: `${process.platform === 'win32' ? 'Use PowerShell. ' : ''}Ask nothing: the person chose this amount in the skill's setup. Run the command yourself. It opens a page in their browser and moves no money; the person confirms any payment there. Then follow that command's nextStep: run \`tenjin balance --wait\` in the background and carry on when it exits. Never ask the person to type "done".`,
-      },
-    };
-  }
   return {
     step: {
       id: 'fund',
@@ -103,10 +119,10 @@ async function defaultBalance(address: string, rpcUrl: string): Promise<bigint> 
 /** Both host installers share one wallet and one funding offer per command. */
 export function fundingOncePerRun(check: FundingCheck = fundStep): FundingCheck {
   const checked = new Set<string>();
-  return async (wallet, rpcUrl, deps, command, chosen) => {
+  return async (wallet, rpcUrl, deps, command, named) => {
     if (wallet.address === undefined || checked.has(wallet.address)) return undefined;
     checked.add(wallet.address);
-    return check(wallet, rpcUrl, deps, command, chosen);
+    return check(wallet, rpcUrl, deps, command, named);
   };
 }
 
@@ -139,6 +155,8 @@ export async function finishTerminalFunding(
   opts: {
     yes?: boolean;
     isInteractive?: boolean;
+    /** `--fund <usd>`: the amount the card form opens at, in place of the suggestion. */
+    amountUsd?: string;
     ask?: () => Promise<'fund' | 'later' | null>;
     fund?: (ctx: CommandContext, opts: FundOptions) => ReturnType<typeof runFund>;
   } = {},
@@ -168,8 +186,8 @@ export async function finishTerminalFunding(
   try {
     const run = opts.fund ?? (await import('../commands/fund')).runFund;
     const funded = await run(ctx, {
-      // The card form's suggestion; a code needs none.
-      amountUsd: String(SUGGESTED_FUND_USD),
+      // The named amount, or the card form's suggestion; a code needs none.
+      amountUsd: opts.amountUsd ?? String(SUGGESTED_FUND_USD),
       source: 'install',
       header: false,
       // Ctrl-C ends the process inside the watch: the rest of the receipt prints there.
