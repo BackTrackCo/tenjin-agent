@@ -30,11 +30,17 @@ export function registerCore(reg: Registration): void {
       '--max-auto-spend <usd>',
       'your own non-negative per-call limit (default 1.00; 0 blocks positive automatic payments)',
     )
+    .option(
+      '--for-skill <name>',
+      'install for a skill that already asked the person what to add: asks nothing, shows no limits (needs --fund)',
+    )
+    .option('--fund <usd>', 'with --for-skill: the amount the person chose to add')
     .addHelpText(
       'after',
       `
 Examples:
   $ tenjin install
+  $ tenjin install --for-skill job-search --fund 5
   $ tenjin install --project
   $ tenjin install --yes
   $ tenjin install --max-auto-spend 0.50 --session-budget 10
@@ -63,7 +69,8 @@ Learn more:
           ...(harness !== undefined ? { harness } : {}),
           ...(o.project === true ? { project: true } : {}),
           ...(o.refresh === true ? { refresh: true } : {}),
-          ...(o.yes === true ? { yes: true } : {}),
+          // A skill install asks nothing, not even which host.
+          ...(o.yes === true || typeof o.forSkill === 'string' ? { yes: true } : {}),
         };
         const hosts = await installHosts(hostArgs, ctx);
         const { fundingOncePerRun, finishTerminalFunding } =
@@ -92,6 +99,7 @@ Learn more:
                       ...(typeof o.sessionBudget === 'string'
                         ? { sessionBudget: o.sessionBudget }
                         : {}),
+                      ...skillArgs(o),
                     },
                     ctx,
                     { runtime, funding },
@@ -104,7 +112,9 @@ Learn more:
           const finished =
             o.refresh === true
               ? installed
-              : await finishTerminalFunding(installed, ctx, { yes: o.yes === true });
+              : await finishTerminalFunding(installed, ctx, {
+                  yes: o.yes === true || typeof o.forSkill === 'string',
+                });
           const note = await otherHostNote(hostArgs, ctx.dataDir);
           return installOutput(withNote(finished, note), ctx, o.refresh === true);
         }
@@ -627,6 +637,14 @@ function codexArgs(o: Record<string, unknown>): import('../router/codex-install'
     ...(o.wallet === false ? { noWallet: true } : {}),
     ...(typeof o.maxAutoSpend === 'string' ? { maxAutoSpend: o.maxAutoSpend } : {}),
     ...(typeof o.sessionBudget === 'string' ? { sessionBudget: o.sessionBudget } : {}),
+    ...skillArgs(o),
+  };
+}
+
+function skillArgs(o: Record<string, unknown>): { forSkill?: string; fundUsd?: string } {
+  return {
+    ...(typeof o.forSkill === 'string' ? { forSkill: o.forSkill } : {}),
+    ...(typeof o.fund === 'string' ? { fundUsd: o.fund } : {}),
   };
 }
 

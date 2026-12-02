@@ -52,8 +52,9 @@ import {
 import { EVENT_LABEL, rowsOf, trustCodexHooks, type ListedHook } from '../lib/codex-trust';
 import { readInstalledHosts, withNote } from './hosts';
 import { CODEX_MCP_HOOKS_VERSION, renderCodexHooks } from './plugin-files';
-import { shownLimits } from './spend-question';
+import { ROUTING_FEE_TERMS, shownLimits } from './spend-question';
 import { fundStep, type FundingDeps } from './install-funding';
+import { skillInstall } from './skill-install';
 import { underAgentHarness } from '../lib/session';
 import { SUGGESTED_FUND_USD } from './fee';
 
@@ -75,6 +76,9 @@ export interface CodexArgs {
   maxAutoSpend?: string;
   /** `--session-budget`: the daily limit in USD, or none. */
   sessionBudget?: string;
+  /** `--for-skill` and `--fund`: the skill install mode (see `skill-install.ts`). */
+  forSkill?: string;
+  fundUsd?: string;
 }
 
 export interface CodexRun {
@@ -359,22 +363,26 @@ export async function runCodexInstall(
   assertPluginInstallation(ctx.dataDir, home, deps.env ?? process.env);
   const config = await loadRawConfig(ctx.dataDir);
   const named = namedLimits(args);
+  const skill = skillInstall(args);
   const humanOutput = ctx.flags.json === true ? false : (deps.isInteractive ?? ctx.io.isTTY);
-  const canPrompt = humanOutput && (deps.isInteractive ?? Boolean(process.stdin.isTTY));
+  const canPrompt =
+    skill === undefined && humanOutput && (deps.isInteractive ?? Boolean(process.stdin.isTTY));
   // The Claude install's spend model: `--yes` takes the defaults, the two
   // amount flags set the person's own, and a terminal asks once, before any
   // write, only when the file names neither limit. With no answer nothing is
   // written, the defaults hold, and the question goes to whoever ran it.
-  const answered = args.yes === true || named.keys.length > 0;
+  const answered = args.yes === true || named.keys.length > 0 || skill !== undefined;
   const unasked = config.maxAutoSpend === undefined && config.sessionBudget === undefined;
   const limits =
-    named.keys.length > 0
-      ? { ...shownLimits(config), ...named.limits }
-      : args.yes === true
-        ? shownLimits(config)
-        : canPrompt && unasked
-          ? await approveLimits(deps)
-          : {};
+    skill !== undefined
+      ? {}
+      : named.keys.length > 0
+        ? { ...shownLimits(config), ...named.limits }
+        : args.yes === true
+          ? shownLimits(config)
+          : canPrompt && unasked
+            ? await approveLimits(deps)
+            : {};
   const rt = await (deps.runtime ?? defaultRuntime)({
     dataDir: ctx.dataDir,
     home,
@@ -427,14 +435,16 @@ export async function runCodexInstall(
   ].join(' ');
   const spendAsk: QuestionStep | undefined =
     !canPrompt && !answered && unasked ? spendStepFor(install) : undefined;
-  const asksAgent = !canPrompt && underAgentHarness(deps.env ?? process.env);
+  const asksAgent =
+    !canPrompt && (skill !== undefined || underAgentHarness(deps.env ?? process.env));
   const funding =
     !tooOld && (asksAgent || canPrompt) && spendAsk === undefined
       ? await (deps.funding ?? fundStep)(
           wallet,
           settings.rpcUrl,
           deps,
-          `${continuationCommand(rt)} fund ${SUGGESTED_FUND_USD}`,
+          `${continuationCommand(rt)} fund ${skill?.fundUsd ?? SUGGESTED_FUND_USD}`,
+          skill !== undefined,
         )
       : undefined;
   const nextSteps = [
@@ -443,14 +453,15 @@ export async function runCodexInstall(
   ];
   if (asksAgent && nextSteps.length > 0)
     next = `Follow the instructions in nextSteps, then ${next}`;
-  if (asksAgent && !tooOld) next = withTermsRelay(next);
+  if (asksAgent && !tooOld) next = withTermsRelay(next, skill !== undefined);
   return {
     data: {
       plugin: CODEX_PLUGIN,
       wallet,
-      spend: { ...spend, effective },
+      spend: skill !== undefined ? spend : { ...spend, effective },
       runtime: runtimeData(rt),
       nextSteps,
+      ...(skill !== undefined ? { routingFee: ROUTING_FEE_TERMS } : {}),
       disclosure: DISCLOSURE,
       ...(funding?.warning !== undefined ? { fundingWarning: funding.warning } : {}),
       next,
@@ -472,7 +483,7 @@ export async function runCodexInstall(
           ]
         : []),
     ],
-    humanTail: receiptTail(ctx, policy, next),
+    humanTail: receiptTail(ctx, policy, next, skill !== undefined),
   };
 }
 

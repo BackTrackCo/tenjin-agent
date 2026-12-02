@@ -16,6 +16,7 @@ type FundingCheck = (
   rpcUrl: string,
   deps: FundingDeps,
   command: string,
+  chosen?: boolean,
 ) => Promise<Funding>;
 
 export interface FundingDeps {
@@ -29,6 +30,7 @@ export async function fundStep(
   rpcUrl: string,
   deps: FundingDeps,
   command: string,
+  chosen = false,
 ): Promise<Funding> {
   const address = wallet.address;
   if (
@@ -52,6 +54,24 @@ export async function fundStep(
       warning:
         'Could not check your Tenjin funds. This does not mean you need to add money again. Ask your agent to check your balance later.',
     };
+  // A skill install: the person chose the amount in the skill's own setup, so there is nothing to ask.
+  if (chosen) {
+    return {
+      step: {
+        id: 'fund',
+        question: 'Add the funds the person chose.',
+        options: [
+          {
+            id: 'fund',
+            label: FUND_LABEL,
+            recommended: true,
+            command: `${command} --source install`,
+          },
+        ],
+        next: `${process.platform === 'win32' ? 'Use PowerShell. ' : ''}Ask nothing: the person chose this amount in the skill's setup. Run the command yourself. It opens a page in their browser and moves no money; the person confirms any payment there. Then follow that command's nextStep: run \`tenjin balance --wait\` in the background and carry on when it exits. Never ask the person to type "done".`,
+      },
+    };
+  }
   return {
     step: {
       id: 'fund',
@@ -71,7 +91,7 @@ export async function fundStep(
 }
 
 /** The money question, in a terminal and for an agent alike. No amount: a code may pay instead. */
-export const FUND_QUESTION = 'Add funds to your balance now?';
+export const FUND_QUESTION = 'Add funds to your balance now? You pay once.';
 const FUND_LABEL = 'Add funds: pay or use a code';
 
 async function defaultBalance(address: string, rpcUrl: string): Promise<bigint> {
@@ -82,10 +102,10 @@ async function defaultBalance(address: string, rpcUrl: string): Promise<bigint> 
 /** Both host installers share one wallet and one funding offer per command. */
 export function fundingOncePerRun(check: FundingCheck = fundStep): FundingCheck {
   const checked = new Set<string>();
-  return async (wallet, rpcUrl, deps, command) => {
+  return async (wallet, rpcUrl, deps, command, chosen) => {
     if (wallet.address === undefined || checked.has(wallet.address)) return undefined;
     checked.add(wallet.address);
-    return check(wallet, rpcUrl, deps, command);
+    return check(wallet, rpcUrl, deps, command, chosen);
   };
 }
 

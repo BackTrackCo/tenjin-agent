@@ -56,6 +56,7 @@ import {
   type ListProcesses,
 } from './mcp-processes';
 import {
+  DEFAULTS_HINT,
   DEFAULTS_LABEL,
   limitsLine,
   ROUTER_DEFAULTS,
@@ -68,6 +69,7 @@ import {
 import { recordTermsTold } from './terms-notice';
 import { shQuote } from './plugin-files';
 import { fundStep, type FundingDeps } from './install-funding';
+import { skillInstall } from './skill-install';
 import { underAgentHarness } from '../lib/session';
 import { agentFixFor, REPAIR_CLAUSE, WALLET_REASONS } from './wallet-reasons';
 
@@ -110,8 +112,12 @@ export const DISCLOSURE: readonly string[] = [
 export const TERMS_RELAY =
   'When you tell the person Tenjin is installed, mention in your own words that use of Tenjin is subject to the Terms and Privacy Policy, with both links from `disclosure`.';
 
-export function withTermsRelay(next: string): string {
-  return `${next.replace(/\.$/, '')}. ${TERMS_RELAY}`;
+/** A skill install asked no spend question, so its receipt carries the routing fee and the agent passes it on with the Terms. */
+export const FEE_RELAY =
+  'Also tell the person the routing fee in `routingFee`, in your own words, in the same message.';
+
+export function withTermsRelay(next: string, forSkill = false): string {
+  return `${next.replace(/\.$/, '')}. ${TERMS_RELAY}${forSkill ? ` ${FEE_RELAY}` : ''}`;
 }
 
 /**
@@ -129,16 +135,29 @@ export const CAPABILITY_LINES: readonly string[] = [
  * in the terminal comes before it: the limits, the one next step, then the
  * disclosure, dimmed and word for word.
  */
-export function receiptTail(ctx: CommandContext, policy: SpendPolicy, next: string): string[] {
+export function receiptTail(
+  ctx: CommandContext,
+  policy: SpendPolicy,
+  next: string,
+  forSkill = false,
+): string[] {
   return [
     '',
-    `Limits    ${limitsLine(policy)}`,
+    // A skill install shows no limits: its receipt says what Tenjin spends, and the skill gives the month.
+    ...(forSkill
+      ? [SKILL_SPEND_LINE, ROUTING_FEE_TERMS]
+      : [
+          `Limits    ${limitsLine(policy)}${policy.sessionBudgetAtomic === null ? '' : ' (a day starts at your first paid call)'}`,
+        ]),
     '',
     `Next: ${next}`,
     '',
     ...DISCLOSURE.map((line) => paint(ctx.io, 'dim', line)),
   ];
 }
+
+/** What a skill install's receipt says in place of the limits. */
+export const SKILL_SPEND_LINE = 'Spending  Tenjin spends only what you add to your balance.';
 
 /**
  * While a settings install is still here, a reload would load the plugin beside the
@@ -205,6 +224,14 @@ export interface RouterInstallArgs {
    */
   maxAutoSpend?: string;
   sessionBudget?: string;
+  /**
+   * `--for-skill <name>`: an install a skill runs for a person who already chose
+   * the amount in the skill's own setup. It asks nothing, takes the default limits
+   * and shows none, and hands back a fund step for `fundUsd`. See {@link skillInstall}.
+   */
+  forSkill?: string;
+  /** `--fund <usd>`, with `--for-skill`: the amount the skill's person chose. */
+  fundUsd?: string;
 }
 
 export interface RouterInstallDeps extends WalletDeps, FundingDeps {
@@ -380,6 +407,7 @@ export async function runRouterInstall(
   assertPluginInstallation(ctx.dataDir, home, env);
   const config = await loadRawConfig(ctx.dataDir); // Validate before any install writes; retired keys remain readable.
   const named = namedLimits(args);
+  const skill = skillInstall(args);
   const cwd = deps.cwd ?? process.cwd();
   // An explicit --project wins, including for a project rooted at home.
   const project =
@@ -428,23 +456,28 @@ export async function runRouterInstall(
   // $5 a day) hold as they do for any key the file leaves out, and its output hands
   // the question to whoever ran it (see {@link spendApproval}).
   const humanOutput = ctx.flags.json === true ? false : (deps.isInteractive ?? ctx.io.isTTY);
-  const canPrompt = humanOutput && (deps.isInteractive ?? Boolean(process.stdin.isTTY));
+  // A skill install asks nothing, in a terminal as well.
+  const canPrompt =
+    skill === undefined && humanOutput && (deps.isInteractive ?? Boolean(process.stdin.isTTY));
   // `--yes` is the selector's "Use the defaults", answered ahead, and the two
   // amount flags its "Set my own limits": the same install, run
   // again by an agent for the person's answer. A file that names either limit
   // has been answered before, so nothing asks again.
-  const answered = args.yes === true || named.keys.length > 0;
+  const answered = args.yes === true || named.keys.length > 0 || skill !== undefined;
   const unasked = config.maxAutoSpend === undefined && config.sessionBudget === undefined;
   const limits =
     args.refresh === true
       ? undefined
-      : named.keys.length > 0
-        ? { ...shownLimits(config), ...named.limits }
-        : args.yes === true
-          ? shownLimits(config)
-          : canPrompt && unasked
-            ? await approveLimits(deps)
-            : {};
+      : skill !== undefined
+        ? // Nothing is written: a limit the file names stays, and the defaults hold for the rest.
+          {}
+        : named.keys.length > 0
+          ? { ...shownLimits(config), ...named.limits }
+          : args.yes === true
+            ? shownLimits(config)
+            : canPrompt && unasked
+              ? await approveLimits(deps)
+              : {};
   // BELOW THE FLOOR, THE SETTINGS INSTALL WINS. The plugin's routing legs
   // need Claude Code 2.1.287, but its `alive` leg is a command that runs on
   // any version and would silence the settings install in every session,
@@ -466,7 +499,8 @@ export async function runRouterInstall(
   const spend = await persistRouterDefaults(ctx.dataDir, args.refresh === true, limits, named.keys);
   // Limits approved in this run were approved on today's routing terms, so
   // the first routing call does not tell them again (`terms-notice.ts`).
-  if (args.refresh !== true && (answered || (canPrompt && unasked))) {
+  // A skill install approved no limits, so the first routing call still tells them.
+  if (args.refresh !== true && skill === undefined && (answered || (canPrompt && unasked))) {
     await recordTermsTold(ctx.dataDir);
   }
   const removedKeysLines =
@@ -582,7 +616,7 @@ export async function runRouterInstall(
   const spendAsk = !canPrompt && !answered && unasked ? spendStep(args, command) : undefined;
   // A warning, never a failure: everything above is written and correct, and
   // the network this machine is on now may not be the one it uses later.
-  const asksAgent = !canPrompt && underAgentHarness(env);
+  const asksAgent = !canPrompt && (skill !== undefined || underAgentHarness(env));
   const [router, funding] = await Promise.all([
     probeRouter(effective.baseUrl, {
       timeoutMs: ctx.flags.timeout,
@@ -599,7 +633,8 @@ export async function runRouterInstall(
           wallet,
           effective.rpcUrl,
           deps,
-          `${command} fund ${SUGGESTED_FUND_USD}`,
+          `${command} fund ${skill?.fundUsd ?? SUGGESTED_FUND_USD}`,
+          skill !== undefined,
         )
       : Promise.resolve(undefined),
   ]);
@@ -624,13 +659,14 @@ export async function runRouterInstall(
     plugin,
     claudeCode,
     migration,
-    next: asksAgent && installed ? withTermsRelay(step) : step,
+    next: asksAgent && installed ? withTermsRelay(step, skill !== undefined) : step,
+    ...(skill !== undefined ? { routingFee: ROUTING_FEE_TERMS } : {}),
     nextSteps,
     ...(funding?.warning !== undefined ? { fundingWarning: funding.warning } : {}),
     // The check for this scope, said outright; a bare doctor in the project
     // also finds it from what the project holds.
     ...(project ? { doctor: `${command} doctor --project` } : {}),
-    spend: { ...spend, effective: effectiveLimits(effective.policy) },
+    spend: skill !== undefined ? spend : { ...spend, effective: effectiveLimits(effective.policy) },
     wallet,
     router: {
       status: router.status === 'ok' ? 'ok' : 'warn',
@@ -663,7 +699,7 @@ export async function runRouterInstall(
       ...removedKeysLines,
       ...serverLines,
     ],
-    humanTail: receiptTail(ctx, effective.policy, data.next),
+    humanTail: receiptTail(ctx, effective.policy, data.next, skill !== undefined),
   };
   return result;
 }
@@ -1195,6 +1231,7 @@ export interface QuestionStep {
     id: string;
     label: string;
     recommended: boolean;
+    hint?: string;
     /** What to ask the person after they pick this option, before running `command`. */
     ask?: string[];
     /** The command for this option; `next` says whether the agent asks first. */
@@ -1280,7 +1317,7 @@ function promptLimits(message: string): Promise<LimitsChoice | null> {
   return selectOne<LimitsChoice>({
     message,
     choices: [
-      { value: 'approve', label: `${DEFAULTS_LABEL} (recommended)` },
+      { value: 'approve', label: `${DEFAULTS_LABEL} (recommended)`, hint: DEFAULTS_HINT },
       { value: 'own', label: 'Set my own limits' },
     ],
     initialValue: 'approve',

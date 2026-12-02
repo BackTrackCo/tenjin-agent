@@ -59,7 +59,7 @@ describe('installation funding', () => {
     const out = await finishTerminalFunding(result, ctx, { isInteractive: true, fund });
     expect(selectOne).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: 'Add funds to your balance now?',
+        message: 'Add funds to your balance now? You pay once.',
         initialValue: 'fund',
         choices: expect.arrayContaining([
           expect.objectContaining({ value: 'fund', label: 'Add funds: pay or use a code' }),
