@@ -78,8 +78,6 @@ $account = 'tenjin_' + $fixtureId.Substring(0, 10)
 $stagePath = Join-Path $env:RUNNER_TEMP "tenjin-windows-$fixtureId"
 $binaryPath = Join-Path $env:ProgramFiles "tenjin-windows-$fixtureId"
 $workspacePath = Join-Path $stagePath 'workspace'
-$profilePath = Join-Path $stagePath 'profile'
-$dataPath = Join-Path $env:USERPROFILE "tenjin-windows-$fixtureId"
 $canaryPath = Join-Path $stagePath 'private-canary.txt'
 $launcherPath = Join-Path $binaryPath 'tenjin-windows-worker.exe'
 $testLauncherPath = Join-Path $binaryPath 'tenjin-windows-worker-test.exe'
@@ -96,10 +94,9 @@ try {
   [WorkerFixtureCredential]::Create(".\$account", $password)
   $storedCredential = $true
 
-  New-Item -ItemType Directory -Path $binaryPath, $workspacePath, $profilePath, $dataPath | Out-Null
+  New-Item -ItemType Directory -Path $binaryPath, $workspacePath | Out-Null
   Grant-DirectoryAccess $binaryPath $worker.SID 'ReadAndExecute'
   Grant-DirectoryAccess $workspacePath $worker.SID 'Modify'
-  Grant-DirectoryAccess $profilePath $worker.SID 'Modify'
   [IO.File]::WriteAllText($canaryPath, 'SYNTHETIC_TENJIN_PRIVATE_FIXTURE')
   $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
   $canaryAcl = New-Object System.Security.AccessControl.FileSecurity
@@ -134,9 +131,6 @@ try {
       Invoke-Checked 'node.exe' @($sdkProbe, $launcherPath, $claudePath[0].FullName, $worker.SID.Value, $workspacePath, $canaryPath, $tool)
     } catch { $failedProbes += $tool }
   }
-  try {
-    Invoke-Checked 'node.exe' @((Join-Path $PSScriptRoot 'qualify-offer.mjs'), $launcherPath, $claudePath[0].FullName, $workspacePath, $dataPath, $profilePath, $worker.SID.Value)
-  } catch { $failedProbes += 'production offer' }
   if ($failedProbes.Count -gt 0) { throw ('Windows probes failed: ' + ($failedProbes -join ', ')) }
 } finally {
   $password.Dispose()
@@ -146,7 +140,7 @@ try {
     try {
       if ($worker) { Remove-LocalUser -SID $worker.SID }
     } finally {
-      foreach ($fixturePath in $stagePath, $binaryPath, $dataPath) {
+      foreach ($fixturePath in $stagePath, $binaryPath) {
         if (Test-Path -LiteralPath $fixturePath) { Remove-Item -LiteralPath $fixturePath -Recurse -Force }
       }
     }

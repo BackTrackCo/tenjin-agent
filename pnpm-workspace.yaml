@@ -7,8 +7,9 @@
 # workflow (.github/workflows/audit.yml) opens a PR adding entries like these the
 # day an advisory lands.
 
-# Security pin mirrored from the tenjin repo — dropping it reddens
-# `pnpm audit` (ws is pulled in via viem).
+# ws: GHSA-37g9-w4hg-h9qr (floor 8.23.0). viem pins ws to exactly 8.21.0, and
+# the CLI bundle leaves ws out (tsup aliases isows), so this only keeps
+# `pnpm audit` green. Drop once viem depends on ws >=8.23.0.
 #
 # fast-uri: GHSA-4c8g-83qw-93j6, GHSA-v2hh-gcrm-f6hx, GHSA-7p8r-x3mc-p8w7,
 # and the four of 2026-09-23 (GHSA-5jgf-p345-68v8, GHSA-f65p-4m7j-42xc,
@@ -53,7 +54,7 @@
 # the SDK's ^1 range; the suite passes with it. Drop once the SDK depends
 # on >=2.0.10 itself.
 overrides:
-  'ws@>=8.0.0 <8.21.0': '^8.21.0'
+  'ws@>=8.0.0 <8.23.0': '^8.23.0'
   'fast-uri@>=3.0.0 <3.1.8': '^3.1.8'
   'esbuild@>=0.27.3 <0.28.1': '^0.28.1'
   'brace-expansion@>=4.0.0 <5.0.11': '^5.0.11'

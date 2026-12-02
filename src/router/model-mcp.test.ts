@@ -16,6 +16,11 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+// No setting turns an offer on any more; this test drives the offer path with its own saved consent.
+vi.mock('./model-settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./model-settings')>()),
+  modelSettings: (await import('./saved-consent-test-utils')).savedModelSettings,
+}));
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -74,7 +79,7 @@ import { ModelWorkerStopped, WORKER_ENDS } from './model-worker-control';
 import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import { MODEL_WORKER_HANDLE_PREFIX, ModelConversationStore } from './model-conversations';
 import type { ModelJob } from './model-job';
-import { modelConsent } from './model-settings';
+import { modelConsent } from './saved-consent-test-utils';
 import { workerProgressPath } from './model-worker-progress';
 
 /** The transport's `route` as the handoff reads it: the router's answer and what the call authorized. */
@@ -194,7 +199,6 @@ it.each(
     try {
       const listed = await client.listTools();
       const tool = listed.tools.find((tool) => tool.name === 'subagent');
-      expect(tool?.description).toContain('Accept with offer_id');
       expect(tool?.description).not.toContain(parentPolicy);
       expect(tool?._meta?.['anthropic/alwaysLoad']).toBe(true);
       const captured = await client.callTool({
@@ -724,12 +728,14 @@ it.each(['startup failed', 'cleanup unconfirmed', 'already released'] as const)(
   },
 );
 
-it('advertises read-only display activity and write-capable single and batch acceptance', async () => {
+it('advertises existing-worker operations and read-only display activity', async () => {
   const f = await ownedClaudeFixture();
   try {
     const tools = (await f.client.listTools()).tools;
     const activity = tools.find((tool) => tool.name === 'subagent_activity');
     expect(activity?.annotations?.readOnlyHint).toBe(true);
+    // One tool starts DeepSeek and Neon jobs, so no title names either.
+    expect(activity?.annotations?.title).toBe('Tenjin worker activity');
     expect(Object.keys(activity?.inputSchema.properties ?? {}).sort()).toEqual([
       'after',
       'follow',
@@ -737,8 +743,15 @@ it('advertises read-only display activity and write-capable single and batch acc
     ]);
     expect(activity?.inputSchema.required).toEqual(['offer_id']);
     const subagent = tools.find((tool) => tool.name === 'subagent');
-    expect(subagent?.description).toContain('accept selected offers together with offer_ids');
+    expect(subagent?.description).toContain('cancel');
+    expect(subagent?.description).toContain('offer_id');
+    // It starts no DeepSeek offer; it starts a Neon job only on the person's own request.
+    expect(subagent?.description).not.toMatch(/DeepSeek|accept/i);
+    expect(subagent?.description).toContain(
+      'With neon, start a Neon subagent when the user or a skill they run requests it.',
+    );
     expect(subagent?.annotations?.readOnlyHint).toBe(false);
+    expect(subagent?.annotations?.title).toBe('Tenjin subagent');
     // No field carries a permission, a mode or an answer to a worker: a parent's text
     // reaches a worker only as its assignment or a held follow-up.
     expect(Object.keys(subagent?.inputSchema.properties ?? {}).sort()).toEqual([
@@ -747,6 +760,9 @@ it('advertises read-only display activity and write-capable single and batch acc
       // The id of the session that closed, from the plugin alone: it ends that session's
       // background workers and nothing else.
       'end_session',
+      // The explicit Neon door: an assignment for a Neon writing worker, which carries no
+      // permission and needs the person's own Neon consent.
+      'neon',
       'offer_id',
       'offer_ids',
       // With cancel: a label for the job's record of who ended it, fixed values.
