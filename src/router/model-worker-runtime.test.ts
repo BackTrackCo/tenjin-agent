@@ -25,6 +25,7 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
   writeFile,
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -1770,6 +1771,50 @@ it("opens the parent session's own temp folder, its scratchpad to write, and the
     await rm(config, { recursive: true, force: true });
   }
 });
+
+// A skill that `npx skills add` installed is a link to ~/.agents/skills/<name>: the read block
+// and the sandbox judge where it leads, so the worker could neither read nor run it.
+it.skipIf(process.platform === 'win32')(
+  'opens the folder a linked skill leads to in the sandbox, and none that lies in a job temp folder',
+  async () => {
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    const base = await actual.realpath(await mkdtemp(join(tmpdir(), 'worker-linked-skill-')));
+    // Real links in this test's folders and under /tmp; the fixture paths stay as written.
+    vi.mocked(realpath).mockImplementation((async (path: unknown) =>
+      [base, '/tmp', '/private/tmp'].some(
+        (real) => String(path) === real || String(path).startsWith(`${real}/`),
+      )
+        ? actual.realpath(String(path))
+        : String(path)) as never);
+    const config = join(base, 'claude');
+    const target = join(base, 'agents', 'skills', 'linked');
+    // Another job's temp folder: `allowRead` would open it again under its `denyRead`.
+    const jobFolder = await actual.realpath(await mkdtemp('/tmp/tenjin-job-'));
+    vi.stubEnv('CLAUDE_CONFIG_DIR', config);
+    try {
+      await mkdir(join(config, 'skills'), { recursive: true });
+      await mkdir(target, { recursive: true });
+      await symlink(target, join(config, 'skills', 'linked'));
+      await symlink(jobFolder, join(config, 'skills', 'job'));
+      const out = await throughBridge('{}', 'run the linked skill', 'auto');
+      const filesystem = out.sent.sandbox!.filesystem!;
+      const permissions = (out.sent.settings as { permissions: Record<string, string[]> })
+        .permissions;
+      expect(filesystem.allowRead).toContain(target);
+      expect(permissions.blockReadsExemptPaths).toContain(target);
+      expect(permissions.allow).toContain(`Read(/${target}/**)`);
+      // Never its parent, and never anything to write.
+      expect(filesystem.allowRead).not.toContain(dirname(target));
+      expect(permissions.workingDirectoriesAsGiven).not.toContain(target);
+      for (const list of [filesystem.allowRead, permissions.blockReadsExemptPaths])
+        expect(list).not.toContain(jobFolder);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(base, { recursive: true, force: true });
+      await rm(jobFolder, { recursive: true, force: true });
+    }
+  },
+);
 
 /** A Claude Code child that is still starting: resolves once the worker has spawned it. */
 function startingQuery(account: Promise<unknown>) {

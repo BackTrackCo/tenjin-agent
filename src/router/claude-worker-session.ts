@@ -1,6 +1,6 @@
 import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readdir, realpath } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { codexHome } from '../lib/codex-home';
@@ -176,13 +176,15 @@ export async function parentSessionTemp(
   return found;
 }
 
+/** Whether `path` is `root` or lies inside it. */
+export function pathWithin(root: string, path: string): boolean {
+  const way = relative(root, path);
+  return way === '' || (!way.startsWith('..') && !isAbsolute(way));
+}
+
 /** Whether one path is the other or lies inside it, either way round. */
 export function pathsOverlap(a: string, b: string): boolean {
-  const within = (root: string, path: string) => {
-    const way = relative(root, path);
-    return way === '' || (!way.startsWith('..') && !isAbsolute(way));
-  };
-  return within(a, b) || within(b, a);
+  return pathWithin(a, b) || pathWithin(b, a);
 }
 
 /** Tool restrictions do not change native SDK transcript/config access. */
@@ -286,16 +288,28 @@ export async function claudeWorkerPrivatePaths(
       .flatMap((config) => CLAUDE_WORKER_SCRIPT_FOLDERS.map((name) => join(config, ...name)))
       .map(async (path) => [path, await realpath(path).catch(() => path)] as const),
   );
-  const scripts = [
-    ...new Set(
-      scriptSpellings
-        .filter(
-          (spellings) =>
-            !spellings.some((path) => protectedPaths.some((kept) => overlaps(path, kept))),
-        )
-        .flat(),
-    ),
-  ];
+  // LINKED SKILLS AND PLUGINS. A skill that `npx skills add` installed is a link in the skills
+  // folder to `~/.agents/skills/<name>`, and the skills folder itself can be a link. The read
+  // block and the sandbox judge where a link leads, so the folder a link leads to is opened
+  // the same way, and the sandbox reads it again (`scriptTargets`). Only that folder: never
+  // its parent, never a file. A target stays closed when it is too wide (`tooWide`) or when
+  // it is, holds or lies in anything protected.
+  const tooWide = (path: string) =>
+    path.split(/[\\/]/).filter(Boolean).length < 2 ||
+    [home, ...configs, ...working].some((held) => pathWithin(path, held));
+  const keptClosed = (path: string) =>
+    tooWide(path) || protectedPaths.some((kept) => overlaps(path, kept));
+  const keptFolders = scriptSpellings.filter(
+    ([path, real]) =>
+      !protectedPaths.some((kept) => overlaps(path, kept)) && (real === path || !keptClosed(real)),
+  );
+  const scriptTargets = [
+    ...new Set([
+      ...keptFolders.filter(([path, real]) => real !== path).map(([, real]) => real),
+      ...(await Promise.all(keptFolders.map(([, real]) => linkedFolders(real)))).flat(),
+    ]),
+  ].filter((target) => !keptClosed(target));
+  const scripts = [...new Set([...keptFolders.flat(), ...scriptTargets])];
   // Native permission rules use // for an absolute filesystem pattern.
   const rules = (path: string, tools: readonly string[]) => {
     const absolute = `//${path.replaceAll('\\', '/').replace(/^\/+/, '')}`;
@@ -310,5 +324,22 @@ export async function claudeWorkerPrivatePaths(
     deny,
     readable,
     scripts,
+    scriptTargets,
   };
+}
+
+/** The folders that the links directly in `folder` lead to; a link to a file or nowhere gives none. */
+async function linkedFolders(folder: string): Promise<string[]> {
+  const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
+  const targets = await Promise.all(
+    entries
+      .filter((entry) => entry.isSymbolicLink())
+      .map(async (entry) => {
+        const target = await realpath(join(folder, entry.name)).catch(() => undefined);
+        if (target === undefined) return [];
+        const stats = await stat(target).catch(() => undefined);
+        return stats?.isDirectory() ? [target] : [];
+      }),
+  );
+  return targets.flat();
 }
