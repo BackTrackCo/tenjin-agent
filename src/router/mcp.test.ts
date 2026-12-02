@@ -323,6 +323,72 @@ describe('the router MCP server', () => {
     }
   });
 
+  it.each(['claude', 'codex'] as const)(
+    'shows the Neon subagent in browse on supported hosts (%s)',
+    async (harness) => {
+      const auth = authorizer();
+      const server = buildRouterMcpServer({
+        dataDir: dir,
+        harness,
+        handlerDeps: {
+          cwd: dir,
+          provider: testWalletProvider(),
+          authorizer: auth,
+          fetchImpl: router({ schemaVersion: 1, routerVersion: 'test', rows: [] }),
+        },
+      });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const client = new Client({
+        name: harness === 'claude' ? 'claude-code' : 'codex',
+        version: '2.1.325',
+      });
+      await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+      try {
+        const supported =
+          harness === 'claude' && (process.platform === 'darwin' || process.platform === 'linux');
+        for (const browse of ['', 'Neon', 'subagent', 'Gemini 4 Neon', 'writing']) {
+          const called = await client.callTool({ name: 'request', arguments: { browse } });
+          const result = envelopeOf(called);
+          expect(called.isError).toBe(false);
+          expect(result).toMatchObject({
+            status: 'browse',
+            rows: [],
+            cost: ['provider price 0 USD'],
+          });
+          if (supported && browse !== 'writing') {
+            expect(result).toMatchObject({
+              subagents: [
+                {
+                  id: 'gemini-4-neon',
+                  label: 'Gemini 4 Neon subagent',
+                  call: 'subagent({neon: {prompt: "<task>"}})',
+                },
+              ],
+              nextStep: expect.stringContaining('subagent({neon: {prompt: "<task>"}})'),
+            });
+            expect(result).not.toMatchObject({
+              nextStep: expect.stringContaining('request({tool:'),
+            });
+            expect(called.content).toEqual(
+              expect.arrayContaining([
+                expect.objectContaining({
+                  type: 'text',
+                  text: expect.stringContaining('Gemini 4 Neon subagent'),
+                }),
+              ]),
+            );
+          } else {
+            expect(result).not.toHaveProperty('subagents');
+          }
+        }
+        expect(auth.authorize).not.toHaveBeenCalled();
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    },
+  );
+
   it('never opens the wallet when a handler signer is supplied', async () => {
     const server = buildRouterMcpServer({
       dataDir: dir,

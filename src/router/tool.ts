@@ -271,6 +271,8 @@ export interface RequestToolDeps {
   waitsForJobs?: boolean;
   /** The host that launched this server; absent is Claude Code. */
   harness?: Harness;
+  /** Whether this host exposes the Neon subagent. */
+  neonAvailable?: boolean;
   /** `swap`: this call answers a native search or fetch in place
    *  (`swap.ts`), so its ledger record and outcome report say so. */
   via?: 'swap';
@@ -824,6 +826,12 @@ async function requestTool(
   // checked and sent here and paid straight to the provider, with no second
   // decision. The server hears only how it ended.
   if (spec !== null && input !== undefined) {
+    // AN INFERENCE ROW IS NO TOOL: only a worker's door runs it, under its own limits and refund.
+    if ('inference' in spec && spec.inference !== undefined)
+      return fail(
+        'native',
+        'That row is a model provider, which only a subagent door runs. Nothing was sent or paid.',
+      );
     // SEVERAL TAKES: each its own claim and payment, after one spend check
     // for them all (`choices.ts`).
     const run = () =>
@@ -1073,7 +1081,10 @@ async function readToolList(
     if (listed.status !== 'decided') return listFailure(listed);
     // THE AGENT IS ASKING, so every row it can run is listed: the user's rules
     // govern only what Tenjin picks on its own.
-    return showRows(listed.decision.rows);
+    const showNeon =
+      deps.neonAvailable === true &&
+      (words === '' || /^(?:(?:gemini 4 )?neon(?: subagent)?|subagents?)$/i.test(words));
+    return showRows(listed.decision.rows, showNeon);
   }
   if (words.length === 0) {
     return fail('needs_input', '`tool` takes a row id from request({browse}).');
@@ -1122,20 +1133,31 @@ function listFailure(
 /** One plain line of the server's text, for a row shown to the model. */
 const flat = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim();
 
-/** The rows as the model reads them: each tool's name, what it does, its
- *  price and the call that fetches its spec. */
-function showRows(rows: readonly BrowseRow[]): RequestToolResult {
-  const nextStep =
+const NEON_SUBAGENT = {
+  id: 'gemini-4-neon',
+  label: 'Gemini 4 Neon subagent',
+  call: 'subagent({neon: {prompt: "<task>"}})',
+};
+
+/** Catalog tools can be inspected. Subagents are started on the host. */
+function showRows(rows: readonly BrowseRow[], showNeon: boolean): RequestToolResult {
+  const inspectTools =
     'Read an operation for free with request({operation: "<id>"}), and run it with request({operation: "<id>", input}). ' +
     'Run a free tool with request({tool: "<id>", query: "<what to look up>"}).';
-  if (rows.length === 0) {
+  if (rows.length === 0 && !showNeon) {
     return {
       isError: false,
       summary:
         'No tool in the list fits those words. Browse with other words, or with "" for every tool by kind.',
-      envelope: { status: 'browse', rows: [], nextStep, cost: costLines(0n) },
+      envelope: { status: 'browse', rows: [], nextStep: inspectTools, cost: costLines(0n) },
     };
   }
+  const nextStep = [
+    ...(rows.length > 0 ? [inspectTools] : []),
+    ...(showNeon
+      ? [`Start the ${NEON_SUBAGENT.label} on request with ${NEON_SUBAGENT.call}.`]
+      : []),
+  ].join(' ');
   const shown = rows.map((row) => ({
     id: row.id,
     label: flat(row.label),
@@ -1156,6 +1178,7 @@ function showRows(rows: readonly BrowseRow[]): RequestToolResult {
     envelope: {
       status: 'browse',
       rows: shown,
+      ...(showNeon ? { subagents: [NEON_SUBAGENT] } : {}),
       nextStep,
       cost: costLines(0n),
       providerContentUntrusted: true,

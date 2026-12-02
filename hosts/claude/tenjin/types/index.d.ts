@@ -98,6 +98,8 @@ export type TenjinModelOffer = {
   background?: true;
   /** A background worker's result was handed to the parent, once. */
   delivered?: true;
+  /** The worker's own name where it is not DeepSeek: the label of a Neon job's row. */
+  worker?: string;
 };
 
 /** One accept call's live row, kept by its offer id while the worker runs. Display only. */
@@ -105,6 +107,8 @@ export type TenjinModelWorker = {
   offerId: string;
   /** The held Agent call's description, cleaned. */
   title: string;
+  /** The worker's own name where it is not DeepSeek: the label of a Neon job's row. */
+  worker?: string;
   /** When the accept call started, on the plugin's clock. */
   startedAt: number;
   /** Absent only for a row settled after a resume from a job that kept no time. */
