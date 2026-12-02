@@ -1756,6 +1756,9 @@ describe('tenjin install --fund', () => {
     );
     expect(receipt(result).some((line) => line.startsWith('Limits    '))).toBe(true);
     expect(result.data).not.toHaveProperty('routingFee');
+    // `--yes` answered the spend question, so the terms count as told, as without --fund.
+    const { termsNotice } = await import('./terms-notice');
+    expect(await termsNotice(data)).toBeNull();
   });
 
   it('under an agent, hands back the named amount also for a wallet that already holds money', async () => {
@@ -1831,11 +1834,16 @@ describe('tenjin install --fund', () => {
     expect(await loadRawConfig(data)).toEqual({});
   });
 
-  it.each([
-    [{ yes: true, fundUsd: '5' }],
-    [{ maxAutoSpend: '2', sessionBudget: '50', fundUsd: '5' }],
-  ])('works with %j', async (args) => {
-    const result = await runRouterInstall(args, ctx(), deps({ env: HARNESS_ENV }));
-    expect(fundCommands(result)).toEqual(['tenjin fund 5 --source install', null]);
+  it('under an agent with the two limit flags, hands back only the funding step and writes those limits', async () => {
+    const result = await runRouterInstall(
+      { maxAutoSpend: '0.50', sessionBudget: '10', fundUsd: '7' },
+      ctx(),
+      deps({ env: HARNESS_ENV }),
+    );
+    expect(stepsOf(result).map((q) => q.id)).toEqual(['fund']);
+    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    const config = await loadRawConfig(data);
+    expect(config.maxAutoSpend).toBe('500000');
+    expect(config.sessionBudget).toBe('10000000');
   });
 });
