@@ -48,7 +48,8 @@ export async function fundStep(
           (atomic) => atomic > 0n,
           () => null,
         );
-  if (funded === true) return undefined;
+  // A balance satisfies a plain install, never the top-up a skill install chose.
+  if (funded === true && !chosen) return undefined;
   if (funded === null)
     return {
       warning:

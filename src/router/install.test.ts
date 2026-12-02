@@ -1762,6 +1762,29 @@ describe('the skill install mode', () => {
     expect(steps[0]!.next).toContain('Ask nothing');
   });
 
+  it('hands back the chosen amount to fund for a wallet that already holds money, and asks nothing', async () => {
+    const promptLimits = vi.fn(async () => 'approve' as const);
+    const result = await runRouterInstall(
+      skill,
+      ctx(),
+      deps({
+        env: HARNESS_ENV,
+        isInteractive: true,
+        promptLimits,
+        walletExists: async () => true,
+        walletBalance: async () => 10_000n,
+      }),
+    );
+    expect(promptLimits).not.toHaveBeenCalled();
+    expect(await loadRawConfig(data)).toEqual({});
+    const steps = stepsOf(result);
+    expect(steps.map((q) => q.id)).toEqual(['fund']);
+    expect(steps[0]!.options).toEqual([
+      expect.objectContaining({ id: 'fund', command: 'tenjin fund 7 --source install' }),
+    ]);
+    expect(result.data).not.toHaveProperty('fundingWarning');
+  });
+
   it('keeps a limit the file names, and shows no limit anywhere in the receipt or the result', async () => {
     await writeFile(join(data, 'config.json'), JSON.stringify({ maxAutoSpend: '100000' }));
     const result = await runRouterInstall(skill, ctx(), deps());
