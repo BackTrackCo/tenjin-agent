@@ -19,15 +19,15 @@ const files = [
 
 // Failure caught: a seller, an origin, a payee or a price written into the CLI turns a catalog
 // change into a CLI release, and lets a stale build pay someone the catalog no longer names. The
-// provider row is the only source. The one literal is the row's own id, the name of what to look
-// up, which is not a seller's address or a price.
+// provider row is the only source. The only literals are the rows' own ids (the job's row and the
+// classifier's row), the names of what to look up, which are not a seller's address or a price.
 it('names no seller, origin, payee or price outside the provider row', () => {
   for (const file of files) {
     // The code only: a documentation link in a comment is no destination the CLI can pay.
     const text = readFileSync(file, 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .split('\n')
-      .filter((line) => !line.includes("NEON_ROW_ID = '") && !/^\s*\/\//.test(line))
+      .filter((line) => !/\bNEON_(CLASSIFIER_)?ROW_ID = '/.test(line) && !/^\s*\/\//.test(line))
       .join('\n');
     expect(text, file).not.toMatch(/blockrun/i);
     expect(text, file).not.toMatch(/x402inference|nanogpt\.com/i);

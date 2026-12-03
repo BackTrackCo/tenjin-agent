@@ -13,8 +13,18 @@ import { isSecretPath } from './model-worker-privacy';
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({ getSessionInfo: vi.fn() }));
 const files = vi.hoisted(() => ({}) as Record<string, string>);
 const links = vi.hoisted(() => ({}) as Record<string, string>);
+/** The links in a folder, by name; each one's target is in `links`. */
+const entries = vi.hoisted(() => ({}) as Record<string, string[]>);
+const folders = vi.hoisted(() => new Set<string>());
 vi.mock('node:fs/promises', () => ({
   realpath: async (path: string) => links[path] ?? path,
+  readdir: async (path: string) =>
+    (entries[path] ?? []).map((name) => ({ name, isSymbolicLink: () => true })),
+  stat: async (path: string) => {
+    if (folders.has(path)) return { isDirectory: () => true };
+    if (path in files) return { isDirectory: () => false };
+    throw Object.assign(new Error('absent'), { code: 'ENOENT' });
+  },
   mkdtemp: async (prefix: string) => `${prefix}AbC123`,
   mkdir: async () => undefined,
   rm: async () => undefined,
@@ -28,6 +38,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   for (const path of Object.keys(files)) delete files[path];
   for (const path of Object.keys(links)) delete links[path];
+  for (const path of Object.keys(entries)) delete entries[path];
+  folders.clear();
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(homedir(), '.claude'));
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -180,6 +192,94 @@ it('opens the user settings files for reading, never for writing, whatever they 
     expect(result.deny).not.toContain(`Read(/${file})`);
     expect(result.deny).toContain(`Edit(/${file})`);
   }
+});
+
+it('lists the skill and plugin folders for a command that runs their scripts, unless one leads into a protected path', async () => {
+  // The failure: an auto-mode worker was refused `node ~/.claude/skills/<skill>/scripts/x.mjs`,
+  // which a native subagent runs, and so could do none of the skill's work.
+  links['/cfg/plugins/cache'] = '/store/plugins';
+  const result = await claudeWorkerPrivatePaths('/repo/private', '/repo', {
+    CLAUDE_CONFIG_DIR: '/cfg',
+  });
+  expect(result.scripts).toEqual(
+    expect.arrayContaining(['/cfg/skills', '/cfg/plugins/cache', '/store/plugins']),
+  );
+  // Never the plugins' own state, and nothing protected.
+  expect(result.scripts).not.toContain('/cfg/plugins');
+  for (const path of result.scripts) expect(isSecretPath(path, result.paths)).toBe(false);
+  // A skills folder that is a link to the home folder would open every key file there.
+  links['/cfg/skills'] = homedir();
+  const linked = await claudeWorkerPrivatePaths('/repo/private', '/repo', {
+    CLAUDE_CONFIG_DIR: '/cfg',
+  });
+  expect(linked.scripts).not.toContain('/cfg/skills');
+  expect(linked.scripts).not.toContain(homedir());
+  expect(linked.scripts).toContain('/cfg/plugins/cache');
+});
+
+it('opens the folder a linked skill leads to, and nothing for a link to a file, a protected path or a folder too wide', async () => {
+  // The failure: a skill that `npx skills add` linked from ~/.agents/skills was closed to a
+  // worker, its file tools included, while a native subagent reads and runs it.
+  const link = (folder: string, name: string, target: string, isFolder = true) => {
+    (entries[folder] ??= []).push(name);
+    links[join(folder, name)] = target;
+    if (isFolder) folders.add(target);
+    else files[target] = '';
+  };
+  link('/cfg/skills', 'linked', '/agents/skills/linked');
+  link('/cfg/skills', 'file', '/agents/skills/notes.md', false);
+  link('/cfg/skills', 'home', homedir());
+  link('/cfg/skills', 'keys', join(homedir(), '.ssh'));
+  link('/cfg/skills', 'data', '/repo/private/skill');
+  link('/cfg/skills', 'top', '/opt');
+  link('/cfg/skills', 'root', '/');
+  link('/cfg/skills', 'workspace', '/work');
+  link('/cfg/plugins/cache', 'local', '/dev/plugins/local');
+  const result = await claudeWorkerPrivatePaths(
+    '/repo/private',
+    '/repo',
+    { CLAUDE_CONFIG_DIR: '/cfg' },
+    {},
+    { workingDirectories: ['/repo', '/work/repo'] },
+  );
+  expect(new Set(result.scriptTargets)).toEqual(
+    new Set(['/agents/skills/linked', '/dev/plugins/local']),
+  );
+  expect(result.scripts).toEqual(expect.arrayContaining(result.scriptTargets));
+  // Never the target's parent, a file, the home folder or a key folder.
+  for (const path of [
+    '/agents/skills',
+    '/agents',
+    '/agents/skills/notes.md',
+    homedir(),
+    join(homedir(), '.ssh'),
+    '/repo/private/skill',
+    '/opt',
+    '/',
+    '/work',
+  ])
+    expect(result.scripts, path).not.toContain(path);
+});
+
+it('reads the links of a skills folder that is itself a link, and opens no target too wide', async () => {
+  links['/cfg/skills'] = '/dots/skills';
+  folders.add('/dots/skills');
+  entries['/dots/skills'] = ['linked'];
+  links['/dots/skills/linked'] = '/agents/skills/linked';
+  folders.add('/agents/skills/linked');
+  const result = await claudeWorkerPrivatePaths('/repo/private', '/repo', {
+    CLAUDE_CONFIG_DIR: '/cfg',
+  });
+  expect(new Set(result.scriptTargets)).toEqual(new Set(['/dots/skills', '/agents/skills/linked']));
+  expect(result.scripts).toContain('/cfg/skills');
+  // A skills folder that is a link to a folder one level below the root opens nothing there.
+  links['/cfg/skills'] = '/srv';
+  const wide = await claudeWorkerPrivatePaths('/repo/private', '/repo', {
+    CLAUDE_CONFIG_DIR: '/cfg',
+  });
+  expect(wide.scripts).not.toContain('/srv');
+  expect(wide.scripts).not.toContain('/cfg/skills');
+  expect(wide.scriptTargets).toEqual([]);
 });
 
 it("opens every working directory's own .claude/settings.json for reading, never for writing", async () => {

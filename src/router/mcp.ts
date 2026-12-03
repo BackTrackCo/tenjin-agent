@@ -3,7 +3,7 @@ import { isModelWorkerProcess } from './model-worker-context';
 import { registerModelTool, stopModelWorkers } from './model-mcp';
 import { ModelTransport } from './model-transport';
 import { runNeonApprove } from './neon-approve';
-import { lookupNeonTerms } from './neon-terms';
+import { lookupNeonTerms, NEON_CLASSIFIER_ROW_ID } from './neon-terms';
 import { NeonTransport } from './neon-transport';
 import type { ModelSession } from './model-handoff';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -371,6 +371,16 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
           provider,
           readContract: chainReader(settings.rpcUrl),
           authorizer: opts.handlerDeps?.authorizer ?? resolveSpendAuthorizer(ctx, settings.policy),
+          // The classifier's own row, looked up at a job's first side request.
+          sideTerms: () =>
+            lookupNeonTerms(
+              {
+                ctx,
+                baseUrl: settings.baseUrl,
+                ...(fetchImpl !== undefined ? { fetchImpl } : {}),
+              },
+              NEON_CLASSIFIER_ROW_ID,
+            ),
           ...(fetchImpl !== undefined ? { fetchImpl } : {}),
         });
       },

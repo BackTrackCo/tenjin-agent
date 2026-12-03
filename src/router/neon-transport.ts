@@ -33,6 +33,7 @@ import {
   messageOf,
   NEON_CALL_TIMEOUT_MS,
   NEON_CAPTURE_ENV,
+  NEON_CLASSIFIER_EFFORT,
   NEON_DEFAULT_EFFORT,
   NEON_EFFORTS,
   NEON_TURN_FLOOR_TOKENS,
@@ -365,6 +366,8 @@ export type NeonTransportOptions = {
   readContract?: ChainRead;
   /** The batch-settlement payer for a seller's saved terms. A test replaces it. */
   batch?: (terms: NeonTerms, admit: (amountAtomic: bigint) => Promise<bigint | void>) => BatchLike;
+  /** The lookup of the row a side request is priced by (production: the classifier's row). */
+  sideTerms?: () => Promise<NeonTerms>;
   /** Whether a job's runner is alive. Production reads the job store's runner lock. */
   liveJob?: (jobId: string) => Promise<boolean>;
   /** The bound on the channel refund at a run's end. Production gives it a few seconds. */
@@ -376,6 +379,26 @@ export type NeonTransportOptions = {
   pinnedTransport?: PinnedFetchOptions['transport'];
   now?: () => number;
 };
+
+/**
+ * A SIDE REQUEST, as the worker's normalizer shapes it: no tools and no stream, such as the
+ * auto-mode classifier's two requests (`model-messages.ts`). A worker's own turn offers tools.
+ */
+export function isSideRequest(messages: Record<string, unknown>, streamed = false): boolean {
+  return messages.tools === undefined && !streamed;
+}
+
+/** Whether the job's payment channel pays a row of the same seller: what the channel is keyed by. */
+export function sameChannel(own: NeonTerms, other: NeonTerms): boolean {
+  return (
+    other.wire === own.wire &&
+    other.scheme === own.scheme &&
+    other.network === own.network &&
+    other.asset.toLowerCase() === own.asset.toLowerCase() &&
+    other.payTo.toLowerCase() === own.payTo.toLowerCase() &&
+    other.url === own.url
+  );
+}
 
 /** The saved terms of a job, as its door read them from the provider row. */
 export function termsOfJob(job: Pick<ModelJob, 'decision'>): NeonTerms | null {
@@ -515,11 +538,15 @@ export class NeonTransport {
     signal: AbortSignal,
     beforeSend?: () => Promise<void>,
     _observe?: unknown,
-    _stream?: unknown,
+    stream?: unknown,
   ): Promise<Record<string, unknown>> {
     signal.throwIfAborted();
     this.touched.add(job.id);
-    return inOrder(job.id, () => this.send(job, messages, signal, beforeSend));
+    // The worker passes a stream relay only for a request that asked for a stream (`model-worker.ts`:
+    // `relayEvent` is set when `raw.stream === true`), and none for the classifier's requests.
+    return inOrder(job.id, () =>
+      this.send(job, messages, signal, beforeSend, stream !== undefined),
+    );
   }
 
   /** Whether any of these jobs sent a voucher whose charge was never settled. */
@@ -547,6 +574,7 @@ export class NeonTransport {
     messages: Record<string, unknown>,
     signal: AbortSignal,
     beforeSend?: () => Promise<void>,
+    streamed = false,
   ): Promise<Record<string, unknown>> {
     const { dataDir, ctx } = this.options;
     const nothingSigned = (
@@ -582,20 +610,26 @@ export class NeonTransport {
         ? messages.max_tokens
         : NEON_TURN_MAX_TOKENS;
     const carry: ThoughtCarry = record.signatures;
-    const effort = effortOfJob(job);
+    // A SIDE REQUEST (the auto-mode classifier's) goes to the cheaper model of its own row where the
+    // job's channel can pay it; every other request, and a side request with no such row, goes to
+    // the job's own model. `priced` is the terms of the model the request really goes to: the
+    // channel, the refund and the deposit stay the job's own (same seller, same channel).
+    const side = isSideRequest(messages, streamed) ? await this.sideTerms(job, terms) : null;
+    const priced = side ?? terms;
+    const effort = side ? NEON_CLASSIFIER_EFFORT : effortOfJob(job);
     // The body's size is the input estimate's basis; the output cap is stepped down to fit.
-    const probe = JSON.stringify(chatBody(messages, carry, 1, terms.model, effort));
-    const maxTokens = fittingNeonTokens(terms, Buffer.byteLength(probe), asked, room);
+    const probe = JSON.stringify(chatBody(messages, carry, 1, priced.model, effort));
+    const maxTokens = fittingNeonTokens(priced, Buffer.byteLength(probe), asked, room);
     if (maxTokens === null || room <= 0n) {
       // The real request is known now: what it needs is kept, so the next try is asked about at
       // that amount and not at an estimate.
       await this.keepNeed(
         job,
-        neonPeakQuoteAtomic(terms, Buffer.byteLength(probe), NEON_TURN_FLOOR_TOKENS),
+        neonPeakQuoteAtomic(priced, Buffer.byteLength(probe), NEON_TURN_FLOOR_TOKENS),
       ).catch(() => undefined);
       throw nothingSigned('The job ceiling has no room for another Neon call', { cause: 'budget' });
     }
-    const chat = chatBody(messages, carry, maxTokens, terms.model, effort);
+    const chat = chatBody(messages, carry, maxTokens, priced.model, effort);
     const body = JSON.stringify(chat);
     const n = record.calls.length + 1;
     const started = this.now();
@@ -607,7 +641,7 @@ export class NeonTransport {
     const pre = await admitPlan(
       [
         {
-          amountAtomic: neonPeakQuoteAtomic(terms, Buffer.byteLength(body), maxTokens),
+          amountAtomic: neonPeakQuoteAtomic(priced, Buffer.byteLength(body), maxTokens),
           creator: neonHost(terms),
         },
       ],
@@ -671,6 +705,7 @@ export class NeonTransport {
         signal,
         salt,
         batch.signed,
+        priced,
       );
     }
     if (answer.status < 200 || answer.status >= 300) {
@@ -692,6 +727,7 @@ export class NeonTransport {
         signal,
         salt,
         batch.signed,
+        priced,
       );
     // The real charge where the seller said it; else the ceiling, which it may not exceed.
     const quoted = answer.costAtomic ?? answer.ceilingAtomic ?? 0n;
@@ -706,7 +742,7 @@ export class NeonTransport {
     let reply: unknown;
     try {
       reply = replyOfBody(answer.text);
-      usage = chatUsage(reply, terms.usage);
+      usage = chatUsage(reply, priced.usage);
     } catch (error) {
       if (!(error instanceof NeonReplyInvalid)) throw error;
       unreadable = error;
@@ -723,7 +759,7 @@ export class NeonTransport {
     // The funded channel's own config is kept, so a withdrawal never has to ask the seller.
     if (answer.channel)
       await this.refunds.saveChannel(terms, salt, answer.channel).catch(() => undefined);
-    await this.ledger(job, terms, n, quoted, settled);
+    await this.ledger(job, priced, n, quoted, settled);
     const call: NeonCall = {
       n,
       at: started,
@@ -731,7 +767,7 @@ export class NeonTransport {
       ...inputSplit(chat as unknown as Record<string, unknown>, usage.inputTokens),
       maxTokens,
       bytes: Buffer.byteLength(body),
-      model: terms.model,
+      model: priced.model,
       quotedAtomic: (answer.ceilingAtomic ?? quoted).toString(),
       settledAtomic: settled ? quoted.toString() : null,
       settlement: settled ? 'settled' : 'unknown',
@@ -741,7 +777,7 @@ export class NeonTransport {
     let message: Record<string, unknown>;
     try {
       if (unreadable) throw unreadable;
-      message = messageOf(reply, carry, terms.usage);
+      message = messageOf(reply, carry, priced.usage);
     } catch (error) {
       if (error instanceof NeonNoText) {
         // CHARGED, AND NO TEXT: the turn spent its cap on thought. The call is recorded with its
@@ -817,6 +853,8 @@ export class NeonTransport {
     signal: AbortSignal,
     salt: string | undefined,
     signed?: SignedDeposit,
+    /** The terms of the model the call went to, for its paid record. */
+    priced?: NeonTerms,
   ): Promise<unknown> {
     if (signal.aborted && !transmitted) return signal.reason ?? error;
     if (!transmitted) {
@@ -860,7 +898,7 @@ export class NeonTransport {
         ts: new Date(this.now()).toISOString(),
         capabilityId: 'neon-worker',
         provider: neonHost(savedTerms),
-        label: `${savedTerms.label} worker`,
+        label: `${(priced ?? savedTerms).label} worker`,
         source: 'tenjin',
         url: savedTerms.url,
         sent: recordedSent(`neon worker job ${job.id} call ${n}`),
@@ -906,6 +944,29 @@ export class NeonTransport {
       ...record,
       notSent: [...record.notSent, line].slice(-5),
     })).catch(() => undefined);
+  }
+
+  /** The side-request terms kept per job: found once, at its first side request, or none. */
+  private sideKept = new Map<string, Promise<NeonTerms | null>>();
+  /**
+   * THE TERMS OF THE MODEL A SIDE REQUEST GOES TO: the row of the classifier's model, looked up
+   * once per job at its first side request, and only where the job's own channel can pay it (same
+   * seller, request URL, payee, network, asset, scheme and wire). A lookup that fails, a missing
+   * row or terms the channel cannot pay leave the request on the job's own model, as before, with
+   * nothing said to the person: no job stops for the cheaper model.
+   */
+  private sideTerms(job: ModelJob, own: NeonTerms): Promise<NeonTerms | null> {
+    const lookup = this.options.sideTerms;
+    if (!lookup) return Promise.resolve(null);
+    let kept = this.sideKept.get(job.id);
+    if (!kept) {
+      kept = lookup().then(
+        (terms) => (sameChannel(own, terms) ? terms : null),
+        () => null,
+      );
+      this.sideKept.set(job.id, kept);
+    }
+    return kept;
   }
 
   /** The amount a call signed, for `tenjin payments` and its reconcile. */

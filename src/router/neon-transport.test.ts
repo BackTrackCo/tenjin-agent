@@ -12,13 +12,15 @@ import {
   withModelRetry,
   workerEndText,
 } from './model-worker-control';
-import { neonMinimumJobAtomic, NEON_TURN_MAX_TOKENS } from './neon-chat';
+import { neonMinimumJobAtomic, NEON_CLASSIFIER_EFFORT, NEON_TURN_MAX_TOKENS } from './neon-chat';
 import {
   depositAdmitter,
   freshNeonRecord,
   grantNeonRoom,
   neonNextCallNeedAtomic,
   NeonTransport,
+  isSideRequest,
+  sameChannel,
   readNeonRecord,
 } from './neon-transport';
 import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
@@ -1170,4 +1172,149 @@ it('runs a job with no consent record, and an old consent record left in the set
     }),
   );
   await expect(neon.messages(job(repo), MESSAGES, signal())).resolves.toBeTruthy();
+});
+
+// A worker's side request (the auto-mode classifier's: no tools, no stream) goes to the row of the
+// classifier's own model where the job's channel can pay it. Failure caught: every verdict was a
+// paid call of the writing model at its full price.
+describe('a side request goes to the classifier model', () => {
+  /** The classifier row: the same seller and channel, a cheaper model. */
+  const SIDE: NeonTerms = {
+    ...TERMS,
+    rowId: 'row-side',
+    label: 'Test Reviewer',
+    model: 'test/side-model',
+    inputAtomicPerMillion: '1575000',
+    outputAtomicPerMillion: '7875000',
+  };
+  const TURN = { ...MESSAGES, tools: [{ name: 'Read', input_schema: { type: 'object' } }] };
+  async function sideFixture(
+    lookup: () => Promise<NeonTerms>,
+    limits: Record<string, unknown> = {},
+  ) {
+    const { ctx, repo, data } = await fixture(limits);
+    const batch = {
+      post: vi.fn(async () => batchAnswer()),
+      refund: vi.fn(async () => ({ success: true, transaction: '0xrefund' })),
+      transmitted: false,
+    };
+    const made: NeonTerms[] = [];
+    const looked = vi.fn(lookup);
+    const transport = new NeonTransport({
+      dataDir: ctx.dataDir,
+      ctx,
+      provider: {} as never,
+      authorizer: {} as never,
+      sideTerms: looked,
+      batch: (terms) => {
+        made.push(terms);
+        return batch as never;
+      },
+    });
+    return { transport, batch, made, looked, repo, data };
+  }
+  const bodyOf = (batch: { post: ReturnType<typeof vi.fn> }, call: number) =>
+    JSON.parse(batch.post.mock.calls[call]![0] as string) as Record<string, unknown>;
+
+  it('tells a side request from a worker turn by its tools', () => {
+    expect(isSideRequest(MESSAGES)).toBe(true);
+    expect(isSideRequest(TURN)).toBe(false);
+    // A streamed request with no tools is the worker's own turn, which is the writing.
+    expect(isSideRequest(MESSAGES, true)).toBe(false);
+  });
+
+  it('sends it to the classifier model, finds the row once a job, and keeps the turns on the job model', async () => {
+    const f = await sideFixture(async () => SIDE);
+    const sent = job(f.repo);
+    await f.transport.messages(sent, MESSAGES, signal());
+    await f.transport.messages(sent, MESSAGES, signal());
+    await f.transport.messages(sent, TURN, signal());
+    expect(bodyOf(f.batch, 0)).toMatchObject({
+      model: 'test/side-model',
+      reasoning_effort: NEON_CLASSIFIER_EFFORT,
+    });
+    expect(bodyOf(f.batch, 1).model).toBe('test/side-model');
+    expect(bodyOf(f.batch, 2).model).toBe('test/model');
+    // One lookup for the job, however many side requests; the channel is the job's own.
+    expect(f.looked).toHaveBeenCalledTimes(1);
+    expect(f.made.every((terms) => terms.model === 'test/model')).toBe(true);
+    // The record names the model each call really went to.
+    const record = await readNeonRecord(f.data, sent.id);
+    expect(record!.calls.map((call) => call.model)).toEqual([
+      'test/side-model',
+      'test/side-model',
+      'test/model',
+    ]);
+    expect(record!.spentAtomic).toBe(String(7321 * 3));
+  });
+
+  it('keeps a streamed request with no tools on the job model, priced and recorded as such', async () => {
+    const f = await sideFixture(async () => SIDE);
+    const sent = job(f.repo);
+    const relay = vi.fn();
+    await f.transport.messages(sent, MESSAGES, signal(), undefined, undefined, relay);
+    expect(bodyOf(f.batch, 0)).toMatchObject({ model: 'test/model', reasoning_effort: 'low' });
+    // No lookup is made for a turn that is not a side request.
+    expect(f.looked).not.toHaveBeenCalled();
+    expect((await readNeonRecord(f.data, sent.id))!.calls[0]!.model).toBe('test/model');
+    // The same request unstreamed is a side request and goes to the classifier row.
+    await f.transport.messages(sent, MESSAGES, signal());
+    expect(bodyOf(f.batch, 1).model).toBe('test/side-model');
+  });
+
+  it('prices a side request by the classifier row: a tight limit leaves it room for more output', async () => {
+    const limits = { maxAutoSpend: '30000' };
+    const own = await sideFixture(async () => TERMS, limits);
+    const cheap = await sideFixture(async () => SIDE, limits);
+    await own.transport.messages(job(own.repo), MESSAGES, signal());
+    await cheap.transport.messages(job(cheap.repo), MESSAGES, signal());
+    expect(Number(bodyOf(cheap.batch, 0).max_tokens)).toBeGreaterThan(
+      Number(bodyOf(own.batch, 0).max_tokens),
+    );
+  });
+
+  it.each([
+    [
+      'the lookup fails',
+      async () => Promise.reject(new Error('router down')) as Promise<NeonTerms>,
+    ],
+    [
+      'another payee',
+      async () => ({ ...SIDE, payTo: '0x00000000000000000000000000000000000000bb' }),
+    ],
+    ['another network', async () => ({ ...SIDE, network: 'eip155:1' })],
+    [
+      'another asset',
+      async () => ({ ...SIDE, asset: '0x0000000000000000000000000000000000000001' }),
+    ],
+    ['another request URL', async () => ({ ...SIDE, url: 'https://other.example/chat' })],
+  ])('stays on the job model, with nothing said, where %s', async (_name, lookup) => {
+    const f = await sideFixture(lookup);
+    const sent = job(f.repo);
+    await expect(f.transport.messages(sent, MESSAGES, signal())).resolves.toMatchObject({
+      stop_reason: 'end_turn',
+    });
+    await f.transport.messages(sent, MESSAGES, signal());
+    expect(bodyOf(f.batch, 0).model).toBe('test/model');
+    expect(bodyOf(f.batch, 1).model).toBe('test/model');
+    // A failed or refused lookup is not tried again for the job.
+    expect(f.looked).toHaveBeenCalledTimes(1);
+    expect((await readNeonRecord(f.data, sent.id))!.notSent).toEqual([]);
+  });
+
+  it('judges a channel by seller, payee, network, asset, scheme, wire and URL', () => {
+    expect(sameChannel(TERMS, SIDE)).toBe(true);
+    expect(sameChannel(TERMS, { ...SIDE, payTo: TERMS.payTo.toUpperCase() })).toBe(true);
+    expect(sameChannel(TERMS, { ...SIDE, network: 'eip155:1' })).toBe(false);
+    expect(sameChannel(TERMS, { ...SIDE, url: 'https://seller.example/other' })).toBe(false);
+  });
+
+  it('asks for no other row where the transport has no lookup', async () => {
+    const { ctx, repo, data } = await fixture();
+    const { batch, transport } = withBatch(ctx, async () => batchAnswer());
+    const sent = job(repo);
+    await transport.messages(sent, MESSAGES, signal());
+    expect(JSON.parse(batch.post.mock.calls[0]![0]).model).toBe('test/model');
+    expect((await readNeonRecord(data, sent.id))!.calls[0]!.model).toBe('test/model');
+  });
 });
