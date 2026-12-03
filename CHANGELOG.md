@@ -1,5 +1,27 @@
 # tenjin-cli
 
+## 0.1.0-alpha.36
+
+### Patch Changes
+
+- 4b39bba: `tenjin fund` now follows a code entered under **Have a code?** on the fund page: "Redeeming your code…", then "Code accepted" with the amount. A wrong code prints nothing: the page says why, and the wait goes on. Setup asks "Add funds to your balance now?" (**Add funds: pay or use a code** or **Not now**), and your agent says the page takes a payment or a code.
+- ed09d1a: `tenjin install` now ends with "Use of Tenjin is subject to the Terms (https://tenjin.sh/terms) and Privacy Policy (https://tenjin.sh/privacy)." in place of the bare Privacy and Terms links, for Claude Code and Codex. The install's JSON `disclosure` carries the same line, and an agent's `next` asks it to mention the Terms and Privacy Policy, in its own words and with both links, when it tells the person Tenjin is installed. The spending-limit question no longer ends with "Either choice approves this." The receipt also drops the line about what is sent for routing; the privacy policy covers it.
+- 945ed64: On Linux, subagents use an exclusive SQLite lock with an in-memory journal. Once the lock file exists, the process can take the lock in a read-only folder. It holds the lock until it releases it or exits.
+- 7983b91: In auto mode, a Neon worker's own classifier requests go to Gemini 4 Hydrogen, a cheaper model of the same provider and payment channel, where the Tenjin router lists it. The worker's turns stay on Gemini 4 Neon, and a request falls back to Gemini 4 Neon where the row is missing or its channel differs.
+- 945ed64: Add a Gemini 4 Neon subagent. Browse for “Neon” or “subagent” to find it. The parent starts a worker with `subagent({neon: {prompt}})` when you, or a skill you run, ask for it. Nothing turns it on or off. The Tenjin router names the provider of each job in one free lookup, and each model call is paid from your wallet to that provider within your limits, with no routing fee. When the last job that uses a payment channel ends, the rest of the channel returns to your wallet. `tenjin refund` asks again if that failed, and starts the channel's timed withdrawal where the provider does not answer. A revision past the job's ceiling asks you before it sends anything. A call that your spend limits stop ends the job at once, and the result says that nothing was sent, charged or reserved. While a Neon job runs, its row and its entry in the agent list name it by its own worker name, whether it started with `subagent({neon})` or after your approval.
+- 945ed64: `tenjin wallet reclaim-subagent-credit` says when this Node cannot take the lock instead of reporting a pending refund.
+- de54870: The install now says first that Tenjin pays from a balance you add, that your card is charged only when you add funds and that nothing renews. The default limits are described as ceilings on that balance, and a day's budget as starting at the first paid call. The funding question says you pay once.
+
+  `tenjin install --fund <usd>` sets the amount of the funding step, which then comes back also when the wallet already has a balance. It answers no question and writes no limit. With the person's answer to the spend question, pass it too: `tenjin install --yes --fund 5` for the default limits, or `tenjin install --max-auto-spend 0.50 --session-budget 10 --fund 5` for their own. With `tenjin install --fund 5` alone, the spend question comes first, and its answers keep `--fund`. In a terminal, an install with `--yes` names the funding command in its `Next:` line.
+
+- 8cd81d2: Setup no longer asks about subagents. The `tenjin install --subagents` option, the `tenjin config subagents` command and the Subagents row in `tenjin status` are gone. New Agent and Task assignments run natively. Existing subagent settings stay in your config file and have no effect.
+
+  When you retrieve a cancelled or interrupted worker job from an earlier release, an invocation with an unresolved receipt remains reserved at its full quote. Worker refund recovery still runs separately.
+
+- 945ed64: A DeepSeek worker whose command runs in the background no longer ends as unknown. The run stays open while the command runs, its result is the worker's last report, and the follow-up handle stays usable.
+- 7983b91: A Tenjin worker (a Gemini 4 Neon job, or a follow-up of an earlier DeepSeek worker) can now read the parent session's own temp folder and write in its scratchpad, as a native subagent of that session can, so a parent can hand it a file there or ask for one back. Other sessions' temp files stay closed. In auto mode a worker can also run a skill's or a plugin's own script (`node ~/.claude/skills/<skill>/scripts/<script>.mjs`), and the classifier still judges that command. A linked skill, as `npx skills add` installs one, works the same way: the folder its link leads to is open to the worker, never a protected or too wide one.
+- f974602: Updates the bundled x402 SDK to 2.32.0. Payments work as before.
+
 ## 0.1.0-alpha.35
 
 ### Minor Changes
