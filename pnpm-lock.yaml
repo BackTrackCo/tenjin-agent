@@ -266,8 +266,8 @@ importers:
         specifier: ^8
         version: 8.74.0(@typescript/typescript6@6.0.2)(eslint@10.16.0)(typescript@7.0.2)
       undici:
-        specifier: ^7.29.0
-        version: 7.30.2
+        specifier: 7.30.3
+        version: 7.30.3
       viem:
         specifier: ^2.53.1
         version: 2.58.8(@typescript/typescript6@6.0.2)(zod@4.6.7)
@@ -2236,8 +2236,8 @@ packages:
   undici-types@6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
 
-  undici@7.30.2:
-    resolution: {integrity: sha512-mLyPQnHwUxaM/rideoK/+KL8DaAJLRl4aBCfmX444aCSLnIaomqPLtNRe2jdCYcsk5wZzXrDIQC8ZeYNRAYyIA==}
+  undici@7.30.3:
+    resolution: {integrity: sha512-Zlb+QdzEW3+j3Yt5GyAycC7nFHhrGQaZhK0C65WWslTvEh11sN3G5EkBkboFt+dcNZEGSFuK3XoDSq6YqmXo5Q==}
     engines: {node: '>=20.18.1'}
 
   unpipe@1.0.0:
@@ -4217,7 +4217,7 @@ snapshots:
 
   undici-types@6.21.0: {}
 
-  undici@7.30.2: {}
+  undici@7.30.3: {}
 
   unpipe@1.0.0: {}
 
