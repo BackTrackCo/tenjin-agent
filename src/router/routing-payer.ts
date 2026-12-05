@@ -390,6 +390,8 @@ interface Call {
   quoted?: bigint;
   /** A lower ceiling for this call alone, when the job's cap leaves less than the fee ceiling. */
   limitAtomic?: bigint;
+  /** `limitAtomic` is a fee a person approved: it passes the automatic limits. */
+  approved?: true;
   /** Whether a request carrying a payment went out. */
   paid: boolean;
   /** A non-warm signed routing payment completed successfully. */
@@ -447,7 +449,13 @@ export class RoutingPayer {
    */
   private paymentCeiling(): bigint {
     const lane = this.deps.modelLane;
-    if (!lane) return ROUTING_FEE_CEILING_ATOMIC;
+    if (!lane) {
+      // A TASK RUN'S APPROVED FEE narrows the tool router's ceiling for that call.
+      const approved = this.call?.limitAtomic;
+      return approved !== undefined && approved < ROUTING_FEE_CEILING_ATOMIC
+        ? approved
+        : ROUTING_FEE_CEILING_ATOMIC;
+    }
     if (modelChannelLane(lane.path) !== 'model-routing') return lane.ceilingAtomic;
     const widest =
       lane.ceilingAtomic < ROUTING_FEE_CEILING_ATOMIC
@@ -561,7 +569,9 @@ export class RoutingPayer {
    * anything is sent, so the routing fee's ceiling and channel never meet a
    * provider's 402.
    */
-  routeFor(baseUrl: string, limitAtomic?: bigint): DecisionRoute {
+  routeFor(baseUrl: string, limitAtomic?: bigint, approved = false): DecisionRoute {
+    // Only a named fee can be approved: no limit, nothing approved.
+    const approvedFee = approved && limitAtomic !== undefined;
     const calls: Call[] = [];
     const route = new URL(this.deps.modelLane?.path ?? ROUTE_PAID_PATH, baseUrl);
     return {
@@ -624,7 +634,7 @@ export class RoutingPayer {
               const first = firstChallenge;
               firstChallenge = undefined;
               return this.noted(sent, () =>
-                this.pay(url, options, until, calls, false, first, limitAtomic),
+                this.pay(url, options, until, calls, false, first, limitAtomic, approvedFee),
               );
             },
             until,
@@ -893,6 +903,7 @@ export class RoutingPayer {
     carrier = false,
     firstChallenge?: Response,
     limitAtomic?: bigint,
+    approved = false,
   ): Promise<HttpResult> {
     if (until - this.now() <= 0) throw new RouteSkipped('busy');
     const call: Call = {
@@ -904,6 +915,7 @@ export class RoutingPayer {
       answered: false,
       deposits: [],
       ...(limitAtomic !== undefined ? { limitAtomic } : {}),
+      ...(approved ? { approved: true as const } : {}),
     };
     // The route's own record, which its `deposited` reads once the call ends.
     calls.push(call);
@@ -948,6 +960,7 @@ export class RoutingPayer {
           await this.deps.policy(),
           call.host,
           quoted ?? this.paymentCeiling(),
+          call.approved === true,
         );
         if (refused !== null) throw new RouteSkipped(refused);
         call.channel = this.channelFor(await this.signer(call));
