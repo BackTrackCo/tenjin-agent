@@ -25,6 +25,7 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
   writeFile,
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -82,12 +83,13 @@ vi.mock('./claude-workspace', async (original) => ({
   ...(await original<typeof import('./claude-workspace')>()),
   claudeWorkspaceWorktrees: vi.fn(async () => native.worktrees),
 }));
-// No job temp folder unless a test asks for the real one.
+// No job temp folder unless a test asks for the real one, and no parent session folder.
 vi.mock('./claude-worker-session', async (original) => ({
   ...(await original<typeof import('./claude-worker-session')>()),
   prepareClaudeWorkerTemp: vi.fn(async () => undefined),
+  parentSessionTemp: vi.fn(async () => ({ folders: [], scratchpads: [] })),
 }));
-import { prepareClaudeWorkerTemp } from './claude-worker-session';
+import { parentSessionTemp, prepareClaudeWorkerTemp } from './claude-worker-session';
 // Reading the native agent prompt starts Claude Code: here it is unreadable unless a test says.
 vi.mock('./model-worker-agent-prompt', async (original) => {
   const actual = await original<typeof import('./model-worker-agent-prompt')>();
@@ -234,6 +236,69 @@ it("marks the worker's session as one the plugin serves, as the plugin's Session
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+// Failure caught: the first live Neon job ended in 73 ms with "workspace scope changed or is
+// unavailable". The worker recomputed the scope under the DeepSeek consent, which the person
+// had not given, so it had none to match against the scope the Neon door saved.
+it("computes a Neon job's scope under the Neon consent, as the door saved it", async () => {
+  sdkResult({ subtype: 'success', result: 'done' }, '33333333-4444-4555-8666-777777777777');
+  const neon = { ...job, decision: { ...job.decision, provider: 'neon' } } as unknown as ModelJob;
+  await runModelWorker(neon, { ...options(), dataDir: await mkdtemp(join(tmpdir(), 'neon-')) });
+  const providers = vi.mocked(modelSettings).mock.calls.map((call) => call[2]);
+  expect(providers.length).toBeGreaterThan(0);
+  expect(providers.every((provider) => provider === 'neon')).toBe(true);
+});
+// Failure caught: a Neon job spent a whole turn's output reasoning about the person's own output
+// style, which a native subagent never applies. No worker child takes it, whichever provider pays
+// for it and whichever way its system prompt is built. A Neon worker is a normal native-agent
+// worker: it keeps the tools and MCP of its agent type, with no lean override.
+it("keeps the person's output style from every worker child, and starts a Neon worker as a normal one", async () => {
+  const optionsOf = async () => given(vi.mocked(query).mock.calls.at(-1)![0].options);
+  const runs: { provider: string; type: string | undefined }[] = [];
+  const byType = new Map<string, unknown>();
+  for (const [provider, subagent_type] of [
+    ['neon', undefined],
+    ['deepseek', undefined],
+    ['neon', 'Explore'],
+    ['deepseek', 'Explore'],
+  ] as const) {
+    sdkResult({ subtype: 'success', result: 'done' }, crypto.randomUUID());
+    // A type with its own prompt builds a custom system prompt; the rest use the preset.
+    if (subagent_type)
+      vi.mocked(readNativeAgentPrompt).mockResolvedValueOnce({
+        prompt: ['You are a file search specialist.'],
+        context: [],
+        withheldTools: [],
+        withheldInstructions: [],
+      });
+    const one = {
+      ...job,
+      native: { ...job.native, ...(subagent_type ? { subagent_type } : {}) },
+      decision: { ...job.decision, ...(provider === 'neon' ? { provider } : {}) },
+    } as unknown as ModelJob;
+    await runModelWorker(one, { ...options(), dataDir: await mkdtemp(join(tmpdir(), 'w-')) });
+    const sent = await optionsOf();
+    // The flag settings layer sits above the person's own settings files.
+    expect(sent.settings).toMatchObject({ outputStyle: 'default' });
+    expect(sent.settingSources).toEqual(['user', 'project', 'local']);
+    // No lean override for Neon: the tools and MCP are the agent type's own.
+    expect(sent.tools).toBeUndefined();
+    expect(sent.mcpServers).toBeUndefined();
+    expect(sent.strictMcpConfig).toBeUndefined();
+    runs.push({ provider, type: (sent.systemPrompt as { type?: string } | undefined)?.type });
+    byType.set(`${provider}:${subagent_type ?? ''}`, {
+      agent: sent.agent,
+      withheld: sent.disallowedTools,
+      settingSources: sent.settingSources,
+      prompt: sent.systemPrompt,
+    });
+  }
+  // A Neon worker of a type gets what a DeepSeek worker of that type gets: the same agent, the
+  // same withheld tools and the same instruction files, as a native subagent of it does.
+  for (const type of ['', 'Explore'])
+    expect(byType.get(`neon:${type}`)).toEqual(byType.get(`deepseek:${type}`));
+  // Both ways of building the system prompt were driven.
+  expect(new Set(runs.map((run) => run.type)).size).toBeGreaterThan(1);
+});
 function sdkResult(
   result: Record<string, unknown>,
   sessionId?: string,
@@ -353,6 +418,151 @@ it('ends at the last turn that its messages caused', async () => {
   proceed();
   await expect(run).resolves.toBe('turn 2');
   expect(seen.map((m) => m.text).slice(1)).toEqual(['first', 'second']);
+});
+
+/**
+ * A fake Claude Code whose shell command runs in the background: it reports a result, goes on
+ * once `ended` opens, and reports again. `inputClosed` says whether the worker closed its input.
+ */
+function backgroundWorker(second: Record<string, unknown>, options: { restart?: boolean } = {}) {
+  const state = { reported: false, inputClosed: false };
+  let ended!: () => void;
+  const gate = new Promise<void>((resolve) => (ended = resolve));
+  vi.mocked(query).mockImplementation(
+    (call) =>
+      ({
+        async *[Symbol.asyncIterator]() {
+          const pump = (async () => {
+            for await (const message of call.prompt as AsyncIterable<unknown>) void message;
+            state.inputClosed = true;
+          })();
+          yield {
+            type: 'system',
+            subtype: 'init',
+            permissionMode: 'default',
+            cwd: '/repo',
+            session_id: 'sess',
+          };
+          yield {
+            type: 'system',
+            subtype: 'background_tasks_changed',
+            tasks: [{ task_id: 'task-1', task_type: 'local_bash', description: 'sleep 40' }],
+          };
+          yield { type: 'result', session_id: 'sess', subtype: 'success', result: 'interim' };
+          state.reported = true;
+          await gate;
+          yield { type: 'system', subtype: 'background_tasks_changed', tasks: [] };
+          if (options.restart !== false) yield { type: 'assistant', session_id: 'sess' };
+          if (options.restart !== false) yield { type: 'result', session_id: 'sess', ...second };
+          await pump;
+        },
+        accountInfo: async () => ({ apiProvider: 'firstParty', apiKeySource: 'apiKeyHelper' }),
+        mcpServerStatus: async () => [],
+        close: native.close,
+      }) as unknown as ReturnType<typeof query>,
+  );
+  return { state, ended };
+}
+
+// Issue 583: a follow-up whose worker started `sleep 40; echo first-done` in the background
+// reported an interim result, and the run ended as unknown with no result. The result of a run
+// is its last report, so the run stays open until the child has no background work.
+it('keeps the worker open while a background command runs, and returns the last report', async () => {
+  const { WorkerInbox } = await import('./model-worker-inbox');
+  const inbox = new WorkerInbox();
+  const worker = backgroundWorker({ subtype: 'success', result: 'final' });
+  const run = runModelWorker(job, { ...options(), inbox });
+  await vi.waitFor(() => expect(worker.state.reported).toBe(true));
+  // Nothing closes the input while the command runs: its end starts the next turn.
+  for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+  expect(worker.state.inputClosed).toBe(false);
+  expect(inbox.push('one more thing')).toBe('delivered');
+  worker.ended();
+  await expect(run).resolves.toBe('final');
+  expect(worker.state.inputClosed).toBe(true);
+});
+
+it('ends with the last good report when the child ends after it with a command still in the background', async () => {
+  const { WorkerInbox } = await import('./model-worker-inbox');
+  const worker = backgroundWorker({ subtype: 'error_during_execution' });
+  const run = runModelWorker(job, { ...options(), inbox: new WorkerInbox() });
+  await vi.waitFor(() => expect(worker.state.reported).toBe(true));
+  worker.ended();
+  await expect(run).resolves.toBe('interim');
+});
+
+// Failure caught by review: the catch that lets a run end with its last good report swallowed the
+// size check on that report too, so a 300,000-byte final report after a background command came
+// back whole instead of failing as an oversized handback does.
+it('still fails an oversized final report after a command ran in the background', async () => {
+  const { WorkerInbox } = await import('./model-worker-inbox');
+  const worker = backgroundWorker({ subtype: 'success', result: 'x'.repeat(300_000) });
+  const run = runModelWorker(job, { ...options(), inbox: new WorkerInbox() });
+  const failed = run.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  await vi.waitFor(() => expect(worker.state.reported).toBe(true));
+  worker.ended();
+  expect(String(await failed)).toMatch(/size limit/);
+});
+
+it('still fails a run with no report at all after a command ran in the background', async () => {
+  vi.mocked(query).mockImplementation(
+    () =>
+      ({
+        async *[Symbol.asyncIterator]() {
+          yield { type: 'system', subtype: 'init', permissionMode: 'default', cwd: '/repo' };
+          yield {
+            type: 'system',
+            subtype: 'background_tasks_changed',
+            tasks: [{ task_id: 't', task_type: 'local_bash', description: 'sleep 1' }],
+          };
+          yield { type: 'result', subtype: 'success', result: '' };
+        },
+        accountInfo: async () => ({ apiProvider: 'firstParty', apiKeySource: 'apiKeyHelper' }),
+        mcpServerStatus: async () => [],
+        close: native.close,
+      }) as unknown as ReturnType<typeof query>,
+  );
+  await expect(runModelWorker(job, options())).rejects.toThrow();
+});
+
+it('still fails on an error report when no command ran in the background', async () => {
+  vi.mocked(query).mockImplementation(
+    () =>
+      ({
+        async *[Symbol.asyncIterator]() {
+          yield { type: 'system', subtype: 'init', permissionMode: 'default', cwd: '/repo' };
+          yield { type: 'result', subtype: 'success', result: 'first' };
+          yield { type: 'result', subtype: 'error_during_execution' };
+        },
+        accountInfo: async () => ({ apiProvider: 'firstParty', apiKeySource: 'apiKeyHelper' }),
+        mcpServerStatus: async () => [],
+        close: native.close,
+      }) as unknown as ReturnType<typeof query>,
+  );
+  await expect(runModelWorker(job, options())).rejects.toBeInstanceOf(Error);
+});
+
+it('closes the worker when no turn follows the end of its background command', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const { WorkerInbox } = await import('./model-worker-inbox');
+    const worker = backgroundWorker({ subtype: 'success', result: 'unused' }, { restart: false });
+    const run = runModelWorker(job, { ...options(), inbox: new WorkerInbox() });
+    run.catch(() => undefined);
+    await vi.waitFor(() => expect(worker.state.reported).toBe(true));
+    worker.ended();
+    // The command ended and no assistant message follows: the worker waits, then closes.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worker.state.inputClosed).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(worker.state.inputClosed).toBe(true);
+    await expect(run).resolves.toBe('interim');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 function authenticationQuery(account: Promise<unknown>) {
@@ -1495,15 +1705,116 @@ it('lets the worker read session history and the user settings, and write neithe
     }
     // Nothing else is opened: backups, ~/.tenjin and the rest stay under the read block.
     // The job root's own settings file is listed too, absent here, and is never writable.
+    // The skill and plugin folders are read exceptions for a command only: the sandbox
+    // already lets a command read them, so it opens nothing more.
     const project = '/repo/.claude/settings.json';
+    const scripts = [join(config, 'skills'), join(config, 'plugins', 'cache')];
     expect(new Set(filesystem.allowRead)).toEqual(new Set(['/job', ...opened, project]));
-    expect(new Set(permissions.blockReadsExemptPaths)).toEqual(new Set([...opened, project]));
+    expect(new Set(permissions.blockReadsExemptPaths)).toEqual(
+      new Set([...opened, project, ...scripts]),
+    );
     expect(filesystem.denyWrite).toContain(project);
   } finally {
     vi.unstubAllEnvs();
     await rm(config, { recursive: true, force: true });
   }
 });
+
+// Eight auto-mode workers of a job-search run failed before any work: the Read tool refused the
+// words file in the parent session's scratchpad, and the read check refused
+// `node ~/.claude/skills/job-search/scripts/jobs.mjs ...`. A native subagent did both.
+it("opens the parent session's own temp folder, its scratchpad to write, and the skill folders to a command", async () => {
+  const config = await mkdtemp(join(tmpdir(), 'worker-claude-config-'));
+  vi.stubEnv('CLAUDE_CONFIG_DIR', config);
+  const folder = '/tmp/claude-501/-Users-someone-repo/11111111-2222-4333-8444-555555555555';
+  const scratchpad = join(folder, 'scratchpad');
+  vi.mocked(parentSessionTemp).mockResolvedValueOnce({
+    // A folder in the Tenjin data folder is never opened, nor its scratchpad.
+    folders: [folder, '/data/held'],
+    scratchpads: [scratchpad, '/data/held/scratchpad'],
+  });
+  // The folder is found by the parent's own session id, which the job holds.
+  const session = job as { sessionId?: string };
+  session.sessionId = '11111111-2222-4333-8444-555555555555';
+  try {
+    const out = await throughBridge('{}', 'read the words file', 'auto');
+    expect(vi.mocked(parentSessionTemp).mock.calls.at(-1)?.[0]).toBe(session.sessionId);
+    const filesystem = out.sent.sandbox!.filesystem!;
+    const permissions = (out.sent.settings as { permissions: Record<string, string[]> })
+      .permissions;
+    const rule = (tool: string, path: string) => `${tool}(/${path}/**)`;
+    // Read: the file tools, a command's text and the sandbox, which closes the shared root.
+    expect(permissions.blockReadsExemptPaths).toContain(folder);
+    expect(permissions.allow).toContain(rule('Read', folder));
+    expect(filesystem.allowRead).toContain(folder);
+    // Write: the scratchpad is a working directory, by the settings, not by `--add-dir`.
+    expect(permissions.additionalDirectories).toEqual([scratchpad]);
+    expect(permissions.workingDirectoriesAsGiven).toContain(scratchpad);
+    expect(out.sent.additionalDirectories ?? []).not.toContain(scratchpad);
+    for (const path of ['/data/held', '/data/held/scratchpad']) {
+      expect(filesystem.allowRead).not.toContain(path);
+      expect(permissions.blockReadsExemptPaths).not.toContain(path);
+      expect(permissions.workingDirectoriesAsGiven).not.toContain(path);
+    }
+    // A skill's or a plugin's script: readable by a command's text in auto mode, the mode's
+    // classifier still judges the command, and nothing there becomes writable.
+    for (const path of [join(config, 'skills'), join(config, 'plugins', 'cache')]) {
+      expect(permissions.blockReadsExemptPaths).toContain(path);
+      expect(permissions.allow).toContain(rule('Read', path));
+      expect(permissions.allow).not.toContain(rule('Bash', path));
+      expect(permissions.workingDirectoriesAsGiven).not.toContain(path);
+      expect(filesystem.allowRead).not.toContain(path);
+    }
+  } finally {
+    delete session.sessionId;
+    vi.unstubAllEnvs();
+    await rm(config, { recursive: true, force: true });
+  }
+});
+
+// A skill that `npx skills add` installed is a link to ~/.agents/skills/<name>: the read block
+// and the sandbox judge where it leads, so the worker could neither read nor run it.
+it.skipIf(process.platform === 'win32')(
+  'opens the folder a linked skill leads to in the sandbox, and none that lies in a job temp folder',
+  async () => {
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    const base = await actual.realpath(await mkdtemp(join(tmpdir(), 'worker-linked-skill-')));
+    // Real links in this test's folders and under /tmp; the fixture paths stay as written.
+    vi.mocked(realpath).mockImplementation((async (path: unknown) =>
+      [base, '/tmp', '/private/tmp'].some(
+        (real) => String(path) === real || String(path).startsWith(`${real}/`),
+      )
+        ? actual.realpath(String(path))
+        : String(path)) as never);
+    const config = join(base, 'claude');
+    const target = join(base, 'agents', 'skills', 'linked');
+    // Another job's temp folder: `allowRead` would open it again under its `denyRead`.
+    const jobFolder = await actual.realpath(await mkdtemp('/tmp/tenjin-job-'));
+    vi.stubEnv('CLAUDE_CONFIG_DIR', config);
+    try {
+      await mkdir(join(config, 'skills'), { recursive: true });
+      await mkdir(target, { recursive: true });
+      await symlink(target, join(config, 'skills', 'linked'));
+      await symlink(jobFolder, join(config, 'skills', 'job'));
+      const out = await throughBridge('{}', 'run the linked skill', 'auto');
+      const filesystem = out.sent.sandbox!.filesystem!;
+      const permissions = (out.sent.settings as { permissions: Record<string, string[]> })
+        .permissions;
+      expect(filesystem.allowRead).toContain(target);
+      expect(permissions.blockReadsExemptPaths).toContain(target);
+      expect(permissions.allow).toContain(`Read(/${target}/**)`);
+      // Never its parent, and never anything to write.
+      expect(filesystem.allowRead).not.toContain(dirname(target));
+      expect(permissions.workingDirectoriesAsGiven).not.toContain(target);
+      for (const list of [filesystem.allowRead, permissions.blockReadsExemptPaths])
+        expect(list).not.toContain(jobFolder);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(base, { recursive: true, force: true });
+      await rm(jobFolder, { recursive: true, force: true });
+    }
+  },
+);
 
 /** A Claude Code child that is still starting: resolves once the worker has spawned it. */
 function startingQuery(account: Promise<unknown>) {

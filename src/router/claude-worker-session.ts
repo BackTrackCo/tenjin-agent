@@ -1,12 +1,13 @@
 import { getSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, realpath } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { codexHome } from '../lib/codex-home';
 import { markJobFolder, removeJobFolder } from './job-folders';
 import {
   CLAUDE_WORKER_READABLE,
+  CLAUDE_WORKER_SCRIPT_FOLDERS,
   CLAUDE_WORKER_SETTINGS,
   claudePrivatePaths,
   secretHomePaths,
@@ -100,7 +101,7 @@ export async function prepareClaudeWorkerTemp(env: NodeJS.ProcessEnv = process.e
     throw error;
   });
   const shared = await Promise.all(
-    [...new Set(['/tmp', env.CLAUDE_CODE_TMPDIR || '/tmp'])].flatMap((base) => [
+    sharedTempBases(env).flatMap((base) => [
       join(base, `claude-${uid}`),
       realpath(base).then(
         (real) => join(real, `claude-${uid}`),
@@ -116,6 +117,74 @@ export async function prepareClaudeWorkerTemp(env: NodeJS.ProcessEnv = process.e
     others,
     close,
   };
+}
+
+/** Where Claude Code makes the temp root that this user's sessions share. */
+function sharedTempBases(env: NodeJS.ProcessEnv): string[] {
+  return [...new Set(['/tmp', env.CLAUDE_CODE_TMPDIR || '/tmp'])];
+}
+
+/**
+ * THE PARENT SESSION'S OWN TEMP FOLDER. Claude Code keeps a session's temp files in
+ * `<shared root>/<project>/<session id>`, with its scratchpad in the `scratchpad` folder
+ * there, and a native subagent of the session reads and writes them. The sandbox closes the
+ * shared root to a worker; the worker's settings open the parent's own folder again.
+ *
+ * The folder is found by the session id, never by a name worked out from a path: an entry of
+ * the shared root is taken only where `<entry>/<session id>` is a real folder of this user.
+ * Each step is checked with `lstat`, so a link at the root, at a project folder, at the
+ * session folder or at its scratchpad opens nothing, and every path returned is a real path.
+ * A session id that is not a UUID finds nothing. A folder that does not exist yet is not
+ * made. Windows has no shared root of this kind: it finds nothing.
+ */
+export async function parentSessionTemp(
+  sessionId: string | undefined,
+  {
+    env = process.env,
+    uid = process.getuid?.(),
+    roots,
+  }: { env?: NodeJS.ProcessEnv; uid?: number; roots?: readonly string[] } = {},
+): Promise<{ folders: string[]; scratchpads: string[] }> {
+  const found = { folders: [] as string[], scratchpads: [] as string[] };
+  if (uid === undefined || process.platform === 'win32') return found;
+  if (typeof sessionId !== 'string' || !UUID.test(sessionId)) return found;
+  const owned = async (path: string) => {
+    const stats = await lstat(path).catch(() => undefined);
+    return stats !== undefined && stats.isDirectory() && stats.uid === uid;
+  };
+  const shared =
+    roots ??
+    (await Promise.all(
+      sharedTempBases(env).map(async (base) =>
+        join(await realpath(base).catch(() => base), `claude-${uid}`),
+      ),
+    ));
+  for (const root of new Set(shared)) {
+    // The root itself must be a real folder of this user, as Claude Code requires of it.
+    if (!(await owned(root)) || (await realpath(root).catch(() => undefined)) !== root) continue;
+    const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      // A link to a folder is not a directory entry here.
+      if (!entry.isDirectory()) continue;
+      const folder = join(root, entry.name, sessionId);
+      if (!(await owned(folder))) continue;
+      found.folders.push(folder);
+      const scratchpad = join(folder, 'scratchpad');
+      if (await owned(scratchpad)) found.scratchpads.push(scratchpad);
+    }
+  }
+  return found;
+}
+
+/** Whether `path` is `root` or lies inside it. */
+export function pathWithin(root: string, path: string): boolean {
+  const way = relative(root, path);
+  return way === '' || (!way.startsWith('..') && !isAbsolute(way));
+}
+
+/** Whether one path is the other or lies inside it, either way round. */
+export function pathsOverlap(a: string, b: string): boolean {
+  return pathWithin(a, b) || pathWithin(b, a);
 }
 
 /** Tool restrictions do not change native SDK transcript/config access. */
@@ -198,13 +267,7 @@ export async function claudeWorkerPrivatePaths(
       ...(await Promise.all(closed.map((path) => realpath(path).catch(() => path)))),
     ]),
   ];
-  const overlaps = (a: string, b: string) => {
-    const within = (root: string, path: string) => {
-      const way = relative(root, path);
-      return way === '' || (!way.startsWith('..') && !isAbsolute(way));
-    };
-    return within(a, b) || within(b, a);
-  };
+  const overlaps = pathsOverlap;
   const resolved = await Promise.all(
     opened.map(async (path) => [path, await realpath(path).catch(() => path)] as const),
   );
@@ -214,6 +277,39 @@ export async function claudeWorkerPrivatePaths(
   const readable = [...new Set(safe.flat())];
   const refused = resolved.filter((spellings) => !safe.includes(spellings)).flat();
   const protectedPaths = [...new Set([...guarded, ...refused])];
+  // The folders of personal skills and installed plugins. Claude Code's file tools read a
+  // skill's files there, and its sandbox lets a command read them, but the read block asks
+  // about a command that hands one to a program (`node <skill>/scripts/x.mjs`), which nobody
+  // answers in auto mode. Listed as read exceptions, with a Read rule where nobody is asked,
+  // such a command goes to the mode's own judgment, as a native subagent's does. This opens
+  // no write, and a folder that is or leads into anything protected stays closed.
+  const scriptSpellings = await Promise.all(
+    configs
+      .flatMap((config) => CLAUDE_WORKER_SCRIPT_FOLDERS.map((name) => join(config, ...name)))
+      .map(async (path) => [path, await realpath(path).catch(() => path)] as const),
+  );
+  // LINKED SKILLS AND PLUGINS. A skill that `npx skills add` installed is a link in the skills
+  // folder to `~/.agents/skills/<name>`, and the skills folder itself can be a link. The read
+  // block and the sandbox judge where a link leads, so the folder a link leads to is opened
+  // the same way, and the sandbox reads it again (`scriptTargets`). Only that folder: never
+  // its parent, never a file. A target stays closed when it is too wide (`tooWide`) or when
+  // it is, holds or lies in anything protected.
+  const tooWide = (path: string) =>
+    path.split(/[\\/]/).filter(Boolean).length < 2 ||
+    [home, ...configs, ...working].some((held) => pathWithin(path, held));
+  const keptClosed = (path: string) =>
+    tooWide(path) || protectedPaths.some((kept) => overlaps(path, kept));
+  const keptFolders = scriptSpellings.filter(
+    ([path, real]) =>
+      !protectedPaths.some((kept) => overlaps(path, kept)) && (real === path || !keptClosed(real)),
+  );
+  const scriptTargets = [
+    ...new Set([
+      ...keptFolders.filter(([path, real]) => real !== path).map(([, real]) => real),
+      ...(await Promise.all(keptFolders.map(([, real]) => linkedFolders(real)))).flat(),
+    ]),
+  ].filter((target) => !keptClosed(target));
+  const scripts = [...new Set([...keptFolders.flat(), ...scriptTargets])];
   // Native permission rules use // for an absolute filesystem pattern.
   const rules = (path: string, tools: readonly string[]) => {
     const absolute = `//${path.replaceAll('\\', '/').replace(/^\/+/, '')}`;
@@ -227,5 +323,23 @@ export async function claudeWorkerPrivatePaths(
     paths: protectedPaths,
     deny,
     readable,
+    scripts,
+    scriptTargets,
   };
+}
+
+/** The folders that the links directly in `folder` lead to; a link to a file or nowhere gives none. */
+async function linkedFolders(folder: string): Promise<string[]> {
+  const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
+  const targets = await Promise.all(
+    entries
+      .filter((entry) => entry.isSymbolicLink())
+      .map(async (entry) => {
+        const target = await realpath(join(folder, entry.name)).catch(() => undefined);
+        if (target === undefined) return [];
+        const stats = await stat(target).catch(() => undefined);
+        return stats?.isDirectory() ? [target] : [];
+      }),
+  );
+  return targets.flat();
 }

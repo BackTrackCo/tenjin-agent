@@ -59,10 +59,10 @@ describe('installation funding', () => {
     const out = await finishTerminalFunding(result, ctx, { isInteractive: true, fund });
     expect(selectOne).toHaveBeenCalledWith(
       expect.objectContaining({
-        message: 'Add $5 to your balance now?',
+        message: 'Add funds to your balance now? You pay once.',
         initialValue: 'fund',
         choices: expect.arrayContaining([
-          expect.objectContaining({ value: 'fund', hint: 'opens checkout in your browser' }),
+          expect.objectContaining({ value: 'fund', label: 'Add funds: pay or use a code' }),
         ]),
       }),
     );
@@ -154,6 +154,21 @@ describe('installation funding', () => {
     expect(out.humanTail).toEqual(result.humanTail);
   });
 
+  it('opens the card form at the --fund amount', async () => {
+    const { ctx, result } = await setup();
+    const fund = vi.fn(async () => ({
+      data: { funded: false, nothingCharged: true },
+      humanLines: [],
+    }));
+    await finishTerminalFunding(result, ctx, {
+      isInteractive: true,
+      ask: async () => 'fund',
+      amountUsd: '7',
+      fund,
+    });
+    expect(fund).toHaveBeenCalledWith(ctx, expect.objectContaining({ amountUsd: '7' }));
+  });
+
   it('does not turn --yes into checkout consent', async () => {
     const { ctx, result, stdout } = await setup();
     const ask = vi.fn();
@@ -197,6 +212,65 @@ describe('installation funding', () => {
     expect(out.humanLines?.join(' ')).toContain('Ask your agent to add funds later');
     expect(out.humanLines?.join(' ')).not.toContain('`tenjin');
     expect(out.data).toEqual(result.data);
+  });
+
+  describe('with an amount named by --fund', () => {
+    const existing = { ...wallet, status: 'existing' as const };
+    const commands = (out: Awaited<ReturnType<typeof fundStep>>) =>
+      out?.step?.options.map((option) => option.command);
+
+    // A balance never stands in for a named top-up: $0.01 cannot pay for much.
+    it.each([
+      ['an empty wallet', 0n],
+      ['a wallet with $0.01', 10_000n],
+      ['a wallet with more than the chosen $7', 50_000_000n],
+    ])('hands back the step for the chosen amount for %s', async (_name, atomic) => {
+      const walletBalance = vi.fn(async () => atomic);
+      const out = await fundStep(existing, 'unused', { walletBalance }, 'tenjin fund 7', true);
+      expect(commands(out)).toEqual(['tenjin fund 7 --source install', null]);
+    });
+
+    it('still says only that the balance is unknown when it cannot be checked', async () => {
+      const out = await fundStep(
+        existing,
+        'unused',
+        {
+          walletBalance: async () => {
+            throw new Error('offline');
+          },
+        },
+        'tenjin fund 7',
+        true,
+      );
+      expect(out?.step).toBeUndefined();
+      expect(out?.warning).toContain('does not mean you need to add money again');
+    });
+
+    it('offers nothing for a wallet that cannot sign', async () => {
+      const walletBalance = vi.fn(async () => 10_000n);
+      const out = await fundStep(
+        {
+          ...existing,
+          signing: { status: 'unknown', reason: 'check_failed', detail: 'Check failed' },
+        },
+        'unused',
+        { walletBalance },
+        'tenjin fund 7',
+        true,
+      );
+      expect(out).toBeUndefined();
+      expect(walletBalance).not.toHaveBeenCalled();
+    });
+
+    it('leaves a plain install with a funded wallet without a step', async () => {
+      const out = await fundStep(
+        existing,
+        'unused',
+        { walletBalance: async () => 10_000n },
+        'tenjin fund 5',
+      );
+      expect(out).toBeUndefined();
+    });
   });
 
   it('does not suggest another payment when an existing balance is unknown', async () => {

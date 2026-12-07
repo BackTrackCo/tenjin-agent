@@ -41,9 +41,9 @@ const folder = () => join(home, '.claude', 'skills', 'tenjin-router');
 const ADDRESS = '0x3c0D84055994c3062819Ce8730869D0aDeA4c3Bf';
 
 /** The routing fee's terms, as the selector shows them. */
-const FEE_TERMS = `Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately. Routing top-ups count toward your limits. Either choice approves this.`;
+const FEE_TERMS = `Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately. Routing top-ups count toward your limits.`;
 /** What a run that could not ask prints for the agent that ran it. */
-const QUESTION = `How much can your agent spend from its balance? ${FEE_TERMS}`;
+const QUESTION = `Tenjin pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance? ${FEE_TERMS}`;
 const ASK_LINES = [
   `  Ask the person in this session: ${QUESTION}`,
   '  Up to $1 a call and $5 a day (recommended): tenjin install --yes',
@@ -53,6 +53,9 @@ const ASK_LINES = [
 const HARNESS_ENV = { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'session-1' };
 const RELOAD =
   'run `/reload-plugins` in this conversation so Tenjin loads, then continue your task';
+/** An agent's `next` ends by asking it to pass the terms notice on. */
+const RELAY =
+  '. When you tell the person Tenjin is installed, mention in your own words that use of Tenjin is subject to the Terms and Privacy Policy, with both links from `disclosure`.';
 
 /** What a person reads: the receipt, then its tail (limits, next step, disclosure). */
 function receipt(r: { humanLines?: string[]; humanTail?: string[] }): string[] {
@@ -147,7 +150,7 @@ describe('tenjin install', () => {
               recommended: false,
               ask: [
                 'Daily budget shared across chats, in USD, or none for no limit',
-                'Ordinary-tool per-call limit in USD. DeepSeek inference uses its separate job ceiling. Zero blocks positive automatic payments.',
+                'Ordinary-tool per-call limit in USD. Zero blocks positive automatic payments.',
               ],
               command: 'tenjin install --max-auto-spend <usd> --session-budget <usd|none>',
             },
@@ -185,7 +188,9 @@ describe('tenjin install', () => {
     await writeFile(join(data, 'config.json'), JSON.stringify({ maxAutoSpend: '100000' }));
     const result = await runRouterInstall({}, ctx(), deps());
     expect(spendStepOf(result)).toBeUndefined();
-    expect(receipt(result)).toContain('Limits    $0.10 a call · $5.00 a day');
+    expect(receipt(result)).toContain(
+      'Limits    $0.10 a call · $5.00 a day (a day starts at your first paid call)',
+    );
     expect(await loadRawConfig(data)).toEqual({ maxAutoSpend: '100000' });
   });
 
@@ -235,10 +240,13 @@ describe('tenjin install', () => {
     const result = await runRouterInstall({}, humanCtx(), deps({ isInteractive: false }));
     expect(receipt(result)[0]).toContain('Tenjin is set up for Claude Code');
     const text = receipt(result).join('\n');
-    expect(text).toContain('task context and your wallet address are sent to Tenjin for routing');
-    expect(text).toContain('https://tenjin.sh/privacy');
-    expect(text).toContain('https://tenjin.sh/terms');
-    expect(text).toContain('Limits    $1.00 a call · $5.00 a day');
+    expect(text).not.toContain('task context and your wallet address are sent to Tenjin');
+    expect(text).toContain(
+      'Use of Tenjin is subject to the Terms (https://tenjin.sh/terms) and Privacy Policy (https://tenjin.sh/privacy).',
+    );
+    expect(text).toContain(
+      'Limits    $1.00 a call · $5.00 a day (a day starts at your first paid call)',
+    );
     expect(text).toContain('open a new Claude Code session');
     expect(text).not.toContain('this conversation');
     expect(text).not.toContain(ADDRESS);
@@ -418,7 +426,7 @@ function amounts(answers: (string | null)[]) {
   });
 }
 
-const SELECTOR = `How much can your agent spend from its balance?\n${FEE_TERMS}`;
+const SELECTOR = `Tenjin pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance?\n${FEE_TERMS}`;
 
 describe('install asks a person the spend question once', () => {
   it('"Use the defaults" names the routing fee and writes $1 a call and $5 a day', async () => {
@@ -435,7 +443,9 @@ describe('install asks a person the spend question once', () => {
       maxAutoSpend: '1000000',
       sessionBudget: '5000000',
     });
-    expect(receipt(result)).toContain('Limits    $1.00 a call · $5.00 a day');
+    expect(receipt(result)).toContain(
+      'Limits    $1.00 a call · $5.00 a day (a day starts at your first paid call)',
+    );
   });
 
   it.each([
@@ -461,7 +471,9 @@ describe('install asks a person the spend question once', () => {
         maxAutoSpend: atomic,
         sessionBudget: '2000000',
       });
-      expect(receipt(result)).toContain(`Limits    $${display} a call · $2.00 a day`);
+      expect(receipt(result)).toContain(
+        `Limits    $${display} a call · $2.00 a day (a day starts at your first paid call)`,
+      );
     },
   );
 
@@ -887,7 +899,9 @@ describe('the install readout and the status window', () => {
     );
     const result = await runRouterInstall({}, ctx(), deps());
     const text = receipt(result).join('\n');
-    expect(text).toContain('Limits    $1.00 a call · $10.00 a day');
+    expect(text).toContain(
+      'Limits    $1.00 a call · $10.00 a day (a day starts at your first paid call)',
+    );
     expect(text).not.toContain('$0.25');
     expect(result.data).toMatchObject({
       spend: { effective: { maxAutoSpend: '1', sessionBudget: '10' } },
@@ -1183,7 +1197,7 @@ describe('install run by an agent hands back spending and funding instructions',
     expect(receipt(result)).toEqual(expect.arrayContaining(ASK_LINES));
     expect(receipt(result)).not.toContain('  Ask the person: Add $5 to Tenjin now?');
     const { next } = result.data as { next: string };
-    expect(next).toBe(`follow the instructions in nextSteps, then ${RELOAD}`);
+    expect(next).toBe(`follow the instructions in nextSteps, then ${RELOAD}${RELAY}`);
     expect(next).not.toContain('wallet fund');
   });
 
@@ -1205,22 +1219,28 @@ describe('install run by an agent hands back spending and funding instructions',
     expect(steps.map((q) => q.id)).toEqual(['fund']);
     const fund = steps[0]!;
     expect(fund).toMatchObject({
-      question: 'Add $5 to your balance now?',
+      question: 'Add funds to your balance now? You pay once.',
       options: [
-        { id: 'fund', label: 'Add $5', command: 'tenjin fund 5 --source install' },
+        {
+          id: 'fund',
+          label: 'Add funds: pay or use a code',
+          command: 'tenjin fund 5 --source install',
+        },
         { id: 'later', label: 'Not now', command: null },
       ],
     });
     expect(fund).not.toHaveProperty('url');
     // The agent opens checkout itself, waits in the background, and carries on.
     expect(fund.next).toContain('run its command yourself');
-    expect(fund.next).toContain('the person confirms the payment in their browser');
+    expect(fund.next).toContain('the person confirms any payment in their browser');
     expect(fund.next).toContain('`tenjin balance --wait` in the background');
     expect(fund.next).toContain('Never ask the person to type "done"');
     expect(fund.next).toContain('you ask when a task first needs a paid tool');
     expect(fund.next).toContain('do not offer funding again unless they ask');
     expect(receipt(result).join('\n')).not.toContain(ADDRESS);
-    expect(nextLine(result)).toBe(`Next: follow the instructions in nextSteps, then ${RELOAD}`);
+    expect(nextLine(result)).toBe(
+      `Next: follow the instructions in nextSteps, then ${RELOAD}${RELAY}`,
+    );
     expect((result.data as { next: string }).next).not.toContain('wallet fund');
   });
 
@@ -1253,7 +1273,7 @@ describe('install run by an agent hands back spending and funding instructions',
       }),
     );
     expect(stepsOf(result).map((q) => q.id)).toEqual([]);
-    expect(nextLine(result)).toBe(`Next: ${RELOAD}`);
+    expect(nextLine(result)).toBe(`Next: ${RELOAD}${RELAY}`);
   });
 
   it('does not suggest adding money when an existing balance cannot be checked', async () => {
@@ -1273,8 +1293,8 @@ describe('install run by an agent hands back spending and funding instructions',
       fundingWarning: expect.stringContaining('Could not check your Tenjin funds'),
     });
     expect(receipt(result).join(' ')).toContain('does not mean you need to add money again');
-    expect(receipt(result).join(' ')).not.toContain('Add $5');
-    expect(nextLine(result)).toBe(`Next: ${RELOAD}`);
+    expect(receipt(result).join(' ')).not.toContain('Add funds:');
+    expect(nextLine(result)).toBe(`Next: ${RELOAD}${RELAY}`);
   });
 
   it('a terminal installer offers funding without making activation depend on it', async () => {
@@ -1290,6 +1310,8 @@ describe('install run by an agent hands back spending and funding instructions',
     expect(stepsOf(result).map((step) => step.id)).toEqual(['fund']);
     expect(nextLine(result)).toContain('open a new Claude Code session');
     expect((result.data as { next: string }).next).not.toContain('fund');
+    // The person reads this receipt, so no agent is asked to relay the terms.
+    expect(nextLine(result)).not.toContain('When you tell the person');
   });
 
   it('a script outside any harness gets the spend question and no funding question', async () => {
@@ -1487,11 +1509,11 @@ describe('the wallet line: can Claude Code unlock it', () => {
       deps({ env: HARNESS_ENV, walletExists: async () => true, walletBalance: async () => 0n }),
     );
     const data_ = result.data as { next: string; nextSteps: { id: string; question: string }[] };
-    expect(data_.next).toBe(`follow the instructions in nextSteps, then ${RELOAD}`);
+    expect(data_.next).toBe(`follow the instructions in nextSteps, then ${RELOAD}${RELAY}`);
     expect(data_.nextSteps).toEqual([
       expect.objectContaining({
         id: 'fund',
-        question: 'Add $5 to your balance now?',
+        question: 'Add funds to your balance now? You pay once.',
       }),
     ]);
   });
@@ -1707,5 +1729,121 @@ describe('the default wallet steps, on a fake keychain', () => {
       vi.doUnmock('../commands/wallet');
       vi.resetModules();
     }
+  });
+});
+
+describe('tenjin install --fund', () => {
+  type Step = { id: string; options: { id: string; command: string | null }[]; next: string };
+  const stepsOf = (result: { data: unknown }) => (result.data as { nextSteps: Step[] }).nextSteps;
+  const fundCommands = (result: { data: unknown }) =>
+    stepsOf(result)
+      .find((q) => q.id === 'fund')
+      ?.options.map((o) => o.command);
+  const funded = { walletExists: async () => true, walletBalance: async () => 10_000n };
+
+  it('under an agent with --yes, hands back the funding step for the named amount and no spend question', async () => {
+    const result = await runRouterInstall(
+      { yes: true, fundUsd: '7' },
+      ctx(),
+      deps({ env: HARNESS_ENV }),
+    );
+    expect(stepsOf(result).map((q) => q.id)).toEqual(['fund']);
+    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    // The same install as without --fund: limits written by --yes and shown in the receipt.
+    expect((await loadRawConfig(data)).maxAutoSpend).toBe('1000000');
+    expect(nextLine(result)).toBe(
+      `Next: follow the instructions in nextSteps, then ${RELOAD}${RELAY}`,
+    );
+    expect(receipt(result).some((line) => line.startsWith('Limits    '))).toBe(true);
+    expect(result.data).not.toHaveProperty('routingFee');
+    // `--yes` answered the spend question, so the terms count as told, as without --fund.
+    const { termsNotice } = await import('./terms-notice');
+    expect(await termsNotice(data)).toBeNull();
+  });
+
+  it('under an agent, hands back the named amount also for a wallet that already holds money', async () => {
+    const result = await runRouterInstall(
+      { yes: true, fundUsd: '7' },
+      ctx(),
+      deps({ env: HARNESS_ENV, ...funded }),
+    );
+    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    expect(result.data).not.toHaveProperty('fundingWarning');
+  });
+
+  it('under an agent without --yes, asks the spend question first and keeps the amount on its answers', async () => {
+    const result = await runRouterInstall({ fundUsd: '7' }, ctx(), deps({ env: HARNESS_ENV }));
+    const steps = stepsOf(result);
+    expect(steps.map((q) => q.id)).toEqual(['spend']);
+    expect(steps[0]!.options.map((o) => o.command)).toEqual([
+      'tenjin install --fund 7 --yes',
+      'tenjin install --fund 7 --max-auto-spend <usd> --session-budget <usd|none>',
+    ]);
+  });
+
+  // `--fund` is not the person's answer to the spend question: only `--yes` or the limit flags are.
+  it('without --yes writes no limit and leaves the terms to the first routing call', async () => {
+    await runRouterInstall({ fundUsd: '7' }, ctx(), deps({ env: HARNESS_ENV }));
+    expect(await loadRawConfig(data)).toEqual({});
+    const { termsNotice } = await import('./terms-notice');
+    expect(await termsNotice(data)).not.toBeNull();
+  });
+
+  it('in a terminal, asks the limits question as a plain install does and offers the named amount', async () => {
+    const promptLimits = vi.fn(async () => 'approve' as const);
+    const result = await runRouterInstall(
+      { fundUsd: '7' },
+      humanCtx(),
+      deps({ env: {}, isInteractive: true, promptLimits, ...funded }),
+    );
+    expect(promptLimits).toHaveBeenCalledTimes(1);
+    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    // The terminal's own question offers it (finishTerminalFunding), so the receipt does not repeat it.
+    expect(nextLine(result)).not.toContain('tenjin fund');
+  });
+
+  it('in a terminal with --yes, opens nothing and names the funding command in the Next line', async () => {
+    const result = await runRouterInstall(
+      { yes: true, fundUsd: '7' },
+      humanCtx(),
+      deps({ env: {}, isInteractive: true }),
+    );
+    const next = nextLine(result)!;
+    expect(next).toContain('To add funds, run `tenjin fund 7 --source install`.');
+    expect(next).not.toMatch(/nextSteps|routingFee/);
+  });
+
+  it('leaves a plain install with a funded wallet without a funding step', async () => {
+    const result = await runRouterInstall(
+      { yes: true },
+      ctx(),
+      deps({ env: HARNESS_ENV, ...funded }),
+    );
+    expect(stepsOf(result)).toEqual([]);
+  });
+
+  it.each([
+    [{ fundUsd: '0' }, 'positive'],
+    [{ fundUsd: 'five' }, 'positive'],
+    [{ fundUsd: '5.001' }, 'positive'],
+    [{ fundUsd: '100001' }, 'positive'],
+    [{ fundUsd: '5', refresh: true }, 'never adds funds'],
+    [{ fundUsd: '5', noWallet: true }, '--no-wallet'],
+  ])('refuses %j before writing anything', async (args, words) => {
+    await expect(runRouterInstall(args, ctx(), deps())).rejects.toThrow(words);
+    expect(await loadRawConfig(data)).toEqual({});
+  });
+
+  it('under an agent with the two limit flags, hands back only the funding step and writes those limits', async () => {
+    const result = await runRouterInstall(
+      { maxAutoSpend: '0.50', sessionBudget: '10', fundUsd: '7' },
+      ctx(),
+      deps({ env: HARNESS_ENV }),
+    );
+    expect(stepsOf(result).map((q) => q.id)).toEqual(['fund']);
+    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    const config = await loadRawConfig(data);
+    expect(config.maxAutoSpend).toBe('500000');
+    expect(config.sessionBudget).toBe('10000000');
   });
 });

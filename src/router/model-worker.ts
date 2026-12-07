@@ -1,3 +1,4 @@
+import { BackgroundWork } from './model-worker-background';
 import { WorkerInbox } from './model-worker-inbox';
 import {
   completedMessageSse,
@@ -38,7 +39,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk/core';
 import { readClaudeCodeCached, meetsFloor } from './claude-cli';
 import { markSessionServed } from './alive';
-import { modelSettings } from './model-settings';
+import { modelSettings, providerOf, type WorkerProvider } from './model-settings';
 import { CLAUDE_TENJIN_TOOLS } from './names';
 import {
   MODEL_MESSAGES_MAX_TOOLS,
@@ -47,7 +48,7 @@ import {
   offeredOutputTokens,
 } from './model-limits';
 import type { ModelJob } from './model-job';
-import type { ModelTransport } from './model-transport';
+import type { WorkerTransport } from './model-transport';
 import {
   assertClaudeWorkerMode,
   claudeDeepSeekWorkerApiKeyHelper,
@@ -64,6 +65,8 @@ import {
   claudeWorkerPrivatePaths,
   jobTempPatterns,
   prepareClaudeWorkerSession,
+  parentSessionTemp,
+  pathsOverlap,
   prepareClaudeWorkerTemp,
   type ClaudeWorkerSession,
 } from './claude-worker-session';
@@ -151,11 +154,15 @@ export async function qualifiedModelWorker(
   dataDir?: string,
   signal?: AbortSignal,
   claudePermissionMode?: ClaudeWorkerPermissionMode,
+  /** The provider whose consent covers the worker: Neon has its own record. */
+  provider: WorkerProvider = 'deepseek',
 ): Promise<QualifiedWorker | null> {
   if (!dataDir) return null;
   if (!claudeWorkerAuthCompatible(process.env)) return null;
   const windows = await windowsWorkerLaunch(dataDir, cwd);
   if (process.platform === 'win32' && !windows) return null;
+  // The Windows worker's account is set up against Tenjin's router: the Neon worker has none.
+  if (provider === 'neon' && windows) return null;
   // Read at every offer and again at its accept: once per binary file, not per call.
   const state = await readWorkerClaudeCode(cwd, windows ?? undefined);
   if (!state.binary || !state.version || !meetsFloor(state.version, '2.1.325')) return null;
@@ -174,7 +181,7 @@ export async function qualifiedModelWorker(
       effective.permissions?.disableBypassPermissionsMode === 'disable')
   )
     return null;
-  const disclosure = await modelSettings(dataDir, cwd);
+  const disclosure = await modelSettings(dataDir, cwd, provider);
   const claudeWorkspace =
     disclosure &&
     (await resolveClaudeWorkspace(
@@ -222,7 +229,7 @@ export type EarlyWorkerAccept = {
   job: ModelJob;
   /** What the parent writes to the worker while it runs. */
   inbox?: WorkerInbox;
-  transport: ModelTransport;
+  transport: WorkerTransport;
   accepted?: { at: number; marks: Record<string, number> };
   /** The job's image and document blocks sent as text, which the released worker adds to. */
   omitted?: Set<string>;
@@ -251,7 +258,7 @@ export async function runModelWorker(
   job: ModelJob,
   options: {
     dataDir: string;
-    transport: ModelTransport;
+    transport: WorkerTransport;
     signal: AbortSignal;
     claudePermissionMode?: ClaudeWorkerPermissionMode;
     currentClaudePermissionMode?: () => unknown;
@@ -314,6 +321,8 @@ export async function runModelWorker(
       current.dataDir,
       signal,
       current.claudePermissionMode,
+      // The job's own provider: a Neon job's scope is computed under the Neon consent.
+      providerOf(job),
     );
     signal.throwIfAborted();
     assertClaudeWorkerMode(
@@ -359,6 +368,8 @@ async function runQualifiedWorker(
 ) {
   // A worker started at offer time sends nothing until its accept releases it.
   let released = !early;
+  // Whose consent covers the job, and whose model its calls go to.
+  const provider = providerOf(job);
   // The start time for the diagnostic record, which is made further down.
   const workerStart = Date.now();
   options.signal.throwIfAborted();
@@ -374,7 +385,7 @@ async function runQualifiedWorker(
   const assertCurrentWorkspace = async () => {
     if (!claudeWorkerAuthCompatible(process.env))
       throw new Error('Native Claude authentication is owned by its host; keep native');
-    const disclosure = await modelSettings(options.dataDir, job.root);
+    const disclosure = await modelSettings(options.dataDir, job.root, provider);
     const windows = binary.windows ? await windowsWorkerLaunch(options.dataDir, job.root) : null;
     const resolved = await resolveWorkerSettings({
       cwd: job.root,
@@ -452,6 +463,16 @@ async function runQualifiedWorker(
   // The job's own temp folder, as a native session has its scratchpad. Without one the
   // worker uses the shared temp root, as before.
   const temp = await prepareClaudeWorkerTemp().catch(() => undefined);
+  // THE PARENT SESSION'S OWN TEMP FOLDER, which a native subagent of the session reads and
+  // writes, and which a parent's assignment names when it hands over a file or asks for one
+  // back. Its folder is read as a read exception, its scratchpad is a working directory, and
+  // the sandbox opens the folder again under the shared temp root it closes. Other sessions'
+  // folders there stay closed. Its path is the same for every job of the session, and it is
+  // in neither the start key nor the prompt read: those are as before. Not on Windows, which
+  // has no sandbox here and no such folder.
+  const parent = binary.windows
+    ? { folders: [], scratchpads: [] }
+    : await parentSessionTemp(job.sessionId).catch(() => ({ folders: [], scratchpads: [] }));
   const agentType = String(job.native.subagent_type ?? 'general-purpose');
   // The temp folder is a working directory, so the file tools take its literal paths.
   // The linked worktrees are granted through the worker's settings, not `--add-dir`: a
@@ -460,6 +481,7 @@ async function runQualifiedWorker(
   // cost 0.5 s of the child's start and put 160 duplicate skills in its list), and a
   // directory the settings name is a working directory of the session all the same, so the
   // sandbox lets git write that worktree's administrative folder. Windows keeps the flag.
+  // The parent's scratchpad is granted the same way, further down.
   const settingsDirectories = binary.windows ? [] : worktrees;
   const additionalDirectories = [
     ...workspace.workingDirectories.slice(1),
@@ -629,6 +651,8 @@ async function runQualifiedWorker(
   };
   const fetchFallback = async (event: WorkerFetchEvent, id: unknown) => {
     if (!released || controller.signal.aborted) return null;
+    // The Neon worker sends nothing to Tenjin's router: a page it could not fetch is not read.
+    if (provider === 'neon') return null;
     await assertCurrentSend();
     return workerFetchFallback(event, {
       ...web,
@@ -722,11 +746,13 @@ async function runQualifiedWorker(
         const search = workerWebSearch(raw);
         if (search) {
           const why =
-            search.refused !== null
-              ? `the request's ${search.refused} filter is not supported`
-              : search.query.length === 0
-                ? 'the search had no query'
-                : null;
+            provider === 'neon'
+              ? 'the Neon worker has no web search'
+              : search.refused !== null
+                ? `the request's ${search.refused} filter is not supported`
+                : search.query.length === 0
+                  ? 'the search had no query'
+                  : null;
           if (why !== null) {
             send(searchRefusedMessage(search, why));
             return;
@@ -910,6 +936,12 @@ async function runQualifiedWorker(
     );
   });
   let result: string | undefined;
+  // What the child has running in the background, and whether it ever had (see BackgroundWork).
+  const background = new BackgroundWork();
+  let backgroundRan = false;
+  // The run's report is being checked, not read: an error from here is never the child's end.
+  let verifying = false;
+  let afterBackground: NodeJS.Timeout | undefined;
   let executionFailure: { error: unknown } | undefined;
   let closeFailure: { error: unknown; quiescent: boolean } | undefined;
   // Auto and bypass workers never wait on a person; the sandbox still applies.
@@ -956,6 +988,14 @@ async function runQualifiedWorker(
       },
     );
     diagnostics.mark('workspaceRead');
+    // PROTECTION WINS OVER OPENNESS, as in `claudeWorkerPrivatePaths`: a parent folder that
+    // holds or lies in a protected path stays closed, and its scratchpad with it.
+    const parentFolders = parent.folders.filter(
+      (folder) => !privatePaths.paths.some((kept) => pathsOverlap(folder, kept)),
+    );
+    const parentScratchpads = parent.scratchpads.filter((scratchpad) =>
+      parentFolders.includes(dirname(scratchpad)),
+    );
     settingsFiles = privatePaths.readable;
     await refreshWalletSecrets(resolved.effective.env);
     // A GitHub token in the person's settings env reaches the worker's commands too.
@@ -963,6 +1003,31 @@ async function runQualifiedWorker(
     const dropped = workspace.droppedDirectories;
     const otherTemps = await jobTempPatterns();
     const otherGithub = await workerGithubPatterns();
+    // Skill and plugin folders: none on Windows, whose read rules are left as they were. The
+    // folder a linked skill leads to is opened again in the sandbox by `allowRead`, which wins
+    // over `denyRead`: one that is, holds or lies in a folder the sandbox closes below (another
+    // session's or job's temp, another job's GitHub folder, a dropped directory) stays closed.
+    const sandboxClosed = [
+      ...dropped,
+      ...(temp?.shared ?? []),
+      ...(temp?.others ?? otherTemps),
+      ...(github?.others ?? otherGithub),
+    ];
+    const closedToSandbox = (path: string) =>
+      sandboxClosed.some((entry) => {
+        const star = entry.indexOf('*');
+        if (star < 0) return pathsOverlap(path, entry);
+        const prefix = entry.slice(0, star);
+        return path.startsWith(prefix) || prefix.startsWith(`${path}/`);
+      });
+    const scriptTargets = binary.windows
+      ? []
+      : privatePaths.scriptTargets.filter((target) => !closedToSandbox(target));
+    const scriptFolders = binary.windows
+      ? []
+      : privatePaths.scripts.filter(
+          (path) => !privatePaths.scriptTargets.includes(path) || scriptTargets.includes(path),
+        );
     if (!managedPolicyHolds({ resolved, disclosure }))
       throw new Error('Managed Claude worker policy changed; keep native');
     const startSettings = ({
@@ -1043,6 +1108,10 @@ async function runQualifiedWorker(
           // Auto memory is undeclared input outside this job's disclosure scope.
           // Native settings, instruction files and owned session history still load.
           autoMemoryEnabled: false,
+          // Above the person's own `outputStyle`: the flag layer outranks their settings files. A
+          // native subagent does not apply an output style, so no worker does either: one that
+          // read the person's style spent a whole turn's output reasoning about it.
+          outputStyle: 'default',
           // Above an `alwaysThinkingEnabled: false` in the person's own settings.
           alwaysThinkingEnabled: true,
           // The CLAUDE.md files a native subagent of this type starts without (all of them
@@ -1068,7 +1137,9 @@ async function runQualifiedWorker(
             ...(temp ? { CLAUDE_CODE_TMPDIR: temp.directory } : {}),
           },
           permissions: {
-            ...(settingsDirectories.length ? { additionalDirectories: settingsDirectories } : {}),
+            ...(settingsDirectories.length || parentScratchpads.length
+              ? { additionalDirectories: [...settingsDirectories, ...parentScratchpads] }
+              : {}),
             blockReadsOutsideWorkingDirectories: true,
             blockWritesOutsideWorkingDirectories: true,
             workingDirectoriesAsGiven: [
@@ -1076,19 +1147,28 @@ async function runQualifiedWorker(
                 ...workspace.workingDirectorySpellings,
                 ...worktrees,
                 ...(temp ? [temp.directory] : []),
+                ...parentScratchpads,
               ]),
             ].sort(),
-            // Session history and the user's settings, as a native subagent reads them.
-            blockReadsExemptPaths: [...workspace.readExceptions, ...privatePaths.readable],
+            // Session history and the user's settings, as a native subagent reads them, the
+            // parent session's own temp folder, and the skill and plugin folders.
+            blockReadsExemptPaths: [
+              ...workspace.readExceptions,
+              ...privatePaths.readable,
+              ...parentFolders,
+              ...scriptFolders,
+            ],
             // The read block still asks about a command that names one of them, and in auto
             // and bypass mode nobody can answer: a Read rule lifts that ask, and the mode
             // still judges the command. Default mode keeps the native asks.
             ...(nobodyAsked
               ? {
-                  allow: privatePaths.readable.flatMap((path) => {
-                    const absolute = `//${path.replaceAll('\\', '/').replace(/^\/+/, '')}`;
-                    return [`Read(${absolute})`, `Read(${absolute}/**)`];
-                  }),
+                  allow: [...privatePaths.readable, ...parentFolders, ...scriptFolders].flatMap(
+                    (path) => {
+                      const absolute = `//${path.replaceAll('\\', '/').replace(/^\/+/, '')}`;
+                      return [`Read(${absolute})`, `Read(${absolute}/**)`];
+                    },
+                  ),
                 }
               : {}),
             deny: [
@@ -1132,12 +1212,17 @@ async function runQualifiedWorker(
                     : {}),
                   filesystem: {
                     // The job's own temp and GitHub folders, which `denyRead` names with every
-                    // other job's below: `allowRead` wins over `denyRead`, and deeper denies
-                    // inside them still hold.
+                    // other job's below, and the parent session's own temp folder under the
+                    // shared temp root it names: `allowRead` wins over `denyRead`, and deeper
+                    // denies inside them still hold. A link in the parent's folder leads to
+                    // where it points, which stays closed.
                     allowRead: [
                       ...(github ? [github.directory] : []),
                       ...(temp ? [temp.directory] : []),
                       ...privatePaths.readable,
+                      ...parentFolders,
+                      // The folder each linked skill or plugin leads to.
+                      ...scriptTargets,
                     ],
                     ...(github ? { allowWrite: [github.directory] } : {}),
                     denyRead: [
@@ -1146,7 +1231,8 @@ async function runQualifiedWorker(
                         NESTED_PRIVATE.map((name) => `${root}/**/${name}`),
                       ),
                       ...dropped,
-                      // Other sessions' temp files; this job's own are in its temp folder.
+                      // Other sessions' temp files; this job's own are in its temp folder, and
+                      // the parent session's own folder is opened again above.
                       ...(temp?.shared ?? []),
                       // Other jobs' temp, GitHub and settings folders: their commands' output and
                       // files as written, gh caches, and their bridge and GitHub tokens. The file
@@ -1435,6 +1521,17 @@ async function runQualifiedWorker(
     }
     let activityReady = false;
     for await (const message of worker) {
+      if (message.type !== 'system') clearTimeout(afterBackground);
+      if (background.observe(message)) {
+        // Its last background command ended after a report: the notice of that end starts one
+        // more turn, which the run waits for, but not for ever if none comes.
+        if (!background.busy && result !== undefined) {
+          clearTimeout(afterBackground);
+          afterBackground = setTimeout(() => options.inbox?.closeIfEmpty(), BACKGROUND_TURN_MS);
+          afterBackground.unref();
+        }
+      }
+      if (background.busy) backgroundRan = true;
       if (message.type === 'assistant') diagnostics.mark('firstActivity');
       if (message.type === 'system' && message.subtype === 'init') {
         diagnostics.mark('childReady');
@@ -1478,20 +1575,44 @@ async function runQualifiedWorker(
         diagnostics.mark('resultMessage');
         diagnostics.stop(message);
         session?.assert(message.session_id);
-        if (message.subtype !== 'success') throw workerResultError(message);
+        if (message.subtype !== 'success') {
+          // A later report that failed, after one that succeeded while a command ran in the
+          // background, is that command's end, not a failure of the worker: the last report
+          // that succeeded is the result.
+          if (result !== undefined && backgroundRan && !controller.signal.aborted) {
+            if (!background.busy) options.inbox?.closeIfEmpty();
+            continue;
+          }
+          throw workerResultError(message);
+        }
         result = message.result;
         // Reported with nothing waiting: the input closes and the worker ends. A message
-        // queued meanwhile is sent first, and its turn reports again.
-        options.inbox?.closeIfEmpty();
+        // queued meanwhile is sent first, and its turn reports again. The input stays open
+        // while a background command runs: its end starts another turn, which reports last.
+        if (!background.busy) options.inbox?.closeIfEmpty();
       }
     }
     if (proxyFailure) throw proxyFailure.error;
+    // From here the checks are the handback's own, never the child's end: a report that is empty
+    // or too big fails the run, whatever ran in the background.
+    verifying = true;
     if (!result) throw new Error('DeepSeek worker returned no completed result');
     if (Buffer.byteLength(result, 'utf8') > MODEL_NATIVE_TEXT_BYTES)
       throw new Error('Worker handback exceeds size limit; inspect receipts before retrying');
   } catch (error) {
-    executionFailure = proxyFailure ?? { error };
+    // The child ended after a report that succeeded, with a command still running in the
+    // background: its end, with the result of its last report, not a failure of the worker.
+    const childEnded =
+      !verifying &&
+      !proxyFailure &&
+      result !== undefined &&
+      backgroundRan &&
+      workerStop(error) === undefined &&
+      !controller.signal.aborted &&
+      !options.signal.aborted;
+    if (!childEnded) executionFailure = proxyFailure ?? { error };
   } finally {
+    clearTimeout(afterBackground);
     authorizePrompt(false);
     // Seal, not close: what was queued and never read is the caller's to report.
     options.inbox?.seal();
@@ -1545,6 +1666,9 @@ async function runQualifiedWorker(
   if (executionFailure) throw executionFailure.error;
   return redactAll(result!);
 }
+
+/** How long a run waits for the turn a background command's end starts, before it closes. */
+const BACKGROUND_TURN_MS = 30_000;
 
 /** Native local settings and MCP config of repositories nested in a worker root: closed. */
 const NESTED_PRIVATE = ['.claude/settings.local.json', '.mcp.json'];

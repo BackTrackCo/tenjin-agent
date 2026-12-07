@@ -53,24 +53,26 @@ export function limitsUsd(limits: RouterLimits): { maxAutoSpend: string; session
   };
 }
 
-/** The fee terms approved with either spending-limit choice. */
+/** The fee terms shown with the spending-limit question. */
 export const ROUTING_FEE_TERMS =
   'Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately. Routing top-ups count toward your limits.';
 
-/** The selector's own line: either answer approves the fee. */
-export const FEE_APPROVAL = 'Either choice approves this.';
-
 const DEFAULTS_USD = limitsUsd(ROUTER_DEFAULTS);
 
-/** The question, for the agent to put to the person as written. */
-export const SPEND_QUESTION = 'How much can your agent spend from its balance?';
+/** The question, for the agent to put to the person as written. It leads with what a card is charged for. */
+export const SPEND_QUESTION =
+  'Tenjin pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance?';
+
+/** What the defaults are: ceilings on the balance, not charges. */
+export const DEFAULTS_HINT =
+  'Ceilings on what you add, not charges. A day starts at your first paid call.';
 
 /** The recommended answer: the defaults, as amounts. */
 export const DEFAULTS_LABEL = `Up to $${DEFAULTS_USD.maxAutoSpend} a call and $${DEFAULTS_USD.sessionBudget} a day`;
 
-/** The question with the fee terms either answer approves. */
+/** The question with the fee terms. */
 export function spendChoiceQuestion(): string {
-  return `${SPEND_QUESTION} ${ROUTING_FEE_TERMS} ${FEE_APPROVAL}`;
+  return `${SPEND_QUESTION} ${ROUTING_FEE_TERMS}`;
 }
 
 /** One answer to {@link spendChoiceQuestion}, and the one command that applies it. */
@@ -78,6 +80,8 @@ export interface SpendOption {
   id: 'default' | 'custom';
   label: string;
   recommended: boolean;
+  /** One line under the label, in a terminal selector and in an agent's question. */
+  hint?: string;
   /** What to ask the person after they pick this option, before running `command`. */
   ask?: string[];
   /** The command the agent runs alone for this answer. */
@@ -91,14 +95,20 @@ export interface SpendOption {
  */
 export function spendOptions(install: string): SpendOption[] {
   return [
-    { id: 'default', label: DEFAULTS_LABEL, recommended: true, command: `${install} --yes` },
+    {
+      id: 'default',
+      label: DEFAULTS_LABEL,
+      recommended: true,
+      hint: DEFAULTS_HINT,
+      command: `${install} --yes`,
+    },
     {
       id: 'custom',
       label: 'Set my own limits',
       recommended: false,
       ask: [
         'Daily budget shared across chats, in USD, or none for no limit',
-        'Ordinary-tool per-call limit in USD. DeepSeek inference uses its separate job ceiling. Zero blocks positive automatic payments.',
+        'Ordinary-tool per-call limit in USD. Zero blocks positive automatic payments.',
       ],
       command: `${install} --max-auto-spend <usd> --session-budget <usd|none>`,
     },

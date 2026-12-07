@@ -684,6 +684,7 @@ describe('Codex install, uninstall and doctor', () => {
     expect(out.data).toMatchObject({ nextSteps: [{ id: 'fund' }] });
     expect(receipt(out).join(' ')).toContain('/hooks and trust the five Tenjin hooks');
     expect(receipt(out).join(' ')).toContain('then start a new session');
+    expect((out.data as { next: string }).next).not.toContain('When you tell the person');
   });
 
   it('asks nothing again once the file names a limit', async () => {
@@ -705,18 +706,35 @@ describe('Codex install, uninstall and doctor', () => {
           next: expect.stringContaining('`tenjin balance --wait` in the background'),
         },
       ],
-      disclosure: [
-        expect.stringContaining(
-          'task context and your wallet address are sent to Tenjin for routing',
-        ),
-        expect.stringContaining('https://tenjin.sh/privacy'),
-      ],
+      disclosure: [expect.stringContaining('https://tenjin.sh/privacy')],
     });
     // The subagent terms follow an opt-in only: a receipt's disclosure does not repeat them.
     expect(JSON.stringify(out.data)).not.toContain('with parent accept or veto');
     expect((out.data as { next: string }).next).toContain('Follow the instructions in nextSteps');
+    expect((out.data as { next: string }).next).toMatch(
+      /\. When you tell the person Tenjin is installed, mention in your own words that use of Tenjin is subject to the Terms and Privacy Policy, with both links from `disclosure`\.$/,
+    );
     expect(JSON.stringify(out)).not.toContain('Help improve routing');
     expect(out.humanLines?.join('\n')).not.toContain('0x111111');
+  });
+
+  it('hands Codex the funding step for the --fund amount, also for a wallet that holds money', async () => {
+    const { deps } = host();
+    deps.env = { CODEX_SESSION_ID: 'session' };
+    deps.walletExists = async () => true;
+    deps.walletAddress = async () => '0x1111111111111111111111111111111111111111';
+    deps.walletBalance = async () => 10_000n;
+    deps.walletSigning = async () => ({ signing: { status: 'ready', source: 'file' } });
+    const out = await runCodexInstall({ yes: true, fundUsd: '7' }, ctx(), deps);
+    expect(out.data).toMatchObject({
+      nextSteps: [
+        {
+          id: 'fund',
+          options: [{ command: 'tenjin fund 7 --source install' }, { command: null }],
+        },
+      ],
+    });
+    expect(out.data).not.toHaveProperty('routingFee');
   });
 
   it.each([
