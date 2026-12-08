@@ -23,6 +23,8 @@ import { z } from 'zod';
 import { withHeldLock } from '../lib/held-lock';
 import { LockTimeoutError } from '../lib/lock';
 import { buildSiwxHeader, SIWX_CHAIN_ID, SIWX_HEADER } from '../lib/siwx';
+import { formatUsdDisplay, toMoney } from '../lib/money';
+import type { Money } from '../schemas';
 import { creditRefundedExposure } from '../lib/wallet/spend';
 import { chainCheckedStorage } from './channel-record';
 import {
@@ -268,13 +270,16 @@ export async function hasModelRefundRecords(dataDir: string) {
  * This wallet's refunds at the configured router, and the pending ones recorded for any
  * other router (`pendingElsewhere`), which a base URL change leaves behind. Those are
  * counted and never retried: a refund request carries a wallet proof, and it goes only to
- * the router the person has configured. The journal holds no amount for a pending refund.
+ * the router the person has configured. A pending refund at the configured router that a pass
+ * read on chain is listed in `waiting`: what its channel held above its claims at that read, and
+ * why the last pass left it (its note), so a refund that cannot be signed is never just a count.
  */
 export async function readModelRefundSummary(dataDir: string, origin: string, wallet: string) {
   const canonicalOrigin = new URL(origin).origin;
   let pending = 0;
   let refunded = 0n;
   const elsewhere = new Map<string, number>();
+  const waiting: RefundWaiting[] = [];
   for await (const path of recordFiles(dataDir)) {
     const candidate = await readRecord(path).catch(() => null);
     if (candidate === null || candidate.channel.payer !== wallet.toLowerCase()) continue;
@@ -285,6 +290,15 @@ export async function readModelRefundSummary(dataDir: string, origin: string, wa
       continue;
     }
     if (candidate.state === 'pending') pending++;
+    if (candidate.state === 'pending' && candidate.held && candidate.held.atomic !== '0') {
+      const note = await readNote(path);
+      waiting.push({
+        run: candidate.runId.slice(0, 8),
+        held: toMoney(candidate.held.atomic),
+        readAt: new Date(candidate.held.at).toISOString(),
+        ...(note !== undefined ? { reason: note } : {}),
+      });
+    }
     if (candidate.state === 'refunded' && candidate.submitted) {
       refunded += BigInt(candidate.submitted.amountAtomic);
     }
@@ -295,14 +309,39 @@ export async function readModelRefundSummary(dataDir: string, origin: string, wa
     pendingElsewhere: [...elsewhere]
       .map(([recorded, count]) => ({ origin: recorded, pending: count }))
       .sort((a, b) => a.origin.localeCompare(b.origin)),
+    waiting: waiting.sort((a, b) => a.run.localeCompare(b.run)),
   };
 }
+/** A pending refund a pass read on chain: what its channel held then, and the pass's note. */
+export type RefundWaiting = { run: string; held: Money; readAt: string; reason?: string };
 export type ModelRefundSummary = Awaited<ReturnType<typeof readModelRefundSummary>>;
 export const NO_MODEL_REFUNDS: ModelRefundSummary = {
   pending: 0,
   refundedAtomic: '0',
   pendingElsewhere: [],
+  waiting: [],
 };
+
+/** The notes a pass leaves, as a person reads them. */
+const WAIT_REASONS: Record<string, string> = {
+  'no chain reads': 'no chain reads are set up',
+  'another wallet': 'another wallet paid it',
+  'another chain': 'the RPC answers for another chain',
+  'deposit not settled': 'its deposit is not settled yet',
+  'waiting to retry': 'it waits to be tried again',
+  'no refund receipt': 'the router gave no receipt',
+};
+
+/** What `tenjin balance` and `tenjin status` say of each refund a pass read on chain. */
+export function refundsWaitingLines(summary: ModelRefundSummary): string[] {
+  return summary.waiting.map(({ run, held, readAt, reason }) => {
+    const why =
+      reason === undefined
+        ? ''
+        : ` Last try: ${reason.startsWith('failed:') ? 'the refund could not be signed or sent' : (WAIT_REASONS[reason] ?? reason)}.`;
+    return `subagent refund ${run} waiting: up to $${formatUsdDisplay(held.atomic)} is still in its channel (read ${readAt.slice(0, 10)}).${why} Tenjin tries again while a session is open.`;
+  });
+}
 
 /** What `tenjin balance` and `tenjin status` say of refunds left at another router. */
 export function refundsElsewhereLines(summary: ModelRefundSummary): string[] {

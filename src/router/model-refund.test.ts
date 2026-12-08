@@ -35,6 +35,7 @@ import {
   modelRefundRunLock,
   readModelRefundResult,
   readModelRefundSummary,
+  refundsWaitingLines,
   readModelRefundNote,
 } from './model-refund';
 
@@ -249,6 +250,7 @@ it('journals only channel metadata and refunds the unspent amount with the pinne
     pending: 0,
     refundedAtomic: '700',
     pendingElsewhere: [],
+    waiting: [],
   });
   await expect(
     readModelRefundSummary(dataDir, 'https://different.test', signer.address),
@@ -256,6 +258,7 @@ it('journals only channel metadata and refunds the unspent amount with the pinne
     pending: 0,
     refundedAtomic: '0',
     pendingElsewhere: [],
+    waiting: [],
   });
   await journal.recoverPending();
   await expect(journal.close(runId)).resolves.toEqual(result);
@@ -321,6 +324,7 @@ it('counts a pending refund recorded for an earlier router origin, and sends tha
     pending: 0,
     refundedAtomic: '0',
     pendingElsewhere: [{ origin, pending: 1 }],
+    waiting: [],
   });
   await new ModelRefundJournal(dataDir, moved, {
     getSigner: async () => signer,
@@ -461,6 +465,7 @@ it('does not report a discrepant refund receipt as verified', async () => {
     pending: 0,
     refundedAtomic: '0',
     pendingElsewhere: [],
+    waiting: [],
   });
 });
 
@@ -568,6 +573,18 @@ it('keeps what a waiting refund holds on chain for status, written once', async 
   const written = (await stat(path)).mtimeMs;
   await f.journal.close(f.runId);
   expect((await stat(path)).mtimeMs).toBe(written);
+  // `tenjin status` and `tenjin balance` said only "1 subagent channel refunds pending": no
+  // amount and no reason, so a refund that could never be signed looked like one in flight.
+  const summary = await readModelRefundSummary(f.dataDir, origin, f.signer.address);
+  expect(summary.waiting).toEqual([
+    {
+      run: f.runId.slice(0, 8),
+      held: { atomic: '700', usd: '0.0007' },
+      readAt: expect.any(String),
+      reason: expect.stringMatching(/^failed: /),
+    },
+  ]);
+  expect(refundsWaitingLines(summary)[0]).toContain('up to $0.0007 is still in its channel');
 });
 
 it("refunds an old shared channel whose stale record says nothing is left, on the chain's word", async () => {

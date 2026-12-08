@@ -12,7 +12,12 @@ import { dollars } from '../commands/fund-watch';
 import { channelCredit, routingSpent } from './channel-credit';
 import { ROUTING_DEPOSIT_KEY, SUGGESTED_FUND_USD } from './fee';
 import { accountJobs, cachedIdentities, labelOf, type Identities } from './identities';
-import { NO_MODEL_REFUNDS, readModelRefundSummary, refundsElsewhereLines } from './model-refund';
+import {
+  NO_MODEL_REFUNDS,
+  readModelRefundSummary,
+  refundsElsewhereLines,
+  refundsWaitingLines,
+} from './model-refund';
 import { readVaultHeader } from './accounts/vault';
 import { routerSettings, type RouterSettings } from './settings';
 import { BUILT_IN_SOURCE, type Target } from './settings-wire';
@@ -425,6 +430,7 @@ export async function runRouterStatus(
       ...(refunds.pendingElsewhere.length > 0
         ? { pendingElsewhere: refunds.pendingElsewhere }
         : {}),
+      ...(refunds.waiting.length > 0 ? { waiting: refunds.waiting } : {}),
     },
     caps: { maxAutoSpend: toMoney(capAtomic.toString()) },
     accounts,
@@ -498,6 +504,7 @@ export async function runRouterStatus(
           ? [{ label: 'Refunds', value: `${refunds.pending} subagent channel refunds pending` }]
           : []),
         ...refundsElsewhereLines(refunds).map((value) => ({ label: 'Refunds', value })),
+        ...refundsWaitingLines(refunds).map((value) => ({ label: 'Refunds', value })),
         accountsShown.row,
         settingsShown.row,
       ]),
