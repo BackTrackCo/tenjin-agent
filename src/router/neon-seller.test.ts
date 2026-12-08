@@ -917,8 +917,9 @@ it('signs a refund against the chain where the local record missed a deposit', a
 
 // A streamed reply carries no settlement header, so the SDK never added the call's deposit or
 // its charge to the channel's local record: the next call signed against a channel the record
-// called empty, and a refund read nothing to return (run 17c2dd4d). A stream that ended is now
-// recorded as the header would have: its deposit, and its charge priced from its usage.
+// called empty, and a refund read nothing to return, as for a run whose local record missed a
+// deposit. A stream that ended is now recorded as the header would have: its deposit, and its
+// charge priced from its usage.
 it('settles a streamed reply at its metered charge once it ends, and records it on the channel', async () => {
   dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
   const account = privateKeyToAccount(generatePrivateKey());
