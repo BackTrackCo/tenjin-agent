@@ -65,6 +65,9 @@ export interface PaidRecord {
    *  the chain shows, so reconcile still resolves it. */
   reportedTxHash?: string;
   settlement: Settlement;
+  /** The amount is the call's usage priced by the seller's own rule, not a figure the seller
+   *  sent: a streamed Neon reply carries no charge header. */
+  metered?: true;
   savedFiles: string[];
   /** The wallet that signed the payment, whatever its scheme. A record from
    *  before has none; its `authorization.from` stands in ({@link payerOf}). */

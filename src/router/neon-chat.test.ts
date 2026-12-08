@@ -131,7 +131,8 @@ it('sends the tool call back with its thought signature, and the tool result as 
   expect(body).toEqual({
     model: TERMS.model,
     max_tokens: NEON_TURN_MAX_TOKENS,
-    stream: false,
+    stream: true,
+    stream_options: { include_usage: true },
     reasoning_effort: NEON_DEFAULT_EFFORT,
     messages: [
       { role: 'system', content: 'You write documentation.' },
@@ -197,8 +198,7 @@ it('refuses a reply it cannot read, so the paid call is not repeated as if it we
   ).toThrow(NeonReplyInvalid);
 });
 
-it('caps a turn at 16,000 tokens and steps it down to what the room has left, by the price rule of its row', () => {
-  expect(NEON_TURN_MAX_TOKENS).toBe(16_000);
+it('steps a turn down to what the room has left, by the price rule of its row', () => {
   // The quote follows the row's price rule: 16,000 output tokens at $15.75 per million.
   expect(neonPeakQuoteAtomic(TERMS, 0, 16_000)).toBe(252_000n);
   // A side request that asks for 65,536 gets the cap.

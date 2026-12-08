@@ -38,6 +38,7 @@ import { readQuote } from '../lib/spend-quotes';
 import { directJobId, type NeonTerms } from './neon-terms';
 import type { ModelSession } from './model-handoff';
 import type { ModelTransport, WorkerTransport } from './model-transport';
+import { NEON_TURN_MAX_TOKENS } from './neon-chat';
 
 /** The provider row's terms the door saves with a job, as a stub lookup returns them. */
 const TERMS: NeonTerms = {
@@ -192,7 +193,7 @@ it.each([
         neonTerms: TERMS,
         neonEffort: 'low',
         routingAuthorizedAtomic: '0',
-        maxOutputTokens: 16000,
+        maxOutputTokens: NEON_TURN_MAX_TOKENS,
       },
       capAtomic: '1000000',
     });

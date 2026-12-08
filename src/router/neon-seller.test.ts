@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodePaymentSignatureHeader, encodePaymentRequiredHeader } from '@x402/core/http';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { USDC_ADDRESS } from '../lib/usdc';
 import { readSpendSummary, spentOf } from '../lib/spend-ledger';
@@ -912,4 +913,104 @@ it('signs a refund against the chain where the local record missed a deposit', a
     amount: '700',
   });
   expect(vouchers).toEqual(['300']);
+});
+
+// A streamed reply carries no settlement header, so the SDK never added the call's deposit or
+// its charge to the channel's local record: the next call signed against a channel the record
+// called empty, and a refund read nothing to return (run 17c2dd4d). A stream that ended is now
+// recorded as the header would have: its deposit, and its charge priced from its usage.
+it('settles a streamed reply at its metered charge once it ends, and records it on the channel', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  const account = privateKeyToAccount(generatePrivateKey());
+  const authorizer = createLocalSpendAuthorizer({
+    dir,
+    policy: {
+      maxAutoSpendAtomic: 1_000_000n,
+      sessionBudgetAtomic: 5_000_000n,
+      allowlistCreators: [],
+    },
+  });
+  const { fetchImpl: quoting, paid } = seller(undefined);
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const answer = await quoting(input, init);
+    if (answer.status === 402) return answer;
+    return new Response('data: [DONE]\n\n', {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream', 'cf-ray': 'abc-LAX' },
+    });
+  };
+  const batch = new BatchSeller({
+    dataDir: dir,
+    terms: TERMS,
+    provider: { getSigner: async () => account } as never,
+    admit: async () => undefined,
+    authorizer,
+    requestKey: 'call-1',
+    fetchImpl,
+  });
+  const answer = await batch.post(
+    '{}',
+    new AbortController().signal,
+    1_000_000n,
+    async (response) => {
+      expect(await response.text()).toBe('data: [DONE]\n\n');
+      return { text: '{"choices":[]}', costAtomic: 7321n };
+    },
+  );
+  expect(answer).toMatchObject({
+    status: 200,
+    costAtomic: 7321n,
+    metered: true,
+    ray: 'abc-LAX',
+    signedSends: 1,
+  });
+  expect((await readSpendSummary(dir))?.committedAtomic).toBe('7321');
+  const payload = decodePaymentSignatureHeader(paid[0]!.get('payment-signature')!).payload as {
+    voucher: { channelId: string };
+    deposit: { amount: string };
+  };
+  const record = await new FileClientChannelStorage({
+    directory: join(channelDirectory(dir, TERMS), account.address.toLowerCase()),
+  }).get(payload.voucher.channelId.toLowerCase());
+  expect(record).toMatchObject({
+    balance: payload.deposit.amount,
+    chargedCumulativeAmount: '7321',
+  });
+});
+
+it('keeps a stream cut after its payment left counted at its ceiling', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  const account = privateKeyToAccount(generatePrivateKey());
+  const authorizer = createLocalSpendAuthorizer({
+    dir,
+    policy: {
+      maxAutoSpendAtomic: 1_000_000n,
+      sessionBudgetAtomic: 5_000_000n,
+      allowlistCreators: [],
+    },
+  });
+  const { fetchImpl: quoting } = seller(undefined);
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const answer = await quoting(input, init);
+    if (answer.status === 402) return answer;
+    return new Response('data: {}\n\n', {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  };
+  const batch = new BatchSeller({
+    dataDir: dir,
+    terms: TERMS,
+    provider: { getSigner: async () => account } as never,
+    admit: async () => undefined,
+    authorizer,
+    requestKey: 'call-1',
+    fetchImpl,
+  });
+  await expect(
+    batch.post('{}', new AbortController().signal, 1_000_000n, async () => {
+      throw new Error('cut');
+    }),
+  ).rejects.toThrow('cut');
+  expect(spentOf((await readSpendSummary(dir))!)).toBe(42_521n);
 });

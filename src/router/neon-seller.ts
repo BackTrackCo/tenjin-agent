@@ -6,6 +6,7 @@ import { toClientEvmSigner } from '@x402/evm';
 import {
   BatchSettlementEvmScheme,
   readChannelBalanceAndTotalClaimed,
+  updateChannelFromSettle,
   type ClientChannelStorage,
 } from '@x402/evm/batch-settlement/client';
 import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
@@ -257,7 +258,19 @@ export type BatchAnswer = {
   depositedAtomic: bigint;
   /** The channel's own config as the seller's 402 named it, and the wallet that paid. */
   channel?: ChannelConfig;
+  /**
+   * The charge is the usage priced by the seller's own rule, not a figure the seller sent: a
+   * streamed reply carries no `X-Request-Cost-Atomic`.
+   */
+  metered?: true;
+  /** The edge's id of the reply (`cf-ray`), where the seller sent one: what its support finds it by. */
+  ray?: string;
+  /** How many requests carried a signed payment: 2 where a corrective 402 made the SDK sign again. */
+  signedSends: number;
 };
+
+/** What the caller read from a streamed reply: the whole answer, and its charge where it knows it. */
+export type StreamRead = { text: string; costAtomic?: bigint };
 
 export type BatchSellerOptions = {
   dataDir: string;
@@ -304,6 +317,8 @@ export class BatchSeller {
   transmitted = false;
   /** The deposit authorization the call signed, where it signed one. */
   signed?: SignedDeposit;
+  /** The channel and the deposit of the last payment signed, to record a streamed call's charge. */
+  private paid?: { channelId: string; depositAmount?: string };
   /**
    * Why nothing was signed, where the person's limits or the channel refused the call. The
    * payment wrapper of the SDK keeps only the text of what a payment hook throws, so the typed
@@ -408,10 +423,20 @@ export class BatchSeller {
     }
   }
 
-  /** One chat completion, paid from the channel, with its ceiling held to `room`. */
-  async post(body: string, signal: AbortSignal, room: bigint): Promise<BatchAnswer> {
+  /**
+   * One chat completion, paid from the channel, with its ceiling held to `room`. A 2xx event
+   * stream is read by `read`, as it arrives, and settled only once it has ended: what it cost is
+   * known only from its usage.
+   */
+  async post(
+    body: string,
+    signal: AbortSignal,
+    room: bigint,
+    read?: (response: Response) => Promise<StreamRead>,
+  ): Promise<BatchAnswer> {
     const deposits: { sum: bigint; unspent?: bigint } = { sum: 0n };
-    const { scheme, address } = await this.scheme(signal, deposits);
+    const { scheme, address, storage } = await this.scheme(signal, deposits);
+    let signedSends = 0;
     let ceiling: bigint | undefined;
     let channel: ChannelConfig | undefined;
     const { terms } = this.options;
@@ -462,9 +487,17 @@ export class BatchSeller {
         type?: string;
         voucher?: { channelId?: string };
         deposit?: {
+          amount?: string;
           authorization?: { erc3009Authorization?: { validBefore?: string; salt?: string } };
         };
       };
+      if (inner.voucher?.channelId)
+        this.paid = {
+          channelId: inner.voucher.channelId,
+          ...(inner.type === 'deposit' && inner.deposit?.amount
+            ? { depositAmount: inner.deposit.amount }
+            : {}),
+        };
       const auth = inner.deposit?.authorization?.erc3009Authorization;
       if (inner.type !== 'deposit' || !auth?.salt || !auth.validBefore || !inner.voucher?.channelId)
         return;
@@ -512,6 +545,7 @@ export class BatchSeller {
         if (this.signed) await this.options.onDeposit?.(Number(this.signed.validBefore) * 1000);
         signal.throwIfAborted();
         this.transmitted = true;
+        signedSends += 1;
       }
       return base(input, { ...init, signal });
     };
@@ -519,7 +553,10 @@ export class BatchSeller {
     try {
       response = await wrapFetchWithPayment(watched, client)(terms.url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          accept: read ? 'text/event-stream, application/json' : 'application/json',
+        },
         body,
       });
     } catch (error) {
@@ -531,25 +568,76 @@ export class BatchSeller {
       if (!this.transmitted && this.refusal) throw this.refusal;
       throw error;
     }
-    const cost = response.headers.get('x-request-cost-atomic');
+    const ray = response.headers.get('cf-ray') ?? undefined;
+    const header = response.headers.get('x-request-cost-atomic');
+    const named = header !== null && /^\d+$/.test(header) ? BigInt(header) : undefined;
+    const ok = response.status >= 200 && response.status < 300;
+    const streamed =
+      ok &&
+      read !== undefined &&
+      /^text\/event-stream/i.test(response.headers.get('content-type') ?? '');
+    let text: string | undefined;
+    let metered: bigint | undefined;
+    if (streamed) {
+      try {
+        const whole = await read(response);
+        text = whole.text;
+        // The seller cannot charge above the ceiling its own voucher allowed.
+        if (whole.costAtomic !== undefined)
+          metered =
+            ceiling !== undefined && whole.costAtomic > ceiling ? ceiling : whole.costAtomic;
+      } catch (error) {
+        // A stream cut after the payment left: what it cost is not known, so it stays counted.
+        await spend?.settle(undefined, ceiling ?? room, this.transmitted, this.proofNonce());
+        if (error instanceof Error && ray) Object.assign(error, { ray });
+        throw error;
+      }
+    }
+    const cost = named ?? metered;
     // A seller's status is not proof that its signature holder cannot use what was signed: a
-    // payment that was sent and not answered with a charge stays counted. Only a charge it names
-    // is the charge; an answer without one leaves the exposure keyed by the deposit authorization,
-    // which `tenjin payments reconcile` releases once the chain shows it expired unused.
-    const charged = cost !== null && /^\d+$/.test(cost);
+    // payment that was sent and not answered with a charge stays counted. Only a charge it names,
+    // or the usage of a stream that ended, priced by its rule, is the charge; an answer without one
+    // leaves the exposure keyed by the deposit authorization, which `tenjin payments reconcile`
+    // releases once the chain shows it expired unused.
     await spend?.settle(
-      charged ? BigInt(cost) : undefined,
+      cost,
       ceiling ?? room,
       this.transmitted,
-      response.status >= 200 && response.status < 300 && charged ? undefined : this.proofNonce(),
+      ok && cost !== undefined ? undefined : this.proofNonce(),
     );
+    // THE CHANNEL'S LOCAL RECORD, KEPT LIKE A SETTLED CALL'S. The SDK adds a deposit and a charge
+    // to it only from a settlement header, which a stream has none of, so the next call signed
+    // against a channel the record called empty, and a refund read nothing to return. A stream
+    // that ended is recorded here as the header would have: its deposit and its metered charge.
+    if (
+      streamed &&
+      metered !== undefined &&
+      named === undefined &&
+      ceiling !== undefined &&
+      this.paid &&
+      !response.headers.has('payment-response') &&
+      !response.headers.has('x-payment-response')
+    )
+      await updateChannelFromSettle(storage, {
+        server: { chargedAmount: metered.toString() },
+        local: {
+          channelId: this.paid.channelId as Hex,
+          requestAmount: ceiling.toString(),
+          ...(this.paid.depositAmount !== undefined
+            ? { depositAmount: this.paid.depositAmount }
+            : {}),
+        },
+      }).catch(() => undefined);
     return {
       status: response.status,
-      text: await response.text(),
+      text: text ?? (await response.text()),
       ...(ceiling !== undefined ? { ceilingAtomic: ceiling } : {}),
-      ...(cost !== null && /^\d+$/.test(cost) ? { costAtomic: BigInt(cost) } : {}),
+      ...(cost !== undefined ? { costAtomic: cost } : {}),
+      ...(named === undefined && metered !== undefined ? { metered: true as const } : {}),
       depositedAtomic: deposits.sum,
       ...(channel !== undefined ? { channel } : {}),
+      ...(ray !== undefined ? { ray } : {}),
+      signedSends,
     };
   }
 

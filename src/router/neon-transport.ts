@@ -31,13 +31,14 @@ import {
   fittingNeonTokens,
   inputSplit,
   messageOf,
-  NEON_CALL_TIMEOUT_MS,
   NEON_CAPTURE_ENV,
   NEON_CLASSIFIER_EFFORT,
   NEON_DEFAULT_EFFORT,
   NEON_EFFORTS,
   NEON_TURN_FLOOR_TOKENS,
+  NEON_STREAM_IDLE_MS,
   NEON_TURN_MAX_TOKENS,
+  neonMeteredAtomic,
   neonPeakQuoteAtomic,
   NeonNoText,
   NeonReplyInvalid,
@@ -49,6 +50,7 @@ import {
 import { neonHost, neonTermsSchema, type NeonTerms } from './neon-terms';
 import { NeonRefunds } from './neon-refund';
 import { neonLimits, neonRoom } from './neon-room';
+import { NeonStreamCut, readChatStream } from './neon-stream';
 import type { PinnedFetchOptions } from './pinned-fetch';
 
 /**
@@ -87,12 +89,29 @@ const callSchema = z.object({
   settledAtomic: z.string().regex(/^\d+$/).nullable(),
   settlement: z.enum(['settled', 'unknown']),
   ok: z.boolean(),
+  /** The settled amount is the usage priced by the row's rule: a streamed reply names no charge. */
+  metered: z.literal(true).optional(),
+  /** The edge's id of the reply (`cf-ray`), what the seller's support finds a call by. */
+  ray: z.string().max(100).optional(),
+  /**
+   * The seller's corrective 402 made the payment be signed again: the channel's local record did
+   * not match what the seller had charged. After a streamed call is recorded, the next call of the
+   * channel should never need it.
+   */
+  corrected: z.literal(true).optional(),
   /** When a call left uncertain can be proven unpaid (ms): its deposit authorization's expiry. */
   resolvesAt: z.number().optional(),
   ms: z.number(),
   txHash: z.string().optional(),
 });
 export type NeonCall = z.infer<typeof callSchema>;
+
+/**
+ * The statuses of a time limit on the seller's side: its edge's (524 after about 127 s of
+ * silence, 522) and its gateway's (504, and the 502 `upstream_error` it gives when the model
+ * did not answer in time).
+ */
+const TIMEOUT_STATUSES = new Set([502, 504, 522, 524]);
 
 /**
  * A NEON JOB'S RECORD, kept with the job's other records (`model-jobs/<id>.neon.json`) so a
@@ -686,14 +705,52 @@ export class NeonTransport {
         onDeposit: (validBeforeMs) => this.refunds.holdDeposit(terms, salt, validBeforeMs),
       },
     );
+    // NO LIMIT ON THE WHOLE CALL, ONE ON SILENCE: the call is ended only when no byte has come
+    // for NEON_STREAM_IDLE_MS, before the reply starts or between two of its chunks.
+    const idle = new AbortController();
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    const touch = () => {
+      clearTimeout(quiet);
+      quiet = setTimeout(
+        () => idle.abort(new Error(`No byte came for ${NEON_STREAM_IDLE_MS / 1000} s`)),
+        NEON_STREAM_IDLE_MS,
+      );
+      quiet.unref?.();
+    };
+    touch();
     let answer;
     try {
       answer = await batch.post(
         body,
-        AbortSignal.any([signal, AbortSignal.timeout(NEON_CALL_TIMEOUT_MS)]),
+        AbortSignal.any([signal, idle.signal]),
         room,
+        async (response) => {
+          touch();
+          const reply = await readChatStream(response.body, {
+            onActivity: touch,
+            idle: idle.signal,
+          });
+          const metered = neonMeteredAtomic(reply, priced);
+          return {
+            text: JSON.stringify(reply),
+            ...(metered !== null ? { costAtomic: metered } : {}),
+          };
+        },
       );
     } catch (error) {
+      clearTimeout(quiet);
+      // What a cut stream had written is kept beside the job, for the person: never the answer.
+      if (error instanceof NeonStreamCut) {
+        if (error.partial)
+          await writePrivate(
+            join(dataDir, 'model-jobs', `${job.id}.neon-partial-${n}.txt`),
+            error.partial,
+          ).catch(() => undefined);
+        await this.note(
+          job,
+          `call ${n}: ${error.message}${error.ray ? ` (cf-ray ${error.ray})` : ''}`,
+        ).catch(() => undefined);
+      }
       throw await this.failedCall(
         job,
         n,
@@ -706,12 +763,17 @@ export class NeonTransport {
         salt,
         batch.signed,
         priced,
+        idle.signal.aborted || (error instanceof NeonStreamCut && error.timedOut),
       );
     }
+    clearTimeout(quiet);
     if (answer.status < 200 || answer.status >= 300) {
       // What the seller said, in a few words, so a failed call is never a mystery again.
       const said = answer.text.replace(/\s+/g, ' ').slice(0, 200);
-      await this.note(job, `call ${n}: the seller answered ${answer.status}: ${said}`);
+      await this.note(
+        job,
+        `call ${n}: the seller answered ${answer.status}${answer.ray ? ` (cf-ray ${answer.ray})` : ''}: ${said}`,
+      );
     }
     if (answer.status < 200 || answer.status >= 300)
       throw await this.failedCall(
@@ -728,6 +790,8 @@ export class NeonTransport {
         salt,
         batch.signed,
         priced,
+        // The edge's and the gateway's time limits: the seller answered, but the model did not.
+        TIMEOUT_STATUSES.has(answer.status),
       );
     // The real charge where the seller said it; else the ceiling, which it may not exceed.
     const quoted = answer.costAtomic ?? answer.ceilingAtomic ?? 0n;
@@ -759,7 +823,7 @@ export class NeonTransport {
     // The funded channel's own config is kept, so a withdrawal never has to ask the seller.
     if (answer.channel)
       await this.refunds.saveChannel(terms, salt, answer.channel).catch(() => undefined);
-    await this.ledger(job, priced, n, quoted, settled);
+    await this.ledger(job, priced, n, quoted, settled, answer.metered);
     const call: NeonCall = {
       n,
       at: started,
@@ -771,6 +835,9 @@ export class NeonTransport {
       quotedAtomic: (answer.ceilingAtomic ?? quoted).toString(),
       settledAtomic: settled ? quoted.toString() : null,
       settlement: settled ? 'settled' : 'unknown',
+      ...(answer.metered ? { metered: true as const } : {}),
+      ...(answer.ray ? { ray: answer.ray.slice(0, 100) } : {}),
+      ...(answer.signedSends > 1 ? { corrected: true as const } : {}),
       ok: true,
       ms: this.now() - started,
     };
@@ -855,6 +922,8 @@ export class NeonTransport {
     signed?: SignedDeposit,
     /** The terms of the model the call went to, for its paid record. */
     priced?: NeonTerms,
+    /** Time ran out, here or at the seller: the failure says so. */
+    timedOut = false,
   ): Promise<unknown> {
     if (signal.aborted && !transmitted) return signal.reason ?? error;
     if (!transmitted) {
@@ -933,8 +1002,10 @@ export class NeonTransport {
       (await readNeonRecord(this.options.dataDir, job.id))?.signatures ?? {},
     ).catch(() => undefined);
     return new ModelCallFailed(
-      'The Neon call failed after its voucher was sent; it stays counted until its charge is read',
-      { cause: 'failed' },
+      timedOut
+        ? 'The Neon call ran out of time after its voucher was sent; it stays counted until its charge is read'
+        : 'The Neon call failed after its voucher was sent; it stays counted until its charge is read',
+      { cause: timedOut ? 'timeout' : 'failed' },
     );
   }
 
@@ -976,6 +1047,7 @@ export class NeonTransport {
     n: number,
     amountAtomic: bigint,
     settled: boolean,
+    metered?: true,
   ) {
     await appendPaidRecord(this.options.dataDir, {
       version: 1,
@@ -988,6 +1060,7 @@ export class NeonTransport {
       sent: recordedSent(`neon worker job ${job.id} call ${n}`),
       amountAtomic: amountAtomic.toString(),
       settlement: settled ? 'settled' : 'unknown',
+      ...(metered ? { metered } : {}),
       savedFiles: [],
     });
   }

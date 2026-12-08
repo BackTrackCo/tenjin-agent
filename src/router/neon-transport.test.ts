@@ -34,6 +34,7 @@ import {
   unspentInChannel,
 } from './neon-seller';
 import { NeonRefunds } from './neon-refund';
+import type { StreamRead } from './neon-seller';
 import type { NeonTerms } from './neon-terms';
 
 let dir: string;
@@ -117,6 +118,8 @@ const batchAnswer = (
     costAtomic: bigint;
     depositedAtomic: bigint;
     channel: { payer: string; receiverAuthorizer: string; withdrawDelay: number };
+    metered: true;
+    ray: string;
   }> = {},
 ) => ({
   status: 200,
@@ -134,6 +137,7 @@ function withBatch(
     body: string,
     signal: AbortSignal,
     room: bigint,
+    read?: (response: Response) => Promise<StreamRead>,
   ) => Promise<ReturnType<typeof batchAnswer>>,
   state: { transmitted: boolean } = { transmitted: false },
   refund: () => Promise<unknown> = async () => ({ success: true, transaction: '0xrefund' }),
@@ -174,7 +178,7 @@ it('posts chat completions to the row, and records the real charge beside the ce
   // The model and the seller are the job's saved terms, and the turn asks for the cap.
   expect(JSON.parse(body)).toMatchObject({
     model: 'test/model',
-    stream: false,
+    stream: true,
     reasoning_effort: 'low',
     max_tokens: NEON_TURN_MAX_TOKENS,
   });
@@ -1317,4 +1321,92 @@ describe('a side request goes to the classifier model', () => {
     expect(JSON.parse(batch.post.mock.calls[0]![0]).model).toBe('test/model');
     expect((await readNeonRecord(data, sent.id))!.calls[0]!.model).toBe('test/model');
   });
+});
+
+/** A streamed reply as the seller's edge sends it. */
+const streamed = (...frames: string[]) =>
+  new Response(frames.join(''), { headers: { 'content-type': 'text/event-stream' } });
+const frame = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
+
+// A long Neon reply sent whole was cut at the seller's edge after 127 s with nothing sent back
+// (a 524), and its charge was never known. Streamed, the reply carries no charge header: the
+// charge is its usage priced by the row's rule, which matched the seller's figure exactly.
+it('reads a streamed reply to its end, and settles it at its usage priced by the row', async () => {
+  const { ctx, repo, data } = await fixture();
+  let read: StreamRead | undefined;
+  const { transport: neon } = withBatch(ctx, async (_body, _signal, _room, reader) => {
+    read = await reader!(
+      streamed(
+        frame({ choices: [{ index: 0, delta: { role: 'assistant', content: 'Release ' } }] }),
+        frame({ choices: [{ index: 0, delta: { content: 'notes.' }, finish_reason: 'stop' }] }),
+        frame({
+          choices: [],
+          usage: {
+            prompt_tokens: 1_200,
+            completion_tokens: 500,
+            prompt_tokens_details: { cached_tokens: 200 },
+          },
+        }),
+        'data: [DONE]\n\n',
+      ),
+    );
+    return batchAnswer({ text: read.text, costAtomic: read.costAtomic!, metered: true, ray: 'r1' });
+  });
+  const sent = job(repo);
+  const message = await neon.messages(sent, MESSAGES, signal());
+  expect(message).toMatchObject({ content: [{ text: 'Release notes.' }] });
+  // 1,000 fresh input tokens at 3.15, 200 cached at 0.1575 and 500 output at 15.75 per million,
+  // rounded up once: 3,150 + 31.5 + 7,875.
+  expect(read!.costAtomic).toBe(11_057n);
+  const record = await readNeonRecord(data, sent.id);
+  expect(record!.calls[0]).toMatchObject({
+    settledAtomic: '11057',
+    settlement: 'settled',
+    metered: true,
+    ray: 'r1',
+  });
+});
+
+it("keeps what a cut stream wrote beside the job, and names the seller's time limit a timeout", async () => {
+  const { ctx, repo, data } = await fixture();
+  const state = { transmitted: false };
+  const { transport: neon } = withBatch(
+    ctx,
+    async (_body, _signal, _room, reader) => {
+      state.transmitted = true;
+      await reader!(
+        streamed(
+          frame({ choices: [{ index: 0, delta: { content: 'Half of the notes' } }] }),
+          'event: error\ndata: {"error":{"code":"upstream_timeout","message":"timed out"}}\n\n',
+        ),
+      );
+      return batchAnswer();
+    },
+    state,
+  );
+  const sent = job(repo);
+  const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
+  expect(failed).toBeInstanceOf(ModelCallFailed);
+  expect((failed as ModelCallFailed).detail).toMatchObject({ cause: 'timeout' });
+  expect(await readFile(join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`), 'utf8')).toBe(
+    'Half of the notes',
+  );
+  // Paid and not answered with a charge: it stays counted at its ceiling.
+  expect((await readNeonRecord(data, sent.id))!.calls[0]).toMatchObject({
+    ok: false,
+    settledAtomic: null,
+  });
+});
+
+it("names the seller edge's 524 a timeout, not a failure", async () => {
+  const { ctx, repo } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async () => batchAnswer({ status: 524, text: 'error code: 524', ray: 'r2' }),
+    { transmitted: true },
+  );
+  const failed = await neon
+    .messages(job(repo), MESSAGES, signal())
+    .catch((error: unknown) => error);
+  expect((failed as ModelCallFailed).detail).toMatchObject({ cause: 'timeout' });
 });
