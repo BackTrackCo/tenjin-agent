@@ -1,0 +1,216 @@
+import { isRecord } from '../lib/guards';
+
+/**
+ * THE NEON SELLER'S STREAMED REPLY, read as it arrives and put back together as the one chat
+ * completion a whole answer would have been, so the reply is converted by the same code
+ * (`messageOf`) either way. A streamed reply exists because the seller's edge ends a request
+ * that sends no byte for about 127 s, and a long whole answer sends none until it is done.
+ *
+ * The stream is OpenAI's chat-completion stream: `data:` frames of `chat.completion.chunk`
+ * objects, a last chunk with `usage` when the request asked for it, then `data: [DONE]`. A
+ * stream that breaks after its 200 has left carries an in-band `event: error` frame instead,
+ * since the status can no longer change.
+ */
+
+/** How a streamed reply ended where it did not complete. */
+export type NeonStreamEnd = 'error' | 'lost' | 'idle' | 'too_large';
+
+/** A stream that did not complete: why, and the text that had arrived by then. */
+export class NeonStreamCut extends Error {
+  /** The edge's request id of the reply (`cf-ray`), where the seller sent one. */
+  ray?: string;
+  constructor(
+    readonly end: NeonStreamEnd,
+    /** The answer text and thought that arrived before the cut, never the answer. */
+    readonly partial: string,
+    detail?: string,
+  ) {
+    super(`The Neon reply stream ${END_TEXT[end]}${detail ? `: ${detail}` : ''}`);
+  }
+  /** Whether the cut says that time ran out, here or at the seller. */
+  get timedOut(): boolean {
+    return this.end === 'idle' || (this.end === 'error' && TIMEOUT_WORDS.test(this.message));
+  }
+}
+
+const END_TEXT: Record<NeonStreamEnd, string> = {
+  error: 'carried an error',
+  lost: 'closed before it ended',
+  idle: 'sent nothing for too long',
+  too_large: 'grew past its size limit',
+};
+const TIMEOUT_WORDS = /time[d ]?out|timed out|deadline|upstream/i;
+
+/** The most bytes of frames one reply may carry: a full turn is a few megabytes of them. */
+export const NEON_STREAM_MAX_BYTES = 64 * 1024 * 1024;
+
+/** Message fields whose stream deltas are pieces of one string. */
+const TEXT_FIELDS = new Set(['content', 'reasoning_content', 'reasoning', 'refusal']);
+
+type Assembled = {
+  head: Record<string, unknown>;
+  message: Record<string, unknown>;
+  toolCalls: Record<string, unknown>[];
+  finishReason?: unknown;
+  usage?: unknown;
+};
+
+/** Joins one delta into the message: text pieces appended, tool calls joined by their index. */
+function absorb(into: Assembled, chunk: Record<string, unknown>) {
+  for (const [key, value] of Object.entries(chunk))
+    if (key !== 'choices' && key !== 'usage' && !(key in into.head)) into.head[key] = value;
+  if (isRecord(chunk.usage)) into.usage = chunk.usage;
+  const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
+  if (!isRecord(choice)) return;
+  if (choice.finish_reason !== null && choice.finish_reason !== undefined)
+    into.finishReason = choice.finish_reason;
+  const delta = isRecord(choice.delta) ? choice.delta : undefined;
+  if (!delta) return;
+  for (const [key, value] of Object.entries(delta)) {
+    if (value === null || value === undefined) continue;
+    if (key === 'tool_calls' && Array.isArray(value)) {
+      for (const piece of value) if (isRecord(piece)) joinToolCall(into.toolCalls, piece);
+    } else if (TEXT_FIELDS.has(key) && typeof value === 'string') {
+      into.message[key] = (typeof into.message[key] === 'string' ? into.message[key] : '') + value;
+    } else if (Array.isArray(value) && Array.isArray(into.message[key])) {
+      into.message[key] = [...(into.message[key] as unknown[]), ...value];
+    } else {
+      into.message[key] = value;
+    }
+  }
+}
+
+/** One tool call's pieces: its id, type and name once, its arguments in pieces, other fields kept. */
+function joinToolCall(calls: Record<string, unknown>[], piece: Record<string, unknown>) {
+  const index = typeof piece.index === 'number' ? piece.index : calls.length;
+  const call = (calls[index] ??= {});
+  for (const [key, value] of Object.entries(piece)) {
+    if (key === 'index' || value === null || value === undefined) continue;
+    if (key === 'function' && isRecord(value)) {
+      const fn = (isRecord(call.function) ? call.function : (call.function = {})) as Record<
+        string,
+        unknown
+      >;
+      if (typeof value.name === 'string' && value.name) fn.name = value.name;
+      if (typeof value.arguments === 'string')
+        fn.arguments = (typeof fn.arguments === 'string' ? fn.arguments : '') + value.arguments;
+      for (const [k, v] of Object.entries(value))
+        if (k !== 'name' && k !== 'arguments' && v !== undefined) fn[k] = v;
+    } else {
+      call[key] = value;
+    }
+  }
+}
+
+/** The text a cut stream leaves: the thought, then the answer, as they arrived. */
+function partialOf(into: Assembled): string {
+  const parts = [into.message.reasoning_content, into.message.reasoning, into.message.content];
+  return parts
+    .filter((part): part is string => typeof part === 'string' && part !== '')
+    .join('\n\n');
+}
+
+/**
+ * Reads a streamed reply to its end and returns the chat completion it makes. `onActivity` runs
+ * at every chunk of bytes, comments and keep-alives included: the caller's idle limit is re-armed
+ * there. A stream that ends with `[DONE]`, or that ends after a chunk named its finish reason, is
+ * complete; any other end throws {@link NeonStreamCut} with the text that had arrived.
+ */
+export async function readChatStream(
+  body: ReadableStream<Uint8Array> | null,
+  options: {
+    onActivity?: () => void;
+    maxBytes?: number;
+    /** The caller's idle limit: a read it ended is an `idle` cut, any other a `lost` one. */
+    idle?: AbortSignal;
+  } = {},
+): Promise<Record<string, unknown>> {
+  const into: Assembled = { head: {}, message: { role: 'assistant' }, toolCalls: [] };
+  if (!body) throw new NeonStreamCut('lost', '');
+  const maxBytes = options.maxBytes ?? NEON_STREAM_MAX_BYTES;
+  const decoder = new TextDecoder();
+  const reader = body.getReader();
+  let buffer = '';
+  let size = 0;
+  let done = false;
+  /** Handles one frame; true once `[DONE]` arrives. */
+  const frame = (raw: string): boolean => {
+    let event = 'message';
+    const data: string[] = [];
+    for (const line of raw.split('\n')) {
+      if (line === '' || line.startsWith(':')) continue;
+      const colon = line.indexOf(':');
+      const field = colon === -1 ? line : line.slice(0, colon);
+      const value = colon === -1 ? '' : line.slice(colon + 1).replace(/^ /, '');
+      if (field === 'event') event = value;
+      else if (field === 'data') data.push(value);
+    }
+    if (data.length === 0) return false;
+    const text = data.join('\n');
+    if (event === 'error') throw new NeonStreamCut('error', partialOf(into), errorDetail(text));
+    if (text.trim() === '[DONE]') return true;
+    let chunk: unknown;
+    try {
+      chunk = JSON.parse(text);
+    } catch {
+      return false;
+    }
+    if (isRecord(chunk) && isRecord(chunk.error))
+      throw new NeonStreamCut('error', partialOf(into), errorDetail(text));
+    if (isRecord(chunk)) absorb(into, chunk);
+    return false;
+  };
+  try {
+    while (!done) {
+      const { value, done: ended } = await reader.read();
+      if (ended) break;
+      options.onActivity?.();
+      size += value.byteLength;
+      if (size > maxBytes) throw new NeonStreamCut('too_large', partialOf(into));
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n?/g, '\n');
+      let cut: number;
+      while (!done && (cut = buffer.indexOf('\n\n')) !== -1) {
+        const raw = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        done = frame(raw);
+      }
+    }
+    if (!done && buffer.trim() !== '') done = frame(buffer);
+  } catch (error) {
+    if (error instanceof NeonStreamCut) throw error;
+    // The idle limit ended the read, or the connection did.
+    throw new NeonStreamCut(
+      options.idle?.aborted ? 'idle' : 'lost',
+      partialOf(into),
+      error instanceof Error ? error.message : undefined,
+    );
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+  if (!done && into.finishReason === undefined) throw new NeonStreamCut('lost', partialOf(into));
+  const message = { ...into.message };
+  if (into.toolCalls.length > 0) message.tool_calls = into.toolCalls.filter(Boolean);
+  return {
+    ...into.head,
+    object: 'chat.completion',
+    choices: [{ index: 0, message, finish_reason: into.finishReason ?? null }],
+    ...(into.usage !== undefined ? { usage: into.usage } : {}),
+  };
+}
+
+/** The seller's words in an error frame, briefly. */
+function errorDetail(text: string): string {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const inner = isRecord(parsed) && isRecord(parsed.error) ? parsed.error : parsed;
+    if (isRecord(inner)) {
+      const said = [inner.code, inner.type, inner.message].filter(
+        (part): part is string => typeof part === 'string',
+      );
+      if (said.length > 0) return said.join(': ').slice(0, 200);
+    }
+  } catch {
+    // Not JSON: the text itself.
+  }
+  return text.replace(/\s+/g, ' ').slice(0, 200);
+}
