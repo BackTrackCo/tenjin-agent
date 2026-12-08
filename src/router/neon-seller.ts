@@ -3,11 +3,16 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { x402Client } from '@x402/core/client';
 import { toClientEvmSigner } from '@x402/evm';
-import { BatchSettlementEvmScheme } from '@x402/evm/batch-settlement/client';
+import {
+  BatchSettlementEvmScheme,
+  readChannelBalanceAndTotalClaimed,
+  type ClientChannelStorage,
+} from '@x402/evm/batch-settlement/client';
 import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
 import { wrapFetchWithPayment } from '@x402/fetch';
 import { encodeAbiParameters, keccak256, type Hex, type TypedDataDefinition } from 'viem';
 import { CliError } from '../lib/errors';
+import { chainCheckedStorage } from './channel-record';
 import type { NeonTerms } from './neon-terms';
 import { pinnedFetch, type PinnedFetchOptions } from './pinned-fetch';
 import type { SpendAuthorizer } from '../lib/wallet/spend';
@@ -331,7 +336,14 @@ export class BatchSeller {
   private async scheme(
     signal: AbortSignal,
     deposits: { sum: bigint; unspent?: bigint },
-  ): Promise<{ scheme: BatchSettlementEvmScheme; payer: string; address: string }> {
+    /** A refund signs against the chain's balance, not a local record that may have missed a deposit. */
+    forRefund = false,
+  ): Promise<{
+    scheme: BatchSettlementEvmScheme;
+    payer: string;
+    address: string;
+    storage: ClientChannelStorage;
+  }> {
     const signer = await this.options.provider.getSigner();
     const read = this.options.readContract;
     const clientSigner = toClientEvmSigner(
@@ -345,11 +357,20 @@ export class BatchSeller {
       read ? { readContract: (args) => read(args, 5_000) as never } : undefined,
     );
     const payer = signer.address.toLowerCase();
+    const files = new FileClientChannelStorage({
+      directory: join(channelDirectory(this.options.dataDir, this.options.terms), payer),
+    });
+    const storage =
+      forRefund && read
+        ? chainCheckedStorage(
+            files,
+            async (channelId) =>
+              (await readChannelBalanceAndTotalClaimed(clientSigner, channelId))[0],
+          )
+        : files;
     const scheme = new BatchSettlementEvmScheme(clientSigner, {
       ...(this.options.salt ? { salt: this.options.salt } : {}),
-      storage: new FileClientChannelStorage({
-        directory: join(channelDirectory(this.options.dataDir, this.options.terms), payer),
-      }),
+      storage,
       depositStrategy: (ctx) => {
         // What the channel held for the seller before this deposit: the voucher needs the deposit
         // to be claimable only where this is nothing.
@@ -370,7 +391,7 @@ export class BatchSeller {
         );
       },
     });
-    return { scheme, payer, address: signer.address };
+    return { scheme, payer, address: signer.address, storage };
   }
 
   /** Runs a step that may refuse the call, and keeps the typed refusal before it passes on. */
@@ -544,7 +565,7 @@ export class BatchSeller {
    * timed on-chain withdrawal, which needs gas (`tenjin refund` runs it).
    */
   async refund(signal: AbortSignal) {
-    const { scheme } = await this.scheme(signal, { sum: 0n });
+    const { scheme } = await this.scheme(signal, { sum: 0n }, true);
     return scheme.refund(this.options.terms.url, { fetch: this.fetcher(signal) });
   }
 }

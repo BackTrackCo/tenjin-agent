@@ -822,3 +822,94 @@ describe('what the seller quotes and accepts', () => {
     expect(batch.transmitted).toBe(false);
   });
 });
+
+// The same fault that held a DeepSeek run's refund: a local record that missed a deposit made the
+// SDK refuse the refund before sending anything, and the channel was recorded as empty with money
+// in it. A streamed reply carries no settlement header, so every streamed call that opens a
+// channel would leave such a record.
+it('signs a refund against the chain where the local record missed a deposit', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  const account = privateKeyToAccount(generatePrivateKey());
+  const salt = `0x${'1'.repeat(64)}` as const;
+  const receiverAuthorizer = '0x3721824a31197dcDD2984cF43b92B6cc8A87c0Fb';
+  const { computeChannelId } = await import('@x402/evm/batch-settlement/client');
+  const { FileClientChannelStorage } =
+    await import('@x402/evm/batch-settlement/client/file-storage');
+  const { encodePaymentResponseHeader } = await import('@x402/core/http');
+  const channelId = computeChannelId(
+    {
+      payer: account.address,
+      payerAuthorizer: account.address,
+      receiver: PAYEE,
+      receiverAuthorizer,
+      token: USDC_ADDRESS,
+      withdrawDelay: 900,
+      salt,
+    },
+    'eip155:8453',
+  );
+  await new FileClientChannelStorage({
+    directory: join(channelDirectory(dir, TERMS), account.address.toLowerCase()),
+  }).set(channelId, { chargedCumulativeAmount: '0', balance: '0', totalClaimed: '0' });
+  const vouchers: string[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const signature = new Request(input, init).headers.get('payment-signature');
+    if (signature === null)
+      return new Response(null, {
+        status: 402,
+        headers: {
+          'payment-required': encodePaymentRequiredHeader({
+            x402Version: 2,
+            resource: { url: TERMS.url, description: '', mimeType: 'application/json' },
+            accepts: [
+              {
+                scheme: 'batch-settlement',
+                network: 'eip155:8453',
+                amount: '0',
+                asset: USDC_ADDRESS,
+                payTo: PAYEE,
+                maxTimeoutSeconds: 330,
+                extra: { name: 'USD Coin', version: '2', receiverAuthorizer, withdrawDelay: 900 },
+              },
+            ],
+          }),
+        },
+      });
+    const signed = decodePaymentSignatureHeader(signature);
+    vouchers.push(
+      String(
+        (signed.payload as { voucher: { maxClaimableAmount: string } }).voucher.maxClaimableAmount,
+      ),
+    );
+    return new Response(null, {
+      headers: {
+        'payment-response': encodePaymentResponseHeader({
+          success: true,
+          payer: account.address,
+          network: 'eip155:8453',
+          transaction: `0x${'9'.repeat(64)}`,
+          amount: '700',
+          extra: { channelState: { channelId, balance: '300', totalClaimed: '300' } },
+        }),
+      },
+    });
+  };
+  const batch = new BatchSeller({
+    dataDir: dir,
+    terms: TERMS,
+    provider: { getSigner: async () => account } as never,
+    admit: async () => undefined,
+    salt,
+    fetchImpl,
+    readContract: async (args) => {
+      expect(args.functionName).toBe('channels');
+      expect(args.args).toEqual([channelId]);
+      return [1_000n, 300n];
+    },
+  });
+  await expect(batch.refund(new AbortController().signal)).resolves.toMatchObject({
+    success: true,
+    amount: '700',
+  });
+  expect(vouchers).toEqual(['300']);
+});
