@@ -65,8 +65,8 @@
     "githooks": "git config core.hooksPath .githooks"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.332",
-    "@anthropic-ai/sdk": "1.10.0",
+    "@anthropic-ai/claude-agent-sdk": "0.3.333",
+    "@anthropic-ai/sdk": "1.13.0",
     "@changesets/cli": "^3.0.3",
     "@clack/prompts": "^1.7.0",
     "@eslint/js": "^10",
