@@ -99,6 +99,11 @@ const callSchema = z.object({
    * channel should never need it.
    */
   corrected: z.literal(true).optional(),
+  /**
+   * Nothing was charged for the call, by proof: the seller refused its voucher with a 402, or
+   * the chain shows the deposit it needed expired unused. Its `settledAtomic` is 0.
+   */
+  notCharged: z.literal(true).optional(),
   /** When a call left uncertain can be proven unpaid (ms): its deposit authorization's expiry. */
   resolvesAt: z.number().optional(),
   ms: z.number(),
@@ -112,6 +117,16 @@ export type NeonCall = z.infer<typeof callSchema>;
  * did not answer in time).
  */
 const TIMEOUT_STATUSES = new Set([502, 504, 522, 524]);
+
+/**
+ * WHAT THE CALLER IS TOLD when a streamed reply ended after the seller's payment window closed:
+ * the seller served it and could not take the deposit that was to pay for it.
+ */
+export const NEON_PAYMENT_NOT_TAKEN =
+  'The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so Tenjin did not pass it on. Its text is kept beside the job.';
+/** What the caller is told when the seller refused a call's voucher with a 402. */
+export const NEON_VOUCHER_REFUSED =
+  'The seller refused the payment for this call and served nothing, so nothing was charged. Tenjin does not use that payment channel again.';
 
 /**
  * A NEON JOB'S RECORD, kept with the job's other records (`model-jobs/<id>.neon.json`) so a
@@ -775,6 +790,37 @@ export class NeonTransport {
         `call ${n}: the seller answered ${answer.status}${answer.ray ? ` (cf-ray ${answer.ray})` : ''}: ${said}`,
       );
     }
+    // THE SELLER REFUSED THE VOUCHER (a 402 to a paid request with no deposit): nothing was
+    // served or charged. The channel's local record did not match the seller, so the channel is
+    // retired and the next call signs on a new one.
+    if (answer.status === 402 && answer.notCharged) {
+      const ceiling = answer.ceilingAtomic ?? room;
+      await this.refunds.retire(terms, salt).catch(() => undefined);
+      await this.ledger(job, priced, n, ceiling, 'not_charged');
+      await this.record(
+        job,
+        {
+          n,
+          at: started,
+          inputTokens: 0,
+          cachedInputTokens: 0,
+          outputTokens: 0,
+          maxTokens,
+          quotedAtomic: ceiling.toString(),
+          settledAtomic: '0',
+          settlement: 'settled',
+          notCharged: true,
+          ok: false,
+          ms: this.now() - started,
+        },
+        carry,
+      );
+      throw new ModelCallFailed(NEON_VOUCHER_REFUSED, {
+        cause: 'failed',
+        status: 402,
+        uncharged: true,
+      });
+    }
     if (answer.status < 200 || answer.status >= 300)
       throw await this.failedCall(
         job,
@@ -811,8 +857,59 @@ export class NeonTransport {
       if (!(error instanceof NeonReplyInvalid)) throw error;
       unreadable = error;
     }
+    // THE REPLY OUTLASTED THE SELLER'S PAYMENT WINDOW: the seller served it and could not take
+    // the deposit that was to pay for it. It is not passed on as a paid answer: its text is kept
+    // beside the job, the channel is retired, and the job ends saying so plainly. The call is
+    // not charged where the chain proves the deposit unused and nothing else could pay it;
+    // otherwise it stays counted, with its authorization, until reconcile reads the chain.
+    if (answer.deposit === 'expired') {
+      const ceiling = answer.ceilingAtomic ?? room;
+      const content = (reply as { choices?: { message?: { content?: unknown } }[] } | undefined)
+        ?.choices?.[0]?.message?.content;
+      await writePrivate(
+        join(dataDir, 'model-jobs', `${job.id}.neon-partial-${n}.txt`),
+        typeof content === 'string' ? content : answer.text,
+      ).catch(() => undefined);
+      await this.refunds
+        .retire(terms, salt, batch.signed ? Number(batch.signed.validBefore) * 1000 : undefined)
+        .catch(() => undefined);
+      await this.ledger(
+        job,
+        priced,
+        n,
+        ceiling,
+        answer.notCharged ? 'not_charged' : 'unknown',
+        answer.notCharged ? {} : { authorization: batch.signed },
+      );
+      await this.record(
+        job,
+        {
+          n,
+          at: started,
+          ...usage,
+          maxTokens,
+          bytes: Buffer.byteLength(body),
+          model: priced.model,
+          quotedAtomic: ceiling.toString(),
+          settledAtomic: answer.notCharged ? '0' : null,
+          settlement: answer.notCharged ? 'settled' : 'unknown',
+          ...(answer.notCharged ? { notCharged: true as const } : {}),
+          ok: false,
+          ms: this.now() - started,
+        },
+        carry,
+      );
+      await this.note(job, `call ${n}: ${NEON_PAYMENT_NOT_TAKEN}`).catch(() => undefined);
+      throw new ModelCallFailed(NEON_PAYMENT_NOT_TAKEN, {
+        cause: 'failed',
+        code: 'payment_not_taken',
+      });
+    }
     // A seller that names the real charge is settled at it; else the call is at its ceiling.
     const settled = answer.costAtomic !== undefined;
+    // A streamed call whose deposit no read could prove: left to reconcile, by its authorization.
+    const pending =
+      answer.deposit === 'unknown' && batch.signed?.onlyThroughDeposit ? batch.signed : undefined;
     // A seller that named no charge leaves its voucher unsettled: the channel is retired.
     if (!settled)
       await this.refunds
@@ -823,7 +920,10 @@ export class NeonTransport {
     // The funded channel's own config is kept, so a withdrawal never has to ask the seller.
     if (answer.channel)
       await this.refunds.saveChannel(terms, salt, answer.channel).catch(() => undefined);
-    await this.ledger(job, priced, n, quoted, settled, answer.metered);
+    await this.ledger(job, priced, n, quoted, settled ? 'settled' : 'unknown', {
+      ...(answer.metered ? { metered: answer.metered } : {}),
+      ...(pending ? { authorization: pending } : {}),
+    });
     const call: NeonCall = {
       n,
       at: started,
@@ -838,6 +938,7 @@ export class NeonTransport {
       ...(answer.metered ? { metered: true as const } : {}),
       ...(answer.ray ? { ray: answer.ray.slice(0, 100) } : {}),
       ...(answer.signedSends > 1 ? { corrected: true as const } : {}),
+      ...(pending ? { resolvesAt: Number(pending.validBefore) * 1000 } : {}),
       ok: true,
       ms: this.now() - started,
     };
@@ -1046,9 +1147,10 @@ export class NeonTransport {
     terms: NeonTerms,
     n: number,
     amountAtomic: bigint,
-    settled: boolean,
-    metered?: true,
+    settlement: 'settled' | 'unknown' | 'not_charged',
+    extra: { metered?: true; authorization?: SignedDeposit | undefined } = {},
   ) {
+    const signed = extra.authorization;
     await appendPaidRecord(this.options.dataDir, {
       version: 1,
       ts: new Date(this.now()).toISOString(),
@@ -1059,9 +1161,22 @@ export class NeonTransport {
       url: terms.url,
       sent: recordedSent(`neon worker job ${job.id} call ${n}`),
       amountAtomic: amountAtomic.toString(),
-      settlement: settled ? 'settled' : 'unknown',
-      ...(metered ? { metered } : {}),
+      settlement,
+      ...(extra.metered ? { metered: extra.metered } : {}),
       savedFiles: [],
+      // Reconcile asks the token about this authorization once it expires.
+      ...(signed
+        ? {
+            payer: signed.from,
+            authorization: {
+              from: signed.from,
+              nonce: signed.nonce,
+              validBefore: signed.validBefore,
+              network: signed.network,
+              asset: signed.asset,
+            },
+          }
+        : {}),
     });
   }
 

@@ -22,6 +22,8 @@ import {
   isSideRequest,
   sameChannel,
   readNeonRecord,
+  NEON_PAYMENT_NOT_TAKEN,
+  NEON_VOUCHER_REFUSED,
 } from './neon-transport';
 import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
 import { readSpendSummary, spentOf } from '../lib/spend-ledger';
@@ -120,6 +122,8 @@ const batchAnswer = (
     channel: { payer: string; receiverAuthorizer: string; withdrawDelay: number };
     metered: true;
     ray: string;
+    deposit: 'expired' | 'unknown';
+    notCharged: true;
   }> = {},
 ) => ({
   status: 200,
@@ -139,7 +143,7 @@ function withBatch(
     room: bigint,
     read?: (response: Response) => Promise<StreamRead>,
   ) => Promise<ReturnType<typeof batchAnswer>>,
-  state: { transmitted: boolean } = { transmitted: false },
+  state: { transmitted: boolean; signed?: Record<string, unknown> } = { transmitted: false },
   refund: () => Promise<unknown> = async () => ({ success: true, transaction: '0xrefund' }),
 ) {
   const made: NeonTerms[] = [];
@@ -148,6 +152,9 @@ function withBatch(
     refund: vi.fn(refund),
     get transmitted() {
       return state.transmitted;
+    },
+    get signed() {
+      return state.signed;
     },
   };
   return {
@@ -1409,4 +1416,88 @@ it("names the seller edge's 524 a timeout, not a failure", async () => {
     .messages(job(repo), MESSAGES, signal())
     .catch((error: unknown) => error);
   expect((failed as ModelCallFailed).detail).toMatchObject({ cause: 'timeout' });
+});
+
+const SIGNED = {
+  from: '0x00000000000000000000000000000000000000a1',
+  nonce: `0x${'1'.repeat(64)}`,
+  validBefore: '1900000000',
+  network: 'eip155:8453',
+  asset: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  onlyThroughDeposit: true,
+};
+const paidRows = async (data: string) =>
+  (await readFile(join(data, 'paid', 'ledger.jsonl'), 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+it('does not pass on a reply that outlasted the payment window, keeps its text, and says why', async () => {
+  const { ctx, repo, data } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async () => batchAnswer({ costAtomic: undefined, deposit: 'expired', notCharged: true }),
+    { transmitted: true, signed: SIGNED },
+  );
+  const sent = job(repo);
+  const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
+  expect(failed).toBeInstanceOf(ModelCallFailed);
+  expect((failed as ModelCallFailed).message).toBe(NEON_PAYMENT_NOT_TAKEN);
+  expect((failed as ModelCallFailed).detail).toMatchObject({ code: 'payment_not_taken' });
+  expect(await readFile(join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`), 'utf8')).toBe(
+    'Release notes.',
+  );
+  expect((await readNeonRecord(data, sent.id))!.calls[0]).toMatchObject({
+    settledAtomic: '0',
+    notCharged: true,
+    ok: false,
+  });
+  expect((await paidRows(data)).at(-1)).toMatchObject({ settlement: 'not_charged' });
+});
+
+it('delivers a streamed reply whose deposit no read proved, and leaves it to reconcile', async () => {
+  const { ctx, repo, data } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async () => batchAnswer({ costAtomic: undefined, deposit: 'unknown' }),
+    { transmitted: true, signed: SIGNED },
+  );
+  const sent = job(repo);
+  await expect(neon.messages(sent, MESSAGES, signal())).resolves.toMatchObject({
+    content: [{ text: 'Release notes.' }],
+  });
+  expect((await readNeonRecord(data, sent.id))!.calls[0]).toMatchObject({
+    settledAtomic: null,
+    settlement: 'unknown',
+    resolvesAt: 1_900_000_000_000,
+  });
+  // Reconcile finds the authorization on the row and asks the token about it.
+  expect((await paidRows(data)).at(-1)).toMatchObject({
+    settlement: 'unknown',
+    authorization: { nonce: SIGNED.nonce, validBefore: SIGNED.validBefore },
+  });
+});
+
+it('ends a call whose voucher the seller refused with a 402 as not charged', async () => {
+  const { ctx, repo, data } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async () =>
+      batchAnswer({
+        status: 402,
+        costAtomic: undefined,
+        notCharged: true,
+        text: '{"error":"invalid_batch_settlement_evm_cumulative_exceeds_balance"}',
+      }),
+    { transmitted: true },
+  );
+  const sent = job(repo);
+  const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
+  expect((failed as ModelCallFailed).message).toBe(NEON_VOUCHER_REFUSED);
+  expect((failed as ModelCallFailed).detail).toMatchObject({ uncharged: true, status: 402 });
+  expect((await readNeonRecord(data, sent.id))!.calls[0]).toMatchObject({
+    settledAtomic: '0',
+    notCharged: true,
+  });
+  expect((await paidRows(data)).at(-1)).toMatchObject({ settlement: 'not_charged' });
 });

@@ -11,7 +11,7 @@ import {
 } from '@x402/evm/batch-settlement/client';
 import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
 import { wrapFetchWithPayment } from '@x402/fetch';
-import { encodeAbiParameters, keccak256, type Hex, type TypedDataDefinition } from 'viem';
+import { encodeAbiParameters, keccak256, parseAbi, type Hex, type TypedDataDefinition } from 'viem';
 import { CliError } from '../lib/errors';
 import { chainCheckedStorage } from './channel-record';
 import type { NeonTerms } from './neon-terms';
@@ -28,10 +28,10 @@ import type { WalletProvider } from '../lib/wallet';
  */
 /**
  * The most one channel may hold, in atomic USDC: $0.50, and so the most one turn may reserve. A
- * turn at the window's 28,000 tokens is quoted at $0.441 before its input, so with a small prompt
- * the window is the limit; with a Job Search writer's 49,000-character prompt the input estimate
- * adds about $0.077 and the turn is stepped down to about 26,800 tokens to fit this cap. No
- * deposit takes the channel past it. What is left in it returns at the job's end.
+ * turn at the window's 21,000 tokens is quoted at $0.331 before its input; a Job Search writer's
+ * 49,000-character prompt adds about $0.077 by the input estimate, so the window, not this cap,
+ * is the limit up to a prompt of about 100,000 bytes. No deposit takes the channel past it.
+ * What is left in it returns at the job's end.
  */
 export const NEON_CHANNEL_DEPOSIT_CAP_ATOMIC = 500_000n;
 
@@ -250,6 +250,13 @@ export type SignedDeposit = {
   onlyThroughDeposit: boolean;
 };
 
+/**
+ * WHAT A CHAIN READ SHOWED OF A STREAMED CALL'S DEPOSIT: the token used its authorization
+ * (`landed`), its window ended with the authorization unused (`expired`), or no read could tell
+ * in the time allowed (`unknown`).
+ */
+export type DepositOutcome = 'landed' | 'expired' | 'unknown';
+
 export type BatchAnswer = {
   status: number;
   text: string;
@@ -270,6 +277,14 @@ export type BatchAnswer = {
   ray?: string;
   /** How many requests carried a signed payment: 2 where a corrective 402 made the SDK sign again. */
   signedSends: number;
+  /** A streamed call that carried a deposit, where a chain read did not show that deposit land. */
+  deposit?: Exclude<DepositOutcome, 'landed'>;
+  /**
+   * Nothing was charged, and the person's limits count nothing for the call: the seller refused
+   * its voucher with a 402, or the chain shows its deposit expired unused, the only money the
+   * voucher could be claimed from.
+   */
+  notCharged?: true;
 };
 
 /** What the caller read from a streamed reply: the whole answer, and its charge where it knows it. */
@@ -308,7 +323,22 @@ export type BatchSellerOptions = {
   pinnedTransport?: PinnedFetchOptions['transport'];
   /** Chain reads for the scheme's channel checks. */
   readContract?: ChainRead;
+  /** Test seams for the deposit read after a stream: the clock and the wait between reads. */
+  now?: () => number;
+  wait?: (ms: number) => Promise<void>;
 };
+
+const AUTHORIZATION_STATE = parseAbi([
+  'function authorizationState(address authorizer, bytes32 nonce) view returns (bool)',
+]);
+/** How long a read waits for the seller to take a deposit after its stream ended. */
+const DEPOSIT_PROOF_MAX_MS = 30_000;
+/**
+ * How long after a deposit authorization's `validBefore` a read must start before "unused" is
+ * final: a transaction mined just before the expiry can reach the RPC a few blocks late.
+ */
+const DEPOSIT_PROOF_GRACE_MS = 15_000;
+const DEPOSIT_PROOF_POLL_MS = 2_000;
 
 /**
  * THE BATCH-SETTLEMENT PAYER: the SDK's own scheme with a channel store of its own for this
@@ -596,14 +626,37 @@ export class BatchSeller {
         throw error;
       }
     }
-    const cost = named ?? metered;
+    // A STREAM THAT CARRIED A DEPOSIT IS PAID ONLY IF THAT DEPOSIT LANDED. The seller settles a
+    // stream only after it ends, and the deposit authorization is valid only for the seller's
+    // `maxTimeoutSeconds`: a live turn that ran past that window was served, and the seller could
+    // not take the deposit. So the token is asked whether the authorization was used.
+    const deposit =
+      streamed && metered !== undefined && named === undefined && this.signed
+        ? await this.depositOutcome(this.signed)
+        : undefined;
+    // A VOUCHER-ONLY STREAM (no deposit on this call) is settled at its metered charge. The proof
+    // is the seller's rule, not a read: a streamed reply names no charge, and the seller claims a
+    // channel's charges on chain later, in batches. The rule matched the seller's own figure on
+    // every call checked: three whole replies, and a channel refund that returned exactly its
+    // deposit less the metered charges of two streamed calls. A mismatch shows on the channel's
+    // next call as a corrective 402 (`corrected` on that call), and in its refund.
+    const cost = named ?? (deposit === undefined || deposit === 'landed' ? metered : undefined);
+    // A 402 TO A PAID REQUEST WITH NO DEPOSIT: the seller refused the voucher and served nothing,
+    // and says it settles no charge on any non-2xx. The voucher can only ever be claimed from what
+    // the channel already holds, which the channel's refund returns and reads on chain, so it is
+    // not held against the person's limits.
+    const refused = response.status === 402 && this.transmitted && !this.signed;
+    // The deposit was the only money the voucher could be claimed from, and it expired unused.
+    const unused = deposit === 'expired' && this.signed?.onlyThroughDeposit === true;
+    const notCharged = refused || unused;
     // A seller's status is not proof that its signature holder cannot use what was signed: a
     // payment that was sent and not answered with a charge stays counted. Only a charge it names,
-    // or the usage of a stream that ended, priced by its rule, is the charge; an answer without one
-    // leaves the exposure keyed by the deposit authorization, which `tenjin payments reconcile`
-    // releases once the chain shows it expired unused.
+    // the usage of a stream that ended and is paid for, priced by its rule, or a proof that nothing
+    // can be claimed is the charge; an answer without one leaves the exposure keyed by the deposit
+    // authorization, which `tenjin payments reconcile` releases once the chain shows it expired
+    // unused.
     await spend?.settle(
-      cost,
+      notCharged ? 0n : cost,
       ceiling ?? room,
       this.transmitted,
       ok && cost !== undefined ? undefined : this.proofNonce(),
@@ -611,10 +664,11 @@ export class BatchSeller {
     // THE CHANNEL'S LOCAL RECORD, KEPT LIKE A SETTLED CALL'S. The SDK adds a deposit and a charge
     // to it only from a settlement header, which a stream has none of, so the next call signed
     // against a channel the record called empty, and a refund read nothing to return. A stream
-    // that ended is recorded here as the header would have: its deposit and its metered charge.
+    // that ended and is paid for is recorded here as the header would have: its deposit and its
+    // metered charge. One whose deposit did not land changes nothing: its channel is retired.
     if (
       streamed &&
-      metered !== undefined &&
+      cost !== undefined &&
       named === undefined &&
       ceiling !== undefined &&
       this.paid &&
@@ -622,7 +676,7 @@ export class BatchSeller {
       !response.headers.has('x-payment-response')
     )
       await updateChannelFromSettle(storage, {
-        server: { chargedAmount: metered.toString() },
+        server: { chargedAmount: cost.toString() },
         local: {
           channelId: this.paid.channelId as Hex,
           requestAmount: ceiling.toString(),
@@ -636,12 +690,50 @@ export class BatchSeller {
       text: text ?? (await response.text()),
       ...(ceiling !== undefined ? { ceilingAtomic: ceiling } : {}),
       ...(cost !== undefined ? { costAtomic: cost } : {}),
-      ...(named === undefined && metered !== undefined ? { metered: true as const } : {}),
+      ...(named === undefined && cost !== undefined ? { metered: true as const } : {}),
       depositedAtomic: deposits.sum,
       ...(channel !== undefined ? { channel } : {}),
       ...(ray !== undefined ? { ray } : {}),
       signedSends,
+      ...(deposit !== undefined && deposit !== 'landed' ? { deposit } : {}),
+      ...(notCharged ? { notCharged: true as const } : {}),
     };
+  }
+
+  /**
+   * WHETHER A STREAMED CALL'S DEPOSIT LANDED, by the token's own record of its authorization
+   * (`authorizationState`), the read `tenjin payments reconcile` makes. It reads until the
+   * authorization is used, until a read that started after its expiry (and a grace for a late
+   * block) shows it unused, or until {@link DEPOSIT_PROOF_MAX_MS} has passed, whichever is first.
+   * A failed read is no answer: the call is then left to reconcile.
+   */
+  private async depositOutcome(signed: SignedDeposit): Promise<DepositOutcome> {
+    const read = this.options.readContract;
+    if (!read) return 'unknown';
+    const now = this.options.now ?? Date.now;
+    const wait =
+      this.options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+    const final = Number(signed.validBefore) * 1000 + DEPOSIT_PROOF_GRACE_MS;
+    const until = Math.min(
+      Math.max(now(), final) + DEPOSIT_PROOF_POLL_MS,
+      now() + DEPOSIT_PROOF_MAX_MS,
+    );
+    for (;;) {
+      const at = now();
+      const used = await read(
+        {
+          address: signed.asset as Hex,
+          abi: AUTHORIZATION_STATE,
+          functionName: 'authorizationState',
+          args: [signed.from as Hex, signed.nonce as Hex],
+        },
+        5_000,
+      ).catch(() => undefined);
+      if (used === true) return 'landed';
+      if (used === false && at >= final) return 'expired';
+      if (now() >= until) return 'unknown';
+      await wait(DEPOSIT_PROOF_POLL_MS);
+    }
   }
 
   /** The nonce a chain read can prove unused, where the deposit is what makes the voucher claimable. */

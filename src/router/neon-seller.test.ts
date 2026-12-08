@@ -915,6 +915,15 @@ it('signs a refund against the chain where the local record missed a deposit', a
   expect(vouchers).toEqual(['300']);
 });
 
+/**
+ * The chain as the scheme and the deposit read see it: a fresh channel holds nothing, and the
+ * token answers `used` for a deposit authorization.
+ */
+const chain =
+  (used: () => Promise<boolean>) =>
+  async (args: { functionName: string }): Promise<unknown> =>
+    args.functionName === 'authorizationState' ? used() : [0n, 0n];
+
 // A streamed reply carries no settlement header, so the SDK never added the call's deposit or
 // its charge to the channel's local record: the next call signed against a channel the record
 // called empty, and a refund read nothing to return, as for a run whose local record missed a
@@ -948,6 +957,8 @@ it('settles a streamed reply at its metered charge once it ends, and records it 
     authorizer,
     requestKey: 'call-1',
     fetchImpl,
+    // The token shows the deposit's authorization used: the deposit landed.
+    readContract: chain(async () => true),
   });
   const answer = await batch.post(
     '{}',
@@ -1014,4 +1025,114 @@ it('keeps a stream cut after its payment left counted at its ceiling', async () 
     }),
   ).rejects.toThrow('cut');
   expect(spentOf((await readSpendSummary(dir))!)).toBe(42_521n);
+});
+
+/** A seller whose paid requests stream back a reply, and whose later paid requests get `later`. */
+function streamingSeller(later?: () => Response) {
+  const { fetchImpl: quoting, paid } = seller(undefined);
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const answer = await quoting(input, init);
+    if (answer.status === 402) return answer;
+    if (later && paid.length > 1) return later();
+    return new Response('data: [DONE]\n\n', {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  };
+  return { fetchImpl, paid };
+}
+
+async function streamingBatch(options: Partial<ConstructorParameters<typeof BatchSeller>[0]>) {
+  const account = privateKeyToAccount(generatePrivateKey());
+  const authorizer = createLocalSpendAuthorizer({
+    dir,
+    policy: {
+      maxAutoSpendAtomic: 1_000_000n,
+      sessionBudgetAtomic: 5_000_000n,
+      allowlistCreators: [],
+    },
+  });
+  const make = (extra: Partial<ConstructorParameters<typeof BatchSeller>[0]> = {}) =>
+    new BatchSeller({
+      dataDir: dir,
+      terms: TERMS,
+      provider: { getSigner: async () => account } as never,
+      admit: async () => undefined,
+      authorizer,
+      requestKey: `call-${Math.random()}`,
+      ...options,
+      ...extra,
+    });
+  return { account, make };
+}
+const metered = async () => ({ text: '{"choices":[]}', costAtomic: 7321n });
+
+// A live turn ran 344.7 s, past the seller's 331 s payment window: the seller served it and
+// could not take its deposit, and the call was recorded as settled at its metered charge. A
+// stream that carried a deposit is now paid only when the token shows that deposit landed.
+it('counts a streamed call whose deposit expired unused as not charged, and leaves the channel record as it was', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  const { fetchImpl } = streamingSeller();
+  const { account, make } = await streamingBatch({
+    fetchImpl,
+    readContract: chain(async () => false),
+    // The stream ended after the authorization's window and the grace for a late block.
+    now: () => Date.now() + 400_000,
+  });
+  const batch = make();
+  const answer = await batch.post('{}', new AbortController().signal, 1_000_000n, metered);
+  expect(answer).toMatchObject({ status: 200, deposit: 'expired', notCharged: true });
+  expect(answer.costAtomic).toBeUndefined();
+  expect(answer.metered).toBeUndefined();
+  expect(spentOf((await readSpendSummary(dir))!)).toBe(0n);
+  const records = new FileClientChannelStorage({
+    directory: join(channelDirectory(dir, TERMS), account.address.toLowerCase()),
+  });
+  const channelId = (batch as unknown as { paid: { channelId: string } }).paid.channelId;
+  expect((await records.get(channelId.toLowerCase()))?.chargedCumulativeAmount ?? '0').toBe('0');
+});
+
+it('keeps a streamed call that no read can prove counted, keyed by its deposit authorization', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  const { fetchImpl } = streamingSeller();
+  let clock = Date.now();
+  const reads: number[] = [];
+  const { make } = await streamingBatch({
+    fetchImpl,
+    readContract: chain(async () => {
+      reads.push(clock);
+      throw new Error('rpc timed out');
+    }),
+    now: () => clock,
+    wait: async (ms) => {
+      clock += ms;
+    },
+  });
+  const batch = make();
+  const answer = await batch.post('{}', new AbortController().signal, 1_000_000n, metered);
+  expect(answer).toMatchObject({ deposit: 'unknown' });
+  expect(answer.notCharged).toBeUndefined();
+  expect(answer.costAtomic).toBeUndefined();
+  // The reads stopped at their bound, well before the authorization expired.
+  expect(reads.at(-1)! - reads[0]!).toBeLessThanOrEqual(30_000);
+  // Counted at the ceiling, and reconcile can release exactly this exposure by its nonce.
+  expect(spentOf((await readSpendSummary(dir))!)).toBe(42_521n);
+  expect(await releaseUnchargedExposure(dir, batch.signed!.nonce)).not.toBeNull();
+});
+
+it('counts a voucher the seller refused with a 402 as not charged', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  const refusal = () =>
+    new Response('{"error":"invalid_batch_settlement_evm_cumulative_exceeds_balance"}', {
+      status: 402,
+    });
+  const { fetchImpl } = streamingSeller(refusal);
+  const { make } = await streamingBatch({ fetchImpl, readContract: chain(async () => true) });
+  // The first call funds the channel and is paid; the second signs a voucher only.
+  await make().post('{}', new AbortController().signal, 1_000_000n, metered);
+  const second = make();
+  const answer = await second.post('{}', new AbortController().signal, 1_000_000n, metered);
+  expect(second.signed).toBeUndefined();
+  expect(answer).toMatchObject({ status: 402, notCharged: true });
+  expect(spentOf((await readSpendSummary(dir))!)).toBe(7321n);
 });
