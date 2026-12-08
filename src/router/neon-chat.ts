@@ -17,16 +17,18 @@ import { tokenCostAtomic, type NeonTerms } from './neon-terms';
  */
 export const NEON_MODEL_MAX_TOKENS = 65_536;
 /**
- * THE LONGEST TURN THE SELLER'S DEPOSIT WINDOW IS KNOWN TO HOLD. A deposit authorization is valid
- * for the seller's `maxTimeoutSeconds` (331 s on 2026-12-08), which the seller also names as the
- * longest a channel may stay busy, and a streamed reply settles only after it ends. Whether a
- * stream that outlasts that window still settles is not proven, and proving it takes one call
- * above the channel's US$0.50 deposit cap. So a turn is sized to end inside the window: 331 s less
- * 30 s of margin, at 95 tokens a second, the slowest Neon output measured (2026-12-08). This is a
- * limit of the seller's window, not an output cap: it goes when a live call proves a longer
- * stream settles.
+ * A STOP-GAP LIMIT: THE LONGEST TURN THE SELLER'S PAYMENT WINDOW IS EXPECTED TO HOLD. A deposit
+ * authorization is valid for the seller's `maxTimeoutSeconds` (331 s on 2026-12-08), and the
+ * seller settles a streamed reply only after it ends. One live turn wrote 27,000 tokens in
+ * 344.7 s (78.3 tokens a second, its time to the first token included), ran past the window,
+ * and the seller could not take its deposit. So a turn asks for what ends inside the window at
+ * 70 tokens a second, below that measure, with 30 s of margin: (331 - 30) x 70 = 21,070, so
+ * 21,000. A token count only stands in for time: a turn that still runs past the window is not
+ * passed on as paid (see `NEON_PAYMENT_NOT_TAKEN`). The 331 is a constant here because the
+ * output is sized before the seller's 402 names its window. The limit goes when a live call
+ * proves that a longer reply is paid for.
  */
-export const NEON_WINDOW_MAX_TOKENS = 28_000;
+export const NEON_WINDOW_MAX_TOKENS = 21_000;
 /**
  * THE OUTPUT ONE NEON TURN ASKS FOR: the model's limit, held inside the seller's deposit window.
  * It is then fitted to what the job, the daily budget and one channel deposit leave (see
