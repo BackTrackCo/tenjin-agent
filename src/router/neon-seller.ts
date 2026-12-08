@@ -22,13 +22,16 @@ import type { WalletProvider } from '../lib/wallet';
 /**
  * THE NEON WORKER'S PAYER for a seller whose row names the `batch-settlement` scheme: one deposit
  * opens an escrow channel, each call signs a voucher up to its quoted ceiling, and the call is
- * charged only what it used, which the response names in `X-Request-Cost-Atomic`. The seller,
+ * charged only what it used: what a whole response names in `X-Request-Cost-Atomic`, or a
+ * streamed one's usage priced by the row's rule. The seller,
  * its URL and its payee are the job's saved terms ({@link NeonTerms}), never a constant here.
  */
 /**
- * The most one channel may hold, in atomic USDC: $0.50. A full 16,000-token turn is quoted at
- * about $0.25 before its input, so the cap sits above the largest quote a turn can ask for,
- * and no deposit takes the channel past it. What is left in it returns at the job's end.
+ * The most one channel may hold, in atomic USDC: $0.50, and so the most one turn may reserve. A
+ * turn at the window's 28,000 tokens is quoted at $0.441 before its input, so with a small prompt
+ * the window is the limit; with a Job Search writer's 49,000-character prompt the input estimate
+ * adds about $0.077 and the turn is stepped down to about 26,800 tokens to fit this cap. No
+ * deposit takes the channel past it. What is left in it returns at the job's end.
  */
 export const NEON_CHANNEL_DEPOSIT_CAP_ATOMIC = 500_000n;
 
