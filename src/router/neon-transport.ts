@@ -118,15 +118,20 @@ export type NeonCall = z.infer<typeof callSchema>;
  */
 const TIMEOUT_STATUSES = new Set([502, 504, 522, 524]);
 
+/** Where the text of a Neon call that was not passed on is kept, in the Tenjin data folder. */
+export const neonPartialFile = (jobId: string, n: number) =>
+  `model-jobs/${jobId}.neon-partial-${n}.txt`;
+
 /**
  * WHAT THE CALLER IS TOLD when a streamed reply ended after the seller's payment window closed:
- * the seller served it and could not take the deposit that was to pay for it.
+ * the seller served it and could not take the deposit that was to pay for it. The parent agent
+ * reads it as the job's end, with the file that keeps the reply's text.
  */
-export const NEON_PAYMENT_NOT_TAKEN =
-  'The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so Tenjin did not pass it on. Its text is kept beside the job.';
+export const neonPaymentNotTaken = (file: string) =>
+  `The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so Tenjin did not pass it on. Its text is kept in \`${file}\` in the Tenjin data folder.`;
 /**
  * What the caller is told when the seller refused a call's voucher with a 402. The seller still
- * holds the signed voucher, so the call stays counted.
+ * holds the signed voucher, so the call stays counted. The parent agent reads it as the job's end.
  */
 export const NEON_VOUCHER_REFUSED =
   "The seller refused the payment for this call and served nothing. The seller holds a signed voucher for it, so the call stays counted against the spend limits until the day's window rolls. Tenjin does not use that payment channel again.";
@@ -762,10 +767,9 @@ export class NeonTransport {
       // What a cut stream had written is kept beside the job, for the person: never the answer.
       if (error instanceof NeonStreamCut) {
         if (error.partial)
-          await writePrivate(
-            join(dataDir, 'model-jobs', `${job.id}.neon-partial-${n}.txt`),
-            error.partial,
-          ).catch(() => undefined);
+          await writePrivate(join(dataDir, neonPartialFile(job.id, n)), error.partial).catch(
+            () => undefined,
+          );
         await this.note(
           job,
           `call ${n}: ${error.message}${error.ray ? ` (cf-ray ${error.ray})` : ''}`,
@@ -817,7 +821,11 @@ export class NeonTransport {
       // nothing. It is kept as any call whose payment left without a charge: counted at its
       // ceiling, its channel retired. Only what the caller is told names the refusal.
       if (answer.voucherRefused && failed instanceof ModelCallFailed)
-        throw new ModelCallFailed(NEON_VOUCHER_REFUSED, { ...failed.detail, status: 402 });
+        throw new ModelCallFailed(NEON_VOUCHER_REFUSED, {
+          ...failed.detail,
+          status: 402,
+          code: 'voucher_refused',
+        });
       throw failed;
     }
     // The real charge where the seller said it; else the ceiling, which it may not exceed.
@@ -849,8 +857,9 @@ export class NeonTransport {
       const ceiling = answer.ceilingAtomic ?? room;
       const content = (reply as { choices?: { message?: { content?: unknown } }[] } | undefined)
         ?.choices?.[0]?.message?.content;
+      const file = neonPartialFile(job.id, n);
       await writePrivate(
-        join(dataDir, 'model-jobs', `${job.id}.neon-partial-${n}.txt`),
+        join(dataDir, file),
         typeof content === 'string' ? content : answer.text,
       ).catch(() => undefined);
       await this.refunds
@@ -875,8 +884,11 @@ export class NeonTransport {
         },
         carry,
       );
-      await this.note(job, `call ${n}: ${NEON_PAYMENT_NOT_TAKEN}`).catch(() => undefined);
-      throw new ModelCallFailed(NEON_PAYMENT_NOT_TAKEN, {
+      await this.note(
+        job,
+        `call ${n}: the reply ended after the payment window closed and was not passed on. Its text is in ${file}.`,
+      ).catch(() => undefined);
+      throw new ModelCallFailed(neonPaymentNotTaken(file), {
         cause: 'failed',
         code: 'payment_not_taken',
       });
@@ -1087,11 +1099,14 @@ export class NeonTransport {
     );
   }
 
-  /** Keeps why a call was not sent, never failing the call that reports it. */
+  /**
+   * Keeps why a call was not sent, never failing the call that reports it. A line is held to the
+   * record's 300 characters: a longer one made the whole record unreadable.
+   */
   private async note(job: ModelJob, line: string) {
     await this.update(job.id, (record) => ({
       ...record,
-      notSent: [...record.notSent, line].slice(-5),
+      notSent: [...record.notSent, line.slice(0, 300)].slice(-5),
     })).catch(() => undefined);
   }
 

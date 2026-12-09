@@ -5,6 +5,7 @@ import {
   retryableModelCall,
   ModelWorkerStopped,
   timedOut,
+  neonPaymentEnd,
   unsentCall,
   WorkerRepeatReminder,
   withModelRetry,
@@ -215,6 +216,35 @@ it('ends a call the limits refused before it was sent as a budget stop, without 
   // A failure that may have been charged says nothing of the kind.
   expect(unsentCall(modelCallStop(new ModelCallFailed('x', { cause: 'failed' })))).toBeUndefined();
   expect(unsentCall(new Error('x'))).toBeUndefined();
+});
+
+// Review finding: a Neon reply that ended after the payment window, and a voucher the seller
+// refused, ended the worker with the fixed `model_call_failed` text ("that call stays reserved").
+// For a call the chain proves not charged that is false, and the reply did arrive.
+it("gives the parent a Neon call's own words when it ended on its payment, and only then", () => {
+  const late = new ModelCallFailed('The seller could not take the payment for this reply.', {
+    cause: 'failed',
+    code: 'payment_not_taken',
+  });
+  const refused = new ModelCallFailed('The seller refused the payment for this call.', {
+    cause: 'failed',
+    status: 402,
+    code: 'voucher_refused',
+  });
+  expect(neonPaymentEnd(modelCallStop(late))).toBe(late.message);
+  expect(neonPaymentEnd(modelCallStop(refused))).toBe(refused.message);
+  // The stop itself is unchanged: the end code stays `model_call_failed`, with the call's code.
+  expect(workerStop(modelCallStop(refused))).toEqual({
+    kind: 'execution_failure',
+    reason: 'model_call_failed',
+    status: 402,
+    code: 'voucher_refused',
+  });
+  // Any other failure keeps the fixed end text.
+  expect(neonPaymentEnd(modelCallStop(new ModelCallFailed('x', { cause: 'failed' })))).toBe(
+    undefined,
+  );
+  expect(neonPaymentEnd(new Error('x'))).toBeUndefined();
 });
 
 it("tells a timer's abort from another failure, also as a cause", () => {

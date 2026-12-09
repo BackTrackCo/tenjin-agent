@@ -22,8 +22,8 @@ import {
   isSideRequest,
   sameChannel,
   readNeonRecord,
-  NEON_PAYMENT_NOT_TAKEN,
   NEON_VOUCHER_REFUSED,
+  neonPaymentNotTaken,
 } from './neon-transport';
 import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
 import { readSpendSummary, spentOf } from '../lib/spend-ledger';
@@ -1444,7 +1444,13 @@ it('does not pass on a reply that outlasted the payment window, keeps its text, 
   const sent = job(repo);
   const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
   expect(failed).toBeInstanceOf(ModelCallFailed);
-  expect((failed as ModelCallFailed).message).toBe(NEON_PAYMENT_NOT_TAKEN);
+  // The caller is told where the reply's text is kept, by its name in the Tenjin data folder.
+  expect((failed as ModelCallFailed).message).toBe(
+    neonPaymentNotTaken(`model-jobs/${sent.id}.neon-partial-1.txt`),
+  );
+  expect((failed as ModelCallFailed).message).toContain(
+    `Its text is kept in \`model-jobs/${sent.id}.neon-partial-1.txt\` in the Tenjin data folder.`,
+  );
   expect((failed as ModelCallFailed).detail).toMatchObject({ code: 'payment_not_taken' });
   expect(await readFile(join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`), 'utf8')).toBe(
     'Release notes.',
@@ -1532,7 +1538,11 @@ it('keeps a call whose voucher the seller refused with a 402 counted, and retire
   const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
   expect((failed as ModelCallFailed).message).toBe(NEON_VOUCHER_REFUSED);
   expect((failed as ModelCallFailed).message).not.toMatch(/nothing was charged/i);
-  expect((failed as ModelCallFailed).detail).toEqual({ cause: 'failed', status: 402 });
+  expect((failed as ModelCallFailed).detail).toEqual({
+    cause: 'failed',
+    status: 402,
+    code: 'voucher_refused',
+  });
   const [call] = (await readNeonRecord(data, sent.id))!.calls;
   expect(call).toMatchObject({ quotedAtomic: '40000', settledAtomic: null, settlement: 'unknown' });
   expect(call!.notCharged).toBeUndefined();

@@ -189,6 +189,27 @@ export function unsentCall(error: unknown): string | undefined {
   return `${why.slice(0, 300).replace(/[.]$/, '')}. Nothing was sent, nothing was charged and nothing is reserved.`;
 }
 
+/** The fixed codes of a Neon call that ended on its payment, whose own words the parent reads. */
+export const NEON_PAYMENT_END_CODES: ReadonlySet<string> = new Set([
+  'payment_not_taken',
+  'voucher_refused',
+]);
+
+/**
+ * WHAT A STOPPED WORKER'S PARENT READS WHEN ITS LAST NEON CALL ENDED ON ITS PAYMENT: the reply
+ * ended after the seller's payment window, or the seller refused the voucher. The end text of
+ * `model_call_failed` ("returned no result; that call stays reserved") is not true of either:
+ * the first reply arrived and can be proven not charged, and the second stays counted, not
+ * reserved. The call's own words say what happened. Undefined for any other stop.
+ */
+export function neonPaymentEnd(error: unknown): string | undefined {
+  const cause = error instanceof ModelWorkerStopped ? error.cause : undefined;
+  if (!(cause instanceof ModelCallFailed)) return undefined;
+  const { code } = cause.detail;
+  if (code === undefined || !NEON_PAYMENT_END_CODES.has(code)) return undefined;
+  return cause.message.slice(0, 500);
+}
+
 /** Only bounded machine-readable diagnostics cross the worker boundary. */
 export class ModelWorkerStopped extends Error {
   constructor(

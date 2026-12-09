@@ -24,7 +24,7 @@ export const NEON_MODEL_MAX_TOKENS = 65_536;
  * and the seller could not take its deposit. So a turn asks for what ends inside the window at
  * 70 tokens a second, below that measure, with 30 s of margin: (331 - 30) x 70 = 21,070, so
  * 21,000. A token count only stands in for time: a turn that still runs past the window is not
- * passed on as paid (see `NEON_PAYMENT_NOT_TAKEN`). The 331 is a constant here because the
+ * passed on as paid (see `neonPaymentNotTaken`). The 331 is a constant here because the
  * output is sized before the seller's 402 names its window. The limit goes when a live call
  * proves that a longer reply is paid for.
  */
