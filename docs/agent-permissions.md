@@ -142,4 +142,4 @@ Tenjin runs from its own verified runtime, so changing system Node does not stop
 
 `tenjin uninstall` removes the applicable project or user integration and keeps the wallet, spend ledger and config. `--all` removes all installations; the shared runtime is removed only when none remain. For npm installations, uninstall Tenjin before `npm uninstall -g tenjin-cli`.
 
-To disable all Tenjin routing and request-tool traffic, use `tenjin config set router.enabled false`. A repository's disabled setting cannot be loosened by a child directory. This is a full-off privacy control, not a manual-only mode.
+To stop Tenjin offering anything on its own, use `tenjin config set router.offers false` (or `tenjin install --no-offers`). No hook asks the router, so no routing fee is charged for a decision you did not ask for, and the request tool still answers calls your agent or a script makes. To disable all Tenjin routing and request-tool traffic, use `tenjin config set router.enabled false`. A repository's disabled setting cannot be loosened by a child directory. `router.offers` is never read from a project file.
