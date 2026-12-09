@@ -199,16 +199,19 @@ export const NEON_PAYMENT_END_CODES: ReadonlySet<string> = new Set([
   'payment_not_taken',
   'voucher_refused',
   'stream_cut',
+  'check_refused',
 ]);
 
 /**
  * WHAT A STOPPED WORKER'S PARENT READS WHEN ITS LAST NEON CALL ENDED ON ITS PAYMENT: the reply
- * ended after the seller's payment window, the seller refused the voucher, or the seller's reply
- * stream ended early after the payment left. The end text of `model_call_failed` ("returned no
- * result; that call stays reserved") is not true of any of them: the first reply arrived and can
- * be proven not charged, the second stays counted, not reserved, and the third stays counted
- * until its charge is read, with its cause named and, where text arrived, its file. The call's
- * own words say what happened. Undefined for any other stop.
+ * ended after the seller's payment window, the seller refused the voucher, the seller's reply
+ * stream ended early after the payment left, or the worker's own check stopped a long turn after
+ * the call that funded its channel. The end text of `model_call_failed` ("returned no result;
+ * that call stays reserved") is not true of any of them: the first reply arrived and can be proven
+ * not charged, the second stays counted, not reserved, the third stays counted until its charge
+ * is read, with its cause named and, where text arrived, its file, and the fourth was not sent,
+ * so nothing was signed for it. The call's own words say what happened. Undefined for any other
+ * stop.
  */
 export function neonPaymentEnd(error: unknown): string | undefined {
   const cause = error instanceof ModelWorkerStopped ? error.cause : undefined;

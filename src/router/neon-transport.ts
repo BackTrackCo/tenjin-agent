@@ -192,6 +192,19 @@ export const neonStreamCutEnd = (cause: string, path?: string) =>
       '',
     )}. The call was paid, so it stays counted against the spend limits until its charge is read. ${path ? `The text that arrived is kept in \`${path}\`.` : 'No text arrived.'}`;
 
+/**
+ * WHAT THE PARENT READS WHEN THE WORKER'S OWN CHECK STOPS A LONG TURN AFTER THE CALL THAT FUNDED
+ * ITS CHANNEL: the check's own words, that the turn was not sent and nothing more was signed, and
+ * where the money of the funding call is.
+ */
+export const neonCheckRefused = (why: string) =>
+  `The worker's own check stopped its next model call after the call that funded the channel: ${why
+    .slice(0, 300)
+    .replace(
+      /[.\s]+$/,
+      '',
+    )}. That turn was not sent, and nothing more was signed for it. The call that funded the channel keeps its own count, and what is left in the channel comes back with the refund when the job ends.`;
+
 export const NEON_VOUCHER_REFUSED =
   "The seller refused the payment for this call and served nothing. The seller holds a signed voucher for it, so the call stays counted against the spend limits until the day's window rolls. Tenjin does not use that payment channel again.";
 
@@ -670,8 +683,9 @@ export class NeonTransport {
    * THE SMALL CALL THAT FUNDS THE CHANNEL BEFORE A LONG TURN, and whether its deposit landed. On a
    * channel that still holds a little, the call asks for enough output that its ceiling passes
    * what the channel holds, so it carries a top-up: its charge is still only its usage. It is
-   * counted and recorded as its own call, and its reply is never passed on. An abort ends the
-   * turn; any other failure leaves the turn to carry its own deposit, inside the window.
+   * counted and recorded as its own call, and its reply is never passed on. An abort, or the
+   * worker's own check refusing it before it is sent, ends the turn: any other failure leaves the
+   * turn to carry its own deposit, inside the window.
    */
   private async fundFirst(
     job: ModelJob,
@@ -679,6 +693,7 @@ export class NeonTransport {
     unspent: bigint,
     priced: NeonTerms,
     wantAtomic: bigint,
+    beforeSend: (() => Promise<void>) | undefined,
   ): Promise<boolean> {
     const perMillion = BigInt(priced.outputAtomicPerMillion);
     const past = perMillion > 0n ? Number((unspent * 1_000_000n) / perMillion) + 1 : 0;
@@ -689,12 +704,25 @@ export class NeonTransport {
       max_tokens: tokens,
       messages: [{ role: 'user', content: [{ type: 'text', text: NEON_FUNDING_PROMPT }] }],
     };
+    // The worker's own check runs again right before this call is sent: what it refuses is not
+    // a failure of the call, so no turn follows.
+    let refused = false;
+    const check =
+      beforeSend &&
+      (async () => {
+        try {
+          await beforeSend();
+        } catch (error) {
+          refused = true;
+          throw error;
+        }
+      });
     try {
       // The deposit also holds this call's own ceiling, so the long turn keeps the whole channel.
       const own = neonPeakQuoteAtomic(priced, Buffer.byteLength(JSON.stringify(ask)) + 256, tokens);
-      await this.send(job, ask, signal, undefined, true, { funding: wantAtomic + own });
+      await this.send(job, ask, signal, check, true, { funding: wantAtomic + own });
     } catch (error) {
-      if (signal.aborted) throw error;
+      if (signal.aborted || refused) throw error;
       return false;
     }
     const call = (await readNeonRecord(this.options.dataDir, job.id))?.calls.at(-1);
@@ -823,8 +851,30 @@ export class NeonTransport {
         } else if (plan.afterFunding === undefined) {
           // The deposit is sized to the long turn: its estimate, less what the channel holds.
           const want = neonPeakQuoteAtomic(priced, bytes, wide) - unspent;
-          const funded = await this.fundFirst(job, signal, unspent, priced, want);
-          return this.send(job, messages, signal, undefined, streamed, {
+          const funded = await this.fundFirst(job, signal, unspent, priced, want, beforeSend);
+          // THE TURN AFTER THE SMALL CALL IS A NEW SEND: the small call took seconds, so the
+          // worker's own check (its permission mode, its workspace, a cancel) runs again before
+          // it. What it refuses then ends the turn with nothing sent or signed for it, in words
+          // that say where the small call's money is.
+          const recheck =
+            beforeSend &&
+            (async () => {
+              try {
+                await beforeSend();
+              } catch (error) {
+                if (signal.aborted) throw error;
+                const why = error instanceof Error ? error.message : String(error);
+                await this.note(
+                  job,
+                  `the turn after the call that funded the channel was not sent: the worker's own check refused it (${why.slice(0, 300)}).`,
+                ).catch(() => undefined);
+                throw new ModelCallFailed(neonCheckRefused(why), {
+                  cause: 'failed',
+                  code: 'check_refused',
+                });
+              }
+            });
+          return this.send(job, messages, signal, recheck, streamed, {
             afterFunding: funded ? 'landed' : 'not_landed',
           });
         }

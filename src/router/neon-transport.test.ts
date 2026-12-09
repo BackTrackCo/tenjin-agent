@@ -9,6 +9,7 @@ import { ModelJobStore, type ModelJob } from './model-job';
 import {
   ModelCallFailed,
   ModelWorkerStopped,
+  modelCallStop,
   neonPaymentEnd,
   retryableModelCall,
   withModelRetry,
@@ -1863,6 +1864,114 @@ describe('a deposit before a long turn', () => {
     const other = job(repo, '1000000', TERMS, '7a3e9c1d-4b5f-4e6a-8c7d-2f1e0b9a8c7e');
     await expect(stopped.transport.messages(other, LONG, abort.signal)).rejects.toThrow();
     expect(stopped.batch.post).toHaveBeenCalledTimes(1);
+  });
+
+  // Review (greptile-apps): the long turn is a new send. The small call takes seconds, so the
+  // worker's own check (its permission mode, its workspace and a cancel) runs again before it.
+  it("runs the worker's check before the small call, and again before the long turn", async () => {
+    const { ctx, repo } = await fixture();
+    const order: string[] = [];
+    const answers = [landed(), batchAnswer({ depositedAtomic: 0n })];
+    const { transport: neon } = withBatch(
+      ctx,
+      async () => {
+        order.push('post');
+        return answers.shift()!;
+      },
+      undefined,
+      undefined,
+      open([0n, 999_303n]),
+    );
+    await neon.messages(job(repo), LONG, signal(), async () => {
+      order.push('check');
+    });
+    expect(order).toEqual(['check', 'check', 'post', 'check', 'post']);
+  });
+
+  it('sends no long turn and signs nothing more when the check refuses after the small call', async () => {
+    const { ctx, repo, data } = await fixture();
+    const answers = [landed(), batchAnswer({ depositedAtomic: 0n })];
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => answers.shift()!,
+      undefined,
+      undefined,
+      open([0n, 999_303n]),
+    );
+    let checks = 0;
+    const sent = job(repo);
+    const refused = await neon
+      .messages(sent, LONG, signal(), async () => {
+        if (++checks === 3) throw new Error('The permission mode changed; keep native');
+      })
+      .catch((error: unknown) => error);
+    // Only the small call went out: the long prompt was not sent, and no payment was signed for it.
+    expect(batch.post).toHaveBeenCalledTimes(1);
+    expect(refused).toBeInstanceOf(ModelCallFailed);
+    expect((refused as ModelCallFailed).detail).toMatchObject({
+      cause: 'failed',
+      code: 'check_refused',
+    });
+    expect(retryableModelCall(refused)).toBe(false);
+    const said = (refused as Error).message;
+    expect(said).toContain('The permission mode changed; keep native');
+    expect(said).toContain('comes back with the refund when the job ends');
+    const record = (await readNeonRecord(data, sent.id))!;
+    expect(record.calls).toHaveLength(1);
+    expect(record.spentAtomic).toBe('697');
+    expect(await paidRows(data)).toHaveLength(1);
+    expect(record.notSent.join('\n')).toContain('was not sent');
+    // The parent reads these words as the job's end.
+    expect(neonPaymentEnd(modelCallStop(refused))).toBe(said);
+  });
+
+  it('sends no fallback turn when the check refuses after a small call whose deposit did not land', async () => {
+    const { ctx, repo } = await fixture();
+    const answers = [
+      batchAnswer({
+        depositedAtomic: 1_000_000n,
+        deposit: 'unknown',
+        depositRead: { outcome: 'unknown', ms: 31_650 },
+        costAtomic: undefined,
+      }),
+      batchAnswer(),
+    ];
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => answers.shift()!,
+      { transmitted: true, signed: SIGNED },
+      undefined,
+      open([0n, 0n]),
+    );
+    let checks = 0;
+    const refused = await neon
+      .messages(job(repo), LONG, signal(), async () => {
+        if (++checks === 3) throw new Error('The workspace changed; keep native');
+      })
+      .catch((error: unknown) => error);
+    expect(batch.post).toHaveBeenCalledTimes(1);
+    expect((refused as ModelCallFailed).detail).toMatchObject({ code: 'check_refused' });
+  });
+
+  it('sends nothing at all when the check refuses before the small call', async () => {
+    const { ctx, repo } = await fixture();
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => batchAnswer(),
+      undefined,
+      undefined,
+      open([0n, 0n]),
+    );
+    let checks = 0;
+    const refused = await neon
+      .messages(job(repo), LONG, signal(), async () => {
+        if (++checks === 2) throw new Error('The permission mode changed; keep native');
+      })
+      .catch((error: unknown) => error);
+    // The check's own refusal, as for any call it stops before anything is sent: no window turn.
+    expect(batch.post).not.toHaveBeenCalled();
+    expect(refused).not.toBeInstanceOf(ModelCallFailed);
+    expect((refused as Error).message).toBe('The permission mode changed; keep native');
   });
 
   it('fits the long turn to what the limits leave after the small call', async () => {
