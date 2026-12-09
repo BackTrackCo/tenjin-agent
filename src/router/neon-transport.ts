@@ -839,8 +839,10 @@ export class NeonTransport {
     // THE REPLY OUTLASTED THE SELLER'S PAYMENT WINDOW: the seller served it and could not take
     // the deposit that was to pay for it. It is not passed on as a paid answer: its text is kept
     // beside the job, the channel is retired, and the job ends saying so plainly. The call is
-    // not charged where the chain proves the deposit unused and nothing else could pay it;
-    // otherwise it stays counted, with its authorization, until reconcile reads the chain.
+    // not charged where the chain proves the deposit unused and nothing else could pay it.
+    // Otherwise the voucher can still be claimed from money that was already in the channel, so
+    // the call stays counted until the spend window rolls: its paid row carries no
+    // authorization, which reconcile would read as proof that nothing was charged.
     if (answer.deposit === 'expired') {
       const ceiling = answer.ceilingAtomic ?? room;
       const content = (reply as { choices?: { message?: { content?: unknown } }[] } | undefined)
@@ -852,14 +854,7 @@ export class NeonTransport {
       await this.refunds
         .retire(terms, salt, batch.signed ? Number(batch.signed.validBefore) * 1000 : undefined)
         .catch(() => undefined);
-      await this.ledger(
-        job,
-        priced,
-        n,
-        ceiling,
-        answer.notCharged ? 'not_charged' : 'unknown',
-        answer.notCharged ? {} : { authorization: batch.signed },
-      );
+      await this.ledger(job, priced, n, ceiling, answer.notCharged ? 'not_charged' : 'unknown');
       await this.record(
         job,
         {

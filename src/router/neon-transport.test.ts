@@ -36,6 +36,7 @@ import {
   unspentInChannel,
 } from './neon-seller';
 import { NeonRefunds } from './neon-refund';
+import { reconcilePayments } from './paid';
 import type { StreamRead } from './neon-seller';
 import type { NeonTerms } from './neon-terms';
 
@@ -1454,6 +1455,39 @@ it('does not pass on a reply that outlasted the payment window, keeps its text, 
     ok: false,
   });
   expect((await paidRows(data)).at(-1)).toMatchObject({ settlement: 'not_charged' });
+});
+
+// Review finding: a stream that topped up a channel that still held money, and ended after the
+// window, wrote its paid row with the deposit authorization. Reconcile then marked the row not
+// charged, though the voucher can be claimed from the money that was already in the channel.
+it('keeps a late stream that topped up a funded channel counted, with no authorization to release it', async () => {
+  const { ctx, repo, data } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async () => batchAnswer({ costAtomic: undefined, deposit: 'expired' }),
+    { transmitted: true, signed: { ...SIGNED, onlyThroughDeposit: false } },
+  );
+  const sent = job(repo);
+  const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
+  expect((failed as ModelCallFailed).detail).toMatchObject({ code: 'payment_not_taken' });
+  expect((await readNeonRecord(data, sent.id))!.calls[0]).toMatchObject({
+    settledAtomic: null,
+    settlement: 'unknown',
+  });
+  const row = (await paidRows(data)).at(-1)!;
+  expect(row).toMatchObject({ settlement: 'unknown' });
+  expect(row.authorization).toBeUndefined();
+  // Reconcile has nothing to ask the chain about, so the row stays unknown.
+  const outcome = await reconcilePayments(data, {
+    rpcUrl: 'https://rpc.invalid',
+    fetchImpl: async () => {
+      throw new Error('no chain read is expected');
+    },
+    now: () => 2_000_000_000_000,
+    recheckMs: 0,
+  });
+  expect(outcome).toMatchObject({ checked: 0, notCharged: 0 });
+  expect((await paidRows(data)).at(-1)).toMatchObject({ settlement: 'unknown' });
 });
 
 it('delivers a streamed reply whose deposit no read proved, and leaves it to reconcile', async () => {
