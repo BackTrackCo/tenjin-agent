@@ -50,7 +50,13 @@ const TEXT_FIELDS = new Set(['content', 'reasoning_content', 'reasoning', 'refus
 type Assembled = {
   head: Record<string, unknown>;
   message: Record<string, unknown>;
-  toolCalls: Record<string, unknown>[];
+  /**
+   * The tool calls by their index. The index is the seller's number: in an array, a very large one
+   * makes an array of that length, which the scan at the end of the reply walks slot by slot.
+   */
+  toolCalls: Map<number, Record<string, unknown>>;
+  /** The index a piece with no usable index of its own gets: one past the largest seen. */
+  nextCall: number;
   finishReason?: unknown;
   usage?: unknown;
 };
@@ -69,7 +75,7 @@ function absorb(into: Assembled, chunk: Record<string, unknown>) {
   for (const [key, value] of Object.entries(delta)) {
     if (value === null || value === undefined) continue;
     if (key === 'tool_calls' && Array.isArray(value)) {
-      for (const piece of value) if (isRecord(piece)) joinToolCall(into.toolCalls, piece);
+      for (const piece of value) if (isRecord(piece)) joinToolCall(into, piece);
     } else if (TEXT_FIELDS.has(key) && typeof value === 'string') {
       into.message[key] = (typeof into.message[key] === 'string' ? into.message[key] : '') + value;
     } else if (Array.isArray(value) && Array.isArray(into.message[key])) {
@@ -81,9 +87,14 @@ function absorb(into: Assembled, chunk: Record<string, unknown>) {
 }
 
 /** One tool call's pieces: its id, type and name once, its arguments in pieces, other fields kept. */
-function joinToolCall(calls: Record<string, unknown>[], piece: Record<string, unknown>) {
-  const index = typeof piece.index === 'number' ? piece.index : calls.length;
-  const call = (calls[index] ??= {});
+function joinToolCall(into: Assembled, piece: Record<string, unknown>) {
+  const index =
+    Number.isSafeInteger(piece.index) && (piece.index as number) >= 0
+      ? (piece.index as number)
+      : into.nextCall;
+  if (index >= into.nextCall) into.nextCall = index + 1;
+  let call = into.toolCalls.get(index);
+  if (!call) into.toolCalls.set(index, (call = {}));
   for (const [key, value] of Object.entries(piece)) {
     if (key === 'index' || value === null || value === undefined) continue;
     if (key === 'function' && isRecord(value)) {
@@ -125,7 +136,12 @@ export async function readChatStream(
     idle?: AbortSignal;
   } = {},
 ): Promise<Record<string, unknown>> {
-  const into: Assembled = { head: {}, message: { role: 'assistant' }, toolCalls: [] };
+  const into: Assembled = {
+    head: {},
+    message: { role: 'assistant' },
+    toolCalls: new Map(),
+    nextCall: 0,
+  };
   if (!body) throw new NeonStreamCut('lost', '');
   const maxBytes = options.maxBytes ?? NEON_STREAM_MAX_BYTES;
   const decoder = new TextDecoder();
@@ -189,7 +205,8 @@ export async function readChatStream(
   }
   if (!done && into.finishReason === undefined) throw new NeonStreamCut('lost', partialOf(into));
   const message = { ...into.message };
-  if (into.toolCalls.length > 0) message.tool_calls = into.toolCalls.filter(Boolean);
+  if (into.toolCalls.size > 0)
+    message.tool_calls = [...into.toolCalls].sort(([a], [b]) => a - b).map(([, call]) => call);
   return {
     ...into.head,
     object: 'chat.completion',

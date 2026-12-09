@@ -89,6 +89,29 @@ it('joins tool calls by their index, arguments in pieces, extra fields kept', as
   ]);
 });
 
+// A tool call index is the seller's number. Used as an array index, a very large one made an array
+// of about four billion slots, and the scan of it at the end of the reply froze the process.
+it('reads a tool call at a very large or a bad index at once, in index order', async () => {
+  const started = Date.now();
+  const reply = await readChatStream(
+    body(
+      chunk({ tool_calls: [{ index: 2 ** 32 - 2, id: 'call_far', function: { name: 'Far' } }] }),
+      chunk({ tool_calls: [{ index: 3, id: 'call_near', function: { name: 'Near' } }] }),
+      chunk({ tool_calls: [{ index: -1, id: 'call_bad', function: { name: 'Bad' } }] }),
+      finish('tool_calls'),
+      'data: [DONE]\n\n',
+    ),
+  );
+  expect(Date.now() - started).toBeLessThan(2_000);
+  const message = (reply.choices as { message: { tool_calls: unknown[] } }[])[0]!.message;
+  expect(message.tool_calls).toEqual([
+    { id: 'call_near', function: { name: 'Near' } },
+    { id: 'call_far', function: { name: 'Far' } },
+    // An index that is not a whole number of zero or more is read as a new call after the others.
+    { id: 'call_bad', function: { name: 'Bad' } },
+  ]);
+});
+
 // The seller's documented break after its 200 has left: an in-band error frame.
 it('throws an error frame as a cut that keeps the text received, and tells a timeout apart', async () => {
   const cut = await readChatStream(
