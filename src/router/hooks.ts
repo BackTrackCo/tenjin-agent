@@ -2122,6 +2122,9 @@ async function routerFor(cwd: string | undefined, deps: HookDeps): Promise<Route
       { warn: (line) => warn(`tenjin hook: ${line}`) },
     );
     if (!settings.enabled.value) return null;
+    // `router.offers false`: Tenjin does nothing on its own, so no packet is
+    // built and no paid route call is made. The `request` tool never asks.
+    if (!settings.offers.value) return null;
     // RULES THIS BUILD CANNOT READ ROUTE NOTHING: no rule is guessed, and no
     // turn is routed without them. `tenjin config` shows the problem.
     if (settings.wire.status === 'invalid') {

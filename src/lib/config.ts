@@ -45,8 +45,15 @@ export type RouterLayer = z.infer<typeof RouterLayerSchema>;
  * improve routing", which only this file carries. It is the person's consent
  * for the router to keep the masked text of the turns it sees, so a file a
  * repository commits can never give it ({@link parseRouterLayer} drops it).
+ * `offers` is this file's alone too: false stops everything Tenjin does on its
+ * own (every hook decision and the fee it settles), and leaves the `request`
+ * tool to calls the agent or a script makes. A repository must not switch
+ * either of them.
  */
-const RouterGlobalSchema = RouterLayerSchema.extend({ improve: z.boolean().optional() });
+const RouterGlobalSchema = RouterLayerSchema.extend({
+  improve: z.boolean().optional(),
+  offers: z.boolean().optional(),
+});
 const RouterConfigSchema = RouterGlobalSchema.required();
 
 /**
@@ -369,7 +376,7 @@ export const CONFIG_DEFAULTS: Config = {
   bazaarRegistries: DEFAULT_BAZAAR_REGISTRIES,
   install: { routerProjects: [] },
   update: { mode: 'auto' },
-  router: { enabled: true, context: 'session', improve: false },
+  router: { enabled: true, context: 'session', improve: false, offers: true },
   experimental: { bazaar: 'off' },
 };
 
@@ -405,7 +412,12 @@ export type ExperimentalConfigKey = (typeof EXPERIMENTAL_CONFIG_KEYS)[number];
  *  and automatic use are not among them: they change only through their own
  *  operations (`tenjin config prefer|only|block|unblock|reset|speed|
  *  replacement`), which validate what they couple. */
-export const ROUTER_CONFIG_KEYS = ['router.enabled', 'router.context', 'router.improve'] as const;
+export const ROUTER_CONFIG_KEYS = [
+  'router.enabled',
+  'router.context',
+  'router.improve',
+  'router.offers',
+] as const;
 export type RouterConfigKey = (typeof ROUTER_CONFIG_KEYS)[number];
 
 /** The personal router keys that only their own operations write. */
@@ -432,6 +444,7 @@ export const SETTING_SCOPES = {
   'router.nativeReplacementProviders': 'machine',
   'router.enabled': 'machine',
   'router.context': 'machine',
+  'router.offers': 'machine',
   maxAutoSpend: 'machine',
   sessionBudget: 'machine',
   allowlistCreators: 'machine',
@@ -500,6 +513,7 @@ export async function loadConfig(dir: string): Promise<Config> {
       enabled: raw.router?.enabled ?? CONFIG_DEFAULTS.router.enabled,
       context: raw.router?.context ?? CONFIG_DEFAULTS.router.context,
       improve: raw.router?.improve ?? CONFIG_DEFAULTS.router.improve,
+      offers: raw.router?.offers ?? CONFIG_DEFAULTS.router.offers,
     },
     experimental: {
       bazaar: raw.experimental?.bazaar ?? CONFIG_DEFAULTS.experimental.bazaar,

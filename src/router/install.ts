@@ -3,7 +3,12 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../package.json';
-import { persistRouterDefaults, persistRouterProject, type RouterLimits } from '../commands/config';
+import {
+  persistRouterDefaults,
+  persistRouterOffersOff,
+  persistRouterProject,
+  type RouterLimits,
+} from '../commands/config';
 import { askText, selectOne } from '../lib/clack';
 import { CliError } from '../lib/errors';
 import { parseUsdToAtomic, toMoney } from '../lib/money';
@@ -223,6 +228,12 @@ export interface RouterInstallArgs {
    * wallet that already holds money. Nothing else changes. See {@link namedFund}.
    */
   fundUsd?: string;
+  /**
+   * `--no-offers`: write `router.offers false`, so Tenjin offers nothing on its
+   * own and the `request` tool only answers calls the agent or a script makes.
+   * An install without it leaves a saved value alone, as `--refresh` does.
+   */
+  noOffers?: boolean;
 }
 
 export interface RouterInstallDeps extends WalletDeps, FundingDeps {
@@ -399,6 +410,11 @@ export async function runRouterInstall(
   const config = await loadRawConfig(ctx.dataDir); // Validate before any install writes; retired keys remain readable.
   const named = namedLimits(args);
   const fundUsd = namedFund(args);
+  if (args.noOffers === true && args.refresh === true) {
+    throw new CliError('USAGE', '--no-offers writes a setting, and --refresh writes none.', {
+      fix: 'Run `tenjin install --no-offers` without --refresh, or `tenjin config set router.offers false`.',
+    });
+  }
   const cwd = deps.cwd ?? process.cwd();
   // An explicit --project wins, including for a project rooted at home.
   const project =
@@ -483,6 +499,7 @@ export async function runRouterInstall(
   }
 
   const spend = await persistRouterDefaults(ctx.dataDir, args.refresh === true, limits, named.keys);
+  if (args.noOffers === true) await persistRouterOffersOff(ctx.dataDir);
   // Limits approved in this run were approved on today's routing terms, so
   // the first routing call does not tell them again (`terms-notice.ts`).
   if (args.refresh !== true && (answered || (canPrompt && unasked))) {

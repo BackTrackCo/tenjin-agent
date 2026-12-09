@@ -47,6 +47,11 @@ async function setEnabled(enabled: boolean): Promise<void> {
   await writeFile(join(repo, '.tenjin', 'config.json'), JSON.stringify({ router: { enabled } }));
 }
 
+/** `router.offers` is the global file's alone: `dir` is the data dir these hooks read. */
+async function setOffers(offers: boolean): Promise<void> {
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ router: { offers } }));
+}
+
 /** Every hook that reads the transcript: prompt, pre-call, shortfall and delegation. */
 async function fireAll(): Promise<number> {
   let calls = 0;
@@ -86,6 +91,19 @@ describe('a hook in a directory where the router is off', () => {
     await setEnabled(false);
     expect(await fireAll()).toBe(0);
     expect(opened.filter((path) => path === transcript)).toEqual([]);
+  });
+
+  // OFFERS OFF IS NOT OFF: Tenjin offers nothing on its own, so no hook asks
+  // the router or pays a decision, and none reads the turn either.
+  it('asks the router and opens the transcript on no hook when offers are off', async () => {
+    await setOffers(false);
+    expect(await fireAll()).toBe(0);
+    expect(opened.filter((path) => path === transcript)).toEqual([]);
+  });
+
+  it('keeps asking when offers are explicitly on', async () => {
+    await setOffers(true);
+    expect(await fireAll()).toBe(4);
   });
 
   // The control: the same events with the router on do open it, so the spy

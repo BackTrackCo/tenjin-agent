@@ -85,6 +85,7 @@ describe('runConfigList', () => {
     expect(d['router.enabled']).toEqual({ value: true, source: 'default' });
     expect(d['router.context']).toEqual({ value: 'session', source: 'default' });
     expect(d['router.improve']).toEqual({ value: false, source: 'default' });
+    expect(d['router.offers']).toEqual({ value: true, source: 'default' });
     expect(d['experimental.bazaar']).toEqual({ value: 'off', source: 'default' });
     // The plain listing: only what the user set, and on a fresh dir that is
     // nothing, so no key is listed at all.
@@ -99,14 +100,14 @@ describe('runConfigList', () => {
       'Every setting: tenjin config --all · How to change: tenjin config --help',
     ]);
     expect((data as { settings: { rules: unknown[] } }).settings.rules).toEqual([]);
-    // `--all`: 6 scalar keys + update.mode + 3 router.* + experimental.bazaar,
+    // `--all`: 6 scalar keys + update.mode + 4 router.* + experimental.bazaar,
     // then the settings readback after a blank line. allowlistCreators stays
     // in `data` only, and the JSON is the same either way.
     const all = await runConfigList(makeCtx(), { all: true });
     const lines = all.humanLines ?? [];
-    expect(lines.indexOf('')).toBe(11);
+    expect(lines.indexOf('')).toBe(12);
     expect(lines.join('\n')).not.toMatch(/allowlistCreators/);
-    expect(lines.slice(12)).toEqual([
+    expect(lines.slice(13)).toEqual([
       'Your settings (saved on this machine, not synced):',
       '  No custom rules: Tenjin uses its defaults.',
       "  Run Tenjin's picks automatically: off.",
@@ -600,6 +601,32 @@ describe('config set router.* at each scope', () => {
     );
     expect(local.code).toBe('USAGE');
     expect(existsSync(configFile())).toBe(false);
+  });
+});
+
+/**
+ * `router.offers` IS THIS MACHINE'S SWITCH FOR EVERYTHING TENJIN DOES ON ITS
+ * OWN. It lives in the global file only, so a repository cannot change it.
+ */
+describe('config set router.offers', () => {
+  it('writes the global file, reads back, says what stays, and refuses --project', async () => {
+    const off = await runConfigSet({ key: 'router.offers', value: 'false' }, makeCtx());
+    expect((await readRawFile()) as Record<string, unknown>).toMatchObject({
+      router: { offers: false },
+    });
+    expect((off.humanLines ?? []).join('\n')).toContain('tenjin config set router.offers true');
+    expect((await runConfigGet({ key: 'router.offers' }, makeCtx())).data).toMatchObject({
+      value: false,
+      source: 'file',
+    });
+    const project = await caught(() =>
+      runConfigSet({ key: 'router.offers', value: 'false', project: true }, makeCtx()),
+    );
+    expect(project.code).toBe('USAGE');
+    await runConfigSet({ key: 'router.offers', value: 'true' }, makeCtx());
+    expect((await runConfigGet({ key: 'router.offers' }, makeCtx())).data).toMatchObject({
+      value: true,
+    });
   });
 });
 

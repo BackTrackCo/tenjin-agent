@@ -48,6 +48,11 @@ import {
  * ONE PARSER. The global block is the one `loadRawConfig` already validated,
  * and a project file goes through `parseRouterLayer` from the same schema.
  *
+ * `offers` IS THE GLOBAL FILE'S ALONE TOO. False means Tenjin does nothing on its
+ * own: every hook returns before any packet is built or any route call is paid.
+ * Only the hooks read it. The `request` tool and `approve` ignore it, so a call
+ * the agent or a script makes keeps working.
+ *
  * `improve` IS THE GLOBAL FILE'S ALONE. It is the person's own consent for the
  * router to keep the masked text of the turns it sees, so no project layer is
  * read for it: a repository cannot opt anyone in, and turning it off is the
@@ -113,6 +118,9 @@ export interface RouterSettings extends PersonalSettings {
   context: RouterSetting<RouterContext>;
   /** "Help improve routing": the global file's, or the default, off. */
   improve: RouterSetting<boolean>;
+  /** `router.offers`: the global file's, or the default, on. False stops every
+   *  hook decision; the `request` tool is not asked about it. */
+  offers: RouterSetting<boolean>;
 }
 
 /**
@@ -202,6 +210,11 @@ export async function routerSettings(
       ? { value: global.improve, source: 'file', path: globalPath }
       : { value: CONFIG_DEFAULTS.router.improve, source: 'default' };
 
+  const offers: RouterSetting<boolean> =
+    global?.offers !== undefined
+      ? { value: global.offers, source: 'file', path: globalPath }
+      : { value: CONFIG_DEFAULTS.router.offers, source: 'default' };
+
   for (const { source, path, layer } of await projectLayers(input, deps)) {
     // Every layer is a floor: a value looser than the one so far is not read.
     if (layer.enabled !== undefined && (layer.enabled === false || enabled.value)) {
@@ -211,7 +224,7 @@ export async function routerSettings(
       context = { value: layer.context, source, path };
     }
   }
-  return { enabled, context, improve, ...personalSettings(global, input.dataDir) };
+  return { enabled, context, improve, offers, ...personalSettings(global, input.dataDir) };
 }
 
 const ROUTER_FILES = [PROJECT_ROUTER_FILE, LOCAL_ROUTER_FILE];

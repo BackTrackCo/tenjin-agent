@@ -600,6 +600,8 @@ export interface SettingsReadback {
   scopes: Record<string, SettingScope>;
   /** False while Tenjin is paused, here or by a project file. */
   enabled: boolean;
+  /** False while Tenjin offers nothing on its own (`router.offers`). */
+  offers: boolean;
   policy: { status: RouterSettings['policy']['status']; problem?: string };
   /** The hash every routing call sends now: shown, never authority. */
   settingsHash?: string;
@@ -683,7 +685,10 @@ export const POLICY_INVALID_TEXT =
   "Your Tenjin settings can't be read, so Tenjin won't route or run anything until they're fixed.";
 
 export function settingsReadback(
-  router: Pick<RouterSettings, 'enabled' | 'policy' | 'nativeReplacement' | 'wire' | 'accounts'>,
+  router: Pick<
+    RouterSettings,
+    'enabled' | 'offers' | 'policy' | 'nativeReplacement' | 'wire' | 'accounts'
+  >,
   identities: Identities | undefined,
   limits: LimitsReadback,
   support: ReplacementSupport,
@@ -697,6 +702,7 @@ export function settingsReadback(
     saved: SAVED_HERE,
     scopes: { ...SETTING_SCOPES },
     enabled: enabled.value,
+    offers: router.offers.value,
     policy: {
       status: policy.status,
       ...(policy.status === 'invalid' ? { problem: policy.problem } : {}),
@@ -716,6 +722,11 @@ export function settingsReadback(
         : 'on this machine';
     lines.push(
       `  Tenjin is paused ${where}, so none of these apply until it is on again (router.enabled).`,
+    );
+  }
+  if (enabled.value && !router.offers.value) {
+    lines.push(
+      '  Tenjin offers nothing on its own (router.offers). Calls your agent or a script makes still work: tenjin config set router.offers true',
     );
   }
   if (policy.status === 'invalid') {

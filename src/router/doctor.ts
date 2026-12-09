@@ -1299,6 +1299,16 @@ function routingCheck(router: RouterSettings | Error): RouterCheck {
           : `Remove router.enabled from ${file} to route here again.`,
     };
   }
+  if (!router.offers.value) {
+    return {
+      name,
+      status: 'warn',
+      required: false,
+      detail:
+        'router.offers is false, so Tenjin offers nothing on its own; calls you or your agent make still work',
+      fix: 'Run `tenjin config set router.offers true` to get offers again.',
+    };
+  }
   return { name, status: 'ok', required: false, detail: 'on' };
 }
 

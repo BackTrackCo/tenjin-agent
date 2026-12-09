@@ -111,7 +111,19 @@ async function onOrPaused(
   try {
     const router = await routerSettings({ cwd, dataDir: ctx.dataDir });
     const { enabled } = router;
-    if (enabled.value) return { enabled: true, paused: [], router };
+    if (enabled.value) {
+      return {
+        enabled: true,
+        router,
+        paused: router.offers.value
+          ? []
+          : [
+              '○ Tenjin offers nothing on its own',
+              '  Calls your agent or a script makes still work. To turn offers on again:',
+              '  tenjin config set router.offers true',
+            ],
+      };
+    }
     return {
       enabled: false,
       router,
@@ -437,11 +449,12 @@ export async function runRouterStatus(
   };
   const yellow = (text: string) => paint(ctx.io, 'yellow', text);
   const low = wallet?.atomic != null && lowBalance(wallet.atomic, settings.policy);
-  const head = !power.enabled
-    ? power.paused
-    : low
-      ? [yellow('! Tenjin is on, but your balance is low')]
-      : [`${paint(ctx.io, 'green', '●')} Tenjin is on`];
+  const head =
+    power.paused.length > 0
+      ? power.paused
+      : low
+        ? [yellow('! Tenjin is on, but your balance is low')]
+        : [`${paint(ctx.io, 'green', '●')} Tenjin is on`];
   const balance: Row[] =
     wallet === null
       ? []
