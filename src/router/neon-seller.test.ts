@@ -1120,6 +1120,106 @@ it('keeps a streamed call that no read can prove counted, keyed by its deposit a
   expect(await releaseUnchargedExposure(dir, batch.signed!.nonce)).not.toBeNull();
 });
 
+/**
+ * A seller whose record of the channel is ahead of this client's: it answers the first paid request,
+ * a deposit, with a corrective 402, as when a process ended before it recorded a deposit the seller
+ * took. The chain then shows the channel funded, so the SDK signs the retry as a voucher only.
+ */
+function correctiveSeller(retry: () => Response) {
+  const sent: string[] = [];
+  const state = { funded: false };
+  const { fetchImpl: quoting } = seller(undefined);
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const header = new Headers(input instanceof Request ? input.headers : init?.headers).get(
+      'payment-signature',
+    );
+    if (!header) return quoting(input, init);
+    const payload = decodePaymentSignatureHeader(header).payload as { type?: string };
+    sent.push(payload.type ?? '');
+    if (sent.length > 1) return retry();
+    state.funded = true;
+    return new Response('{}', {
+      status: 402,
+      headers: {
+        'payment-required': encodePaymentRequiredHeader({
+          x402Version: 2,
+          error: 'invalid_batch_settlement_evm_cumulative_amount_mismatch',
+          resource: { url: TERMS.url, description: '', mimeType: 'application/json' },
+          accepts: [
+            {
+              scheme: 'batch-settlement',
+              network: 'eip155:8453',
+              amount: '42521',
+              asset: USDC_ADDRESS,
+              payTo: PAYEE,
+              maxTimeoutSeconds: 330,
+              extra: {
+                name: 'USD Coin',
+                version: '2',
+                receiverAuthorizer: '0x3721824a31197dcDD2984cF43b92B6cc8A87c0Fb',
+                withdrawDelay: 900,
+              },
+            },
+          ],
+        }),
+      },
+    });
+  };
+  // The channel holds the deposit the seller took, and nothing of it is claimed.
+  const readContract = async (args: { functionName: string }): Promise<unknown> =>
+    args.functionName === 'authorizationState' ? false : state.funded ? [500_000n, 0n] : [0n, 0n];
+  return { fetchImpl, readContract, sent };
+}
+
+// Review finding: after a corrective 402, the SDK signed the retry as a voucher only, but the
+// refused deposit stayed the call's payment: the served reply waited for that dead authorization,
+// was counted under its nonce, and reconcile could release it while the seller held the voucher.
+it('treats a retry the SDK signed as a voucher only after a corrective 402 as a voucher-only call', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  const { fetchImpl, readContract, sent } = correctiveSeller(
+    () =>
+      new Response('data: [DONE]\n\n', {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      }),
+  );
+  const reads: string[] = [];
+  let clock = Date.now();
+  const { make } = await streamingBatch({
+    fetchImpl,
+    readContract: async (args: { functionName: string }) => {
+      reads.push(args.functionName);
+      return readContract(args);
+    },
+    now: () => clock,
+    wait: async (ms) => {
+      clock += ms;
+    },
+  });
+  const batch = make();
+  const answer = await batch.post('{}', new AbortController().signal, 1_000_000n, metered);
+  expect(sent).toEqual(['deposit', 'voucher']);
+  expect(batch.signed).toBeUndefined();
+  // Settled at its metered charge, with no read of the refused deposit's authorization.
+  expect(answer).toMatchObject({ status: 200, costAtomic: 7321n, signedSends: 2 });
+  expect(answer.deposit).toBeUndefined();
+  expect(reads).not.toContain('authorizationState');
+  expect(spentOf((await readSpendSummary(dir))!)).toBe(7321n);
+});
+
+it('names a voucher refusal that follows a corrective 402, and keeps it counted', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  const { fetchImpl, readContract } = correctiveSeller(
+    () => new Response('{"error":"refused"}', { status: 402 }),
+  );
+  const { make } = await streamingBatch({ fetchImpl, readContract, wait: async () => undefined });
+  const batch = make();
+  const answer = await batch.post('{}', new AbortController().signal, 1_000_000n, metered);
+  expect(batch.signed).toBeUndefined();
+  expect(answer).toMatchObject({ status: 402, voucherRefused: true });
+  expect(spentOf((await readSpendSummary(dir))!)).toBe(42_521n);
+});
+
 // Review finding: the seller's 402 is not proof. It keeps the signed voucher, which has no expiry,
 // and can claim it from what the channel holds, so the call stays counted at its ceiling.
 it('keeps a voucher the seller refused with a 402 counted at its ceiling', async () => {

@@ -536,8 +536,18 @@ export class BatchSeller {
             : {}),
         };
       const auth = inner.deposit?.authorization?.erc3009Authorization;
-      if (inner.type !== 'deposit' || !auth?.salt || !auth.validBefore || !inner.voucher?.channelId)
+      // A payload with no deposit pays from the channel alone. After a corrective 402 the SDK can
+      // sign the retry as a voucher only, so a deposit signed for the first try is not this
+      // call's payment any more: the call is then a voucher-only call.
+      if (
+        inner.type !== 'deposit' ||
+        !auth?.salt ||
+        !auth.validBefore ||
+        !inner.voucher?.channelId
+      ) {
+        this.signed = undefined;
         return;
+      }
       this.signed = {
         from: address,
         // The nonce `receiveWithAuthorization` consumes, as the scheme derives it.
