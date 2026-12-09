@@ -19,6 +19,7 @@ import {
   NEON_CLASSIFIER_EFFORT,
   NEON_MODEL_MAX_TOKENS,
   NEON_TURN_MAX_TOKENS,
+  NEON_WINDOW_MAX_TOKENS,
 } from './neon-chat';
 import {
   depositAdmitter,
@@ -116,9 +117,11 @@ const job = (
   expiresAt: Date.now() + 60_000,
 });
 
+// A turn at or under the window's limit, which carries its own deposit: one paid request. A turn
+// over it goes after a call that funds the channel (see 'a deposit before a long turn').
 const MESSAGES = {
   model: 'deepseek-flash',
-  max_tokens: 65_536,
+  max_tokens: 16_000,
   messages: [{ role: 'user', content: [{ type: 'text', text: 'Write it.' }] }],
 };
 
@@ -214,12 +217,12 @@ it('posts chat completions to the row, and records the real charge beside the ce
   const message = await neon.messages(sent, MESSAGES, signal());
   expect(message).toMatchObject({ stop_reason: 'end_turn', content: [{ text: 'Release notes.' }] });
   const [body, , room] = batch.post.mock.calls[0]!;
-  // The model and the seller are the job's saved terms, and the turn asks for the cap.
+  // The model and the seller are the job's saved terms, and the turn asks for what it asked.
   expect(JSON.parse(body)).toMatchObject({
     model: 'test/model',
     stream: true,
     reasoning_effort: 'low',
-    max_tokens: NEON_TURN_MAX_TOKENS,
+    max_tokens: MESSAGES.max_tokens,
   });
   expect(made[0]).toEqual(TERMS);
   // The room of a turn is the person's limit for one call ($1.00 by default), stepped down by the
@@ -598,27 +601,26 @@ it('refuses a call and a grant over a record or a journal it cannot read, and ke
   expect(await readFile(journal, 'utf8')).toBe(oversized);
 });
 
-// The dev probe tests a turn longer than the product asks for. Its own output limit is an option
-// of the transport that only the probe sets: the worker's turns keep the product limit.
-it('sends a turn over the product limit only from a transport built for the probe', async () => {
+// Live run 2026-12-09: a voucher-only turn of 39,000 tokens ran 451 s, past the seller's 330 s
+// window, and settled at its usage. So the product's own turn asks up to the model's limit: the
+// window holds only a turn that carries its own deposit.
+it('sends a product turn over the window as a voucher where the channel holds it', async () => {
   const { ctx, repo } = await fixture({ maxAutoSpend: '1000000' });
   const long = { ...MESSAGES, max_tokens: 27_000 };
-  const product = withBatch(ctx, async () => batchAnswer());
-  await product.transport.messages(job(repo), long, signal());
-  expect(JSON.parse(product.batch.post.mock.calls[0]![0]).max_tokens).toBe(NEON_TURN_MAX_TOKENS);
-  const probe = withBatch(
+  const product = withBatch(
     ctx,
     async () => batchAnswer({ depositedAtomic: 0n }),
     undefined,
     undefined,
     // A channel that already holds the turn: it goes as a voucher, with no funding call.
-    { probeMaxTokens: NEON_MODEL_MAX_TOKENS, unspent: async () => 1_000_000n },
+    { unspent: async () => 1_000_000n },
   );
-  const other = job(repo, '1000000', TERMS, '7a3e9c1d-4b5f-4e6a-8c7d-2f1e0b9a8c7d');
-  await probe.transport.messages(other, long, signal());
-  expect(JSON.parse(probe.batch.post.mock.calls[0]![0]).max_tokens).toBe(27_000);
+  await product.transport.messages(job(repo), long, signal());
+  expect(product.batch.post).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(product.batch.post.mock.calls[0]![0]).max_tokens).toBe(27_000);
+  expect(NEON_TURN_MAX_TOKENS).toBe(NEON_MODEL_MAX_TOKENS);
   // What the probe prints of the call: no deposit, so a voucher only.
-  expect(probe.transport.paidCalls).toMatchObject([{ n: 1, depositedAtomic: 0n }]);
+  expect(product.transport.paidCalls).toMatchObject([{ n: 1, depositedAtomic: 0n }]);
 });
 
 // Owner decision on the review (option b): the spend hold of a call lives as long as its stream.
@@ -1691,7 +1693,8 @@ describe('a deposit before a long turn', () => {
     });
   const open = (unspent: bigint[]) => {
     const left = [...unspent];
-    return { probeMaxTokens: NEON_MODEL_MAX_TOKENS, unspent: async () => left.shift() ?? 0n };
+    // The product's own transport: no option lifts its limit.
+    return { unspent: async () => left.shift() ?? 0n };
   };
 
   it('funds a fresh channel with a small call first, then sends the long turn as a voucher', async () => {
@@ -1776,7 +1779,7 @@ describe('a deposit before a long turn', () => {
       async () => answers.shift()!,
       undefined,
       undefined,
-      { probeMaxTokens: NEON_MODEL_MAX_TOKENS },
+      {},
     );
     // A short first turn funds the channel, and its record keeps the channel's config.
     await neon.messages(job(repo), { ...MESSAGES, max_tokens: 1_000 }, signal());
@@ -1821,9 +1824,9 @@ describe('a deposit before a long turn', () => {
       const sent = job(repo);
       await neon.messages(sent, LONG, signal());
       expect(batch.post).toHaveBeenCalledTimes(2);
-      expect(body(batch, 1).max_tokens).toBe(NEON_TURN_MAX_TOKENS);
+      expect(body(batch, 1).max_tokens).toBe(NEON_WINDOW_MAX_TOKENS);
       expect((await readNeonRecord(data, sent.id))!.notSent.join('\n')).toContain(
-        `at most ${NEON_TURN_MAX_TOKENS.toLocaleString('en-US')} tokens`,
+        `at most ${NEON_WINDOW_MAX_TOKENS.toLocaleString('en-US')} tokens`,
       );
     }
   });
@@ -1844,7 +1847,7 @@ describe('a deposit before a long turn', () => {
     );
     await neon.messages(job(repo), LONG, signal());
     expect(batch.post).toHaveBeenCalledTimes(2);
-    expect(body(batch, 1).max_tokens).toBe(NEON_TURN_MAX_TOKENS);
+    expect(body(batch, 1).max_tokens).toBe(NEON_WINDOW_MAX_TOKENS);
     // An abort during the small call ends the turn: the long turn is not sent.
     const abort = new AbortController();
     const stopped = withBatch(
@@ -1874,7 +1877,7 @@ describe('a deposit before a long turn', () => {
       open([0n, 399_303n]),
     );
     await neon.messages(job(repo), LONG, signal());
-    expect(body(batch, 1).max_tokens).toBeGreaterThan(NEON_TURN_MAX_TOKENS);
+    expect(body(batch, 1).max_tokens).toBeGreaterThan(NEON_WINDOW_MAX_TOKENS);
     expect(body(batch, 1).max_tokens).toBeLessThan(25_400);
   });
 });

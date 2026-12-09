@@ -17,31 +17,28 @@ import { tokenCostAtomic, type NeonTerms } from './neon-terms';
  */
 export const NEON_MODEL_MAX_TOKENS = 65_536;
 /**
- * A STOP-GAP LIMIT: THE LONGEST TURN THE SELLER'S PAYMENT WINDOW IS EXPECTED TO HOLD. A deposit
- * authorization is valid for the seller's `maxTimeoutSeconds` (331 s on 2026-12-08, 330 s on
- * 2026-12-09), and the seller settles a streamed reply only after it ends. One live turn wrote
- * 27,000 tokens in 344.7 s (78.3 tokens a second, its time to the first token included), ran
- * past the window, and the seller could not take its deposit. So a turn asks for what ends
- * inside the window at 70 tokens a second, below that measure, with 30 s of margin:
+ * THE LONGEST TURN THAT CARRIES ITS OWN DEPOSIT: what the seller's payment window is expected to
+ * hold. Only such a turn is held by it: a side request, and a long turn whose funding call did not
+ * show its deposit landed or whose channel still cannot hold it. A deposit authorization is valid
+ * for the seller's `maxTimeoutSeconds` (331 s on 2026-12-08, 330 s on 2026-12-09), and the seller
+ * settles a streamed reply only after it ends. One live turn wrote 27,000 tokens in 344.7 s (78.3
+ * tokens a second, its time to the first token included), ran past the window, and the seller
+ * could not take its deposit. So such a turn asks for what ends inside the window at 70 tokens a
+ * second, below that measure, with 30 s of margin:
  * (330 - 30) x 70 = 21,000. A token count only stands in for time: a turn that still runs past
  * the window is not passed on as paid (see `neonPaymentNotTaken`). The window is a constant
- * here because the output is sized before the seller's 402 names it. Only a turn that carries
- * a deposit is held by it: see {@link NEON_VOUCHER_MAX_TOKENS} for a turn paid from the channel.
+ * here because the output is sized before the seller's 402 names it.
  */
 export const NEON_WINDOW_MAX_TOKENS = 21_000;
 /**
- * THE OUTPUT ONE NEON TURN ASKS FOR: the model's limit, held inside the seller's deposit window.
- * It is then fitted to what the job's ceiling, the per-call limit and the daily budget leave (see
- * {@link fittingNeonTokens}), which is the only limit the person's money sets.
+ * THE OUTPUT ONE NEON TURN MAY ASK FOR: the model's own limit. It is then fitted to what the job's
+ * ceiling, the per-call limit or approval and the daily budget leave (see
+ * {@link fittingNeonTokens}), the only limit the person's money sets. A turn above
+ * {@link NEON_WINDOW_MAX_TOKENS} is paid from the channel by a voucher only, which the seller's
+ * window does not hold: live on 2026-12-09, a voucher-only turn of 39,000 tokens ran 451 s and was
+ * charged its usage, and one the seller's stream broke at 465 s was charged nothing.
  */
-export const NEON_TURN_MAX_TOKENS = Math.min(NEON_MODEL_MAX_TOKENS, NEON_WINDOW_MAX_TOKENS);
-/**
- * THE OUTPUT A TURN PAID BY A VOUCHER ONLY MAY ASK FOR. Only a turn that carries a deposit is held
- * by the seller's payment window: a voucher spends money already in the channel. It stays at the
- * window's limit until a live run proves a voucher-only stream longer than the window is paid
- * for; then it becomes the model's own limit.
- */
-export const NEON_VOUCHER_MAX_TOKENS = NEON_TURN_MAX_TOKENS;
+export const NEON_TURN_MAX_TOKENS = NEON_MODEL_MAX_TOKENS;
 /**
  * THE CALL THAT FUNDS A CHANNEL BEFORE A LONG TURN: a question with a one-word answer, so its reply
  * has content (a turn that spent all of 600 tokens on thought wrote nothing, and its deposit was
@@ -102,7 +99,8 @@ export const neonMinimumJobAtomic = (terms: Parameters<typeof neonPeakQuoteAtomi
 
 /**
  * THE LARGEST OUTPUT CAP, FROM `asked` DOWN, WHOSE ESTIMATED QUOTE FITS `room`, never above
- * `limit` ({@link NEON_TURN_MAX_TOKENS} except in the dev probe) and never below the floor. Null
+ * `limit` ({@link NEON_TURN_MAX_TOKENS}, or the window's for a turn that carries its own deposit)
+ * and never below the floor. Null
  * when even the floor does not fit: the call is not sent.
  */
 export function fittingNeonTokens(

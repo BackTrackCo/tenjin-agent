@@ -35,8 +35,10 @@ const REPLY = {
   choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Draft.' } }],
   usage: { prompt_tokens: 40, completion_tokens: 12 },
 };
+// A turn inside the seller's window, so each call is one paid request: a longer turn goes after a
+// call that funds the channel, which the transport's own tests cover.
 const MESSAGES = {
-  max_tokens: 65_536,
+  max_tokens: 16_000,
   messages: [{ role: 'user', content: [{ type: 'text', text: 'Write it.' }] }],
 };
 

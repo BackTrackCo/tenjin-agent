@@ -44,7 +44,7 @@ import {
   NEON_FUNDING_PROMPT,
   NEON_FUNDING_TOKENS,
   NEON_MODEL_MAX_TOKENS,
-  NEON_VOUCHER_MAX_TOKENS,
+  NEON_WINDOW_MAX_TOKENS,
   neonMeteredAtomic,
   neonPeakQuoteAtomic,
   NeonNoText,
@@ -487,14 +487,6 @@ export type NeonTransportOptions = {
   destination?: PinnedFetchOptions['destination'];
   pinnedTransport?: PinnedFetchOptions['transport'];
   now?: () => number;
-  /**
-   * THE DEV PROBE'S OWN LIMIT FOR A VOUCHER-ONLY TURN, in place of {@link NEON_VOUCHER_MAX_TOKENS}.
-   * Only `tenjin config neon-probe` sets it (behind `TENJIN_NEON_PROBE=1`), to test whether a
-   * longer voucher-only turn is paid for, through the product's own path: a long turn on a channel
-   * that cannot pay it is still funded by a small call first. A turn that carries a deposit keeps
-   * the window's limit, and the person's limits still step a turn down. The worker never sets it.
-   */
-  probeMaxTokens?: number;
   /** What the job's channel holds unspent (test seam). Production reads the channel's record. */
   unspent?: (terms: NeonTerms) => Promise<bigint>;
 };
@@ -806,26 +798,27 @@ export class NeonTransport {
     const bytes = Buffer.byteLength(probe);
     // A LONG TURN IS PAID FROM THE CHANNEL, NEVER BY ITS OWN DEPOSIT. The seller takes a deposit
     // only inside its payment window and settles a streamed reply only after it ends, so a turn
-    // that carries a deposit is held to the window's limit. A longer turn goes as a voucher only:
-    // as it is where the channel already holds its ceiling, and otherwise after a small call that
-    // carries the deposit and shows it landed. A turn at or under the window's limit carries its
-    // own deposit, as any call does, so a normal turn gets no extra call.
-    const voucherLimit = this.options.probeMaxTokens ?? NEON_VOUCHER_MAX_TOKENS;
-    let limit = plan.funding !== undefined ? NEON_MODEL_MAX_TOKENS : NEON_TURN_MAX_TOKENS;
+    // that carries a deposit is held to the window's limit. A longer turn goes as a voucher only,
+    // up to the model's own limit: at once where the channel already holds its ceiling, and
+    // otherwise after a small call that carries the deposit and shows it landed. That small call
+    // costs about 600 to 900 atomic units and 7 to 12 s in live runs, once for each channel that
+    // cannot pay the turn. A turn at or under the window's limit carries its own deposit, as any
+    // call does, so it gets no extra call.
+    let limit = plan.funding !== undefined ? NEON_MODEL_MAX_TOKENS : NEON_WINDOW_MAX_TOKENS;
     let fitRoom = room;
     if (!side && plan.funding === undefined && plan.afterFunding !== 'not_landed') {
-      const wide = fittingNeonTokens(priced, bytes, asked, room, voucherLimit);
-      if (wide !== null && wide > NEON_TURN_MAX_TOKENS) {
+      const wide = fittingNeonTokens(priced, bytes, asked, room, NEON_TURN_MAX_TOKENS);
+      if (wide !== null && wide > NEON_WINDOW_MAX_TOKENS) {
         const unspent = await this.unspent(terms).catch(() => 0n);
         const held = unspent < room ? unspent : room;
-        const fromChannel = fittingNeonTokens(priced, bytes, asked, held, voucherLimit);
+        const fromChannel = fittingNeonTokens(priced, bytes, asked, held, NEON_TURN_MAX_TOKENS);
         if (
           fromChannel !== null &&
-          fromChannel > NEON_TURN_MAX_TOKENS &&
+          fromChannel > NEON_WINDOW_MAX_TOKENS &&
           (fromChannel === wide || plan.afterFunding === 'landed')
         ) {
           // Its estimate fits what the channel holds, so no deposit can be asked of it.
-          limit = voucherLimit;
+          limit = NEON_TURN_MAX_TOKENS;
           fitRoom = held;
         } else if (plan.afterFunding === undefined) {
           // The deposit is sized to the long turn: its estimate, less what the channel holds.
@@ -858,7 +851,7 @@ export class NeonTransport {
     if (plan.afterFunding === 'not_landed')
       await this.note(
         job,
-        `call ${n}: the call sent to fund the channel did not show its deposit landed, so this turn asks for at most ${NEON_TURN_MAX_TOKENS.toLocaleString('en-US')} tokens and carries its own deposit.`,
+        `call ${n}: the call sent to fund the channel did not show its deposit landed, so this turn asks for at most ${NEON_WINDOW_MAX_TOKENS.toLocaleString('en-US')} tokens and carries its own deposit.`,
       ).catch(() => undefined);
     const started = this.now();
     // BEFORE ANY REQUEST: the call as the price rule sizes it, met against the allowlist. The

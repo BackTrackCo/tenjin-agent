@@ -193,10 +193,12 @@ it.each([
         neonTerms: TERMS,
         neonEffort: 'low',
         routingAuthorizedAtomic: '0',
-        maxOutputTokens: NEON_TURN_MAX_TOKENS,
+        // The worker's turns may ask for the model's own limit: only the person's limits bound it.
+        maxOutputTokens: 65_536,
       },
       capAtomic: '1000000',
     });
+    expect(NEON_TURN_MAX_TOKENS).toBe(65_536);
     expect(options.transport.origin).toBe('tenjin:neon');
     expect(await new ModelJobStore(dir).noOffers()).toEqual([]);
   },

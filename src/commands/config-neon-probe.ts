@@ -8,7 +8,7 @@ import type { CommandContext, CommandResult } from '../context';
 import { modelSettings } from '../router/model-settings';
 import type { ModelJob } from '../router/model-job';
 import { chainReader, latestBlockReader, type ChainRead } from '../router/routing-payer';
-import { NEON_MODEL_MAX_TOKENS, NEON_TURN_MAX_TOKENS } from '../router/neon-chat';
+import { NEON_TURN_MAX_TOKENS } from '../router/neon-chat';
 import { neonChannelOfJob } from '../router/neon-refund';
 import { lookupNeonTerms } from '../router/neon-terms';
 import { NeonTransport, readNeonRecord } from '../router/neon-transport';
@@ -28,11 +28,11 @@ export const NEON_PROBE_ENV = 'TENJIN_NEON_PROBE';
  * the seller charged it (the second then needs no corrective 402). Each call prints its deposit
  * read (`landed`, `expired` or `unknown`, and how long the read took) and its corrective 402.
  *
- * A body's `max_tokens` is sent up to the model's own limit, not the product's turn limit
- * ({@link NEON_TURN_MAX_TOKENS}): the probe tests whether a longer turn is paid for. The person's
- * limits still step it down. After each call it prints whether the call paid with a deposit or
- * with a voucher only, and the channel's balance and claimed total on chain, as information: the
- * seller may claim later.
+ * A body's `max_tokens` is sent through the product's own path, up to the turn limit
+ * ({@link NEON_TURN_MAX_TOKENS}): a long turn on a channel that cannot pay it goes after a small
+ * call that funds the channel, which is printed first. The person's limits still step it down.
+ * After each call it prints whether the call paid with a deposit or with a voucher only, and the
+ * channel's balance and claimed total on chain, as information: the seller may claim later.
  */
 export async function runNeonProbe(
   file: string | undefined,
@@ -50,7 +50,6 @@ export async function runNeonProbe(
     authorizer: resolveSpendAuthorizer(ctx, settings.policy),
     readContract: chainReader(settings.rpcUrl),
     readLatestBlock: latestBlockReader(settings.rpcUrl),
-    probeMaxTokens: NEON_MODEL_MAX_TOKENS,
   });
   const read = chainReader(settings.rpcUrl);
   const terms = await lookupNeonTerms({ ctx, baseUrl: settings.baseUrl });

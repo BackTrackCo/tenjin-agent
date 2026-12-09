@@ -1,7 +1,6 @@
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { sellerNotice, summary } from './config-neon-probe';
 
@@ -222,22 +221,4 @@ it("prints each call's deposit read, its time and its corrective 402", async () 
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-});
-
-// The probe's own output limit lifts the product's limit on a turn: only the probe may set it.
-it('sets the probe output limit only in the probe', async () => {
-  const src = fileURLToPath(new URL('..', import.meta.url));
-  const setters: string[] = [];
-  const walk = async (folder: string): Promise<void> => {
-    for (const entry of await readdir(folder, { withFileTypes: true })) {
-      const path = join(folder, entry.name);
-      if (entry.isDirectory()) await walk(path);
-      else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
-        if ((await readFile(path, 'utf8')).includes('probeMaxTokens'))
-          setters.push(relative(src, path).split('\\').join('/'));
-      }
-    }
-  };
-  await walk(src);
-  expect(setters.sort()).toEqual(['commands/config-neon-probe.ts', 'router/neon-transport.ts']);
 });

@@ -495,6 +495,7 @@ export class ModelHandoff {
           neonEffort: effort as NeonEffort,
           // No routing call was paid: the job starts with nothing spent.
           routingAuthorizedAtomic: '0',
+          // The model's own limit: the person's limits step each turn down to what they leave.
           maxOutputTokens: NEON_TURN_MAX_TOKENS,
           claudePermissionMode: session.claudePermissionMode,
           claudeWorkspace: worker.claudeWorkspace,
