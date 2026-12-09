@@ -1,4 +1,4 @@
-import type { ChainRead } from './routing-payer';
+import type { ChainRead, LatestBlockRead } from './routing-payer';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { x402Client } from '@x402/core/client';
@@ -327,6 +327,8 @@ export type BatchSellerOptions = {
   pinnedTransport?: PinnedFetchOptions['transport'];
   /** Chain reads for the scheme's channel checks. */
   readContract?: ChainRead;
+  /** The chain's latest block, whose time decides whether a deposit authorization expired. */
+  readLatestBlock?: LatestBlockRead;
   /** Test seams for the deposit read after a stream: the clock and the wait between reads. */
   now?: () => number;
   wait?: (ms: number) => Promise<void>;
@@ -337,11 +339,6 @@ const AUTHORIZATION_STATE = parseAbi([
 ]);
 /** How long a read waits for the seller to take a deposit after its stream ended. */
 const DEPOSIT_PROOF_MAX_MS = 30_000;
-/**
- * How long after a deposit authorization's `validBefore` a read must start before "unused" is
- * final: a transaction mined just before the expiry can reach the RPC a few blocks late.
- */
-const DEPOSIT_PROOF_GRACE_MS = 15_000;
 const DEPOSIT_PROOF_POLL_MS = 2_000;
 
 /**
@@ -717,9 +714,12 @@ export class BatchSeller {
   /**
    * WHETHER A STREAMED CALL'S DEPOSIT LANDED, by the token's own record of its authorization
    * (`authorizationState`), the read `tenjin payments reconcile` makes. It reads until the
-   * authorization is used, until a read that started after its expiry (and a grace for a late
-   * block) shows it unused, or until {@link DEPOSIT_PROOF_MAX_MS} has passed, whichever is first.
-   * A failed read is no answer: the call is then left to reconcile.
+   * authorization is used, until the chain's latest block is at or past the authorization's
+   * `validBefore` and the state at that block shows it unused (the token then refuses it for
+   * good), or until {@link DEPOSIT_PROOF_MAX_MS} has passed, whichever is first. Expiry is the
+   * chain's clock, as reconcile reads it, never this machine's: a clock that runs ahead must not
+   * withhold a reply the seller can still be paid for. A failed read is no answer: the call is
+   * then left to reconcile.
    */
   private async depositOutcome(signed: SignedDeposit): Promise<DepositOutcome> {
     const read = this.options.readContract;
@@ -727,24 +727,21 @@ export class BatchSeller {
     const now = this.options.now ?? Date.now;
     const wait =
       this.options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
-    const final = Number(signed.validBefore) * 1000 + DEPOSIT_PROOF_GRACE_MS;
-    const until = Math.min(
-      Math.max(now(), final) + DEPOSIT_PROOF_POLL_MS,
-      now() + DEPOSIT_PROOF_MAX_MS,
-    );
+    const until = now() + DEPOSIT_PROOF_MAX_MS;
+    const expiry = BigInt(signed.validBefore);
     for (;;) {
-      const at = now();
-      const used = await read(
-        {
-          address: signed.asset as Hex,
-          abi: AUTHORIZATION_STATE,
-          functionName: 'authorizationState',
-          args: [signed.from as Hex, signed.nonce as Hex],
-        },
-        5_000,
-      ).catch(() => undefined);
+      const block = await this.options.readLatestBlock?.(5_000).catch(() => undefined);
+      // The state at the block whose time was read: a node that lags then agrees with itself.
+      const args = {
+        address: signed.asset as Hex,
+        abi: AUTHORIZATION_STATE,
+        functionName: 'authorizationState',
+        args: [signed.from as Hex, signed.nonce as Hex],
+        ...(block ? { blockNumber: block.number } : {}),
+      };
+      const used = await read(args, 5_000).catch(() => undefined);
       if (used === true) return 'landed';
-      if (used === false && at >= final) return 'expired';
+      if (used === false && block !== undefined && block.timestamp >= expiry) return 'expired';
       if (now() >= until) return 'unknown';
       await wait(DEPOSIT_PROOF_POLL_MS);
     }

@@ -1076,8 +1076,11 @@ it('counts a streamed call whose deposit expired unused as not charged, and leav
   const { account, make } = await streamingBatch({
     fetchImpl,
     readContract: chain(async () => false),
-    // The stream ended after the authorization's window and the grace for a late block.
-    now: () => Date.now() + 400_000,
+    // The chain's latest block is past the authorization's window.
+    readLatestBlock: async () => ({
+      number: 2n,
+      timestamp: BigInt(Math.floor(Date.now() / 1000) + 400),
+    }),
   });
   const batch = make();
   const answer = await batch.post('{}', new AbortController().signal, 1_000_000n, metered);
@@ -1090,6 +1093,35 @@ it('counts a streamed call whose deposit expired unused as not charged, and leav
   });
   const channelId = (batch as unknown as { paid: { channelId: string } }).paid.channelId;
   expect((await records.get(channelId.toLowerCase()))?.chargedCumulativeAmount ?? '0').toBe('0');
+});
+
+// Review finding: expiry was decided by this machine's clock. A clock ahead of the chain withheld a
+// reply, as not charged, that the seller could still be paid for. Expiry is now the chain's clock.
+it('does not call a deposit expired while the chain clock is still inside its window', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  const { fetchImpl } = streamingSeller();
+  // This machine's clock runs 400 s ahead. The chain's latest block is inside the window.
+  let clock = Date.now() + 400_000;
+  const blocks: bigint[] = [];
+  const { make } = await streamingBatch({
+    fetchImpl,
+    readContract: async (args: { functionName: string; blockNumber?: bigint }) => {
+      if (args.functionName !== 'authorizationState') return [0n, 0n];
+      if (args.blockNumber !== undefined) blocks.push(args.blockNumber);
+      return false;
+    },
+    readLatestBlock: async () => ({ number: 7n, timestamp: BigInt(Math.floor(Date.now() / 1000)) }),
+    now: () => clock,
+    wait: async (ms) => {
+      clock += ms;
+    },
+  });
+  const answer = await make().post('{}', new AbortController().signal, 1_000_000n, metered);
+  expect(answer).toMatchObject({ status: 200, deposit: 'unknown' });
+  expect(answer.notCharged).toBeUndefined();
+  // The state is read at the block whose time was read.
+  expect(new Set(blocks)).toEqual(new Set([7n]));
+  expect(spentOf((await readSpendSummary(dir))!)).toBe(42_521n);
 });
 
 it('keeps a streamed call that no read can prove counted, keyed by its deposit authorization', async () => {

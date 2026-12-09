@@ -1,4 +1,4 @@
-import type { ChainRead } from './routing-payer';
+import type { ChainRead, LatestBlockRead } from './routing-payer';
 import { mkdir, stat } from 'node:fs/promises';
 import type { Hex } from 'viem';
 import { join } from 'node:path';
@@ -401,6 +401,8 @@ export type NeonTransportOptions = {
   authorizer: SpendAuthorizer;
   /** Chain reads the batch scheme's channel checks need. */
   readContract?: ChainRead;
+  /** The chain's latest block, whose time decides whether a deposit authorization expired. */
+  readLatestBlock?: LatestBlockRead;
   /** The batch-settlement payer for a seller's saved terms. A test replaces it. */
   batch?: (terms: NeonTerms, admit: (amountAtomic: bigint) => Promise<bigint | void>) => BatchLike;
   /** The lookup of the row a side request is priced by (production: the classifier's row). */
@@ -971,6 +973,7 @@ export class NeonTransport {
       ...(approval ? { approval } : {}),
       ...channel,
       ...(this.options.readContract ? { readContract: this.options.readContract } : {}),
+      ...(this.options.readLatestBlock ? { readLatestBlock: this.options.readLatestBlock } : {}),
       ...(this.options.fetchImpl ? { fetchImpl: this.options.fetchImpl } : {}),
       ...(this.options.destination ? { destination: this.options.destination } : {}),
       ...(this.options.pinnedTransport ? { pinnedTransport: this.options.pinnedTransport } : {}),

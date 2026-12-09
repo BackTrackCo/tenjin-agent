@@ -6,7 +6,7 @@ import { resolveSpendAuthorizer, resolveWalletProvider } from '../lib/wallet';
 import type { CommandContext, CommandResult } from '../context';
 import { modelSettings } from '../router/model-settings';
 import type { ModelJob } from '../router/model-job';
-import { chainReader } from '../router/routing-payer';
+import { chainReader, latestBlockReader } from '../router/routing-payer';
 import { NEON_TURN_MAX_TOKENS } from '../router/neon-chat';
 import { lookupNeonTerms } from '../router/neon-terms';
 import { NeonTransport, readNeonRecord } from '../router/neon-transport';
@@ -39,6 +39,7 @@ export async function runNeonProbe(
     provider,
     authorizer: resolveSpendAuthorizer(ctx, settings.policy),
     readContract: chainReader(settings.rpcUrl),
+    readLatestBlock: latestBlockReader(settings.rpcUrl),
   });
   const terms = await lookupNeonTerms({ ctx, baseUrl: settings.baseUrl });
   const abort = new AbortController();
