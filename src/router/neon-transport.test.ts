@@ -124,6 +124,7 @@ const batchAnswer = (
     ray: string;
     deposit: 'expired' | 'unknown';
     notCharged: true;
+    voucherRefused: true;
   }> = {},
 ) => ({
   status: 200,
@@ -1478,7 +1479,9 @@ it('delivers a streamed reply whose deposit no read proved, and leaves it to rec
   });
 });
 
-it('ends a call whose voucher the seller refused with a 402 as not charged', async () => {
+// Review finding: a refused voucher was released from the limits on the seller's 402, but the
+// seller keeps the signed voucher, which has no expiry, and can claim it from the channel.
+it('keeps a call whose voucher the seller refused with a 402 counted, and retires its channel', async () => {
   const { ctx, repo, data } = await fixture();
   const { transport: neon } = withBatch(
     ctx,
@@ -1486,7 +1489,7 @@ it('ends a call whose voucher the seller refused with a 402 as not charged', asy
       batchAnswer({
         status: 402,
         costAtomic: undefined,
-        notCharged: true,
+        voucherRefused: true,
         text: '{"error":"invalid_batch_settlement_evm_cumulative_exceeds_balance"}',
       }),
     { transmitted: true },
@@ -1494,10 +1497,15 @@ it('ends a call whose voucher the seller refused with a 402 as not charged', asy
   const sent = job(repo);
   const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
   expect((failed as ModelCallFailed).message).toBe(NEON_VOUCHER_REFUSED);
-  expect((failed as ModelCallFailed).detail).toMatchObject({ uncharged: true, status: 402 });
-  expect((await readNeonRecord(data, sent.id))!.calls[0]).toMatchObject({
-    settledAtomic: '0',
-    notCharged: true,
-  });
-  expect((await paidRows(data)).at(-1)).toMatchObject({ settlement: 'not_charged' });
+  expect((failed as ModelCallFailed).message).not.toMatch(/nothing was charged/i);
+  expect((failed as ModelCallFailed).detail).toEqual({ cause: 'failed', status: 402 });
+  const [call] = (await readNeonRecord(data, sent.id))!.calls;
+  expect(call).toMatchObject({ quotedAtomic: '40000', settledAtomic: null, settlement: 'unknown' });
+  expect(call!.notCharged).toBeUndefined();
+  const journal = await new NeonRefunds({
+    dataDir: data,
+    payer: () => ({ refund: async () => ({}) }),
+  }).entries();
+  expect(journal.length).toBeGreaterThan(0);
+  expect(journal.every((entry) => entry.retired)).toBe(true);
 });

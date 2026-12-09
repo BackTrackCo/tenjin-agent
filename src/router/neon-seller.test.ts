@@ -1120,7 +1120,9 @@ it('keeps a streamed call that no read can prove counted, keyed by its deposit a
   expect(await releaseUnchargedExposure(dir, batch.signed!.nonce)).not.toBeNull();
 });
 
-it('counts a voucher the seller refused with a 402 as not charged', async () => {
+// Review finding: the seller's 402 is not proof. It keeps the signed voucher, which has no expiry,
+// and can claim it from what the channel holds, so the call stays counted at its ceiling.
+it('keeps a voucher the seller refused with a 402 counted at its ceiling', async () => {
   dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
   const refusal = () =>
     new Response('{"error":"invalid_batch_settlement_evm_cumulative_exceeds_balance"}', {
@@ -1133,6 +1135,8 @@ it('counts a voucher the seller refused with a 402 as not charged', async () => 
   const second = make();
   const answer = await second.post('{}', new AbortController().signal, 1_000_000n, metered);
   expect(second.signed).toBeUndefined();
-  expect(answer).toMatchObject({ status: 402, notCharged: true });
-  expect(spentOf((await readSpendSummary(dir))!)).toBe(7321n);
+  expect(answer).toMatchObject({ status: 402, voucherRefused: true });
+  expect(answer.notCharged).toBeUndefined();
+  // The first call's metered charge, and the refused call at its ceiling.
+  expect(spentOf((await readSpendSummary(dir))!)).toBe(7321n + 42_521n);
 });

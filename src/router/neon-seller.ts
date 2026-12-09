@@ -280,11 +280,15 @@ export type BatchAnswer = {
   /** A streamed call that carried a deposit, where a chain read did not show that deposit land. */
   deposit?: Exclude<DepositOutcome, 'landed'>;
   /**
-   * Nothing was charged, and the person's limits count nothing for the call: the seller refused
-   * its voucher with a 402, or the chain shows its deposit expired unused, the only money the
-   * voucher could be claimed from.
+   * Nothing was charged, and the person's limits count nothing for the call: the chain shows its
+   * deposit expired unused, the only money the voucher could be claimed from.
    */
   notCharged?: true;
+  /**
+   * The seller answered a call that signed a voucher only with a 402, and served nothing. It
+   * still holds the voucher, which has no expiry, so the call stays counted at its ceiling.
+   */
+  voucherRefused?: true;
 };
 
 /** What the caller read from a streamed reply: the whole answer, and its charge where it knows it. */
@@ -641,14 +645,13 @@ export class BatchSeller {
     // deposit less the metered charges of two streamed calls. A mismatch shows on the channel's
     // next call as a corrective 402 (`corrected` on that call), and in its refund.
     const cost = named ?? (deposit === undefined || deposit === 'landed' ? metered : undefined);
-    // A 402 TO A PAID REQUEST WITH NO DEPOSIT: the seller refused the voucher and served nothing,
-    // and says it settles no charge on any non-2xx. The voucher can only ever be claimed from what
-    // the channel already holds, which the channel's refund returns and reads on chain, so it is
-    // not held against the person's limits.
+    // A 402 TO A PAID REQUEST WITH NO DEPOSIT: the seller refused the voucher and served nothing.
+    // Its status is not proof: the seller keeps the signed voucher, which has no expiry, and can
+    // claim it from what the channel holds. So the call stays counted at its ceiling, as any call
+    // whose payment left without a charge, until the spend window rolls.
     const refused = response.status === 402 && this.transmitted && !this.signed;
     // The deposit was the only money the voucher could be claimed from, and it expired unused.
-    const unused = deposit === 'expired' && this.signed?.onlyThroughDeposit === true;
-    const notCharged = refused || unused;
+    const notCharged = deposit === 'expired' && this.signed?.onlyThroughDeposit === true;
     // A seller's status is not proof that its signature holder cannot use what was signed: a
     // payment that was sent and not answered with a charge stays counted. Only a charge it names,
     // the usage of a stream that ended and is paid for, priced by its rule, or a proof that nothing
@@ -697,6 +700,7 @@ export class BatchSeller {
       signedSends,
       ...(deposit !== undefined && deposit !== 'landed' ? { deposit } : {}),
       ...(notCharged ? { notCharged: true as const } : {}),
+      ...(refused ? { voucherRefused: true as const } : {}),
     };
   }
 

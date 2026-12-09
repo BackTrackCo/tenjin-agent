@@ -100,8 +100,8 @@ const callSchema = z.object({
    */
   corrected: z.literal(true).optional(),
   /**
-   * Nothing was charged for the call, by proof: the seller refused its voucher with a 402, or
-   * the chain shows the deposit it needed expired unused. Its `settledAtomic` is 0.
+   * Nothing was charged for the call, by proof: the chain shows the deposit it needed expired
+   * unused. Its `settledAtomic` is 0.
    */
   notCharged: z.literal(true).optional(),
   /** When a call left uncertain can be proven unpaid (ms): its deposit authorization's expiry. */
@@ -124,9 +124,12 @@ const TIMEOUT_STATUSES = new Set([502, 504, 522, 524]);
  */
 export const NEON_PAYMENT_NOT_TAKEN =
   'The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so Tenjin did not pass it on. Its text is kept beside the job.';
-/** What the caller is told when the seller refused a call's voucher with a 402. */
+/**
+ * What the caller is told when the seller refused a call's voucher with a 402. The seller still
+ * holds the signed voucher, so the call stays counted.
+ */
 export const NEON_VOUCHER_REFUSED =
-  'The seller refused the payment for this call and served nothing, so nothing was charged. Tenjin does not use that payment channel again.';
+  "The seller refused the payment for this call and served nothing. The seller holds a signed voucher for it, so the call stays counted against the spend limits until the day's window rolls. Tenjin does not use that payment channel again.";
 
 /**
  * A NEON JOB'S RECORD, kept with the job's other records (`model-jobs/<id>.neon.json`) so a
@@ -790,39 +793,8 @@ export class NeonTransport {
         `call ${n}: the seller answered ${answer.status}${answer.ray ? ` (cf-ray ${answer.ray})` : ''}: ${said}`,
       );
     }
-    // THE SELLER REFUSED THE VOUCHER (a 402 to a paid request with no deposit): nothing was
-    // served or charged. The channel's local record did not match the seller, so the channel is
-    // retired and the next call signs on a new one.
-    if (answer.status === 402 && answer.notCharged) {
-      const ceiling = answer.ceilingAtomic ?? room;
-      await this.refunds.retire(terms, salt).catch(() => undefined);
-      await this.ledger(job, priced, n, ceiling, 'not_charged');
-      await this.record(
-        job,
-        {
-          n,
-          at: started,
-          inputTokens: 0,
-          cachedInputTokens: 0,
-          outputTokens: 0,
-          maxTokens,
-          quotedAtomic: ceiling.toString(),
-          settledAtomic: '0',
-          settlement: 'settled',
-          notCharged: true,
-          ok: false,
-          ms: this.now() - started,
-        },
-        carry,
-      );
-      throw new ModelCallFailed(NEON_VOUCHER_REFUSED, {
-        cause: 'failed',
-        status: 402,
-        uncharged: true,
-      });
-    }
-    if (answer.status < 200 || answer.status >= 300)
-      throw await this.failedCall(
+    if (answer.status < 200 || answer.status >= 300) {
+      const failed = await this.failedCall(
         job,
         n,
         started,
@@ -839,6 +811,13 @@ export class NeonTransport {
         // The edge's and the gateway's time limits: the seller answered, but the model did not.
         TIMEOUT_STATUSES.has(answer.status),
       );
+      // THE SELLER REFUSED THE VOUCHER (a 402 to a paid request with no deposit) and served
+      // nothing. It is kept as any call whose payment left without a charge: counted at its
+      // ceiling, its channel retired. Only what the caller is told names the refusal.
+      if (answer.voucherRefused && failed instanceof ModelCallFailed)
+        throw new ModelCallFailed(NEON_VOUCHER_REFUSED, { ...failed.detail, status: 402 });
+      throw failed;
+    }
     // The real charge where the seller said it; else the ceiling, which it may not exceed.
     const quoted = answer.costAtomic ?? answer.ceilingAtomic ?? 0n;
     this.lastRaw = answer.text;
