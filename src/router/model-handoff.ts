@@ -44,7 +44,6 @@ import {
   type NeonEffort,
 } from './neon-chat';
 import { neonJobLabel, neonTermsSchema, workerNameOf, type NeonTerms } from './neon-terms';
-import { NEON_CHANNEL_DEPOSIT_CAP_ATOMIC } from './neon-seller';
 import { neonFirstCallApproval, neonRevisionApproval } from './neon-approve';
 import { neonFirstCallNeedAtomic, neonJobRoom, neonNextCallNeedAtomic } from './neon-transport';
 import { neonLimits, neonShortfall } from './neon-room';
@@ -465,17 +464,12 @@ export class ModelHandoff {
     // draft and the row's price rule, and met against the per-call limit, the job's ceiling and
     // the day's budget by the one rule the transport also uses (neon-room.ts). Where a grant can
     // carry it, the answer is the quote and the `approve` call, and the queued job does not run
-    // before that yes; where none can (more than one channel deposit holds), it is refused.
+    // before that yes.
     const need = neonFirstCallNeedAtomic(terms, Buffer.byteLength(input.prompt));
-    const shortfall = neonShortfall(
-      need,
-      await neonLimits({ dataDir: this.options.dataDir }, NEON_CHANNEL_DEPOSIT_CAP_ATOMIC),
-      { jobLeftAtomic: settings.maxJobAtomic, approvedLeftAtomic: 0n },
-    );
-    if (shortfall && 'impossible' in shortfall)
-      return refuse(
-        'This draft is larger than one Neon call can carry (more than one channel deposit holds). Nothing was sent and nothing was charged. Send a shorter draft.',
-      );
+    const shortfall = neonShortfall(need, await neonLimits({ dataDir: this.options.dataDir }), {
+      jobLeftAtomic: settings.maxJobAtomic,
+      approvedLeftAtomic: 0n,
+    });
     const native = {
       prompt: input.prompt,
       ...(input.description !== undefined ? { description: input.description } : {}),
@@ -501,6 +495,7 @@ export class ModelHandoff {
           neonEffort: effort as NeonEffort,
           // No routing call was paid: the job starts with nothing spent.
           routingAuthorizedAtomic: '0',
+          // The model's own limit: the person's limits step each turn down to what they leave.
           maxOutputTokens: NEON_TURN_MAX_TOKENS,
           claudePermissionMode: session.claudePermissionMode,
           claudeWorkspace: worker.claudeWorkspace,
@@ -590,15 +585,7 @@ export class ModelHandoff {
       const needed =
         need > neonMinimumJobAtomic(terms.data) ? need : neonMinimumJobAtomic(terms.data);
       // The same rule as the transport's, over the job's budget and its unused approval alike.
-      const shortfall = neonShortfall(
-        needed,
-        await neonLimits({ dataDir }, NEON_CHANNEL_DEPOSIT_CAP_ATOMIC),
-        room,
-      );
-      if (shortfall && 'impossible' in shortfall)
-        return continuationRefusal(
-          'The next call is larger than one Neon call can carry (more than one channel deposit holds). Nothing was sent.',
-        );
+      const shortfall = neonShortfall(needed, await neonLimits({ dataDir }), room);
       if (shortfall)
         return neonRevisionApproval(
           dataDir,

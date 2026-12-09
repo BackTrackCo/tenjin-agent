@@ -15,6 +15,7 @@ import {
   NO_MODEL_REFUNDS,
   readModelRefundSummary,
   refundsElsewhereLines,
+  refundsWaitingLines,
 } from '../router/model-refund';
 import { FUND_COMMAND_LINE, LEGACY_ROUTING_QUOTE_ATOMIC } from '../router/fee';
 import { limitsLine } from '../router/spend-question';
@@ -137,6 +138,7 @@ export async function runBalance(
         ...(refunds.pendingElsewhere.length > 0
           ? { pendingElsewhere: refunds.pendingElsewhere }
           : {}),
+        ...(refunds.waiting.length > 0 ? { waiting: refunds.waiting } : {}),
       },
       routingSpent: spent,
       limits: limitsData(policy),
@@ -157,6 +159,7 @@ export async function runBalance(
         ? [`${label('Refunds')}${refunds.pending} subagent channel refunds pending`]
         : []),
       ...refundsElsewhereLines(refunds).map((line) => `${label('Refunds')}${line}`),
+      ...refundsWaitingLines(refunds).map((line) => `${label('Refunds')}${line}`),
       ...(refunds.refundedAtomic !== '0'
         ? [`${label('Refunded')}${dollars(BigInt(refunds.refundedAtomic))} from subagent channels`]
         : []),

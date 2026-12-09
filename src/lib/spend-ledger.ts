@@ -17,6 +17,7 @@ export const RESERVATION_TTL_MS = 600_000; // 10 min: a dangling reservation sel
 const ReservationSchema = z.object({
   id: z.string(),
   amountAtomic: z.string().regex(/^\d+$/),
+  /** When the reservation was made or last renewed: it expires RESERVATION_TTL_MS after. */
   atMs: z.number(),
   /** Optional so a ledger written by an older build still parses. */
   requestKey: z.string().optional(),
