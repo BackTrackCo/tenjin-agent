@@ -1475,13 +1475,11 @@ it('does not pass on a reply that outlasted the payment window, keeps its text, 
   const sent = job(repo);
   const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
   expect(failed).toBeInstanceOf(ModelCallFailed);
-  // The caller is told where the reply's text is kept, by its name in the Tenjin data folder.
-  expect((failed as ModelCallFailed).message).toBe(
-    neonPaymentNotTaken(`model-jobs/${sent.id}.neon-partial-1.txt`),
-  );
-  expect((failed as ModelCallFailed).message).toContain(
-    `Its text is kept in \`model-jobs/${sent.id}.neon-partial-1.txt\` in the Tenjin data folder.`,
-  );
+  // The caller is told the full path of the file that keeps the reply's text, as this machine
+  // names it: the parent can read it with no search for the data folder.
+  const path = join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`);
+  expect((failed as ModelCallFailed).message).toBe(neonPaymentNotTaken(path));
+  expect((failed as ModelCallFailed).message).toContain(`Its text is kept in \`${path}\`.`);
   expect((failed as ModelCallFailed).detail).toMatchObject({ code: 'payment_not_taken' });
   expect(await readFile(join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`), 'utf8')).toBe(
     'Release notes.',

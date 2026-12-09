@@ -1,4 +1,8 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { workerFailure } from './model-worker-diagnostics';
+import { neonPaymentNotTaken } from './neon-transport';
 import {
   ModelCallFailed,
   modelCallStop,
@@ -245,6 +249,23 @@ it("gives the parent a Neon call's own words when it ended on its payment, and o
     undefined,
   );
   expect(neonPaymentEnd(new Error('x'))).toBeUndefined();
+});
+
+// Review finding: the late-reply text named its file only as "the Tenjin data folder". It now
+// names the full path, which can be long: the handback and the failure record keep it whole.
+it('keeps the whole late-reply text with a long path, the same in the handback and the record', () => {
+  const path = join(tmpdir(), 'd'.repeat(900), 'model-jobs', 'job.neon-partial-1.txt');
+  const late = modelCallStop(
+    new ModelCallFailed(neonPaymentNotTaken(path), { cause: 'failed', code: 'payment_not_taken' }),
+  );
+  const ended = neonPaymentEnd(late)!;
+  expect(ended).toBe(neonPaymentNotTaken(path));
+  expect(ended).toContain(`Its text is kept in \`${path}\`.`);
+  const record = workerFailure('model_call_failed', late);
+  expect(record.errors.map((e) => e.message)).toContain(ended);
+  // Any other error keeps only the start of its message.
+  const other = workerFailure('x', new Error('e'.repeat(900)));
+  expect(other.errors[0]!.message).toHaveLength(300);
 });
 
 it("tells a timer's abort from another failure, also as a cause", () => {

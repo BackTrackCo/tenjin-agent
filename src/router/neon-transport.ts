@@ -136,10 +136,11 @@ export const neonPartialFile = (jobId: string, n: number) =>
 /**
  * WHAT THE CALLER IS TOLD when a streamed reply ended after the seller's payment window closed:
  * the seller served it and could not take the deposit that was to pay for it. The parent agent
- * reads it as the job's end, with the file that keeps the reply's text.
+ * reads it as the job's end, with the full path of the file that keeps the reply's text, as this
+ * machine names it at run time.
  */
-export const neonPaymentNotTaken = (file: string) =>
-  `The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so Tenjin did not pass it on. Its text is kept in \`${file}\` in the Tenjin data folder.`;
+export const neonPaymentNotTaken = (path: string) =>
+  `The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so Tenjin did not pass it on. Its text is kept in \`${path}\`.`;
 /**
  * What the caller is told when the seller refused a call's voucher with a 402. The seller still
  * holds the signed voucher, so the call stays counted. The parent agent reads it as the job's end.
@@ -882,16 +883,17 @@ export class NeonTransport {
     // not charged where the chain proves the deposit unused and nothing else could pay it.
     // Otherwise the voucher can still be claimed from money that was already in the channel, so
     // the call stays counted until the spend window rolls: its paid row carries no
-    // authorization, which reconcile would read as proof that nothing was charged.
+    // authorization, because reconcile reads an unused authorization as proof that nothing was
+    // charged.
     if (answer.deposit === 'expired') {
       const ceiling = answer.ceilingAtomic ?? room;
       const content = (reply as { choices?: { message?: { content?: unknown } }[] } | undefined)
         ?.choices?.[0]?.message?.content;
       const file = neonPartialFile(job.id, n);
-      await writePrivate(
-        join(dataDir, file),
-        typeof content === 'string' ? content : answer.text,
-      ).catch(() => undefined);
+      const path = join(dataDir, file);
+      await writePrivate(path, typeof content === 'string' ? content : answer.text).catch(
+        () => undefined,
+      );
       await this.refunds
         .retire(terms, salt, batch.signed ? Number(batch.signed.validBefore) * 1000 : undefined)
         .catch(() => undefined);
@@ -920,7 +922,9 @@ export class NeonTransport {
         job,
         `call ${n}: the reply ended after the payment window closed and was not passed on. Its text is in ${file}.`,
       ).catch(() => undefined);
-      throw new ModelCallFailed(neonPaymentNotTaken(file), {
+      // The note names the file inside the data folder, where the record itself is kept, so it
+      // stays inside the note limit whatever the path. The parent's text names the full path.
+      throw new ModelCallFailed(neonPaymentNotTaken(path), {
         cause: 'failed',
         code: 'payment_not_taken',
       });

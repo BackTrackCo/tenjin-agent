@@ -189,6 +189,11 @@ export function unsentCall(error: unknown): string | undefined {
   return `${why.slice(0, 300).replace(/[.]$/, '')}. Nothing was sent, nothing was charged and nothing is reserved.`;
 }
 
+/**
+ * The longest end text a Neon call's own words may give: its fixed text plus a file's full path,
+ * which the system bounds at 4,096. The failure record keeps the same text whole.
+ */
+export const NEON_PAYMENT_END_MAX = 5_000;
 /** The fixed codes of a Neon call that ended on its payment, whose own words the parent reads. */
 export const NEON_PAYMENT_END_CODES: ReadonlySet<string> = new Set([
   'payment_not_taken',
@@ -207,7 +212,7 @@ export function neonPaymentEnd(error: unknown): string | undefined {
   if (!(cause instanceof ModelCallFailed)) return undefined;
   const { code } = cause.detail;
   if (code === undefined || !NEON_PAYMENT_END_CODES.has(code)) return undefined;
-  return cause.message.slice(0, 500);
+  return cause.message.slice(0, NEON_PAYMENT_END_MAX);
 }
 
 /** Only bounded machine-readable diagnostics cross the worker boundary. */
