@@ -2008,6 +2008,40 @@ describe('a voucher-only stream that the seller ends with an error', () => {
     expect((await readNeonRecord(data, sent.id))!.calls[0]!.cut!.lastByteMs).toBeGreaterThan(0);
   });
 
+  // Review (vraspar): the same on the normal path, a turn of up to 21,000 tokens that carries its
+  // own deposit. Its paid row, its record and the job count the seller's ceiling, not the room.
+  it("counts a cut turn that carried its deposit at the seller's ceiling in its row, record and job", async () => {
+    const { ctx, repo, data } = await fixture();
+    const state = {
+      transmitted: false,
+      signed: undefined as typeof SIGNED | undefined,
+      ceilingAtomic: undefined as bigint | undefined,
+    };
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async (_body, _signal, _room, reader) => {
+        state.transmitted = true;
+        state.signed = SIGNED;
+        state.ceilingAtomic = 40_000n;
+        await reader!(streamed(frame({ choices: [{ index: 0, delta: { content: 'Half' } }] })));
+        return batchAnswer();
+      },
+      state,
+    );
+    const sent = job(repo);
+    await neon.messages(sent, MESSAGES, signal()).catch(() => undefined);
+    // The room the call was sent with was far larger than the seller's ceiling.
+    expect(batch.post.mock.calls[0]![2]).toBe(1_000_000n);
+    const rows = (await paidRows(data)) as Record<string, unknown>[];
+    expect(rows).toEqual([
+      expect.objectContaining({ amountAtomic: '40000', settlement: 'unknown' }),
+    ]);
+    expect(rows[0]!.authorization).toMatchObject({ nonce: SIGNED.nonce });
+    const record = (await readNeonRecord(data, sent.id))!;
+    expect(record.calls[0]).toMatchObject({ quotedAtomic: '40000' });
+    expect(record.spentAtomic).toBe('40000');
+  });
+
   it("still calls a seller's time limit a timeout", async () => {
     const { failed } = await cut(
       'event: error\ndata: {"error":{"code":"upstream_timeout","message":"timed out"}}\n\n',
@@ -2145,7 +2179,7 @@ describe('a voucher left unknown, after its channel is provably finished', () =>
         pendingAtomic: 0n,
         initiatedAt: 0,
         delayS: 900,
-        nowS: 0,
+        nowS: 1_800_000_000,
       }),
       initiate: async () => '0x',
       finalize: async () => '0x',
