@@ -33,6 +33,7 @@ import {
   ModelRefundJournal,
   hasModelRefundRecords,
   modelRefundRunLock,
+  NO_MODEL_REFUNDS,
   readModelRefundResult,
   readModelRefundSummary,
   refundsWaitingLines,
@@ -585,6 +586,26 @@ it('keeps what a waiting refund holds on chain for status, written once', async 
     },
   ]);
   expect(refundsWaitingLines(summary)[0]).toContain('up to $0.0007 is still in its channel');
+});
+
+// Wording change from vraspar's human review: for a refund that waits to be tried again, "Last
+// try: it waits to be tried again" said the same as the next sentence, so it is left out.
+it('says a refund that waits to be tried again once, and keeps the last try of any other', () => {
+  const waiting = (reason?: string) => ({
+    run: 'abcd1234',
+    held: { atomic: '700', usd: '0.0007' },
+    readAt: '2026-12-08T10:00:00.000Z',
+    ...(reason !== undefined ? { reason } : {}),
+  });
+  const lines = refundsWaitingLines({
+    ...NO_MODEL_REFUNDS,
+    waiting: [waiting('waiting to retry'), waiting('deposit not settled'), waiting()],
+  });
+  expect(lines).toEqual([
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Tenjin tries again while a session is open.',
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Last try: its deposit is not settled yet. Tenjin tries again while a session is open.',
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Tenjin tries again while a session is open.',
+  ]);
 });
 
 it("refunds an old shared channel whose stale record says nothing is left, on the chain's word", async () => {

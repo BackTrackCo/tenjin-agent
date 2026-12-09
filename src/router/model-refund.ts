@@ -323,13 +323,15 @@ export const NO_MODEL_REFUNDS: ModelRefundSummary = {
   waiting: [],
 };
 
-/** The notes a pass leaves, as a person reads them. */
+/**
+ * The notes a pass leaves, as a person reads them. `waiting to retry` has no words of its own:
+ * the line already says that Tenjin tries again.
+ */
 const WAIT_REASONS: Record<string, string> = {
   'no chain reads': 'no chain reads are set up',
   'another wallet': 'another wallet paid it',
   'another chain': 'the RPC answers for another chain',
   'deposit not settled': 'its deposit is not settled yet',
-  'waiting to retry': 'it waits to be tried again',
   'no refund receipt': 'the router gave no receipt',
 };
 
@@ -337,7 +339,7 @@ const WAIT_REASONS: Record<string, string> = {
 export function refundsWaitingLines(summary: ModelRefundSummary): string[] {
   return summary.waiting.map(({ run, held, readAt, reason }) => {
     const why =
-      reason === undefined
+      reason === undefined || reason === 'waiting to retry'
         ? ''
         : ` Last try: ${reason.startsWith('failed:') ? 'the refund could not be signed or sent' : (WAIT_REASONS[reason] ?? reason)}.`;
     return `subagent refund ${run} waiting: up to $${formatUsdDisplay(held.atomic)} is still in its channel (read ${readAt.slice(0, 10)}).${why} Tenjin tries again while a session is open.`;
