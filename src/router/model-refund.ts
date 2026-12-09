@@ -290,12 +290,13 @@ export async function readModelRefundSummary(dataDir: string, origin: string, wa
       continue;
     }
     if (candidate.state === 'pending') pending++;
-    if (candidate.state === 'pending' && candidate.held && candidate.held.atomic !== '0') {
+    const { held } = candidate;
+    if (candidate.state === 'pending' && held && held.atomic !== '0') {
       const note = await readNote(path);
       waiting.push({
         run: candidate.runId.slice(0, 8),
-        held: toMoney(candidate.held.atomic),
-        readAt: new Date(candidate.held.at).toISOString(),
+        held: toMoney(held.atomic),
+        readAt: new Date(held.at).toISOString(),
         ...(note !== undefined ? { reason: note } : {}),
       });
     }
