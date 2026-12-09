@@ -1085,6 +1085,7 @@ it('counts a streamed call whose deposit expired unused as not charged, and leav
   const batch = make();
   const answer = await batch.post('{}', new AbortController().signal, 1_000_000n, metered);
   expect(answer).toMatchObject({ status: 200, deposit: 'expired', notCharged: true });
+  expect(answer.depositRead).toEqual({ outcome: 'expired', ms: expect.any(Number) });
   expect(answer.costAtomic).toBeUndefined();
   expect(answer.metered).toBeUndefined();
   expect(spentOf((await readSpendSummary(dir))!)).toBe(0n);
@@ -1119,6 +1120,9 @@ it('does not call a deposit expired while the chain clock is still inside its wi
   const answer = await make().post('{}', new AbortController().signal, 1_000_000n, metered);
   expect(answer).toMatchObject({ status: 200, deposit: 'unknown' });
   expect(answer.notCharged).toBeUndefined();
+  // The read ran to its bound, and says how long it took.
+  expect(answer.depositRead?.outcome).toBe('unknown');
+  expect(answer.depositRead!.ms).toBeGreaterThanOrEqual(30_000);
   // The state is read at the block whose time was read.
   expect(new Set(blocks)).toEqual(new Set([7n]));
   expect(spentOf((await readSpendSummary(dir))!)).toBe(42_521n);

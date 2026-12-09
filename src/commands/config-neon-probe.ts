@@ -22,7 +22,8 @@ export const NEON_PROBE_ENV = 'TENJIN_NEON_PROBE';
  *
  * A file that holds a JSON array sends each body in turn, as calls of one job on one channel: a
  * long streamed call and then a short one show whether the first was recorded on the channel as
- * the seller charged it (the second then needs no corrective 402).
+ * the seller charged it (the second then needs no corrective 402). Each call prints its deposit
+ * read (`landed`, `expired` or `unknown`, and how long the read took) and its corrective 402.
  */
 export async function runNeonProbe(
   file: string | undefined,
@@ -113,6 +114,10 @@ export async function summary(
       message ? `stop ${stop}  usage ${JSON.stringify(message.usage)}` : `failed ${stop}`,
       `ceiling ${call?.quotedAtomic}  charged ${call?.settledAtomic}${call?.metered ? ' (metered)' : ''}  output ${call?.outputTokens}  reasoning ${call?.reasoningTokens ?? 0}  cached ${call?.cachedInputTokens}`,
       `ms ${call?.ms}  max_tokens ${call?.maxTokens}  corrective 402 ${call?.corrected ? 'yes' : 'no'}${call?.ray ? `  cf-ray ${call.ray}` : ''}`,
+      // The deposit read a streamed call with a deposit makes after its reply; none for a voucher.
+      call?.depositRead
+        ? `deposit ${call.depositRead.outcome}  deposit read ${call.depositRead.ms} ms`
+        : 'deposit none read (a voucher-only call, or the seller named the charge)',
       ...(notice ? [`seller notice ${notice}`] : []),
       ...(message ? [`text ${JSON.stringify(message.content).slice(0, 400)}`] : []),
     ],

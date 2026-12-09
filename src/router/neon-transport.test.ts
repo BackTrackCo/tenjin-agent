@@ -124,6 +124,7 @@ const batchAnswer = (
     metered: true;
     ray: string;
     deposit: 'expired' | 'unknown';
+    depositRead: { outcome: 'landed' | 'expired' | 'unknown'; ms: number };
     notCharged: true;
     voucherRefused: true;
   }> = {},
@@ -1500,7 +1501,12 @@ it('delivers a streamed reply whose deposit no read proved, and leaves it to rec
   const { ctx, repo, data } = await fixture();
   const { transport: neon } = withBatch(
     ctx,
-    async () => batchAnswer({ costAtomic: undefined, deposit: 'unknown' }),
+    async () =>
+      batchAnswer({
+        costAtomic: undefined,
+        deposit: 'unknown',
+        depositRead: { outcome: 'unknown', ms: 30_012 },
+      }),
     { transmitted: true, signed: SIGNED },
   );
   const sent = job(repo);
@@ -1511,6 +1517,8 @@ it('delivers a streamed reply whose deposit no read proved, and leaves it to rec
     settledAtomic: null,
     settlement: 'unknown',
     resolvesAt: 1_900_000_000_000,
+    // What the probe prints for the deposit read.
+    depositRead: { outcome: 'unknown', ms: 30_012 },
   });
   // Reconcile finds the authorization on the row and asks the token about it.
   expect((await paidRows(data)).at(-1)).toMatchObject({

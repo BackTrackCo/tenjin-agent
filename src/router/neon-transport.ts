@@ -100,6 +100,17 @@ const callSchema = z.object({
    */
   corrected: z.literal(true).optional(),
   /**
+   * The chain read of a streamed call's deposit after its reply ended: whether the token shows
+   * the deposit used (`landed`), unused after the chain passed its expiry (`expired`), or neither
+   * within the read's bound (`unknown`), and how long the read took (ms).
+   */
+  depositRead: z
+    .object({
+      outcome: z.enum(['landed', 'expired', 'unknown']),
+      ms: z.number().nonnegative(),
+    })
+    .optional(),
+  /**
    * Nothing was charged for the call, by proof: the chain shows the deposit it needed expired
    * unused. Its `settledAtomic` is 0.
    */
@@ -879,6 +890,8 @@ export class NeonTransport {
           settledAtomic: answer.notCharged ? '0' : null,
           settlement: answer.notCharged ? 'settled' : 'unknown',
           ...(answer.notCharged ? { notCharged: true as const } : {}),
+          ...(answer.signedSends > 1 ? { corrected: true as const } : {}),
+          ...(answer.depositRead ? { depositRead: answer.depositRead } : {}),
           ok: false,
           ms: this.now() - started,
         },
@@ -926,6 +939,7 @@ export class NeonTransport {
       ...(answer.metered ? { metered: true as const } : {}),
       ...(answer.ray ? { ray: answer.ray.slice(0, 100) } : {}),
       ...(answer.signedSends > 1 ? { corrected: true as const } : {}),
+      ...(answer.depositRead ? { depositRead: answer.depositRead } : {}),
       ...(pending ? { resolvesAt: Number(pending.validBefore) * 1000 } : {}),
       ok: true,
       ms: this.now() - started,

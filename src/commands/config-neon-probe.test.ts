@@ -58,3 +58,74 @@ it('prints the same summary for a failed call as for a reply, with the seller no
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+// For the live record a review asked for: each call's deposit read and its corrective 402.
+it("prints each call's deposit read, its time and its corrective 402", async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'probe-'));
+  try {
+    await mkdir(join(dir, 'model-jobs'));
+    const id = '6f2f8f0e-2b64-4b4f-9a39-6d3b2f1c0a12';
+    const call = (n: number, extra: Record<string, unknown>) => ({
+      n,
+      at: 1,
+      inputTokens: 20,
+      cachedInputTokens: 0,
+      outputTokens: 10,
+      maxTokens: 600,
+      quotedAtomic: '9600',
+      settledAtomic: '200',
+      settlement: 'settled',
+      metered: true,
+      ok: true,
+      ms: 3000,
+      ...extra,
+    });
+    const write = (calls: unknown[]) =>
+      writeFile(
+        join(dir, 'model-jobs', `${id}.neon.json`),
+        JSON.stringify({
+          version: 1,
+          jobId: id,
+          taskClass: 'writing',
+          startedAt: 1,
+          wallMs: 0,
+          spentAtomic: '200',
+          settledAtomic: '200',
+          signatures: {},
+          calls,
+        }),
+      );
+    await write([call(1, { depositRead: { outcome: 'landed', ms: 2310 } })]);
+    const first = (
+      (
+        await summary(
+          'Gemini 4 Neon',
+          id,
+          dir,
+          { stop_reason: 'end_turn', content: [] },
+          undefined,
+          '',
+        )
+      ).humanLines ?? []
+    ).join('\n');
+    expect(first).toContain('corrective 402 no');
+    expect(first).toContain('deposit landed  deposit read 2310 ms');
+    await write([call(1, {}), call(2, { corrected: true })]);
+    const second = (
+      (
+        await summary(
+          'Gemini 4 Neon',
+          id,
+          dir,
+          { stop_reason: 'end_turn', content: [] },
+          undefined,
+          '',
+        )
+      ).humanLines ?? []
+    ).join('\n');
+    expect(second).toContain('corrective 402 yes');
+    expect(second).toContain('deposit none read');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

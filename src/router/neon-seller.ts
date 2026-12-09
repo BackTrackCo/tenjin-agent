@@ -279,6 +279,8 @@ export type BatchAnswer = {
   signedSends: number;
   /** A streamed call that carried a deposit, where a chain read did not show that deposit land. */
   deposit?: Exclude<DepositOutcome, 'landed'>;
+  /** The chain read of a streamed call's deposit, where one was made: its outcome and its time. */
+  depositRead?: { outcome: DepositOutcome; ms: number };
   /**
    * Nothing was charged, and the person's limits count nothing for the call: the chain shows its
    * deposit expired unused, the only money the voucher could be claimed from.
@@ -641,9 +643,14 @@ export class BatchSeller {
     // stream only after it ends, and the deposit authorization is valid only for the seller's
     // `maxTimeoutSeconds`: a live turn that ran past that window was served, and the seller could
     // not take the deposit. So the token is asked whether the authorization was used.
+    const readStarted = (this.options.now ?? Date.now)();
     const deposit =
       streamed && metered !== undefined && named === undefined && this.signed
         ? await this.depositOutcome(this.signed)
+        : undefined;
+    const depositRead =
+      deposit !== undefined
+        ? { outcome: deposit, ms: Math.max(0, (this.options.now ?? Date.now)() - readStarted) }
         : undefined;
     // A VOUCHER-ONLY STREAM (no deposit on this call) is settled at its metered charge. The proof
     // is the seller's rule, not a read: a streamed reply names no charge, and the seller claims a
@@ -706,6 +713,7 @@ export class BatchSeller {
       ...(ray !== undefined ? { ray } : {}),
       signedSends,
       ...(deposit !== undefined && deposit !== 'landed' ? { deposit } : {}),
+      ...(depositRead !== undefined ? { depositRead } : {}),
       ...(notCharged ? { notCharged: true as const } : {}),
       ...(refused ? { voucherRefused: true as const } : {}),
     };
