@@ -192,6 +192,33 @@ it("prints each call's deposit read, its time and its corrective 402", async () 
       'funded first by call 1: max_tokens 1500  charged 697  deposit of 660000  deposit landed  deposit read 4445 ms  signed sends 1',
     );
     expect(funded).toContain('paid by a voucher only (no deposit)  signed sends 1');
+    // A stream the seller cut: how much text it kept, and when its last byte came, so a run shows
+    // whether it stopped early and idled, or ran to the error.
+    await write([
+      call(1, {
+        ok: false,
+        settlement: 'unknown',
+        settledAtomic: null,
+        ms: 465_438,
+        cut: { end: 'error', partialBytes: 159_943, lastByteMs: 465_100 },
+      }),
+    ]);
+    const cutLines = (
+      (
+        await summary(
+          'Gemini 4 Neon',
+          id,
+          dir,
+          undefined,
+          new Error('The seller ended the reply stream early: upstream_error'),
+          '',
+        )
+      ).humanLines ?? []
+    ).join('\n');
+    expect(cutLines).toContain('failed The seller ended the reply stream early: upstream_error');
+    expect(cutLines).toContain(
+      'stream cut (error): 159943 bytes of text kept, last byte at 465100 ms of 465438 ms',
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

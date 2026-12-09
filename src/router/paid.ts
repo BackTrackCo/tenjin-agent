@@ -79,6 +79,12 @@ export interface PaidRecord {
   /** The offer id of a job on the user's own account: its one row, kept from
    *  when its billing call may have billed and finished in place. */
   job?: string;
+  /**
+   * A Neon voucher whose charge is not known: the key its spend is counted under, its channel and
+   * the most it lets the seller claim of that channel in total. No authorization can prove it
+   * unused; the channel's provable end resolves it ({@link resolveVoucherRow}).
+   */
+  voucher?: { key: string; channelId: string; maxClaimableAtomic: string };
   /** `unknown`: a call on the user's own account that may have billed it,
    *  with no result to show it did: still running, failed after the
    *  account's job started, or answered with the account's own error. Usage
@@ -161,6 +167,32 @@ export async function updatePaidRecord(
     });
   } catch {
     // The record is the user's convenience; the lookup already happened.
+  }
+}
+
+/**
+ * A NEON VOUCHER'S ROW, RESOLVED NOT CHARGED once its channel's end proves it: found by the key
+ * its spend was counted under, only while it is still unknown, under the lock reconcile rewrites
+ * with. Never throws.
+ */
+export async function resolveVoucherRow(dataDir: string, key: string): Promise<void> {
+  try {
+    const path = paidLedgerPath(dataDir);
+    await withFileLock(`${path}.lock`, async () => {
+      const current = parseLedger(await readFile(path, 'utf8').catch(() => ''));
+      const stamp = new Date().toISOString();
+      let found = false;
+      const lines = current.map(({ line, record }) => {
+        if (record?.settlement !== 'unknown' || record.voucher?.key !== key) return line;
+        found = true;
+        return JSON.stringify({ ...record, settlement: 'not_charged', reconciledAt: stamp });
+      });
+      if (found) {
+        await writeFileAtomic(path, lines.map((line) => `${line}\n`).join(''), { mode: 0o600 });
+      }
+    });
+  } catch {
+    // The row is the user's convenience; the ledger and the job record carry the count.
   }
 }
 

@@ -198,11 +198,13 @@ export const NEON_PAYMENT_END_MAX = 5_000;
 export const NEON_PAYMENT_END_CODES: ReadonlySet<string> = new Set([
   'payment_not_taken',
   'voucher_refused',
+  'stream_cut',
 ]);
 
 /**
  * WHAT A STOPPED WORKER'S PARENT READS WHEN ITS LAST NEON CALL ENDED ON ITS PAYMENT: the reply
- * ended after the seller's payment window, or the seller refused the voucher. The end text of
+ * ended after the seller's payment window, the seller refused the voucher, or the seller's reply
+ * stream ended early after the payment left (its own cause, and where its text is kept). The end text of
  * `model_call_failed` ("returned no result; that call stays reserved") is not true of either:
  * the first reply arrived and can be proven not charged, and the second stays counted, not
  * reserved. The call's own words say what happened. Undefined for any other stop.

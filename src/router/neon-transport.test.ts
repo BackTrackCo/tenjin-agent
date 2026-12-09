@@ -8,6 +8,8 @@ import type { CommandContext } from '../context';
 import { ModelJobStore, type ModelJob } from './model-job';
 import {
   ModelCallFailed,
+  ModelWorkerStopped,
+  neonPaymentEnd,
   retryableModelCall,
   withModelRetry,
   workerEndText,
@@ -30,6 +32,7 @@ import {
   readNeonRecord,
   NEON_VOUCHER_REFUSED,
   neonPaymentNotTaken,
+  resolveNeonVoucherCalls,
 } from './neon-transport';
 import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
 import { readSpendSummary, spentOf } from '../lib/spend-ledger';
@@ -38,14 +41,16 @@ import {
   channelDeposit,
   ChannelDepositRefused,
   channelDirectory,
+  neonVoucherKey,
   PayeeMismatch,
   unspentInChannel,
 } from './neon-seller';
 import { NeonRefunds } from './neon-refund';
+import { runRefund } from '../commands/refund';
 import { MAX_CHANNEL_DEPOSIT_ATOMIC } from './fee';
 import { channelConfigOf } from './neon-withdraw';
 import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
-import { reconcilePayments } from './paid';
+import { appendPaidRecord, reconcilePayments } from './paid';
 import type { StreamRead } from './neon-seller';
 import type { NeonTerms } from './neon-terms';
 
@@ -156,7 +161,12 @@ function withBatch(
     read?: (response: Response) => Promise<StreamRead>,
     fund?: bigint,
   ) => Promise<ReturnType<typeof batchAnswer>>,
-  state: { transmitted: boolean; signed?: Record<string, unknown> } = { transmitted: false },
+  state: {
+    transmitted: boolean;
+    signed?: Record<string, unknown>;
+    ceilingAtomic?: bigint;
+    voucher?: { channelId: string; maxClaimableAtomic: bigint };
+  } = { transmitted: false },
   refund: () => Promise<unknown> = async () => ({ success: true, transaction: '0xrefund' }),
   options: Partial<NeonTransportOptions> = {},
 ) {
@@ -170,6 +180,12 @@ function withBatch(
     },
     get signed() {
       return state.signed;
+    },
+    get ceilingAtomic() {
+      return state.ceilingAtomic;
+    },
+    get voucher() {
+      return state.voucher;
     },
   };
   return {
@@ -1899,4 +1915,261 @@ it('opens a new channel for the next turn after an empty first turn whose deposi
   }[];
   expect(channels.map((entry) => entry.retired === true)).toEqual([true, false]);
   expect(channels[1]!.salt).not.toBe(channels[0]!.salt);
+});
+
+// Live run 2026-12-09: a voucher-only turn of 39,000 tokens streamed for 465 s, and then the
+// seller's stream carried `upstream_error: upstream stream failed part-way through`. The voucher
+// was signed for the seller's own ceiling, but the call was recorded and counted in the job at
+// the call's room (the per-call limit less the first call's charge), its end said that time ran
+// out, and no paid row named it.
+describe('a voucher-only stream that the seller ends with an error', () => {
+  const VOUCHER = {
+    channelId: `0x${'c'.repeat(64)}`,
+    maxClaimableAtomic: 428_100n + 616_949n,
+  };
+  const cut = async (frameText: string) => {
+    const { ctx, repo, data } = await fixture();
+    const state = {
+      transmitted: false,
+      ceilingAtomic: undefined as bigint | undefined,
+      voucher: undefined as typeof VOUCHER | undefined,
+    };
+    let now = 1_000_000;
+    const { transport: neon } = withBatch(
+      ctx,
+      async (_body, _signal, _room, reader) => {
+        state.transmitted = true;
+        state.ceilingAtomic = 616_949n;
+        state.voucher = VOUCHER;
+        await reader!(
+          streamed(
+            frame({ choices: [{ index: 0, delta: { content: 'Letters 1 to 59' } }] }),
+            frameText,
+          ),
+        );
+        return batchAnswer();
+      },
+      state,
+      undefined,
+      { now: () => (now += 1_000) },
+    );
+    const sent = job(repo);
+    const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
+    return { failed, data, sent };
+  };
+  const UPSTREAM =
+    'event: error\ndata: {"error":{"code":"upstream_error","message":"upstream stream failed part-way through; output is incomplete"}}\n\n';
+
+  it("records and counts the call at the seller's ceiling, never at the room", async () => {
+    const { data, sent } = await cut(UPSTREAM);
+    const record = (await readNeonRecord(data, sent.id))!;
+    expect(record.calls[0]).toMatchObject({ quotedAtomic: '616949', settlement: 'unknown' });
+    expect(record.spentAtomic).toBe('616949');
+  });
+
+  it('tells the parent the seller ended the stream, and where its text is, not that time ran out', async () => {
+    const { failed, data, sent } = await cut(UPSTREAM);
+    expect((failed as ModelCallFailed).detail).toMatchObject({
+      cause: 'failed',
+      code: 'stream_cut',
+    });
+    const end = neonPaymentEnd(
+      new ModelWorkerStopped({ kind: 'failed' } as never, { cause: failed }),
+    )!;
+    expect(end).toContain('upstream stream failed part-way through');
+    expect(end).not.toMatch(/ran out of time/);
+    expect(end).toContain(join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`));
+    expect(end).toMatch(/stays counted/);
+  });
+
+  it('keeps a paid row for the voucher, by the key its spend is counted under', async () => {
+    const { data, sent } = await cut(UPSTREAM);
+    const rows = (await paidRows(data)) as Record<string, unknown>[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      amountAtomic: '616949',
+      settlement: 'unknown',
+      voucher: { key: neonVoucherKey(VOUCHER), channelId: VOUCHER.channelId },
+    });
+    expect(rows[0]!.authorization).toBeUndefined();
+    expect((await readNeonRecord(data, sent.id))!.calls[0]!.voucher).toEqual({
+      channelId: VOUCHER.channelId,
+      maxClaimableAtomic: '1045049',
+      key: neonVoucherKey(VOUCHER),
+    });
+  });
+
+  it('records how much text the cut stream kept and when its last byte came', async () => {
+    const { data, sent } = await cut(UPSTREAM);
+    expect((await readNeonRecord(data, sent.id))!.calls[0]!.cut).toMatchObject({
+      end: 'error',
+      partialBytes: Buffer.byteLength('Letters 1 to 59'),
+    });
+    expect((await readNeonRecord(data, sent.id))!.calls[0]!.cut!.lastByteMs).toBeGreaterThan(0);
+  });
+
+  it("still calls a seller's time limit a timeout", async () => {
+    const { failed } = await cut(
+      'event: error\ndata: {"error":{"code":"upstream_timeout","message":"timed out"}}\n\n',
+    );
+    expect((failed as ModelCallFailed).detail).toMatchObject({
+      cause: 'timeout',
+      code: 'stream_cut',
+    });
+  });
+});
+
+// After a refund that returned a retired channel's whole remainder, the chain's claimed total is
+// all the seller can ever take from it. A call whose voucher began at a charged total the seller
+// did not pass charged nothing: its count is given back, in the job, the ledger and its row.
+describe('a voucher left unknown, after its channel is provably finished', () => {
+  const CHANNEL = `0x${'c'.repeat(64)}`;
+  const voucher = { channelId: CHANNEL, maxClaimableAtomic: 428_100n + 616_949n };
+  const setUp = async () => {
+    const { data, ctx } = await fixture();
+    const id = '7a3e9c1d-4b5f-4e6a-8c7d-2f1e0b9a8c71';
+    const key = neonVoucherKey(voucher);
+    const record = {
+      ...freshNeonRecord(id, 1),
+      spentAtomic: '617520',
+      settledAtomic: '571',
+      calls: [
+        {
+          n: 1,
+          at: 1,
+          inputTokens: 41,
+          cachedInputTokens: 0,
+          outputTokens: 28,
+          maxTokens: 1_500,
+          quotedAtomic: '23681',
+          settledAtomic: '571',
+          settlement: 'settled',
+          ok: true,
+          ms: 6_944,
+        },
+        {
+          n: 2,
+          at: 2,
+          inputTokens: 0,
+          cachedInputTokens: 0,
+          outputTokens: 0,
+          maxTokens: 39_000,
+          quotedAtomic: '616949',
+          settledAtomic: null,
+          settlement: 'unknown',
+          ok: false,
+          ms: 465_438,
+          voucher: { channelId: CHANNEL, maxClaimableAtomic: '1045049', key },
+        },
+      ],
+    };
+    await mkdir(join(data, 'model-jobs'), { recursive: true });
+    await writeFile(join(data, 'model-jobs', `${id}.neon.json`), JSON.stringify(record));
+    const authorizer = createLocalSpendAuthorizer({
+      dir: data,
+      policy: { maxAutoSpendAtomic: 1_000_000n, sessionBudgetAtomic: null, allowlistCreators: [] },
+    });
+    await authorizer.commit(undefined, 571n);
+    await authorizer.commit(undefined, 616_949n, { nonce: key });
+    await appendPaidRecord(data, {
+      version: 1,
+      ts: new Date(0).toISOString(),
+      capabilityId: 'neon-worker',
+      provider: 'seller.example',
+      url: 'https://seller.example/chat',
+      sent: 'neon worker job call 2',
+      amountAtomic: '616949',
+      settlement: 'unknown',
+      savedFiles: [],
+      voucher: { key, channelId: CHANNEL, maxClaimableAtomic: '1045049' },
+    });
+    return { data, id, ctx };
+  };
+
+  it('gives the count back where the seller claimed nothing past where the voucher began', async () => {
+    const { data, id } = await setUp();
+    expect(spentOf((await readSpendSummary(data))!)).toBe(617_520n);
+    expect(
+      await resolveNeonVoucherCalls(data, {
+        channelId: CHANNEL,
+        claimedAtomic: 428_100n,
+        jobIds: [id],
+      }),
+    ).toBe(true);
+    const record = (await readNeonRecord(data, id))!;
+    expect(record.calls[1]).toMatchObject({
+      settlement: 'settled',
+      settledAtomic: '0',
+      notCharged: true,
+    });
+    expect(record.spentAtomic).toBe('571');
+    expect(spentOf((await readSpendSummary(data))!)).toBe(571n);
+    expect((await paidRows(data))[0]).toMatchObject({ settlement: 'not_charged' });
+    // A second pass finds nothing left to do, and gives nothing back twice.
+    expect(
+      await resolveNeonVoucherCalls(data, {
+        channelId: CHANNEL,
+        claimedAtomic: 428_100n,
+        jobIds: [id],
+      }),
+    ).toBe(true);
+    expect(spentOf((await readSpendSummary(data))!)).toBe(571n);
+    expect((await readNeonRecord(data, id))!.spentAtomic).toBe('571');
+  });
+
+  it('is run by `tenjin refund` once the chain shows the retired channel finished', async () => {
+    const { data, id, ctx } = await setUp();
+    const refunds = new NeonRefunds({ dataDir: data, payer: () => ({ refund: async () => ({}) }) });
+    const { salt } = await refunds.open(id, TERMS);
+    await refunds.saveChannel(TERMS, salt, {
+      payer: '0x00000000000000000000000000000000000000c1',
+      receiverAuthorizer: '0x3721824a31197dcDD2984cF43b92B6cc8A87c0Fb',
+      withdrawDelay: 900,
+    });
+    await refunds.retire(TERMS, salt);
+    // The job's end refunded it: the journal says so, as the live run left it.
+    const journal = join(data, 'neon-channels.json');
+    const kept = JSON.parse(await readFile(journal, 'utf8')) as { channels: { state: string }[] };
+    await writeFile(
+      journal,
+      JSON.stringify({
+        ...kept,
+        channels: kept.channels.map((c) => ({ ...c, state: 'refunded' })),
+      }),
+    );
+    const chain = {
+      channel: async () => ({
+        id: CHANNEL,
+        balanceAtomic: 428_100n,
+        claimedAtomic: 428_100n,
+        pendingAtomic: 0n,
+        initiatedAt: 0,
+        delayS: 900,
+        nowS: 0,
+      }),
+      initiate: async () => '0x',
+      finalize: async () => '0x',
+    };
+    await runRefund(ctx, { chain: chain as never });
+    expect((await readNeonRecord(data, id))!.calls[1]).toMatchObject({ notCharged: true });
+    expect(spentOf((await readSpendSummary(data))!)).toBe(571n);
+  });
+
+  it('leaves the call counted where the seller claimed past where its voucher began', async () => {
+    const { data, id } = await setUp();
+    await resolveNeonVoucherCalls(data, {
+      channelId: CHANNEL,
+      claimedAtomic: 500_000n,
+      jobIds: [id],
+    });
+    expect((await readNeonRecord(data, id))!.calls[1]).toMatchObject({ settlement: 'unknown' });
+    expect(spentOf((await readSpendSummary(data))!)).toBe(617_520n);
+    // Another channel's proof changes nothing here.
+    await resolveNeonVoucherCalls(data, {
+      channelId: `0x${'d'.repeat(64)}`,
+      claimedAtomic: 0n,
+      jobIds: [id],
+    });
+    expect((await readNeonRecord(data, id))!.calls[1]).toMatchObject({ settlement: 'unknown' });
+  });
 });

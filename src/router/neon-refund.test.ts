@@ -477,3 +477,55 @@ it('ends the job-end refund when its signal aborts, even if the payer ignores it
   });
   expect((await again.retry())[0]).toMatchObject({ state: 'refunded', refundedAtomic: '700' });
 });
+
+// Live run 2026-12-09: a voucher-only call ended with a seller stream error and stayed unknown,
+// though the refund later returned the channel's whole remainder. Once a retired channel's
+// balance equals what the seller claimed, no voucher of it can be claimed for more, so the calls
+// its jobs left unknown can be resolved. Only on that proof, and the entry stays where the
+// resolution could not be written.
+it('hands a provably finished channel to the resolver before it forgets it, and keeps it where that fails', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-refund-'));
+  const asked: { channelId: string; claimedAtomic: bigint; jobIds: string[] }[] = [];
+  let resolves = false;
+  const refunds = new NeonRefunds({
+    dataDir: dir,
+    payer: () => ({ refund: async () => ({}) }),
+    resolve: async (finished) => {
+      asked.push(finished);
+      return resolves;
+    },
+  });
+  const seen = { balance: 1_070_423n, claimed: 428_100n };
+  const chain = {
+    channel: async () => ({
+      id: `0x${'c'.repeat(64)}`,
+      balanceAtomic: seen.balance,
+      claimedAtomic: seen.claimed,
+      pendingAtomic: 0n,
+      initiatedAt: 0,
+      delayS: 900,
+      nowS: 0,
+    }),
+    initiate: async () => '0x',
+    finalize: async () => '0x',
+  };
+  const { salt } = await refunds.open('job-long', TERMS);
+  await refunds.saveChannel(TERMS, salt, {
+    payer: '0x00000000000000000000000000000000000000c1',
+    receiverAuthorizer: '0x3721824a31197dcDD2984cF43b92B6cc8A87c0Fb',
+    withdrawDelay: 900,
+  });
+  await refunds.retire(TERMS, salt);
+  // Money still in the channel: nothing is proven, so nothing is asked.
+  expect(await refunds.prune(chain as never)).toBe(0);
+  expect(asked).toEqual([]);
+  // The refund returned the remainder: the balance is what was claimed.
+  seen.balance = 428_100n;
+  expect(await refunds.prune(chain as never)).toBe(0);
+  expect(asked).toEqual([
+    { channelId: `0x${'c'.repeat(64)}`, claimedAtomic: 428_100n, jobIds: ['job-long'] },
+  ]);
+  resolves = true;
+  expect(await refunds.prune(chain as never)).toBe(1);
+  expect(asked).toHaveLength(2);
+});

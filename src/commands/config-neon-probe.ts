@@ -84,11 +84,16 @@ export async function runNeonProbe(
       failure = error;
     }
     const chain = await channelOnChain(ctx.dataDir, job.id, read);
+    // How each call of this body paid, by its number: a call that failed after it was paid has
+    // no entry, so the funding call before it is never printed as its payment.
+    const last = (await readNeonRecord(ctx.dataDir, job.id))?.calls.at(-1)?.n;
+    const own = transport.paidCalls.find((paid) => paid.n === last);
+    const before = transport.paidCalls.find((paid) => paid.n !== last);
     results.push(
       await summary(terms.label, job.id, ctx.dataDir, message, failure, transport.lastRaw, {
-        ...(transport.paidCalls.length > 0 ? { paid: transport.paidCalls.at(-1)! } : {}),
+        ...(own ? { paid: own } : {}),
         // A long turn on a channel that could not pay it went after a call that funded it.
-        ...(transport.paidCalls.length > 1 ? { funding: transport.paidCalls[0]! } : {}),
+        ...(before ? { funding: before } : {}),
         chain,
       }),
     );
@@ -206,6 +211,13 @@ export async function summary(
       message ? `stop ${stop}  usage ${JSON.stringify(message.usage)}` : `failed ${stop}`,
       `ceiling ${call?.quotedAtomic}  charged ${call?.settledAtomic}${call?.metered ? ' (metered)' : ''}  output ${call?.outputTokens}  reasoning ${call?.reasoningTokens ?? 0}  cached ${call?.cachedInputTokens}`,
       `ms ${call?.ms}  max_tokens ${call?.maxTokens}  corrective 402 ${call?.corrected ? 'yes' : 'no'}${call?.ray ? `  cf-ray ${call.ray}` : ''}`,
+      // A stream that did not complete: how much text it kept, and when its last byte came, so a
+      // run shows whether it stopped early and idled, or ran to its error. Its cause is the stop.
+      ...(call?.cut
+        ? [
+            `stream cut (${call.cut.end}): ${call.cut.partialBytes} bytes of text kept, ${call.cut.lastByteMs !== undefined ? `last byte at ${call.cut.lastByteMs} ms` : 'no byte came'} of ${call.ms} ms`,
+          ]
+        : []),
       // The deposit read a streamed call with a deposit makes after its reply; none for a voucher.
       call?.depositRead
         ? `deposit ${call.depositRead.outcome}  deposit read ${call.depositRead.ms} ms`

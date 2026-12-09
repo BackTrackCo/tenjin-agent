@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodePaymentSignatureHeader, encodePaymentRequiredHeader } from '@x402/core/http';
@@ -7,6 +7,7 @@ import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { USDC_ADDRESS } from '../lib/usdc';
 import { readSpendSummary, spentOf } from '../lib/spend-ledger';
+import { spendLedgerPath } from '../lib/paths';
 import {
   createLocalSpendAuthorizer,
   releaseUnchargedExposure,
@@ -16,6 +17,7 @@ import {
   BatchSeller,
   ChannelDepositRefused,
   channelDirectory,
+  neonVoucherKey,
   PayeeMismatch,
   type SellerTerms,
   VoucherSpend,
@@ -1376,4 +1378,32 @@ it('puts $0.25 in a fresh channel, and what a funding call names for the long tu
     const answer = await make().post('{}', new AbortController().signal, 1_000_000n, metered, fund);
     expect(answer.depositedAtomic).toBe(deposited);
   }
+});
+
+// Live run 2026-12-09: a voucher-only turn failed with a seller stream error after 465 s, and its
+// record showed the call's room. The voucher the SDK signs is the channel's charged total plus the
+// seller's own ceiling for this request, never the room; its spend is counted under a key a final
+// refund can release, since no deposit authorization can prove it unused.
+it("signs a voucher-only call for the charged total plus the seller's ceiling, and keys its spend", async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  const { fetchImpl } = streamingSeller();
+  const { make } = await streamingBatch({ fetchImpl, readContract: chain(async () => true) });
+  await make().post('{}', new AbortController().signal, 1_000_000n, metered);
+  const second = make();
+  await expect(
+    second.post('{}', new AbortController().signal, 1_000_000n, async () => {
+      throw new Error('upstream stream failed part-way through');
+    }),
+  ).rejects.toThrow('part-way');
+  expect(second.signed).toBeUndefined();
+  expect(second.ceilingAtomic).toBe(42_521n);
+  expect(second.voucher?.maxClaimableAtomic).toBe(7_321n + 42_521n);
+  expect(second.voucher?.channelId).toMatch(/^0x[0-9a-f]{64}$/);
+  const ledger = JSON.parse(await readFile(spendLedgerPath(dir), 'utf8')) as {
+    exposures: { nonce: string; amountAtomic: string }[];
+  };
+  expect(ledger.exposures).toEqual([
+    expect.objectContaining({ nonce: neonVoucherKey(second.voucher!), amountAtomic: '42521' }),
+  ]);
+  expect(spentOf((await readSpendSummary(dir))!)).toBe(7_321n + 42_521n);
 });

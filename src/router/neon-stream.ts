@@ -39,7 +39,9 @@ const END_TEXT: Record<NeonStreamEnd, string> = {
   idle: 'sent nothing for too long',
   too_large: 'grew past its size limit',
 };
-const TIMEOUT_WORDS = /time[d ]?out|timed out|deadline|upstream/i;
+// A broken stream of the model behind the seller (`upstream_error: upstream stream failed
+// part-way through`) is not time: only words of time are.
+const TIMEOUT_WORDS = /time[d ]?out|timed out|deadline/i;
 
 /** The most bytes of frames one reply may carry: a full turn is a few megabytes of them. */
 export const NEON_STREAM_MAX_BYTES = 64 * 1024 * 1024;

@@ -126,6 +126,13 @@ it('throws an error frame as a cut that keeps the text received, and tells a tim
     body('event: error\ndata: {"error":{"code":"content_filter"}}\n\n'),
   ).catch((error: unknown) => error);
   expect(other).toMatchObject({ end: 'error', timedOut: false });
+  // Live 2026-12-09: the model's own stream broke after 465 s of output. That is not time.
+  const broke = await readChatStream(
+    body(
+      'event: error\ndata: {"error":{"code":"upstream_error","message":"upstream stream failed part-way through; output is incomplete"}}\n\n',
+    ),
+  ).catch((error: unknown) => error);
+  expect(broke).toMatchObject({ end: 'error', timedOut: false });
 });
 
 it('treats a close before [DONE] and with no finish reason as lost, and one after it as complete', async () => {

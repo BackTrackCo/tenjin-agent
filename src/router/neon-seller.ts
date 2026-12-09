@@ -200,6 +200,15 @@ export function unspentInChannel(ctx: {
 }
 
 /**
+ * THE KEY A VOUCHER-ONLY CALL'S SPEND IS COUNTED UNDER, where its charge is not known. No deposit
+ * authorization can prove such a voucher unused, so `tenjin payments reconcile` never releases
+ * it. The channel's own end can: once a retired channel's balance is what the seller claimed, a
+ * voucher that began at a charged total the seller did not pass was charged nothing.
+ */
+export const neonVoucherKey = (voucher: { channelId: string; maxClaimableAtomic: bigint }) =>
+  `neon-voucher:${voucher.channelId.toLowerCase()}:${voucher.maxClaimableAtomic}`;
+
+/**
  * HOW MUCH A DEPOSIT PUTS INTO THE CHANNEL: $0.25 at a time, as the routing channel tops up
  * ({@link MAX_CHANNEL_DEPOSIT_ATOMIC}), and more only where one turn needs more: the call's own
  * ceiling less what the channel holds, or the long turn a funding call pays for. It is never
@@ -408,6 +417,13 @@ export class BatchSeller {
   transmitted = false;
   /** The deposit authorization the call signed, where it signed one. */
   signed?: SignedDeposit;
+  /** The seller's ceiling for this request, from its 402: what the voucher adds to the channel. */
+  ceilingAtomic?: bigint;
+  /**
+   * The voucher the call signed: its channel, and the most it lets the seller claim of that
+   * channel in total (the SDK signs the charged total so far plus the seller's ceiling).
+   */
+  voucher?: { channelId: string; maxClaimableAtomic: bigint };
   /** The channel and the deposit of the last payment signed, to record a streamed call's charge. */
   private paid?: { channelId: string; depositAmount?: string };
   /**
@@ -568,6 +584,7 @@ export class BatchSeller {
         );
         if (fit[0]) {
           ceiling = BigInt(fit[0].amount);
+          this.ceilingAtomic = ceiling;
           const extra = fit[0].extra as
             { receiverAuthorizer?: unknown; withdrawDelay?: unknown } | undefined;
           if (typeof extra?.receiverAuthorizer === 'string')
@@ -595,12 +612,17 @@ export class BatchSeller {
     client.onAfterPaymentCreation(async (ctx) => {
       const inner = ctx.paymentPayload.payload as {
         type?: string;
-        voucher?: { channelId?: string };
+        voucher?: { channelId?: string; maxClaimableAmount?: string };
         deposit?: {
           amount?: string;
           authorization?: { erc3009Authorization?: { validBefore?: string; salt?: string } };
         };
       };
+      if (inner.voucher?.channelId && /^\d{1,40}$/.test(inner.voucher.maxClaimableAmount ?? ''))
+        this.voucher = {
+          channelId: inner.voucher.channelId.toLowerCase(),
+          maxClaimableAtomic: BigInt(inner.voucher.maxClaimableAmount!),
+        };
       if (inner.voucher?.channelId)
         this.paid = {
           channelId: inner.voucher.channelId,
@@ -829,9 +851,14 @@ export class BatchSeller {
     }
   }
 
-  /** The nonce a chain read can prove unused, where the deposit is what makes the voucher claimable. */
+  /**
+   * The key a call whose charge is not known is counted under: the deposit authorization's nonce,
+   * which a chain read can prove unused, where the deposit is what makes the voucher claimable;
+   * else the voucher's own key, which the channel's provable end can release.
+   */
   private proofNonce(): string | undefined {
-    return this.signed?.onlyThroughDeposit ? this.signed.nonce : undefined;
+    if (this.signed?.onlyThroughDeposit) return this.signed.nonce;
+    return this.voucher ? neonVoucherKey(this.voucher) : undefined;
   }
 
   /**

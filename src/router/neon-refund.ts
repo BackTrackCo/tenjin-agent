@@ -215,6 +215,16 @@ export type NeonRefundsOptions = {
    * throws, the job counts as live: the refund waits, and `tenjin refund` still returns it.
    */
   live?: (jobId: string) => Promise<boolean>;
+  /**
+   * Resolves what the jobs of a provably finished channel left unknown, before its entry is
+   * forgotten (`resolveNeonVoucherCalls`). False where something could not be written: the entry
+   * then stays, and the next pass tries again.
+   */
+  resolve?: (finished: {
+    channelId: string;
+    claimedAtomic: bigint;
+    jobIds: string[];
+  }) => Promise<boolean>;
   now?: () => number;
 };
 
@@ -500,8 +510,21 @@ export class NeonRefunds {
       if (!chain || (entry.holdUntil ?? 0) > this.now() || (await this.inUse(entry))) continue;
       try {
         const seen = await chain.channel(entry.terms, entry.channel);
-        if (seen.balanceAtomic === seen.claimedAtomic && seen.pendingAtomic === 0n)
-          finished.set(entry.key, entry);
+        if (seen.balanceAtomic !== seen.claimedAtomic || seen.pendingAtomic !== 0n) continue;
+        // THE PROOF, BEFORE IT IS FORGOTTEN: the seller can never claim more of this channel than
+        // it has, so a voucher of it that began at that total was charged nothing.
+        if (
+          this.options.resolve &&
+          !(await this.options
+            .resolve({
+              channelId: seen.id,
+              claimedAtomic: seen.claimedAtomic,
+              jobIds: entry.jobIds,
+            })
+            .catch(() => false))
+        )
+          continue;
+        finished.set(entry.key, entry);
       } catch {
         // Unproven stays.
       }

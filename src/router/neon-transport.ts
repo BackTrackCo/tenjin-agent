@@ -12,12 +12,14 @@ import type { SpendAuthorizer, WalletProvider } from '../lib/wallet';
 import { modelLock, ModelJobStore, type ModelJob } from './model-job';
 import { modelSettings, NEON_ROUTER_ORIGIN } from './model-settings';
 import { ModelCallFailed, ModelWorkerStopped } from './model-worker-control';
-import { appendPaidRecord, recordedSent } from './paid';
+import { appendPaidRecord, recordedSent, resolveVoucherRow } from './paid';
+import { releaseUnchargedExposure } from '../lib/wallet/spend';
 import { readJsonFile, writePrivate } from './store-files';
 import {
   BatchSeller,
   channelDirectory,
   channelKey,
+  neonVoucherKey,
   unspentInChannel,
   type BatchSellerOptions,
   type PaymentApproval,
@@ -124,6 +126,30 @@ const callSchema = z.object({
   notCharged: z.literal(true).optional(),
   /** When a call left uncertain can be proven unpaid (ms): its deposit authorization's expiry. */
   resolvesAt: z.number().optional(),
+  /**
+   * The voucher of a call whose charge is not known, where no deposit authorization can prove it
+   * unused: its channel, the most it lets the seller claim of that channel in total, and the key
+   * its spend is counted under. The channel's provable end resolves it.
+   */
+  voucher: z
+    .object({
+      channelId: z.string().max(100),
+      maxClaimableAtomic: z.string().regex(/^\d+$/),
+      key: z.string().max(200),
+    })
+    .optional(),
+  /**
+   * How a streamed reply that did not complete ended: why, how many bytes of its text are kept
+   * beside the job, and when its last byte came (ms after the call started; none where no byte
+   * came). It shows whether a stream stopped early and then idled, or ran to its end.
+   */
+  cut: z
+    .object({
+      end: z.enum(['error', 'lost', 'idle', 'too_large']),
+      partialBytes: z.number().int().nonnegative(),
+      lastByteMs: z.number().nonnegative().optional(),
+    })
+    .optional(),
   ms: z.number(),
   txHash: z.string().optional(),
 });
@@ -152,6 +178,20 @@ export const neonPaymentNotTaken = (path: string) =>
  * What the caller is told when the seller refused a call's voucher with a 402. The seller still
  * holds the signed voucher, so the call stays counted. The parent agent reads it as the job's end.
  */
+/**
+ * What the parent reads of a paid call whose reply stream ended before it was complete: the
+ * stream's own cause (the seller's error code and words, bounded and on one line), that the call
+ * stays counted, and the full path of the text that arrived.
+ */
+export const neonStreamCutEnd = (cause: string, path?: string) =>
+  `${cause
+    .replace(/[\s`]+/g, ' ')
+    .slice(0, 300)
+    .replace(
+      /[.\s]+$/,
+      '',
+    )}. The call was paid, so it stays counted against the spend limits until its charge is read. ${path ? `The text that arrived is kept in \`${path}\`.` : 'No text arrived.'}`;
+
 export const NEON_VOUCHER_REFUSED =
   "The seller refused the payment for this call and served nothing. The seller holds a signed voucher for it, so the call stays counted against the spend limits until the day's window rolls. Tenjin does not use that payment channel again.";
 
@@ -418,6 +458,10 @@ export type BatchLike = Pick<BatchSeller, 'post' | 'refund'> & {
   renew?: () => Promise<void>;
   transmitted: boolean;
   signed?: SignedDeposit;
+  /** The seller's ceiling for the request, where its 402 named one that fits. */
+  ceilingAtomic?: bigint;
+  /** The voucher the call signed (see {@link BatchSeller.voucher}). */
+  voucher?: { channelId: string; maxClaimableAtomic: bigint };
 };
 
 export type NeonTransportOptions = {
@@ -874,6 +918,8 @@ export class NeonTransport {
     // for NEON_STREAM_IDLE_MS, before the reply starts or between two of its chunks.
     const idle = new AbortController();
     let quiet: ReturnType<typeof setTimeout> | undefined;
+    // When the seller's last byte came, for the record of a stream that did not complete.
+    let lastByte: number | undefined;
     const touch = () => {
       // The spend hold lives as long as the call: each byte renews it (at most once a minute).
       void batch.renew?.().catch(() => undefined);
@@ -892,9 +938,13 @@ export class NeonTransport {
         AbortSignal.any([signal, idle.signal]),
         room,
         async (response) => {
-          touch();
+          const byte = () => {
+            lastByte = this.now();
+            touch();
+          };
+          byte();
           const reply = await readChatStream(response.body, {
-            onActivity: touch,
+            onActivity: byte,
             idle: idle.signal,
           });
           const metered = neonMeteredAtomic(reply, priced);
@@ -908,11 +958,18 @@ export class NeonTransport {
     } catch (error) {
       clearTimeout(quiet);
       // What a cut stream had written is kept beside the job, for the person: never the answer.
+      let kept: string | undefined;
       if (error instanceof NeonStreamCut) {
-        if (error.partial)
-          await writePrivate(join(dataDir, neonPartialFile(job.id, n)), error.partial).catch(
-            () => undefined,
-          );
+        if (error.partial) {
+          const path = join(dataDir, neonPartialFile(job.id, n));
+          if (
+            await writePrivate(path, error.partial).then(
+              () => true,
+              () => false,
+            )
+          )
+            kept = path;
+        }
         await this.note(
           job,
           `call ${n}: ${error.message}${error.ray ? ` (cf-ray ${error.ray})` : ''}`,
@@ -931,6 +988,23 @@ export class NeonTransport {
         batch.signed,
         priced,
         idle.signal.aborted || (error instanceof NeonStreamCut && error.timedOut),
+        {
+          // THE SELLER'S OWN CEILING, which the voucher was signed for: never the room, which
+          // only bounds what the seller may quote.
+          ...(batch.ceilingAtomic !== undefined ? { ceilingAtomic: batch.ceilingAtomic } : {}),
+          ...(batch.voucher ? { voucher: batch.voucher } : {}),
+          ...(error instanceof NeonStreamCut
+            ? {
+                cut: {
+                  end: error.end,
+                  partialBytes: Buffer.byteLength(error.partial),
+                  ...(lastByte !== undefined ? { lastByteMs: lastByte - started } : {}),
+                },
+                cutText: error.message,
+                ...(kept ? { partialPath: kept } : {}),
+              }
+            : {}),
+        },
       );
     }
     clearTimeout(quiet);
@@ -959,6 +1033,7 @@ export class NeonTransport {
         priced,
         // The edge's and the gateway's time limits: the seller answered, but the model did not.
         TIMEOUT_STATUSES.has(answer.status),
+        batch.voucher ? { voucher: batch.voucher } : {},
       );
       // THE SELLER REFUSED THE VOUCHER (a 402 to a paid request with no deposit) and served
       // nothing. It is kept as any call whose payment left without a charge: counted at its
@@ -1168,7 +1243,17 @@ export class NeonTransport {
     priced?: NeonTerms,
     /** Time ran out, here or at the seller: the failure says so. */
     timedOut = false,
+    more: {
+      /** The seller's ceiling for the request: what is at risk, in place of `atRisk`. */
+      ceilingAtomic?: bigint;
+      voucher?: { channelId: string; maxClaimableAtomic: bigint };
+      /** How a stream that did not complete ended, its own words, and where its text is. */
+      cut?: NonNullable<NeonCall['cut']>;
+      cutText?: string;
+      partialPath?: string;
+    } = {},
   ): Promise<unknown> {
+    if (more.ceilingAtomic !== undefined) atRisk = more.ceilingAtomic;
     if (signal.aborted && !transmitted) return signal.reason ?? error;
     if (!transmitted) {
       if (error instanceof PayeeMismatch)
@@ -1205,6 +1290,32 @@ export class NeonTransport {
       await this.refunds
         .retire(savedTerms, salt, signed ? Number(signed.validBefore) * 1000 : undefined)
         .catch(() => undefined);
+    // A VOUCHER NO AUTHORIZATION CAN PROVE UNUSED keeps a row too, by the key its spend is
+    // counted under, so `tenjin payments` shows it, and the channel's provable end resolves it.
+    const voucher =
+      !signed?.onlyThroughDeposit && more.voucher
+        ? {
+            channelId: more.voucher.channelId,
+            maxClaimableAtomic: more.voucher.maxClaimableAtomic.toString(),
+            key: neonVoucherKey(more.voucher),
+          }
+        : undefined;
+    if (voucher && savedTerms)
+      await appendPaidRecord(this.options.dataDir, {
+        version: 1,
+        ts: new Date(this.now()).toISOString(),
+        capabilityId: 'neon-worker',
+        provider: neonHost(savedTerms),
+        label: `${(priced ?? savedTerms).label} worker`,
+        source: 'tenjin',
+        url: savedTerms.url,
+        sent: recordedSent(`neon worker job ${job.id} call ${n}`),
+        amountAtomic: atRisk.toString(),
+        settlement: 'unknown',
+        savedFiles: [],
+        ...(signed ? { payer: signed.from } : {}),
+        voucher,
+      }).catch(() => undefined);
     if (signed?.onlyThroughDeposit && savedTerms)
       await appendPaidRecord(this.options.dataDir, {
         version: 1,
@@ -1240,11 +1351,20 @@ export class NeonTransport {
         quotedAtomic: atRisk.toString(),
         settledAtomic: null,
         settlement: 'unknown',
+        ...(voucher ? { voucher } : {}),
+        ...(more.cut ? { cut: more.cut } : {}),
         ok: false,
         ms: this.now() - started,
       },
       (await readNeonRecord(this.options.dataDir, job.id))?.signatures ?? {},
     ).catch(() => undefined);
+    // A STREAM THE SELLER ENDED EARLY: the parent reads its own cause, not the fixed end text,
+    // and where the text that arrived is kept.
+    if (more.cutText !== undefined)
+      return new ModelCallFailed(neonStreamCutEnd(more.cutText, more.partialPath), {
+        cause: timedOut ? 'timeout' : 'failed',
+        code: 'stream_cut',
+      });
     return new ModelCallFailed(
       timedOut
         ? 'The Neon call ran out of time after its voucher was sent; it stays counted until its charge is read'
@@ -1341,6 +1461,64 @@ export class NeonTransport {
       };
     });
   }
+}
+
+/**
+ * RESOLVES WHAT A PROVABLY FINISHED CHANNEL'S JOBS LEFT UNKNOWN. The channel is retired, so it is
+ * never deposited into again; every deposit authorization signed for it is past its expiry; and
+ * the chain shows its balance equal to what the seller claimed, with no withdrawal pending. The
+ * seller can never claim more of it. A voucher of it lets the seller claim up to its
+ * `maxClaimableAtomic` in total, which is the charged total when it was signed plus this call's
+ * ceiling: where the claimed total is at or below that charged total, this call was charged
+ * nothing. Its count is given back: in the spend ledger (by its key, once), in its paid row and in
+ * the job's record. Where the seller claimed more, part of it may be this call's, so the call stays
+ * counted at its ceiling until the day's window rolls. Returns false where the ledger could not be
+ * written, so the channel's entry stays for the next pass.
+ */
+export async function resolveNeonVoucherCalls(
+  dataDir: string,
+  finished: { channelId: string; claimedAtomic: bigint; jobIds: string[] },
+): Promise<boolean> {
+  const channel = finished.channelId.toLowerCase();
+  let written = true;
+  for (const jobId of finished.jobIds) {
+    const record = await readNeonRecord(dataDir, jobId).catch(() => null);
+    for (const call of record?.calls ?? []) {
+      const voucher = call.voucher;
+      if (call.settlement !== 'unknown' || voucher?.channelId.toLowerCase() !== channel) continue;
+      const began = BigInt(voucher.maxClaimableAtomic) - BigInt(call.quotedAtomic);
+      if (finished.claimedAtomic > began) continue;
+      if ((await releaseUnchargedExposure(dataDir, voucher.key)) === null) {
+        written = false;
+        continue;
+      }
+      await resolveVoucherRow(dataDir, voucher.key);
+      const path = neonRecordPath(dataDir, jobId);
+      await modelLock(`${path}.lock`, async () => {
+        const current = await readNeonRecord(dataDir, jobId);
+        const at = current?.calls.findIndex(
+          (entry) => entry.settlement === 'unknown' && entry.voucher?.key === voucher.key,
+        );
+        if (!current || at === undefined || at < 0) return;
+        const spent = BigInt(current.spentAtomic) - BigInt(current.calls[at]!.quotedAtomic);
+        await writePrivate(
+          path,
+          JSON.stringify({
+            ...current,
+            spentAtomic: (spent > 0n ? spent : 0n).toString(),
+            calls: current.calls.map((entry, i) =>
+              i === at
+                ? { ...entry, settlement: 'settled', settledAtomic: '0', notCharged: true }
+                : entry,
+            ),
+          }),
+        );
+      }).catch(() => {
+        written = false;
+      });
+    }
+  }
+  return written;
 }
 
 const refusedDeposit = () => {
