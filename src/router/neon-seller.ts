@@ -1,6 +1,7 @@
 import type { ChainRead, LatestBlockRead } from './routing-payer';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { MAX_CHANNEL_DEPOSIT_ATOMIC } from './fee';
 import { x402Client } from '@x402/core/client';
 import { toClientEvmSigner } from '@x402/evm';
 import {
@@ -199,12 +200,14 @@ export function unspentInChannel(ctx: {
 }
 
 /**
- * HOW MUCH A DEPOSIT PUTS INTO THE CHANNEL: what fills it to the call's room, never more, and
- * never less than the call needs or the seller's own minimum. The room is the person's limit for
- * one call (or what they approved for it), stepped down by the job's ceiling and the day's
- * budget: no constant of ours bounds a channel. What is left in it returns at the job's end, so a
- * larger limit leaves more money in the channel until then. A channel that cannot hold what the
- * call needs, or a deposit over the person's limits, is refused before anything is signed.
+ * HOW MUCH A DEPOSIT PUTS INTO THE CHANNEL: $0.25 at a time, as the routing channel tops up
+ * ({@link MAX_CHANNEL_DEPOSIT_ATOMIC}), and more only where one turn needs more: the call's own
+ * ceiling less what the channel holds, or the long turn a funding call pays for. It is never
+ * less than the seller's own minimum, and never puts more in the channel than the call's room:
+ * the person's limit for one call (or what they approved for it), stepped down by the job's
+ * ceiling and the day's budget. What is left returns at the job's end. A channel that cannot hold
+ * what the call needs, or a deposit over the person's limits, is refused before anything is
+ * signed.
  */
 export async function channelDeposit(
   ctx: {
@@ -215,6 +218,8 @@ export async function channelDeposit(
     capAtomic: bigint;
     /** The seller's own least deposit (`extra.minDeposit` of its 402), where it names one. */
     sellerMinimumAtomic?: bigint;
+    /** What the long turn this call funds needs put in, where the call funds one. */
+    wantAtomic?: bigint;
   },
   /**
    * The person's limits meet a deposit before it is signed. It returns nothing where the whole
@@ -236,12 +241,17 @@ export async function channelDeposit(
     throw new ChannelDepositRefused(
       `The seller takes a deposit of at least ${dollars(seller)}, more than your limits leave for this call (${dollars(room)})`,
     );
-  const max = ctx.maxDeposit === undefined ? room : BigInt(ctx.maxDeposit);
-  let deposit = max < room ? max : room;
+  const want = ctx.wantAtomic ?? 0n;
+  let deposit = MAX_CHANNEL_DEPOSIT_ATOMIC;
+  if (needed > deposit) deposit = needed;
+  if (want > deposit) deposit = want;
+  if (deposit > room) deposit = room;
+  if (ctx.maxDeposit !== undefined && BigInt(ctx.maxDeposit) < deposit)
+    deposit = BigInt(ctx.maxDeposit);
   if (deposit < needed) throw new ChannelDepositRefused('The deposit cannot cover the call');
-  // THE SMALLEST AMOUNT THE LIMITS ADMIT THAT STILL SERVES THE CALL: the channel is filled to its
-  // cap where the limits allow it, and no further than they allow where they do not, but never
-  // below what the call itself needs. A call that cannot be served inside the limits is refused
+  // THE SMALLEST AMOUNT THE LIMITS ADMIT THAT STILL SERVES THE CALL: the deposit is the size above
+  // where the limits allow it, and no larger than they allow where they do not, but never below
+  // what the call itself needs. A call that cannot be served inside the limits is refused
   // here, before anything is signed, and says why.
   const admitted = await admit(deposit);
   if (admitted !== undefined && admitted < deposit) {
@@ -410,6 +420,8 @@ export class BatchSeller {
   private holding: () => bigint = () => 0n;
   /** The room of the call being sent: the most its channel may hold. */
   private callRoom = 0n;
+  /** What a funding call puts in for the long turn after it. */
+  private callWant = 0n;
   private renewHold: () => Promise<void> = () => Promise.resolve();
   constructor(private options: BatchSellerOptions) {}
 
@@ -484,6 +496,7 @@ export class BatchSeller {
               currentBalance: unspentInChannel(ctx).toString(),
               ...(ctx.maxDeposit !== undefined ? { maxDeposit: ctx.maxDeposit } : {}),
               capAtomic: this.callRoom,
+              ...(this.callWant > 0n ? { wantAtomic: this.callWant } : {}),
               ...sellerMinimum(ctx.paymentRequirements.extra),
             },
             (amount) => this.options.admit(amount, this.holding()),
@@ -524,8 +537,11 @@ export class BatchSeller {
     signal: AbortSignal,
     room: bigint,
     read?: (response: Response) => Promise<StreamRead>,
+    /** For a call that funds the channel before a long turn: what that turn needs put in. */
+    fundAtomic?: bigint,
   ): Promise<BatchAnswer> {
     this.callRoom = room;
+    this.callWant = fundAtomic ?? 0n;
     const deposits: { sum: bigint; unspent?: bigint } = { sum: 0n };
     const { scheme, address, storage } = await this.scheme(signal, deposits);
     let signedSends = 0;

@@ -641,6 +641,7 @@ export class NeonTransport {
     signal: AbortSignal,
     unspent: bigint,
     priced: NeonTerms,
+    wantAtomic: bigint,
   ): Promise<boolean> {
     const perMillion = BigInt(priced.outputAtomicPerMillion);
     const past = perMillion > 0n ? Number((unspent * 1_000_000n) / perMillion) + 1 : 0;
@@ -652,7 +653,9 @@ export class NeonTransport {
       messages: [{ role: 'user', content: [{ type: 'text', text: NEON_FUNDING_PROMPT }] }],
     };
     try {
-      await this.send(job, ask, signal, undefined, true, { funding: true });
+      // The deposit also holds this call's own ceiling, so the long turn keeps the whole channel.
+      const own = neonPeakQuoteAtomic(priced, Buffer.byteLength(JSON.stringify(ask)) + 256, tokens);
+      await this.send(job, ask, signal, undefined, true, { funding: wantAtomic + own });
     } catch (error) {
       if (signal.aborted) throw error;
       return false;
@@ -710,7 +713,7 @@ export class NeonTransport {
     beforeSend?: () => Promise<void>,
     streamed = false,
     /** A call that funds the channel before a long turn, or the long turn after one. */
-    plan: { funding?: true; afterFunding?: 'landed' | 'not_landed' } = {},
+    plan: { funding?: bigint; afterFunding?: 'landed' | 'not_landed' } = {},
   ): Promise<Record<string, unknown>> {
     const { dataDir, ctx } = this.options;
     const nothingSigned = (
@@ -763,9 +766,9 @@ export class NeonTransport {
     // carries the deposit and shows it landed. A turn at or under the window's limit carries its
     // own deposit, as any call does, so a normal turn gets no extra call.
     const voucherLimit = this.options.probeMaxTokens ?? NEON_VOUCHER_MAX_TOKENS;
-    let limit = plan.funding ? NEON_MODEL_MAX_TOKENS : NEON_TURN_MAX_TOKENS;
+    let limit = plan.funding !== undefined ? NEON_MODEL_MAX_TOKENS : NEON_TURN_MAX_TOKENS;
     let fitRoom = room;
-    if (!side && !plan.funding && plan.afterFunding !== 'not_landed') {
+    if (!side && plan.funding === undefined && plan.afterFunding !== 'not_landed') {
       const wide = fittingNeonTokens(priced, bytes, asked, room, voucherLimit);
       if (wide !== null && wide > NEON_TURN_MAX_TOKENS) {
         const unspent = await this.unspent(terms).catch(() => 0n);
@@ -780,7 +783,9 @@ export class NeonTransport {
           limit = voucherLimit;
           fitRoom = held;
         } else if (plan.afterFunding === undefined) {
-          const funded = await this.fundFirst(job, signal, unspent, priced);
+          // The deposit is sized to the long turn: its estimate, less what the channel holds.
+          const want = neonPeakQuoteAtomic(priced, bytes, wide) - unspent;
+          const funded = await this.fundFirst(job, signal, unspent, priced, want);
           return this.send(job, messages, signal, undefined, streamed, {
             afterFunding: funded ? 'landed' : 'not_landed',
           });
@@ -800,7 +805,7 @@ export class NeonTransport {
     const chat = chatBody(messages, carry, maxTokens, priced.model, effort);
     const body = JSON.stringify(chat);
     const n = record.calls.length + 1;
-    if (plan.funding)
+    if (plan.funding !== undefined)
       await this.note(
         job,
         `call ${n}: sent first to fund the channel, so the long turn after it is paid from the channel and not by its own deposit. Its reply is not passed on.`,
@@ -897,6 +902,7 @@ export class NeonTransport {
             ...(metered !== null ? { costAtomic: metered } : {}),
           };
         },
+        plan.funding,
       );
     } catch (error) {
       clearTimeout(quiet);

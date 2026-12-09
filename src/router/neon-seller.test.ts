@@ -1355,3 +1355,25 @@ it('keeps the hold of a stream that runs 11 minutes until it settles', async () 
   expect(after.reservations).toEqual([]);
   expect(spentOf(after)).toBe(7_321n);
 });
+
+// Owner ruling (A1igator): $0.25 at a time, as the routing channel, and more only where one turn
+// needs more. A funding call before a long turn puts in what that turn needs.
+it('puts $0.25 in a fresh channel, and what a funding call names for the long turn after it', async () => {
+  for (const [fund, deposited] of [
+    [undefined, 250_000n],
+    [700_000n, 700_000n],
+  ] as const) {
+    dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+    const { fetchImpl } = streamingSeller();
+    const { make } = await streamingBatch({
+      fetchImpl,
+      readContract: chain(async () => true),
+      readLatestBlock: async () => ({
+        number: 2n,
+        timestamp: BigInt(Math.floor(Date.now() / 1000)),
+      }),
+    });
+    const answer = await make().post('{}', new AbortController().signal, 1_000_000n, metered, fund);
+    expect(answer.depositedAtomic).toBe(deposited);
+  }
+});

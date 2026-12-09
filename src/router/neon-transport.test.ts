@@ -42,6 +42,7 @@ import {
   unspentInChannel,
 } from './neon-seller';
 import { NeonRefunds } from './neon-refund';
+import { MAX_CHANNEL_DEPOSIT_ATOMIC } from './fee';
 import { channelConfigOf } from './neon-withdraw';
 import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
 import { reconcilePayments } from './paid';
@@ -153,6 +154,7 @@ function withBatch(
     signal: AbortSignal,
     room: bigint,
     read?: (response: Response) => Promise<StreamRead>,
+    fund?: bigint,
   ) => Promise<ReturnType<typeof batchAnswer>>,
   state: { transmitted: boolean; signed?: Record<string, unknown> } = { transmitted: false },
   refund: () => Promise<unknown> = async () => ({ success: true, transaction: '0xrefund' }),
@@ -765,10 +767,10 @@ it('keeps a call raw reply and request only when asked, and never the system pro
   expect(JSON.parse(request).messages[0]).toMatchObject({ role: 'system', content: { bytes: 22 } });
 });
 
-// Owner ruling (A1igator): no US$0.50 constant of ours bounds a channel. The deposit fills the
-// channel to the call's room, which is the person's limit for one call stepped down by the job's
-// ceiling and the day's budget, and it obeys the seller's own minimum.
-it("fills the channel to the call's room, inside the person limits and the seller minimum", async () => {
+// Owner ruling (A1igator): a Neon channel gets $0.25 at a time, as the routing channel does, and
+// more only where one turn needs more, up to the person's limit for one call (stepped down by the
+// job's ceiling and the day's budget). The seller's own minimum is met.
+it('deposits $0.25 at a time, more only for a turn that needs more, inside the room', async () => {
   const admitted: bigint[] = [];
   const admit = async (amount: bigint) => void admitted.push(amount);
   const at = (currentBalance: string, extra: Record<string, unknown> = {}) => ({
@@ -777,12 +779,20 @@ it("fills the channel to the call's room, inside the person limits and the selle
     capAtomic: 1_000_000n,
     ...extra,
   });
-  expect(await channelDeposit(at('0'), admit)).toBe(1_000_000n);
-  expect(admitted).toEqual([1_000_000n]);
-  // A channel part full tops up to the room only.
-  expect(await channelDeposit(at('400000'), admit)).toBe(600_000n);
-  // A room of $2.00 (a higher limit, or an approval) takes a deposit of $2.00.
-  expect(await channelDeposit(at('0', { capAtomic: 2_000_000n }), admit)).toBe(2_000_000n);
+  // The routing channel's own top-up size.
+  expect(MAX_CHANNEL_DEPOSIT_ATOMIC).toBe(250_000n);
+  expect(await channelDeposit(at('0'), admit)).toBe(250_000n);
+  expect(admitted).toEqual([250_000n]);
+  // A channel part full gets the same $0.25, and a nearly full one only what its room leaves.
+  expect(await channelDeposit(at('400000'), admit)).toBe(250_000n);
+  expect(await channelDeposit(at('900000'), admit)).toBe(100_000n);
+  // A turn whose ceiling needs $0.60 more than the channel holds gets $0.60.
+  expect(await channelDeposit(at('0', { minimumDepositAmount: '600000' }), admit)).toBe(600_000n);
+  // A funding call puts in what the long turn after it needs, never past the room.
+  expect(await channelDeposit(at('0', { wantAtomic: 700_000n }), admit)).toBe(700_000n);
+  expect(await channelDeposit(at('0', { wantAtomic: 1_500_000n }), admit)).toBe(1_000_000n);
+  // A room under $0.25 (a low limit for one call) gives what the room leaves.
+  expect(await channelDeposit(at('0', { capAtomic: 100_000n }), admit)).toBe(100_000n);
   // The SDK's own ceiling on a deposit is kept, and a call the room cannot cover is refused.
   expect(await channelDeposit(at('0', { maxDeposit: '90000' }), admit)).toBe(90_000n);
   await expect(channelDeposit(at('980000'), admit)).rejects.toThrow(/limit for one call/);
@@ -828,7 +838,7 @@ it('bounds the deposit by what is unspent in the channel, not by its whole balan
       },
       admit,
     ),
-  ).toBe(500_000n);
+  ).toBe(250_000n);
   // A channel that still holds 100,000 unspent tops up to the room only; the claimed amount never
   // counts as unspent, and a record that shows more charged than the balance reads as empty.
   expect(
@@ -887,17 +897,17 @@ describe('the size of a channel deposit', () => {
       return limit !== undefined && amount > limit ? limit : undefined;
     };
 
-  it("fills the channel to the call's room when the limits admit it", async () => {
+  it('puts in $0.25 when the limits admit it', async () => {
     const seen: bigint[] = [];
-    expect(await channelDeposit(needs('40000'), admits(undefined, seen))).toBe(CAP);
-    expect(seen).toEqual([CAP]);
+    expect(await channelDeposit(needs('40000'), admits(undefined, seen))).toBe(250_000n);
+    expect(seen).toEqual([250_000n]);
   });
 
-  it('shrinks to a per-call limit under the cap, and the limits see the amount that is signed', async () => {
+  it('shrinks to a per-call limit under it, and the limits see the amount that is signed', async () => {
     const seen: bigint[] = [];
-    expect(await channelDeposit(needs('40000'), admits(300_000n, seen))).toBe(300_000n);
+    expect(await channelDeposit(needs('40000'), admits(150_000n, seen))).toBe(150_000n);
     // The first ask is refused down to the limit, the amount that is signed is admitted again.
-    expect(seen).toEqual([CAP, 300_000n]);
+    expect(seen).toEqual([250_000n, 150_000n]);
   });
 
   it('shrinks to what a low day budget has left', async () => {
@@ -1684,6 +1694,10 @@ describe('a deposit before a long turn', () => {
     // The small call asks a question with an answer in words, so its reply has content.
     expect(body(batch, 0).max_tokens).toBe(1_500);
     expect(JSON.stringify(body(batch, 0).messages)).toContain('Reply with the single word OK.');
+    // Its deposit is sized to the long turn after it (40,000 tokens at $15.75 a million, and
+    // its input), not to the $0.25 a call gets at a time.
+    expect(batch.post.mock.calls[0]![4]).toBeGreaterThan(630_000n);
+    expect(batch.post.mock.calls[1]![4]).toBeUndefined();
     expect(body(batch, 1).max_tokens).toBe(40_000);
     expect(message.content).toEqual([{ type: 'text', text: 'Release notes.' }]);
     const record = (await readNeonRecord(data, sent.id))!;
