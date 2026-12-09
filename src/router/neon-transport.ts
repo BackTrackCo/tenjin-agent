@@ -21,7 +21,6 @@ import {
   type PaymentApproval,
   type SignedDeposit,
   ChannelDepositRefused,
-  NEON_CHANNEL_DEPOSIT_CAP_ATOMIC,
   PayeeMismatch,
 } from './neon-seller';
 import {
@@ -663,7 +662,7 @@ export class NeonTransport {
     // or day's budget, which the job's unused approval lifts. The output cap is stepped down to
     // fit it, never refused above the floor.
     const settings = await resolveContextSettings(ctx);
-    const limits = await neonLimits(ctx, NEON_CHANNEL_DEPOSIT_CAP_ATOMIC, this.options.now);
+    const limits = await neonLimits(ctx, this.options.now);
     const jobLeft =
       (current.maxJobAtomic < BigInt(job.capAtomic)
         ? current.maxJobAtomic

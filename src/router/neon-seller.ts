@@ -26,14 +26,6 @@ import type { WalletProvider } from '../lib/wallet';
  * streamed one's usage priced by the row's rule. The seller,
  * its URL and its payee are the job's saved terms ({@link NeonTerms}), never a constant here.
  */
-/**
- * The most one channel may hold, in atomic USDC: $0.50, and so the most one turn may reserve. A
- * turn at the window's 21,000 tokens is quoted at $0.331 before its input; a Job Search writer's
- * 49,000-character prompt adds about $0.077 by the input estimate, so the window, not this cap,
- * is the limit up to a prompt of about 100,000 bytes. No deposit takes the channel past it.
- * What is left in it returns at the job's end.
- */
-export const NEON_CHANNEL_DEPOSIT_CAP_ATOMIC = 500_000n;
 
 /** The terms a payer needs to pay and to refund one seller's channel. */
 export type SellerTerms = Pick<NeonTerms, 'url' | 'payTo' | 'network' | 'asset' | 'scheme'>;
@@ -190,9 +182,9 @@ export class VoucherSpend {
 
 /**
  * HOW MUCH OF A CHANNEL IS STILL UNSPENT: its balance less what the seller has charged, by the
- * larger of the charge this client counted and the amount the chain says was claimed. The deposit
- * cap bounds this, since this is what waits at the seller. The balance itself also holds what
- * was charged long ago, so a channel used for many jobs can show a balance above the cap while
+ * larger of the charge this client counted and the amount the chain says was claimed. The call's
+ * room bounds this, since this is what waits at the seller. The balance itself also holds what
+ * was charged long ago, so a channel used for many jobs can show a balance above any limit while
  * holding nothing: bounding the balance would refuse every later deposit.
  */
 export function unspentInChannel(ctx: {
@@ -207,12 +199,23 @@ export function unspentInChannel(ctx: {
 }
 
 /**
- * HOW MUCH A DEPOSIT PUTS INTO THE CHANNEL: what fills it to the cap, never more, and never
- * less than the call needs. A channel that cannot hold what the call needs, or a deposit over
- * the person's limits, is refused before anything is signed.
+ * HOW MUCH A DEPOSIT PUTS INTO THE CHANNEL: what fills it to the call's room, never more, and
+ * never less than the call needs or the seller's own minimum. The room is the person's limit for
+ * one call (or what they approved for it), stepped down by the job's ceiling and the day's
+ * budget: no constant of ours bounds a channel. What is left in it returns at the job's end, so a
+ * larger limit leaves more money in the channel until then. A channel that cannot hold what the
+ * call needs, or a deposit over the person's limits, is refused before anything is signed.
  */
 export async function channelDeposit(
-  ctx: { minimumDepositAmount: string; currentBalance: string; maxDeposit?: string },
+  ctx: {
+    minimumDepositAmount: string;
+    currentBalance: string;
+    maxDeposit?: string;
+    /** The most the channel may hold for this call: the call's room. */
+    capAtomic: bigint;
+    /** The seller's own least deposit (`extra.minDeposit` of its 402), where it names one. */
+    sellerMinimumAtomic?: bigint;
+  },
   /**
    * The person's limits meet a deposit before it is signed. It returns nothing where the whole
    * amount is admitted, or the most the limits admit where it is not, and throws where the payee
@@ -221,10 +224,18 @@ export async function channelDeposit(
   admit: (amountAtomic: bigint) => Promise<bigint | void>,
   deposits: { sum: bigint } = { sum: 0n },
 ): Promise<bigint> {
-  const needed = BigInt(ctx.minimumDepositAmount);
-  const room = NEON_CHANNEL_DEPOSIT_CAP_ATOMIC - BigInt(ctx.currentBalance);
-  if (room <= 0n || room < needed)
-    throw new ChannelDepositRefused('The channel is at its deposit cap');
+  const forCall = BigInt(ctx.minimumDepositAmount);
+  const seller = ctx.sellerMinimumAtomic ?? 0n;
+  const needed = forCall > seller ? forCall : seller;
+  const room = ctx.capAtomic - BigInt(ctx.currentBalance);
+  if (room <= 0n || room < forCall)
+    throw new ChannelDepositRefused(
+      'The channel already holds what your limit for one call allows, and this call needs more',
+    );
+  if (room < needed)
+    throw new ChannelDepositRefused(
+      `The seller takes a deposit of at least ${dollars(seller)}, more than your limits leave for this call (${dollars(room)})`,
+    );
   const max = ctx.maxDeposit === undefined ? room : BigInt(ctx.maxDeposit);
   let deposit = max < room ? max : room;
   if (deposit < needed) throw new ChannelDepositRefused('The deposit cannot cover the call');
@@ -248,6 +259,14 @@ export async function channelDeposit(
   }
   deposits.sum += deposit;
   return deposit;
+}
+
+/** The seller's own least deposit, from its 402's `extra.minDeposit` (a whole atomic amount). */
+function sellerMinimum(extra: unknown): { sellerMinimumAtomic?: bigint } {
+  const value = (extra as { minDeposit?: unknown } | undefined)?.minDeposit;
+  return typeof value === 'string' && /^\d{1,30}$/.test(value)
+    ? { sellerMinimumAtomic: BigInt(value) }
+    : {};
 }
 
 /** Atomic USDC as dollars, for a refusal the person reads. */
@@ -389,6 +408,8 @@ export class BatchSeller {
   refusal?: Error;
   /** What the call holds in the automatic ledger now (see {@link VoucherSpend.heldAtomic}). */
   private holding: () => bigint = () => 0n;
+  /** The room of the call being sent: the most its channel may hold. */
+  private callRoom = 0n;
   private renewHold: () => Promise<void> = () => Promise.resolve();
   constructor(private options: BatchSellerOptions) {}
 
@@ -462,6 +483,8 @@ export class BatchSeller {
               // the cap with nothing left in the channel.
               currentBalance: unspentInChannel(ctx).toString(),
               ...(ctx.maxDeposit !== undefined ? { maxDeposit: ctx.maxDeposit } : {}),
+              capAtomic: this.callRoom,
+              ...sellerMinimum(ctx.paymentRequirements.extra),
             },
             (amount) => this.options.admit(amount, this.holding()),
             deposits,
@@ -502,6 +525,7 @@ export class BatchSeller {
     room: bigint,
     read?: (response: Response) => Promise<StreamRead>,
   ): Promise<BatchAnswer> {
+    this.callRoom = room;
     const deposits: { sum: bigint; unspent?: bigint } = { sum: 0n };
     const { scheme, address, storage } = await this.scheme(signal, deposits);
     let signedSends = 0;

@@ -3,7 +3,6 @@ import { createQuote, quoteClosed, readQuote, useQuote, type Quote } from '../li
 import type { ModelJob } from './model-job';
 import { approveCall } from './plan';
 import { modelSettings } from './model-settings';
-import { NEON_CHANNEL_DEPOSIT_CAP_ATOMIC } from './neon-seller';
 import { neonLimits, neonShortfall } from './neon-room';
 import { grantNeonRoom, markNeonAwaiting, neonJobRoom, readNeonRecord } from './neon-transport';
 import { neonHost, neonTermsSchema, type NeonTerms } from './neon-terms';
@@ -181,12 +180,8 @@ export async function neonMissApproval(
   const settings = await modelSettings(dataDir, job.root, 'neon');
   if (!settings) return null;
   const room = await neonJobRoom(dataDir, job, settings.maxJobAtomic);
-  const shortfall = neonShortfall(
-    BigInt(record.needAtomic),
-    await neonLimits({ dataDir }, NEON_CHANNEL_DEPOSIT_CAP_ATOMIC),
-    room,
-  );
-  if (!shortfall || 'impossible' in shortfall) return null;
+  const shortfall = neonShortfall(BigInt(record.needAtomic), await neonLimits({ dataDir }), room);
+  if (!shortfall) return null;
   return neonRevisionApproval(
     dataDir,
     job,

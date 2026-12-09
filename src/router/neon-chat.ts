@@ -31,7 +31,7 @@ export const NEON_MODEL_MAX_TOKENS = 65_536;
 export const NEON_WINDOW_MAX_TOKENS = 21_000;
 /**
  * THE OUTPUT ONE NEON TURN ASKS FOR: the model's limit, held inside the seller's deposit window.
- * It is then fitted to what the job, the daily budget and one channel deposit leave (see
+ * It is then fitted to what the job's ceiling, the per-call limit and the daily budget leave (see
  * {@link fittingNeonTokens}), which is the only limit the person's money sets.
  */
 export const NEON_TURN_MAX_TOKENS = Math.min(NEON_MODEL_MAX_TOKENS, NEON_WINDOW_MAX_TOKENS);

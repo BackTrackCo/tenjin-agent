@@ -462,11 +462,12 @@ it('asks about a first draft the day budget cannot carry, with the day named, an
   ).toMatchObject({ ok: false });
 });
 
-it('refuses a draft larger than one channel deposit holds, with nothing sent', async () => {
+// Owner ruling (A1igator): no channel constant refuses a large draft. Its first call is over the
+// person's limit for one call, so it is asked about, with nothing sent.
+it('asks about a draft over the limit for one call, however large, with nothing sent', async () => {
   const { call } = await door({}, async () => ({ ...TERMS, inputAtomicPerMillion: '40000000' }));
   const reply = await call({ neon: { prompt: 'x'.repeat(200_000) } });
-  expect(reply).toMatchObject({ action: 'refused', charged: false });
-  expect(reply.reason).toContain('larger than one Neon call can carry');
+  expect(reply).toMatchObject({ status: 'needs_approval' });
   expect(worker.run).not.toHaveBeenCalled();
 });
 

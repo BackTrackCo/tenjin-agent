@@ -12,7 +12,6 @@ import { readSpendSummary, spentOf } from '../lib/spend-ledger';
  *          (the handoff has only an estimate before the worker exists; the transport has the
  *          request itself and keeps what it measured).
  *   room = the least of
- *          - what one channel may hold,
  *          - what is left of the job's budget (its ceiling and what was granted, less what it spent),
  *          - the larger of (the person's per-call limit or the day's remaining budget, whichever is
  *            less) and the UNUSED APPROVAL of this job.
@@ -29,8 +28,6 @@ export type NeonLimits = {
   perCallAtomic: bigint;
   /** What the rolling day's budget has left, or null with no budget. */
   dayLeftAtomic: bigint | null;
-  /** What one payment channel may hold. */
-  depositCapAtomic: bigint;
 };
 
 /** What one job has left: its budget, and the part of what was approved that nothing used. */
@@ -38,7 +35,6 @@ export type NeonJobRoom = { jobLeftAtomic: bigint; approvedLeftAtomic: bigint };
 
 export async function neonLimits(
   ctx: Pick<CommandContext, 'dataDir'> & { flags?: Partial<CommandContext['flags']> },
-  depositCapAtomic: bigint,
   now?: () => number,
 ): Promise<NeonLimits> {
   const { policy } = await resolveContextSettings({
@@ -51,7 +47,6 @@ export async function neonLimits(
   return {
     perCallAtomic: policy.maxAutoSpendAtomic,
     dayLeftAtomic: budget === null ? null : budget > spent ? budget - spent : 0n,
-    depositCapAtomic,
   };
 }
 
@@ -70,15 +65,12 @@ export function neonRoom(
   const lifted = job.approvedLeftAtomic > normal ? job.approvedLeftAtomic : normal;
   let room = lifted;
   if (job.jobLeftAtomic < room) room = job.jobLeftAtomic;
-  if (limits.depositCapAtomic < room) room = limits.depositCapAtomic;
   return { room, approved: room > normal };
 }
 
 export type NeonShortfall =
   /** Nothing is missing. */
   | null
-  /** No grant could carry it: more than one channel holds. */
-  | { impossible: true }
   /** What to grant, and in which words it was missing. */
   | { grantAtomic: bigint; why: string };
 
@@ -90,7 +82,6 @@ const usd = (atomic: bigint) => `$${toMoney(atomic.toString()).usd}`;
  */
 export function neonShortfall(need: bigint, limits: NeonLimits, job: NeonJobRoom): NeonShortfall {
   if (need <= neonRoom(limits, job).room) return null;
-  if (need > limits.depositCapAtomic) return { impossible: true };
   const normal = neonNormalRoom(limits);
   const forJob = need > job.jobLeftAtomic ? need - job.jobLeftAtomic : 0n;
   const forApproval =

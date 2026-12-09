@@ -37,7 +37,6 @@ import {
   VoucherSpend,
   channelDeposit,
   ChannelDepositRefused,
-  NEON_CHANNEL_DEPOSIT_CAP_ATOMIC,
   PayeeMismatch,
   unspentInChannel,
 } from './neon-seller';
@@ -202,8 +201,9 @@ it('posts chat completions to the row, and records the real charge beside the ce
     max_tokens: NEON_TURN_MAX_TOKENS,
   });
   expect(made[0]).toEqual(TERMS);
-  // The room of a turn is under the channel's deposit cap.
-  expect(room).toBe(NEON_CHANNEL_DEPOSIT_CAP_ATOMIC);
+  // The room of a turn is the person's limit for one call ($1.00 by default), stepped down by the
+  // job's ceiling ($1.00 here) and the day: no constant of ours bounds it.
+  expect(room).toBe(1_000_000n);
   const record = await readNeonRecord(data, sent.id);
   // The job counts what was charged, not the ceiling the voucher allowed.
   expect(record).toMatchObject({
@@ -761,32 +761,44 @@ it('keeps a call raw reply and request only when asked, and never the system pro
   expect(JSON.parse(request).messages[0]).toMatchObject({ role: 'system', content: { bytes: 22 } });
 });
 
-it('keeps a deposit at the channel cap and inside the person limits', async () => {
+// Owner ruling (A1igator): no US$0.50 constant of ours bounds a channel. The deposit fills the
+// channel to the call's room, which is the person's limit for one call stepped down by the job's
+// ceiling and the day's budget, and it obeys the seller's own minimum.
+it("fills the channel to the call's room, inside the person limits and the seller minimum", async () => {
   const admitted: bigint[] = [];
   const admit = async (amount: bigint) => void admitted.push(amount);
-  // The cap sits above the quote of a full 16,000-token turn.
-  expect(NEON_CHANNEL_DEPOSIT_CAP_ATOMIC).toBeGreaterThan(252_000n);
-  expect(await channelDeposit({ minimumDepositAmount: '40000', currentBalance: '0' }, admit)).toBe(
-    NEON_CHANNEL_DEPOSIT_CAP_ATOMIC,
+  const at = (currentBalance: string, extra: Record<string, unknown> = {}) => ({
+    minimumDepositAmount: '40000',
+    currentBalance,
+    capAtomic: 1_000_000n,
+    ...extra,
+  });
+  expect(await channelDeposit(at('0'), admit)).toBe(1_000_000n);
+  expect(admitted).toEqual([1_000_000n]);
+  // A channel part full tops up to the room only.
+  expect(await channelDeposit(at('400000'), admit)).toBe(600_000n);
+  // A room of $2.00 (a higher limit, or an approval) takes a deposit of $2.00.
+  expect(await channelDeposit(at('0', { capAtomic: 2_000_000n }), admit)).toBe(2_000_000n);
+  // The SDK's own ceiling on a deposit is kept, and a call the room cannot cover is refused.
+  expect(await channelDeposit(at('0', { maxDeposit: '90000' }), admit)).toBe(90_000n);
+  await expect(channelDeposit(at('980000'), admit)).rejects.toThrow(/limit for one call/);
+  // The seller's minimum ($0.01 in its 402 on 2026-12-09) is met, or the call is refused.
+  const small = (capAtomic: bigint) => ({
+    minimumDepositAmount: '1000',
+    currentBalance: '0',
+    capAtomic,
+    sellerMinimumAtomic: 10_000n,
+  });
+  expect(await channelDeposit(small(10_000n), admit)).toBe(10_000n);
+  await expect(channelDeposit(small(8_000n), admit)).rejects.toThrow(
+    /seller takes a deposit of at least \$0\.01/,
   );
-  expect(admitted).toEqual([NEON_CHANNEL_DEPOSIT_CAP_ATOMIC]);
-  // A channel part full tops up to the cap only.
-  expect(
-    await channelDeposit({ minimumDepositAmount: '40000', currentBalance: '400000' }, admit),
-  ).toBe(100_000n);
-  // The seller's own ceiling on a deposit is kept, and a call it cannot cover is refused.
-  expect(
-    await channelDeposit(
-      { minimumDepositAmount: '40000', currentBalance: '0', maxDeposit: '90000' },
-      admit,
-    ),
-  ).toBe(90_000n);
-  await expect(
-    channelDeposit({ minimumDepositAmount: '40000', currentBalance: '480000' }, admit),
-  ).rejects.toThrow(ChannelDepositRefused);
+  await expect(channelDeposit(small(1_000_000n), async () => 5_000n)).rejects.toBeInstanceOf(
+    ChannelDepositRefused,
+  );
   // A deposit over the person's limits stops before it is signed.
   await expect(
-    channelDeposit({ minimumDepositAmount: '1', currentBalance: '0' }, async () => {
+    channelDeposit({ minimumDepositAmount: '1', currentBalance: '0', capAtomic: 1n }, async () => {
       throw new Error('over limits');
     }),
   ).rejects.toThrow('over limits');
@@ -805,11 +817,15 @@ it('bounds the deposit by what is unspent in the channel, not by its whole balan
   const admit = async () => undefined;
   expect(
     await channelDeposit(
-      { minimumDepositAmount: '40000', currentBalance: unspentInChannel(drained).toString() },
+      {
+        minimumDepositAmount: '40000',
+        currentBalance: unspentInChannel(drained).toString(),
+        capAtomic: 500_000n,
+      },
       admit,
     ),
-  ).toBe(NEON_CHANNEL_DEPOSIT_CAP_ATOMIC);
-  // A channel that still holds 100,000 unspent tops up to the cap only; the claimed amount never
+  ).toBe(500_000n);
+  // A channel that still holds 100,000 unspent tops up to the room only; the claimed amount never
   // counts as unspent, and a record that shows more charged than the balance reads as empty.
   expect(
     unspentInChannel({
@@ -830,7 +846,9 @@ it('reads a refused deposit through the error that wraps it, and keeps why a cal
     ctx,
     async () => {
       throw new Error('Failed to create payment payload', {
-        cause: new ChannelDepositRefused('The channel is at its deposit cap'),
+        cause: new ChannelDepositRefused(
+          'The channel already holds what your limit for one call allows, and this call needs more',
+        ),
       });
     },
     { transmitted: false },
@@ -841,17 +859,23 @@ it('reads a refused deposit through the error that wraps it, and keeps why a cal
     .catch((e: unknown) => e);
   // A refused deposit is a budget end, not a failure to retry, and says why.
   expect((failure as ModelCallFailed).detail).toMatchObject({ cause: 'budget', uncharged: true });
-  expect((failure as ModelCallFailed).message).toContain('deposit cap');
+  expect((failure as ModelCallFailed).message).toContain('limit for one call');
   expect((await readNeonRecord(data, sent.id))!.notSent[0]).toContain('call 1 not sent');
 });
 
 // Failure caught by review: the deposit always filled the channel to its 0.50 USD cap and was
 // admitted as one automatic payment, so a call that fit the job was refused whenever the per-call
 // limit was under 0.50, or the day's budget had less than that left (`POLICY_REFUSED deposit
-// 500000`). The deposit is now the most the limits admit, never above the cap and never below what
-// the call itself needs, and a call that cannot fit is refused with the reason and nothing signed.
+// 500000`). The deposit is now the most the limits admit, never above the call's room and never
+// below what the call itself needs, and a call that cannot fit is refused with the reason and
+// nothing signed.
 describe('the size of a channel deposit', () => {
-  const needs = (minimumDepositAmount: string) => ({ minimumDepositAmount, currentBalance: '0' });
+  const CAP = 1_000_000n;
+  const needs = (minimumDepositAmount: string) => ({
+    minimumDepositAmount,
+    currentBalance: '0',
+    capAtomic: CAP,
+  });
   const admits =
     (limit: bigint | undefined, seen: bigint[] = []) =>
     async (amount: bigint) => {
@@ -859,19 +883,17 @@ describe('the size of a channel deposit', () => {
       return limit !== undefined && amount > limit ? limit : undefined;
     };
 
-  it('fills the channel to its cap when the limits admit it', async () => {
+  it("fills the channel to the call's room when the limits admit it", async () => {
     const seen: bigint[] = [];
-    expect(await channelDeposit(needs('40000'), admits(undefined, seen))).toBe(
-      NEON_CHANNEL_DEPOSIT_CAP_ATOMIC,
-    );
-    expect(seen).toEqual([NEON_CHANNEL_DEPOSIT_CAP_ATOMIC]);
+    expect(await channelDeposit(needs('40000'), admits(undefined, seen))).toBe(CAP);
+    expect(seen).toEqual([CAP]);
   });
 
   it('shrinks to a per-call limit under the cap, and the limits see the amount that is signed', async () => {
     const seen: bigint[] = [];
     expect(await channelDeposit(needs('40000'), admits(300_000n, seen))).toBe(300_000n);
     // The first ask is refused down to the limit, the amount that is signed is admitted again.
-    expect(seen).toEqual([NEON_CHANNEL_DEPOSIT_CAP_ATOMIC, 300_000n]);
+    expect(seen).toEqual([CAP, 300_000n]);
   });
 
   it('shrinks to what a low day budget has left', async () => {
