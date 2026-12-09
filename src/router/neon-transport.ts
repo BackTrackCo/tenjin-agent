@@ -16,7 +16,9 @@ import { appendPaidRecord, recordedSent } from './paid';
 import { readJsonFile, writePrivate } from './store-files';
 import {
   BatchSeller,
+  channelDirectory,
   channelKey,
+  unspentInChannel,
   type BatchSellerOptions,
   type PaymentApproval,
   type SignedDeposit,
@@ -37,6 +39,10 @@ import {
   NEON_TURN_FLOOR_TOKENS,
   NEON_STREAM_IDLE_MS,
   NEON_TURN_MAX_TOKENS,
+  NEON_FUNDING_PROMPT,
+  NEON_FUNDING_TOKENS,
+  NEON_MODEL_MAX_TOKENS,
+  NEON_VOUCHER_MAX_TOKENS,
   neonMeteredAtomic,
   neonPeakQuoteAtomic,
   NeonNoText,
@@ -48,6 +54,8 @@ import {
 } from './neon-chat';
 import { neonHost, neonTermsSchema, type NeonTerms } from './neon-terms';
 import { NeonRefunds } from './neon-refund';
+import { channelConfigOf, type WithdrawDeps } from './neon-withdraw';
+import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
 import { neonLimits, neonRoom } from './neon-room';
 import { NeonStreamCut, readChatStream } from './neon-stream';
 import type { PinnedFetchOptions } from './pinned-fetch';
@@ -436,12 +444,15 @@ export type NeonTransportOptions = {
   pinnedTransport?: PinnedFetchOptions['transport'];
   now?: () => number;
   /**
-   * THE DEV PROBE'S OWN OUTPUT LIMIT, in place of {@link NEON_TURN_MAX_TOKENS}. Only
-   * `tenjin config neon-probe` sets it (behind `TENJIN_NEON_PROBE=1`), to test whether a turn
-   * longer than the product asks for is paid for. The person's limits still step it down. The
-   * worker's transport never sets it.
+   * THE DEV PROBE'S OWN LIMIT FOR A VOUCHER-ONLY TURN, in place of {@link NEON_VOUCHER_MAX_TOKENS}.
+   * Only `tenjin config neon-probe` sets it (behind `TENJIN_NEON_PROBE=1`), to test whether a
+   * longer voucher-only turn is paid for, through the product's own path: a long turn on a channel
+   * that cannot pay it is still funded by a small call first. A turn that carries a deposit keeps
+   * the window's limit, and the person's limits still step a turn down. The worker never sets it.
    */
   probeMaxTokens?: number;
+  /** What the job's channel holds unspent (test seam). Production reads the channel's record. */
+  unspent?: (terms: NeonTerms) => Promise<bigint>;
 };
 
 /**
@@ -618,6 +629,60 @@ export class NeonTransport {
     );
   }
 
+  /**
+   * THE SMALL CALL THAT FUNDS THE CHANNEL BEFORE A LONG TURN, and whether its deposit landed. On a
+   * channel that still holds a little, the call asks for enough output that its ceiling passes
+   * what the channel holds, so it carries a top-up: its charge is still only its usage. It is
+   * counted and recorded as its own call, and its reply is never passed on. An abort ends the
+   * turn; any other failure leaves the turn to carry its own deposit, inside the window.
+   */
+  private async fundFirst(
+    job: ModelJob,
+    signal: AbortSignal,
+    unspent: bigint,
+    priced: NeonTerms,
+  ): Promise<boolean> {
+    const perMillion = BigInt(priced.outputAtomicPerMillion);
+    const past = perMillion > 0n ? Number((unspent * 1_000_000n) / perMillion) + 1 : 0;
+    const tokens = unspent > 0n && past > NEON_FUNDING_TOKENS ? past : NEON_FUNDING_TOKENS;
+    if (tokens > NEON_MODEL_MAX_TOKENS) return false;
+    const before = (await readNeonRecord(this.options.dataDir, job.id))?.calls.length ?? 0;
+    const ask = {
+      max_tokens: tokens,
+      messages: [{ role: 'user', content: [{ type: 'text', text: NEON_FUNDING_PROMPT }] }],
+    };
+    try {
+      await this.send(job, ask, signal, undefined, true, { funding: true });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      return false;
+    }
+    const call = (await readNeonRecord(this.options.dataDir, job.id))?.calls.at(-1);
+    return call !== undefined && call.n > before && call.depositRead?.outcome === 'landed';
+  }
+
+  /** What the job's channel holds unspent, by its own record; 0 for a channel not yet funded. */
+  private async unspent(terms: NeonTerms): Promise<bigint> {
+    if (this.options.unspent) return this.options.unspent(terms);
+    const entry = (await this.refunds.entries()).find(
+      (candidate) => candidate.key === channelKey(terms) && !candidate.retired,
+    );
+    if (!entry?.channel) return 0n;
+    // A saved config needs no seller answer: the payer it names is the wallet that paid.
+    const { id } = await channelConfigOf(entry.terms, entry.channel, {
+      signer: { address: entry.channel.payer },
+    } as unknown as WithdrawDeps);
+    const kept = await new FileClientChannelStorage({
+      directory: join(
+        channelDirectory(this.options.dataDir, terms),
+        entry.channel.payer.toLowerCase(),
+      ),
+    }).get(id.toLowerCase());
+    return kept
+      ? unspentInChannel({ currentBalance: kept.balance ?? '0', clientContext: kept })
+      : 0n;
+  }
+
   /** Whether any of these jobs sent a voucher whose charge was never settled. */
   private async leftUnsettled(jobIds: readonly string[]): Promise<boolean> {
     for (const id of jobIds) {
@@ -644,6 +709,8 @@ export class NeonTransport {
     signal: AbortSignal,
     beforeSend?: () => Promise<void>,
     streamed = false,
+    /** A call that funds the channel before a long turn, or the long turn after one. */
+    plan: { funding?: true; afterFunding?: 'landed' | 'not_landed' } = {},
   ): Promise<Record<string, unknown>> {
     const { dataDir, ctx } = this.options;
     const nothingSigned = (
@@ -658,9 +725,9 @@ export class NeonTransport {
     if (!current) throw nothingSigned('Neon is not available here', { cause: 'budget' });
     const record = await this.load(job);
     // THE ROOM OF ONE TURN, by the one rule the handoff asks about before a worker starts (see
-    // neon-room.ts): the least of what one channel holds, the job's budget and the per-call limit
-    // or day's budget, which the job's unused approval lifts. The output cap is stepped down to
-    // fit it, never refused above the floor.
+    // neon-room.ts): the lesser of the job's budget and the per-call limit or day's budget, which
+    // the job's unused approval lifts. The output cap is stepped down to fit it, never refused
+    // above the floor.
     const settings = await resolveContextSettings(ctx);
     const limits = await neonLimits(ctx, this.options.now);
     const jobLeft =
@@ -688,13 +755,39 @@ export class NeonTransport {
     const effort = side ? NEON_CLASSIFIER_EFFORT : effortOfJob(job);
     // The body's size is the input estimate's basis; the output cap is stepped down to fit.
     const probe = JSON.stringify(chatBody(messages, carry, 1, priced.model, effort));
-    const maxTokens = fittingNeonTokens(
-      priced,
-      Buffer.byteLength(probe),
-      asked,
-      room,
-      this.options.probeMaxTokens,
-    );
+    const bytes = Buffer.byteLength(probe);
+    // A LONG TURN IS PAID FROM THE CHANNEL, NEVER BY ITS OWN DEPOSIT. The seller takes a deposit
+    // only inside its payment window and settles a streamed reply only after it ends, so a turn
+    // that carries a deposit is held to the window's limit. A longer turn goes as a voucher only:
+    // as it is where the channel already holds its ceiling, and otherwise after a small call that
+    // carries the deposit and shows it landed. A turn at or under the window's limit carries its
+    // own deposit, as any call does, so a normal turn gets no extra call.
+    const voucherLimit = this.options.probeMaxTokens ?? NEON_VOUCHER_MAX_TOKENS;
+    let limit = plan.funding ? NEON_MODEL_MAX_TOKENS : NEON_TURN_MAX_TOKENS;
+    let fitRoom = room;
+    if (!side && !plan.funding && plan.afterFunding !== 'not_landed') {
+      const wide = fittingNeonTokens(priced, bytes, asked, room, voucherLimit);
+      if (wide !== null && wide > NEON_TURN_MAX_TOKENS) {
+        const unspent = await this.unspent(terms).catch(() => 0n);
+        const held = unspent < room ? unspent : room;
+        const fromChannel = fittingNeonTokens(priced, bytes, asked, held, voucherLimit);
+        if (
+          fromChannel !== null &&
+          fromChannel > NEON_TURN_MAX_TOKENS &&
+          (fromChannel === wide || plan.afterFunding === 'landed')
+        ) {
+          // Its estimate fits what the channel holds, so no deposit can be asked of it.
+          limit = voucherLimit;
+          fitRoom = held;
+        } else if (plan.afterFunding === undefined) {
+          const funded = await this.fundFirst(job, signal, unspent, priced);
+          return this.send(job, messages, signal, undefined, streamed, {
+            afterFunding: funded ? 'landed' : 'not_landed',
+          });
+        }
+      }
+    }
+    const maxTokens = fittingNeonTokens(priced, bytes, asked, fitRoom, limit);
     if (maxTokens === null || room <= 0n) {
       // The real request is known now: what it needs is kept, so the next try is asked about at
       // that amount and not at an estimate.
@@ -707,6 +800,16 @@ export class NeonTransport {
     const chat = chatBody(messages, carry, maxTokens, priced.model, effort);
     const body = JSON.stringify(chat);
     const n = record.calls.length + 1;
+    if (plan.funding)
+      await this.note(
+        job,
+        `call ${n}: sent first to fund the channel, so the long turn after it is paid from the channel and not by its own deposit. Its reply is not passed on.`,
+      ).catch(() => undefined);
+    if (plan.afterFunding === 'not_landed')
+      await this.note(
+        job,
+        `call ${n}: the call sent to fund the channel did not show its deposit landed, so this turn asks for at most ${NEON_TURN_MAX_TOKENS.toLocaleString('en-US')} tokens and carries its own deposit.`,
+      ).catch(() => undefined);
     const started = this.now();
     // BEFORE ANY REQUEST: the call as the price rule sizes it, met against the allowlist. The
     // seller's exact ceiling is known only from the 402 of this very request (a payment is

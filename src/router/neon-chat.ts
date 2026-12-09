@@ -35,6 +35,21 @@ export const NEON_WINDOW_MAX_TOKENS = 21_000;
  * {@link fittingNeonTokens}), which is the only limit the person's money sets.
  */
 export const NEON_TURN_MAX_TOKENS = Math.min(NEON_MODEL_MAX_TOKENS, NEON_WINDOW_MAX_TOKENS);
+/**
+ * THE OUTPUT A TURN PAID BY A VOUCHER ONLY MAY ASK FOR. Only a turn that carries a deposit is held
+ * by the seller's payment window: a voucher spends money already in the channel. It stays at the
+ * window's limit until a live run proves a voucher-only stream longer than the window is paid
+ * for; then it becomes the model's own limit.
+ */
+export const NEON_VOUCHER_MAX_TOKENS = NEON_TURN_MAX_TOKENS;
+/**
+ * THE CALL THAT FUNDS A CHANNEL BEFORE A LONG TURN: a question with a one-word answer, so its reply
+ * has content (a turn that spent all of 600 tokens on thought wrote nothing, and its deposit was
+ * not taken). It asked 1,500 tokens and used 36 in a live run, in 11 s, with its deposit read
+ * as landed in 4.4 s.
+ */
+export const NEON_FUNDING_PROMPT = 'Reply with the single word OK.';
+export const NEON_FUNDING_TOKENS = 1_500;
 /** The least a turn is stepped down to when the room cannot hold more. */
 export const NEON_TURN_FLOOR_TOKENS = 1_024;
 /** Bytes of request body counted as one input token in the estimate: an upper bound. */
