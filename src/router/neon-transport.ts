@@ -433,6 +433,13 @@ export type NeonTransportOptions = {
   destination?: PinnedFetchOptions['destination'];
   pinnedTransport?: PinnedFetchOptions['transport'];
   now?: () => number;
+  /**
+   * THE DEV PROBE'S OWN OUTPUT LIMIT, in place of {@link NEON_TURN_MAX_TOKENS}. Only
+   * `tenjin config neon-probe` sets it (behind `TENJIN_NEON_PROBE=1`), to test whether a turn
+   * longer than the product asks for is paid for. The person's limits still step it down. The
+   * worker's transport never sets it.
+   */
+  probeMaxTokens?: number;
 };
 
 /**
@@ -482,6 +489,11 @@ export class NeonTransport {
   private touched = new Set<string>();
   /** The last paid reply's raw text, kept for the dev probe's failure summary. */
   lastRaw = '';
+  /**
+   * What the dev probe prints of the last paid call: what its deposit put into the channel (0 for
+   * a voucher only), and how many requests signed a payment (2 after a corrective 402).
+   */
+  lastPaid?: { depositedAtomic: bigint; signedSends: number };
   private refunds: NeonRefunds;
   private store: ModelJobStore | undefined;
   constructor(private options: NeonTransportOptions) {
@@ -674,7 +686,13 @@ export class NeonTransport {
     const effort = side ? NEON_CLASSIFIER_EFFORT : effortOfJob(job);
     // The body's size is the input estimate's basis; the output cap is stepped down to fit.
     const probe = JSON.stringify(chatBody(messages, carry, 1, priced.model, effort));
-    const maxTokens = fittingNeonTokens(priced, Buffer.byteLength(probe), asked, room);
+    const maxTokens = fittingNeonTokens(
+      priced,
+      Buffer.byteLength(probe),
+      asked,
+      room,
+      this.options.probeMaxTokens,
+    );
     if (maxTokens === null || room <= 0n) {
       // The real request is known now: what it needs is kept, so the next try is asked about at
       // that amount and not at an estimate.
@@ -842,6 +860,7 @@ export class NeonTransport {
     // The real charge where the seller said it; else the ceiling, which it may not exceed.
     const quoted = answer.costAtomic ?? answer.ceilingAtomic ?? 0n;
     this.lastRaw = answer.text;
+    this.lastPaid = { depositedAtomic: answer.depositedAtomic, signedSends: answer.signedSends };
     let unreadable: NeonReplyInvalid | undefined;
     let usage: NeonUsage = {
       inputTokens: 0,

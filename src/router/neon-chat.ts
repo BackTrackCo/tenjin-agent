@@ -87,16 +87,17 @@ export const neonMinimumJobAtomic = (terms: Parameters<typeof neonPeakQuoteAtomi
 
 /**
  * THE LARGEST OUTPUT CAP, FROM `asked` DOWN, WHOSE ESTIMATED QUOTE FITS `room`, never above
- * {@link NEON_TURN_MAX_TOKENS} and never below the floor. Null when even the floor does not fit:
- * the call is not sent.
+ * `limit` ({@link NEON_TURN_MAX_TOKENS} except in the dev probe) and never below the floor. Null
+ * when even the floor does not fit: the call is not sent.
  */
 export function fittingNeonTokens(
   terms: Parameters<typeof neonPeakQuoteAtomic>[0],
   bytes: number,
   asked: number,
   room: bigint,
+  limit: number = NEON_TURN_MAX_TOKENS,
 ): number | null {
-  const capped = Math.max(1, Math.min(asked, NEON_TURN_MAX_TOKENS));
+  const capped = Math.max(1, Math.min(asked, limit));
   if (neonPeakQuoteAtomic(terms, bytes, capped) <= room) return capped;
   if (
     capped <= NEON_TURN_FLOOR_TOKENS ||

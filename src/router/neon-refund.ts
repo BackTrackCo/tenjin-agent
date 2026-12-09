@@ -117,6 +117,14 @@ async function readJournal(dataDir: string): Promise<ChannelEntry[]> {
   }
 }
 
+/** The channel a job last paid on, read from the journal without a change: for the dev probe. */
+export async function neonChannelOfJob(
+  dataDir: string,
+  jobId: string,
+): Promise<ChannelEntry | undefined> {
+  return (await readJournal(dataDir)).filter((entry) => entry.jobIds.includes(jobId)).at(-1);
+}
+
 /** What the cooperative refund came to. */
 export type RefundResult =
   | { state: 'refunded'; amountAtomic?: string; transaction?: string }

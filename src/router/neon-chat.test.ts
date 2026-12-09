@@ -199,10 +199,14 @@ it('refuses a reply it cannot read, so the paid call is not repeated as if it we
 });
 
 it('steps a turn down to what the room has left, by the price rule of its row', () => {
+  const room4k = () => neonPeakQuoteAtomic(TERMS, 30_000, 4_000);
   // The quote follows the row's price rule: 16,000 output tokens at $15.75 per million.
   expect(neonPeakQuoteAtomic(TERMS, 0, 16_000)).toBe(252_000n);
   // A side request that asks for 65,536 gets the cap.
   expect(fittingNeonTokens(TERMS, 30_000, 65_536, 1_000_000n)).toBe(NEON_TURN_MAX_TOKENS);
+  // The dev probe's own limit replaces the product's, and the room still steps it down.
+  expect(fittingNeonTokens(TERMS, 30_000, 27_000, 1_000_000n, 65_536)).toBe(27_000);
+  expect(fittingNeonTokens(TERMS, 30_000, 27_000, room4k(), 65_536)).toBe(4_000);
   // Little left: the largest cap whose estimate fits, never below the floor.
   const room = neonPeakQuoteAtomic(TERMS, 30_000, 4_000);
   const fits = fittingNeonTokens(TERMS, 30_000, 65_536, room);

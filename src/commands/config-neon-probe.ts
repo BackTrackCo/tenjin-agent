@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readChannelBalanceAndTotalClaimed } from '@x402/evm/batch-settlement/client';
 import { readFile } from 'node:fs/promises';
 import { CliError } from '../lib/errors';
 import { resolveContextSettings } from '../lib/settings';
@@ -6,10 +7,12 @@ import { resolveSpendAuthorizer, resolveWalletProvider } from '../lib/wallet';
 import type { CommandContext, CommandResult } from '../context';
 import { modelSettings } from '../router/model-settings';
 import type { ModelJob } from '../router/model-job';
-import { chainReader, latestBlockReader } from '../router/routing-payer';
-import { NEON_TURN_MAX_TOKENS } from '../router/neon-chat';
+import { chainReader, latestBlockReader, type ChainRead } from '../router/routing-payer';
+import { NEON_MODEL_MAX_TOKENS, NEON_TURN_MAX_TOKENS } from '../router/neon-chat';
+import { neonChannelOfJob } from '../router/neon-refund';
 import { lookupNeonTerms } from '../router/neon-terms';
 import { NeonTransport, readNeonRecord } from '../router/neon-transport';
+import { channelConfigOf, type WithdrawDeps } from '../router/neon-withdraw';
 
 export const NEON_PROBE_ENV = 'TENJIN_NEON_PROBE';
 
@@ -24,6 +27,12 @@ export const NEON_PROBE_ENV = 'TENJIN_NEON_PROBE';
  * long streamed call and then a short one show whether the first was recorded on the channel as
  * the seller charged it (the second then needs no corrective 402). Each call prints its deposit
  * read (`landed`, `expired` or `unknown`, and how long the read took) and its corrective 402.
+ *
+ * A body's `max_tokens` is sent up to the model's own limit, not the product's turn limit
+ * ({@link NEON_TURN_MAX_TOKENS}): the probe tests whether a longer turn is paid for. The person's
+ * limits still step it down. After each call it prints whether the call paid with a deposit or
+ * with a voucher only, and the channel's balance and claimed total on chain, as information: the
+ * seller may claim later.
  */
 export async function runNeonProbe(
   file: string | undefined,
@@ -41,7 +50,9 @@ export async function runNeonProbe(
     authorizer: resolveSpendAuthorizer(ctx, settings.policy),
     readContract: chainReader(settings.rpcUrl),
     readLatestBlock: latestBlockReader(settings.rpcUrl),
+    probeMaxTokens: NEON_MODEL_MAX_TOKENS,
   });
+  const read = chainReader(settings.rpcUrl);
   const terms = await lookupNeonTerms({ ctx, baseUrl: settings.baseUrl });
   const abort = new AbortController();
   if (file === undefined) throw new CliError('USAGE', 'Give the request body file.');
@@ -66,13 +77,18 @@ export async function runNeonProbe(
   for (const body of bodies) {
     let failure: unknown;
     let message: Record<string, unknown> | undefined;
+    transport.lastPaid = undefined;
     try {
       message = await transport.messages(job, body, abort.signal);
     } catch (error) {
       failure = error;
     }
+    const chain = await channelOnChain(ctx.dataDir, job.id, read);
     results.push(
-      await summary(terms.label, job.id, ctx.dataDir, message, failure, transport.lastRaw),
+      await summary(terms.label, job.id, ctx.dataDir, message, failure, transport.lastRaw, {
+        ...(transport.lastPaid ? { paid: transport.lastPaid } : {}),
+        chain,
+      }),
     );
     if (!message) break;
   }
@@ -84,6 +100,35 @@ export async function runNeonProbe(
       ...(result.humanLines ?? []),
     ]),
   };
+}
+
+/** What the probe prints of a call beside its record: how it paid, and the channel on chain. */
+export type ProbeExtra = {
+  paid?: { depositedAtomic: bigint; signedSends: number };
+  chain?: { balanceAtomic: bigint; claimedAtomic: bigint } | 'unread';
+};
+
+/** The job's channel balance and claimed total on chain; `unread` where it cannot say. */
+async function channelOnChain(
+  dataDir: string,
+  jobId: string,
+  read: ChainRead,
+): Promise<ProbeExtra['chain']> {
+  try {
+    const entry = await neonChannelOfJob(dataDir, jobId);
+    if (!entry?.channel) return 'unread';
+    // A saved config needs no seller answer: the payer it names is the wallet that paid.
+    const { id } = await channelConfigOf(entry.terms, entry.channel, {
+      signer: { address: entry.channel.payer },
+    } as unknown as WithdrawDeps);
+    const reader = {
+      readContract: (args: Parameters<ChainRead>[0]) => read(args, 10_000),
+    } as unknown as Parameters<typeof readChannelBalanceAndTotalClaimed>[0];
+    const [balanceAtomic, claimedAtomic] = await readChannelBalanceAndTotalClaimed(reader, id);
+    return { balanceAtomic, claimedAtomic };
+  } catch {
+    return 'unread';
+  }
 }
 
 /** The seller's own notice in a reply, such as NanoGPT's reasoning-budget message. */
@@ -99,6 +144,7 @@ export async function summary(
   message: Record<string, unknown> | undefined,
   failure: unknown,
   raw: string,
+  extra: ProbeExtra = {},
 ): Promise<CommandResult> {
   const call = (await readNeonRecord(dataDir, jobId))?.calls.at(-1);
   const stop = message
@@ -108,7 +154,30 @@ export async function summary(
       : String(failure);
   const notice = sellerNotice(raw);
   return {
-    data: { seller, ok: message !== undefined, stop, message, call, ...(notice ? { notice } : {}) },
+    data: {
+      seller,
+      ok: message !== undefined,
+      stop,
+      message,
+      call,
+      ...(notice ? { notice } : {}),
+      ...(extra.paid
+        ? {
+            paid: {
+              depositedAtomic: extra.paid.depositedAtomic.toString(),
+              signedSends: extra.paid.signedSends,
+            },
+          }
+        : {}),
+      ...(extra.chain && extra.chain !== 'unread'
+        ? {
+            chain: {
+              balanceAtomic: extra.chain.balanceAtomic.toString(),
+              claimedAtomic: extra.chain.claimedAtomic.toString(),
+            },
+          }
+        : {}),
+    },
     humanLines: [
       `${seller}  model ${call?.model ?? ''}`,
       message ? `stop ${stop}  usage ${JSON.stringify(message.usage)}` : `failed ${stop}`,
@@ -118,6 +187,18 @@ export async function summary(
       call?.depositRead
         ? `deposit ${call.depositRead.outcome}  deposit read ${call.depositRead.ms} ms`
         : 'deposit none read (a voucher-only call, or the seller named the charge)',
+      ...(extra.paid
+        ? [
+            `${extra.paid.depositedAtomic > 0n ? `paid with a deposit of ${extra.paid.depositedAtomic}` : 'paid by a voucher only (no deposit)'}  signed sends ${extra.paid.signedSends}`,
+          ]
+        : []),
+      ...(extra.chain === undefined
+        ? []
+        : extra.chain === 'unread'
+          ? ['channel on chain not read']
+          : [
+              `channel on chain after the call: balance ${extra.chain.balanceAtomic}  claimed ${extra.chain.claimedAtomic} (information only: the seller may claim later)`,
+            ]),
       ...(notice ? [`seller notice ${notice}`] : []),
       ...(message ? [`text ${JSON.stringify(message.content).slice(0, 400)}`] : []),
     ],

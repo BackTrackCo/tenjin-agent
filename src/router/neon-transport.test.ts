@@ -12,13 +12,19 @@ import {
   withModelRetry,
   workerEndText,
 } from './model-worker-control';
-import { neonMinimumJobAtomic, NEON_CLASSIFIER_EFFORT, NEON_TURN_MAX_TOKENS } from './neon-chat';
+import {
+  neonMinimumJobAtomic,
+  NEON_CLASSIFIER_EFFORT,
+  NEON_MODEL_MAX_TOKENS,
+  NEON_TURN_MAX_TOKENS,
+} from './neon-chat';
 import {
   depositAdmitter,
   freshNeonRecord,
   grantNeonRoom,
   neonNextCallNeedAtomic,
   NeonTransport,
+  type NeonTransportOptions,
   isSideRequest,
   sameChannel,
   readNeonRecord,
@@ -148,6 +154,7 @@ function withBatch(
   ) => Promise<ReturnType<typeof batchAnswer>>,
   state: { transmitted: boolean; signed?: Record<string, unknown> } = { transmitted: false },
   refund: () => Promise<unknown> = async () => ({ success: true, transaction: '0xrefund' }),
+  options: Partial<NeonTransportOptions> = {},
 ) {
   const made: NeonTerms[] = [];
   const batch = {
@@ -172,6 +179,7 @@ function withBatch(
         made.push(terms);
         return batch as never;
       },
+      ...options,
     }),
   };
 }
@@ -566,6 +574,28 @@ it('refuses a call and a grant over a record or a journal it cannot read, and ke
   await expect(neon.messages(j, MESSAGES, signal())).rejects.toThrow(/cannot be read/);
   expect(batch.post).not.toHaveBeenCalled();
   expect(await readFile(journal, 'utf8')).toBe(oversized);
+});
+
+// The dev probe tests a turn longer than the product asks for. Its own output limit is an option
+// of the transport that only the probe sets: the worker's turns keep the product limit.
+it('sends a turn over the product limit only from a transport built for the probe', async () => {
+  const { ctx, repo } = await fixture({ maxAutoSpend: '1000000' });
+  const long = { ...MESSAGES, max_tokens: 27_000 };
+  const product = withBatch(ctx, async () => batchAnswer());
+  await product.transport.messages(job(repo), long, signal());
+  expect(JSON.parse(product.batch.post.mock.calls[0]![0]).max_tokens).toBe(NEON_TURN_MAX_TOKENS);
+  const probe = withBatch(
+    ctx,
+    async () => batchAnswer({ depositedAtomic: 0n }),
+    undefined,
+    undefined,
+    { probeMaxTokens: NEON_MODEL_MAX_TOKENS },
+  );
+  const other = job(repo, '1000000', TERMS, '7a3e9c1d-4b5f-4e6a-8c7d-2f1e0b9a8c7d');
+  await probe.transport.messages(other, long, signal());
+  expect(JSON.parse(probe.batch.post.mock.calls[0]![0]).max_tokens).toBe(27_000);
+  // What the probe prints of the call: no deposit, so a voucher only.
+  expect(probe.transport.lastPaid).toMatchObject({ depositedAtomic: 0n });
 });
 
 it('sends the effort the door saved with the job', async () => {

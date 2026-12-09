@@ -1,6 +1,7 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { sellerNotice, summary } from './config-neon-probe';
 
@@ -125,7 +126,62 @@ it("prints each call's deposit read, its time and its corrective 402", async () 
     ).join('\n');
     expect(second).toContain('corrective 402 yes');
     expect(second).toContain('deposit none read');
+    // A voucher-only call: what it put in the channel, how many requests signed, and the chain's
+    // own figures for the channel after it, as information (the seller may claim later).
+    const voucher = (
+      (
+        await summary(
+          'Gemini 4 Neon',
+          id,
+          dir,
+          { stop_reason: 'end_turn', content: [] },
+          undefined,
+          '',
+          {
+            paid: { depositedAtomic: 0n, signedSends: 1 },
+            chain: { balanceAtomic: 500_000n, claimedAtomic: 9_000n },
+          },
+        )
+      ).humanLines ?? []
+    ).join('\n');
+    expect(voucher).toContain('paid by a voucher only (no deposit)  signed sends 1');
+    expect(voucher).toContain(
+      'channel on chain after the call: balance 500000  claimed 9000 (information only: the seller may claim later)',
+    );
+    const deposit = (
+      (
+        await summary(
+          'Gemini 4 Neon',
+          id,
+          dir,
+          { stop_reason: 'end_turn', content: [] },
+          undefined,
+          '',
+          { paid: { depositedAtomic: 500_000n, signedSends: 1 }, chain: 'unread' },
+        )
+      ).humanLines ?? []
+    ).join('\n');
+    expect(deposit).toContain('paid with a deposit of 500000  signed sends 1');
+    expect(deposit).toContain('channel on chain not read');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+// The probe's own output limit lifts the product's limit on a turn: only the probe may set it.
+it('sets the probe output limit only in the probe', async () => {
+  const src = fileURLToPath(new URL('..', import.meta.url));
+  const setters: string[] = [];
+  const walk = async (folder: string): Promise<void> => {
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) await walk(path);
+      else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')) {
+        if ((await readFile(path, 'utf8')).includes('probeMaxTokens'))
+          setters.push(relative(src, path).split('\\').join('/'));
+      }
+    }
+  };
+  await walk(src);
+  expect(setters.sort()).toEqual(['commands/config-neon-probe.ts', 'router/neon-transport.ts']);
 });
