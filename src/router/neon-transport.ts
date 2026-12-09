@@ -407,6 +407,8 @@ function inOrder<T>(key: string, run: () => Promise<T>): Promise<T> {
 
 /** What the transport needs of the batch payer. */
 export type BatchLike = Pick<BatchSeller, 'post' | 'refund'> & {
+  /** Renews the call's own spend hold while its stream still sends. */
+  renew?: () => Promise<void>;
   transmitted: boolean;
   signed?: SignedDeposit;
 };
@@ -765,6 +767,8 @@ export class NeonTransport {
     const idle = new AbortController();
     let quiet: ReturnType<typeof setTimeout> | undefined;
     const touch = () => {
+      // The spend hold lives as long as the call: each byte renews it (at most once a minute).
+      void batch.renew?.().catch(() => undefined);
       clearTimeout(quiet);
       quiet = setTimeout(
         () => idle.abort(new Error(`No byte came for ${NEON_STREAM_IDLE_MS / 1000} s`)),

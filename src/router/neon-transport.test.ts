@@ -160,6 +160,7 @@ function withBatch(
   const batch = {
     post: vi.fn(post),
     refund: vi.fn(refund),
+    renew: vi.fn(async () => undefined),
     get transmitted() {
       return state.transmitted;
     },
@@ -596,6 +597,35 @@ it('sends a turn over the product limit only from a transport built for the prob
   expect(JSON.parse(probe.batch.post.mock.calls[0]![0]).max_tokens).toBe(27_000);
   // What the probe prints of the call: no deposit, so a voucher only.
   expect(probe.transport.lastPaid).toMatchObject({ depositedAtomic: 0n });
+});
+
+// Owner decision on the review (option b): the spend hold of a call lives as long as its stream.
+it("renews the call's spend hold at each chunk its stream sends", async () => {
+  const { ctx, repo } = await fixture();
+  const chunks = [
+    'data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n',
+    ': keep-alive\n\n',
+    'data: {"choices":[{"delta":{"content":" there"},"finish_reason":"stop"}]}\n\n',
+    'data: [DONE]\n\n',
+  ];
+  const { batch, transport: neon } = withBatch(ctx, async (_body, _signal, _room, read) => {
+    const bytes = new TextEncoder();
+    await read!(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const chunk of chunks) controller.enqueue(bytes.encode(chunk));
+            controller.close();
+          },
+        }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      ),
+    );
+    return batchAnswer();
+  });
+  await neon.messages(job(repo), MESSAGES, signal());
+  // Once before the request, once at the response, and at each chunk, keep-alives included.
+  expect(batch.renew.mock.calls.length).toBeGreaterThanOrEqual(2 + chunks.length);
 });
 
 it('sends the effort the door saved with the job', async () => {

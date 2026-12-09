@@ -100,6 +100,14 @@ export interface SpendAuthorizer {
   ): Promise<void>;
   /** Drop an unused reservation (a decline, a 409, or a failed payment). */
   release(reservationId: string | undefined): Promise<void>;
+  /**
+   * KEEP ONE LIVE RESERVATION for RESERVATION_TTL_MS from now, for a payment whose call is still
+   * running: a Neon stream has no limit on its total time. It never makes a reservation and never
+   * changes an amount. A reservation already committed, released or expired is left as it is,
+   * and nothing is written. A crash still loses the hold RESERVATION_TTL_MS after the last
+   * renewal. Optional, so an authorizer that cannot renew keeps the plain expiry.
+   */
+  renew?(reservationId: string | undefined): Promise<void>;
 }
 
 export interface LocalSpendAuthorizerDeps {
@@ -117,7 +125,9 @@ export interface LocalSpendAuthorizerDeps {
   onCorrupt?: (reason: string) => void;
 }
 
-export function createLocalSpendAuthorizer(deps: LocalSpendAuthorizerDeps): SpendAuthorizer {
+export function createLocalSpendAuthorizer(
+  deps: LocalSpendAuthorizerDeps,
+): SpendAuthorizer & Required<Pick<SpendAuthorizer, 'renew'>> {
   const windowMs = deps.windowMs ?? DEFAULT_WINDOW_MS;
   const now = deps.now ?? Date.now;
   const path = spendLedgerPath(deps.dir);
@@ -258,6 +268,21 @@ export function createLocalSpendAuthorizer(deps: LocalSpendAuthorizerDeps): Spen
                 ],
               }
             : {}),
+        });
+      });
+    },
+    async renew(reservationId: string | undefined): Promise<void> {
+      if (reservationId === undefined) return;
+      // The same lock and write as every other change: a renewal that comes after the commit or
+      // the release finds nothing, and writes nothing. The reservation's time is moved, so an
+      // older build that reads the same file sees the hold live for as long.
+      await withLedger(async (ledger, nowMs) => {
+        if (!ledger.reservations.some((r) => r.id === reservationId)) return;
+        await persist({
+          ...ledger,
+          reservations: ledger.reservations.map((r) =>
+            r.id === reservationId ? { ...r, atMs: nowMs } : r,
+          ),
         });
       });
     },

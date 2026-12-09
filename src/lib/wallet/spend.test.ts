@@ -409,3 +409,74 @@ describe('automatic exposure and manual accounting share one ledger', () => {
     });
   });
 });
+
+// A Neon call has no limit on its total time, and its reservation expired after 10 minutes
+// while the call still streamed: a parallel payment could then take the room the call still
+// needed. A renewal keeps one live reservation, and nothing else.
+describe('renew', () => {
+  const budget = () => policy({ sessionBudgetAtomic: 1_000n });
+  const reservations = async () =>
+    JSON.parse(await readFile(spendLedgerPath(dir), 'utf8')).reservations as {
+      id: string;
+      amountAtomic: string;
+      atMs: number;
+    }[];
+
+  it('keeps a renewed reservation past 600 s, and it still blocks a payment over the budget', async () => {
+    let now = 1_000_000;
+    const auth = createLocalSpendAuthorizer({ dir, policy: budget(), now: () => now });
+    const held = await auth.authorize({ amountAtomic: 800n, creator: 'seller' });
+    for (let at = 60_000; at <= 660_000; at += 60_000) {
+      now = 1_000_000 + at;
+      await auth.renew(held.reservationId);
+    }
+    now = 1_000_000 + 1_200_000;
+    expect(await reservations()).toEqual([
+      expect.objectContaining({ id: held.reservationId, amountAtomic: '800', atMs: 1_660_000 }),
+    ]);
+    // Another process, at 20 minutes: the hold still counts, so 300 more passes the budget.
+    const other = createLocalSpendAuthorizer({ dir, policy: budget(), now: () => now });
+    const parallel = await other.authorize({ amountAtomic: 300n, creator: 'seller' });
+    expect(parallel).toMatchObject({ decision: 'deny', reason: 'session_budget_exceeded' });
+  });
+
+  it('lets a reservation that is not renewed expire after 600 s, as before', async () => {
+    let now = 1_000_000;
+    const auth = createLocalSpendAuthorizer({ dir, policy: budget(), now: () => now });
+    await auth.authorize({ amountAtomic: 800n, creator: 'seller' });
+    now += 600_000;
+    const parallel = await auth.authorize({ amountAtomic: 300n, creator: 'seller' });
+    expect(parallel.decision).toBe('allow');
+  });
+
+  it('does nothing for a reservation that was committed, released, expired or never made', async () => {
+    let now = 1_000_000;
+    const auth = createLocalSpendAuthorizer({ dir, policy: budget(), now: () => now });
+    const committed = await auth.authorize({ amountAtomic: 100n, creator: 'seller' });
+    await auth.commit(committed.reservationId, 100n);
+    const released = await auth.authorize({ amountAtomic: 200n, creator: 'seller' });
+    await auth.release(released.reservationId);
+    const expired = await auth.authorize({ amountAtomic: 300n, creator: 'seller' });
+    now += 600_000;
+    const before = await readFile(spendLedgerPath(dir), 'utf8');
+    for (const id of [committed.reservationId, released.reservationId, expired.reservationId])
+      await auth.renew(id);
+    await auth.renew('not-a-reservation');
+    await auth.renew(undefined);
+    expect(await readFile(spendLedgerPath(dir), 'utf8')).toBe(before);
+    expect(JSON.parse(before)).toMatchObject({ committedAtomic: '100' });
+  });
+
+  it('changes no amount and no other reservation', async () => {
+    let now = 1_000_000;
+    const auth = createLocalSpendAuthorizer({ dir, policy: budget(), now: () => now });
+    const a = await auth.authorize({ amountAtomic: 100n, creator: 'seller', requestKey: 'a' });
+    const b = await auth.authorize({ amountAtomic: 200n, creator: 'seller', requestKey: 'b' });
+    now += 300_000;
+    await auth.renew(a.reservationId);
+    expect(await reservations()).toEqual([
+      expect.objectContaining({ id: a.reservationId, amountAtomic: '100', atMs: 1_300_000 }),
+      expect.objectContaining({ id: b.reservationId, amountAtomic: '200', atMs: 1_000_000 }),
+    ]);
+  });
+});

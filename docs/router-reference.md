@@ -133,7 +133,7 @@ The facilitator checks the wallet's funds when it verifies the deposit. If it an
 
 The CLI admits a plan for the whole call before signing: one automatic per-call total and the remaining daily headroom. Multiple takes and comparison options cannot each claim a fresh per-call allowance. A payment must use its admitted slot, once, at no more than its planned amount. Reservations and duplicate guards are shared across processes.
 
-`spend.json` separates automatic exposure, pending reservations and manual exposure. Manual payments remain in reporting but do not consume automatic headroom. Older records without that distinction count conservatively as automatic until their window expires. `none` removes only the daily ceiling, not duplicate protection or reservations.
+`spend.json` separates automatic exposure, pending reservations and manual exposure. Manual payments remain in reporting but do not consume automatic headroom. Older records without that distinction count conservatively as automatic until their window expires. `none` removes only the daily ceiling, not duplicate protection or reservations. A pending reservation expires 10 minutes after it was made or last renewed. A Neon call renews its own reservation while its stream still sends, so its hold lasts as long as the call. After a crash, the hold expires 10 minutes after the last renewal.
 
 ### Uncertain authorizations
 

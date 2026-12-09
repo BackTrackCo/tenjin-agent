@@ -7,13 +7,18 @@ import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { USDC_ADDRESS } from '../lib/usdc';
 import { readSpendSummary, spentOf } from '../lib/spend-ledger';
-import { createLocalSpendAuthorizer, releaseUnchargedExposure } from '../lib/wallet/spend';
+import {
+  createLocalSpendAuthorizer,
+  releaseUnchargedExposure,
+  type SpendAuthorizer,
+} from '../lib/wallet/spend';
 import {
   BatchSeller,
   ChannelDepositRefused,
   channelDirectory,
   PayeeMismatch,
   type SellerTerms,
+  VoucherSpend,
 } from './neon-seller';
 import { depositAdmitter } from './neon-transport';
 
@@ -1275,4 +1280,78 @@ it('keeps a voucher the seller refused with a 402 counted at its ceiling', async
   expect(answer.notCharged).toBeUndefined();
   // The first call's metered charge, and the refused call at its ceiling.
   expect(spentOf((await readSpendSummary(dir))!)).toBe(7321n + 42_521n);
+});
+
+// Owner decision on the review (option b): a Neon call has no limit on its total time, and its
+// spend hold expired after 10 minutes while the stream still sent. The hold is now renewed from
+// the stream's activity, at most once a minute, for the call's own reservation only.
+it("renews the call's own hold at most once a minute, and never after the settle", async () => {
+  const renew = vi.fn(async () => undefined);
+  const authorizer = {
+    policyEnforcement: 'client-only',
+    authorize: async () => ({ decision: 'allow', reservationId: 'r1' }),
+    commit: vi.fn(async () => undefined),
+    release: vi.fn(async () => undefined),
+    renew,
+  } as unknown as SpendAuthorizer;
+  let now = 0;
+  const spend = new VoucherSpend(authorizer, 'seller', 'key', undefined, () => now);
+  await spend.renew();
+  await spend.before(100n);
+  for (const at of [30_000, 60_000, 90_000, 119_000, 125_000]) {
+    now = at;
+    await spend.renew();
+  }
+  expect(renew.mock.calls).toEqual([['r1'], ['r1']]);
+  await spend.settle(50n, 100n, true);
+  now = 500_000;
+  await spend.renew();
+  expect(renew).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the hold of a stream that runs 11 minutes until it settles', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
+  let clock = 1_800_000_000_000;
+  const policy = {
+    maxAutoSpendAtomic: 1_000_000n,
+    sessionBudgetAtomic: 50_000n,
+    allowlistCreators: [],
+  };
+  const authorizer = createLocalSpendAuthorizer({ dir, policy, now: () => clock });
+  // Another process that pays from the same ledger while the stream runs.
+  const other = createLocalSpendAuthorizer({ dir, policy, now: () => clock });
+  const { fetchImpl } = streamingSeller();
+  const { make } = await streamingBatch({
+    fetchImpl,
+    authorizer,
+    now: () => clock,
+    readContract: chain(async () => true),
+    readLatestBlock: async () => ({ number: 2n, timestamp: BigInt(Math.floor(clock / 1000)) }),
+  });
+  const batch = make();
+  const seen: { at: number; held: number; parallel: string }[] = [];
+  const answer = await batch.post('{}', new AbortController().signal, 1_000_000n, async () => {
+    // A chunk each 30 s for 11 minutes, as the transport's stream read calls it.
+    for (let at = 30_000; at <= 660_000; at += 30_000) {
+      clock += 30_000;
+      await batch.renew();
+      if (at % 210_000 === 0) {
+        const summary = await readSpendSummary(dir, { now: () => clock });
+        const parallel = await other.authorize({ amountAtomic: 10_000n, creator: 'other' });
+        seen.push({ at, held: summary!.reservations.length, parallel: parallel.decision });
+      }
+    }
+    return metered();
+  });
+  expect(answer).toMatchObject({ status: 200, costAtomic: 7_321n });
+  // At 3.5, 7 and 10.5 minutes the call's 42,521 still held its room: 10,000 more passed the budget.
+  expect(seen).toEqual([
+    { at: 210_000, held: 1, parallel: 'deny' },
+    { at: 420_000, held: 1, parallel: 'deny' },
+    { at: 630_000, held: 1, parallel: 'deny' },
+  ]);
+  // The settle replaced the hold by the charge.
+  const after = (await readSpendSummary(dir, { now: () => clock }))!;
+  expect(after.reservations).toEqual([]);
+  expect(spentOf(after)).toBe(7_321n);
 });

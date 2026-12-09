@@ -78,9 +78,15 @@ export type PaymentApproval = {
  * limit, daily budget, allowlist) before the voucher is signed, and what the seller charged is
  * committed after. A ceiling that was sent and never answered stays committed in full.
  */
+/** How often a running call renews its own spend hold, at most. */
+export const VOUCHER_RENEW_EVERY_MS = 60_000;
+
 export class VoucherSpend {
   private reservation: string | undefined;
   private held = false;
+  /** When the hold was made or last renewed, and the renewal in flight. */
+  private renewedAt = 0;
+  private renewing: Promise<void> = Promise.resolve();
   /**
    * What this call holds in the automatic ledger right now: its ceiling, reserved before the
    * deposit is sized. The deposit is the money that backs that ceiling, so the limits meet it
@@ -93,6 +99,7 @@ export class VoucherSpend {
     private creator: string,
     private requestKey: string,
     private approval?: PaymentApproval,
+    private now: () => number = Date.now,
   ) {}
   /** The hook before a payment is created: abort it where the limits refuse it. */
   async before(ceilingAtomic: bigint): Promise<void | { abort: true; reason: string }> {
@@ -131,7 +138,25 @@ export class VoucherSpend {
       return { abort: true, reason: authorization.message ?? 'Over your spend limits.' };
     this.reservation = authorization.reservationId;
     this.held = true;
+    this.renewedAt = this.now();
     this.heldAtomic = authorization.reservationId !== undefined && !approved ? ceilingAtomic : 0n;
+  }
+  /**
+   * THE HOLD LIVES AS LONG AS THE CALL. A Neon call has no limit on its total time, only on
+   * silence, and a reservation expires RESERVATION_TTL_MS after it was made: the stream's
+   * activity renews this call's own reservation, at most once a minute, through the ledger's
+   * own lock and write. A stream that sends only keep-alive bytes keeps its hold as long as the
+   * idle limit keeps the call. A renewal after the settle does nothing. A crash still loses the
+   * hold RESERVATION_TTL_MS after the last renewal, as any reservation is lost.
+   */
+  renew(): Promise<void> {
+    if (!this.held || this.reservation === undefined || !this.authorizer.renew)
+      return Promise.resolve();
+    const now = this.now();
+    if (now - this.renewedAt < VOUCHER_RENEW_EVERY_MS) return Promise.resolve();
+    this.renewedAt = now;
+    this.renewing = this.authorizer.renew(this.reservation).catch(() => undefined);
+    return this.renewing;
   }
   /**
    * After the call: the real charge, or the ceiling where it is not known and a voucher left.
@@ -149,6 +174,7 @@ export class VoucherSpend {
     if (!this.held) return;
     this.held = false;
     this.heldAtomic = 0n;
+    await this.renewing;
     if (!transmitted) return this.authorizer.release(this.reservation);
     const charged = costAtomic ?? ceilingAtomic;
     await this.authorizer.commit(this.reservation, charged, {
@@ -363,6 +389,7 @@ export class BatchSeller {
   refusal?: Error;
   /** What the call holds in the automatic ledger now (see {@link VoucherSpend.heldAtomic}). */
   private holding: () => bigint = () => 0n;
+  private renewHold: () => Promise<void> = () => Promise.resolve();
   constructor(private options: BatchSellerOptions) {}
 
   /**
@@ -459,6 +486,11 @@ export class BatchSeller {
     }
   }
 
+  /** Renews the running call's own spend hold: the transport calls it at each byte that comes. */
+  renew(): Promise<void> {
+    return this.renewHold();
+  }
+
   /**
    * One chat completion, paid from the channel, with its ceiling held to `room`. A 2xx event
    * stream is read by `read`, as it arrives, and settled only once it has ended: what it cost is
@@ -513,9 +545,11 @@ export class BatchSeller {
           new URL(terms.url).host,
           this.options.requestKey ?? `neon:${Date.now()}`,
           this.options.approval,
+          this.options.now,
         )
       : undefined;
     this.holding = () => spend?.heldAtomic ?? 0n;
+    this.renewHold = () => spend?.renew() ?? Promise.resolve();
     // WHAT WAS SIGNED, kept so a payment the seller did not answer with a charge is never released
     // on its word: the deposit authorization's nonce and expiry are what a chain read can prove.
     client.onAfterPaymentCreation(async (ctx) => {
