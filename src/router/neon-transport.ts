@@ -503,10 +503,11 @@ export class NeonTransport {
   /** The last paid reply's raw text, kept for the dev probe's failure summary. */
   lastRaw = '';
   /**
-   * What the dev probe prints of the last paid call: what its deposit put into the channel (0 for
-   * a voucher only), and how many requests signed a payment (2 after a corrective 402).
+   * What the dev probe prints of each paid call, in order (a call that funds the channel first,
+   * then its turn): what its deposit put into the channel (0 for a voucher only), and how many
+   * requests signed a payment (2 after a corrective 402). The probe empties it before each body.
    */
-  lastPaid?: { depositedAtomic: bigint; signedSends: number };
+  paidCalls: { n: number; depositedAtomic: bigint; signedSends: number }[] = [];
   private refunds: NeonRefunds;
   private store: ModelJobStore | undefined;
   constructor(private options: NeonTransportOptions) {
@@ -973,7 +974,11 @@ export class NeonTransport {
     // The real charge where the seller said it; else the ceiling, which it may not exceed.
     const quoted = answer.costAtomic ?? answer.ceilingAtomic ?? 0n;
     this.lastRaw = answer.text;
-    this.lastPaid = { depositedAtomic: answer.depositedAtomic, signedSends: answer.signedSends };
+    this.paidCalls.push({
+      n,
+      depositedAtomic: answer.depositedAtomic,
+      signedSends: answer.signedSends,
+    });
     let unreadable: NeonReplyInvalid | undefined;
     let usage: NeonUsage = {
       inputTokens: 0,

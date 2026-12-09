@@ -163,6 +163,35 @@ it("prints each call's deposit read, its time and its corrective 402", async () 
     ).join('\n');
     expect(deposit).toContain('paid with a deposit of 500000  signed sends 1');
     expect(deposit).toContain('channel on chain not read');
+    // A long turn that went after a call funding the channel: that call is printed first.
+    await write([
+      call(1, {
+        maxTokens: 1_500,
+        settledAtomic: '697',
+        depositRead: { outcome: 'landed', ms: 4445 },
+      }),
+      call(2, {}),
+    ]);
+    const funded = (
+      (
+        await summary(
+          'Gemini 4 Neon',
+          id,
+          dir,
+          { stop_reason: 'end_turn', content: [] },
+          undefined,
+          '',
+          {
+            paid: { depositedAtomic: 0n, signedSends: 1 },
+            funding: { n: 1, depositedAtomic: 660_000n, signedSends: 1 },
+          },
+        )
+      ).humanLines ?? []
+    ).join('\n');
+    expect(funded.split('\n')[0]).toBe(
+      'funded first by call 1: max_tokens 1500  charged 697  deposit of 660000  deposit landed  deposit read 4445 ms  signed sends 1',
+    );
+    expect(funded).toContain('paid by a voucher only (no deposit)  signed sends 1');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

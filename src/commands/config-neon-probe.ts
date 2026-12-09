@@ -77,7 +77,7 @@ export async function runNeonProbe(
   for (const body of bodies) {
     let failure: unknown;
     let message: Record<string, unknown> | undefined;
-    transport.lastPaid = undefined;
+    transport.paidCalls = [];
     try {
       message = await transport.messages(job, body, abort.signal);
     } catch (error) {
@@ -86,7 +86,9 @@ export async function runNeonProbe(
     const chain = await channelOnChain(ctx.dataDir, job.id, read);
     results.push(
       await summary(terms.label, job.id, ctx.dataDir, message, failure, transport.lastRaw, {
-        ...(transport.lastPaid ? { paid: transport.lastPaid } : {}),
+        ...(transport.paidCalls.length > 0 ? { paid: transport.paidCalls.at(-1)! } : {}),
+        // A long turn on a channel that could not pay it went after a call that funded it.
+        ...(transport.paidCalls.length > 1 ? { funding: transport.paidCalls[0]! } : {}),
         chain,
       }),
     );
@@ -105,6 +107,8 @@ export async function runNeonProbe(
 /** What the probe prints of a call beside its record: how it paid, and the channel on chain. */
 export type ProbeExtra = {
   paid?: { depositedAtomic: bigint; signedSends: number };
+  /** The call that funded the channel before the turn, where one went first. */
+  funding?: { n: number; depositedAtomic: bigint; signedSends: number };
   chain?: { balanceAtomic: bigint; claimedAtomic: bigint } | 'unread';
 };
 
@@ -146,7 +150,11 @@ export async function summary(
   raw: string,
   extra: ProbeExtra = {},
 ): Promise<CommandResult> {
-  const call = (await readNeonRecord(dataDir, jobId))?.calls.at(-1);
+  const calls = (await readNeonRecord(dataDir, jobId))?.calls ?? [];
+  const call = calls.at(-1);
+  const funding = extra.funding
+    ? { ...extra.funding, call: calls.find((entry) => entry.n === extra.funding!.n) }
+    : undefined;
   const stop = message
     ? String(message.stop_reason)
     : failure instanceof Error
@@ -169,6 +177,16 @@ export async function summary(
             },
           }
         : {}),
+      ...(funding
+        ? {
+            funding: {
+              n: funding.n,
+              depositedAtomic: funding.depositedAtomic.toString(),
+              signedSends: funding.signedSends,
+              call: funding.call,
+            },
+          }
+        : {}),
       ...(extra.chain && extra.chain !== 'unread'
         ? {
             chain: {
@@ -179,6 +197,11 @@ export async function summary(
         : {}),
     },
     humanLines: [
+      ...(funding
+        ? [
+            `funded first by call ${funding.n}: max_tokens ${funding.call?.maxTokens}  charged ${funding.call?.settledAtomic}  deposit of ${funding.depositedAtomic}  deposit ${funding.call?.depositRead ? `${funding.call.depositRead.outcome}  deposit read ${funding.call.depositRead.ms} ms` : 'none read'}  signed sends ${funding.signedSends}`,
+          ]
+        : []),
       `${seller}  model ${call?.model ?? ''}`,
       message ? `stop ${stop}  usage ${JSON.stringify(message.usage)}` : `failed ${stop}`,
       `ceiling ${call?.quotedAtomic}  charged ${call?.settledAtomic}${call?.metered ? ' (metered)' : ''}  output ${call?.outputTokens}  reasoning ${call?.reasoningTokens ?? 0}  cached ${call?.cachedInputTokens}`,

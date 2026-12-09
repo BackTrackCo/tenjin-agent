@@ -602,7 +602,7 @@ it('sends a turn over the product limit only from a transport built for the prob
   await probe.transport.messages(other, long, signal());
   expect(JSON.parse(probe.batch.post.mock.calls[0]![0]).max_tokens).toBe(27_000);
   // What the probe prints of the call: no deposit, so a voucher only.
-  expect(probe.transport.lastPaid).toMatchObject({ depositedAtomic: 0n });
+  expect(probe.transport.paidCalls).toMatchObject([{ n: 1, depositedAtomic: 0n }]);
 });
 
 // Owner decision on the review (option b): the spend hold of a call lives as long as its stream.
@@ -1709,6 +1709,11 @@ describe('a deposit before a long turn', () => {
     expect(record.spentAtomic).toBe('600697');
     expect(record.notSent.join('\n')).toContain('to fund the channel');
     expect((await paidRows(data)).length).toBe(2);
+    // The probe sees both: the deposit of the first and the voucher of the second.
+    expect(neon.paidCalls.map((paid) => [paid.n, paid.depositedAtomic])).toEqual([
+      [1, 1_000_000n],
+      [2, 0n],
+    ]);
   });
 
   it('tops up a channel that holds too little, with a small call whose ceiling passes what it holds', async () => {
