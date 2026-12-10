@@ -906,6 +906,16 @@ describe('doctor and the router switch', () => {
     await mkdir(join(elsewhere, '.git'), { recursive: true });
     expect((await hooksCheck(elsewhere)).status).toBe('ok');
   });
+
+  it('warns, with the name Tenjin capitalised, when only the offers are off', async () => {
+    await runRouterInstall({}, ctx(), deps());
+    await writeFile(join(data, 'config.json'), JSON.stringify({ router: { offers: false } }));
+    const off = await hooksCheck(home);
+    expect(off.status).toBe('warn');
+    expect(off.detail).toBe(
+      'router.offers is false, so Tenjin offers nothing on its own; calls your agent or a script makes still work',
+    );
+  });
 });
 
 describe('the install readout and the status window', () => {
