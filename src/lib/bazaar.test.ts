@@ -110,6 +110,28 @@ describe('Ultravioleta discovery adapter', () => {
     });
   });
   it.each([
+    ['the Base entry first', [0, 1]],
+    ['the Base entry last', [1, 0]],
+  ])('names the gap of the entry closest to the live terms, %s', async (_, order) => {
+    // A seller listed on Base and Solana at a cheaper model's price: the
+    // Base entry differs only in its amount, so that is the reason given.
+    const base = { ...LIVE, amount: '15000' };
+    const solana = {
+      ...LIVE,
+      network: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+      asset: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      payTo: '5hqrYCkTNe5z9Uc8o29KDNd2Gn9YreE6ZthZ7QY5hrKY',
+      amount: '15000',
+    };
+    const entries = [base, solana];
+    stub(() => page([item({ accepts: order!.map((index) => entries[index!]) })]));
+    expect(await verifyAgainstRegistries([UV], URL, LIVE, 1000)).toEqual({
+      outcome: 'mismatch',
+      registry: UV,
+      detail: 'live amount 100000 exceeds the advertised 15000',
+    });
+  });
+  it.each([
     { accepts: [{ ...LIVE, amount: undefined }] },
     { accepts: [{ ...LIVE, amount: null }] },
     { accepts: [{ ...LIVE, amount: '' }] },
