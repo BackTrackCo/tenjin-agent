@@ -41,7 +41,7 @@ export async function runNeonProbe(
   if (file === undefined) throw new CliError('USAGE', 'Give the request body file.');
   const body = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>;
   const current = await modelSettings(ctx.dataDir, process.cwd(), 'neon');
-  if (!current) throw new CliError('USAGE', 'Tenjin is switched off here.');
+  if (!current) throw new CliError('USAGE', 'This directory could not be opened.');
   const job = {
     id: randomUUID(),
     sessionId: 'probe',

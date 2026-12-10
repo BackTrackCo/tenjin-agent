@@ -423,7 +423,9 @@ export class ModelHandoff {
       return refuse('The job id is not well formed. Nothing was sent and nothing was charged.');
     const settings = await this.currentConsent(session.cwd, 'neon');
     if (!settings)
-      return refuse('Tenjin is switched off here. Nothing was sent and nothing was charged.');
+      return refuse(
+        'This directory could not be opened. Nothing was sent and nothing was charged.',
+      );
     if (!claudeWorkerPermissionMode(session.claudePermissionMode))
       return refuse(
         `A Neon worker cannot run in this session's permission mode (${modeName(session.claudePermissionMode)}).`,
