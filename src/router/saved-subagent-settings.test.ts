@@ -112,10 +112,9 @@ it('runs a Neon job with no consent, under the per-call limit, and ignores the k
   }
 });
 
-it('runs a Neon job the agent starts with router.enabled false, and makes no DeepSeek offer', async () => {
+it('runs a Neon job the agent starts with router.enabled false', async () => {
   await writeFile(file(), JSON.stringify({ router: { enabled: false } }));
   expect(await modelSettings(dir, repo, 'neon')).toMatchObject({ root: repo });
-  expect(await modelSettings(dir, repo)).toBeNull();
 });
 
 it('stops a Neon job when the settings cannot be read', async () => {

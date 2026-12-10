@@ -87,7 +87,7 @@ describe('the status line command', () => {
     expect(out).toEqual([]);
   });
 
-  it('shows no footer in a directory where the router is off', async () => {
+  it('still shows the footer where router.enabled is false, which stops only the hooks', async () => {
     const { writeFile } = await import('node:fs/promises');
     const repo = join(dir, 'repo');
     await mkdir(join(repo, '.git'), { recursive: true });
@@ -96,9 +96,16 @@ describe('the status line command', () => {
       join(repo, '.tenjin', 'config.json'),
       JSON.stringify({ router: { enabled: false } }),
     );
-    await writeProgress(sessionDir(dir, 'session-a'), 'call-1', { phase: 'routing' }, NOW);
+    await writeProgress(
+      sessionDir(dir, 'session-a'),
+      'call-1',
+      { phase: 'calling', provider: PROVIDER },
+      NOW,
+    );
 
-    expect(await render(JSON.stringify({ session_id: 'session-a', cwd: repo }))).toEqual([]);
+    expect(await render(JSON.stringify({ session_id: 'session-a', cwd: repo }))).toEqual([
+      'x402 · request: calling api.exa.ai/search\n',
+    ]);
   });
 
   it('writes nothing at all', async () => {
