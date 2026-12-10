@@ -44,6 +44,7 @@ import {
   chainRefundReads,
   chainReader,
   DETACHED_CEILING_MS,
+  latestBlockReader,
   RoutingPayer,
   TOP_UP_TIMEOUT_MS,
   type RoutingPayerDeps,
@@ -370,6 +371,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
           ctx,
           provider,
           readContract: chainReader(settings.rpcUrl),
+          readLatestBlock: latestBlockReader(settings.rpcUrl),
           authorizer: opts.handlerDeps?.authorizer ?? resolveSpendAuthorizer(ctx, settings.policy),
           // The classifier's own row, looked up at a job's first side request.
           sideTerms: () =>

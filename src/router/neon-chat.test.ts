@@ -11,6 +11,7 @@ import {
   NEON_DEFAULT_EFFORT,
   NEON_TURN_FLOOR_TOKENS,
   NEON_TURN_MAX_TOKENS,
+  NEON_WINDOW_MAX_TOKENS,
   NeonNoText,
   NeonReplyInvalid,
   replyOfBody,
@@ -131,7 +132,8 @@ it('sends the tool call back with its thought signature, and the tool result as 
   expect(body).toEqual({
     model: TERMS.model,
     max_tokens: NEON_TURN_MAX_TOKENS,
-    stream: false,
+    stream: true,
+    stream_options: { include_usage: true },
     reasoning_effort: NEON_DEFAULT_EFFORT,
     messages: [
       { role: 'system', content: 'You write documentation.' },
@@ -197,12 +199,19 @@ it('refuses a reply it cannot read, so the paid call is not repeated as if it we
   ).toThrow(NeonReplyInvalid);
 });
 
-it('caps a turn at 16,000 tokens and steps it down to what the room has left, by the price rule of its row', () => {
-  expect(NEON_TURN_MAX_TOKENS).toBe(16_000);
+it('steps a turn down to what the room has left, by the price rule of its row', () => {
+  const room4k = () => neonPeakQuoteAtomic(TERMS, 30_000, 4_000);
   // The quote follows the row's price rule: 16,000 output tokens at $15.75 per million.
   expect(neonPeakQuoteAtomic(TERMS, 0, 16_000)).toBe(252_000n);
-  // A side request that asks for 65,536 gets the cap.
-  expect(fittingNeonTokens(TERMS, 30_000, 65_536, 1_000_000n)).toBe(NEON_TURN_MAX_TOKENS);
+  // A turn may ask for the model's own limit: here $1.00 of room steps 65,536 down to fit it.
+  const full = fittingNeonTokens(TERMS, 30_000, 65_536, 1_000_000n)!;
+  expect(full).toBeLessThan(NEON_TURN_MAX_TOKENS);
+  expect(full).toBeGreaterThan(60_000);
+  expect(neonPeakQuoteAtomic(TERMS, 30_000, full)).toBeLessThanOrEqual(1_000_000n);
+  expect(fittingNeonTokens(TERMS, 30_000, 27_000, 1_000_000n)).toBe(27_000);
+  expect(fittingNeonTokens(TERMS, 30_000, 27_000, room4k())).toBe(4_000);
+  // A turn that carries its own deposit is held to the window.
+  expect(fittingNeonTokens(TERMS, 30_000, 27_000, 1_000_000n, NEON_WINDOW_MAX_TOKENS)).toBe(21_000);
   // Little left: the largest cap whose estimate fits, never below the floor.
   const room = neonPeakQuoteAtomic(TERMS, 30_000, 4_000);
   const fits = fittingNeonTokens(TERMS, 30_000, 65_536, room);

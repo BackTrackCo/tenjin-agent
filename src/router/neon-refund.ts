@@ -117,6 +117,14 @@ async function readJournal(dataDir: string): Promise<ChannelEntry[]> {
   }
 }
 
+/** The channel a job last paid on, read from the journal without a change: for the dev probe. */
+export async function neonChannelOfJob(
+  dataDir: string,
+  jobId: string,
+): Promise<ChannelEntry | undefined> {
+  return (await readJournal(dataDir)).filter((entry) => entry.jobIds.includes(jobId)).at(-1);
+}
+
 /** What the cooperative refund came to. */
 export type RefundResult =
   | { state: 'refunded'; amountAtomic?: string; transaction?: string }
@@ -207,6 +215,16 @@ export type NeonRefundsOptions = {
    * throws, the job counts as live: the refund waits, and `tenjin refund` still returns it.
    */
   live?: (jobId: string) => Promise<boolean>;
+  /**
+   * Resolves what the jobs of a provably finished channel left unknown, before its entry is
+   * forgotten (`resolveNeonVoucherCalls`). False where something could not be written: the entry
+   * then stays, and the next pass tries again.
+   */
+  resolve?: (finished: {
+    channelId: string;
+    claimedAtomic: bigint;
+    jobIds: string[];
+  }) => Promise<boolean>;
   now?: () => number;
 };
 
@@ -476,8 +494,11 @@ export class NeonRefunds {
    * never deposited into again, so it has nothing left to recover when the chain shows that its
    * balance equals what was claimed and that no withdrawal is pending: nothing unclaimed is in it
    * and nothing is on its way out, and no deposit authorization signed for it can still arrive
-   * (`holdUntil` has passed) and no job of it is live: an empty channel does not prove that a late
-   * deposit will not land. That proof is a chain read (`channels` and `pendingWithdrawals`), made here. A retired channel with no saved config never had a payment
+   * (`holdUntil` has passed by the chain's own time, at the block of the read: the token refuses
+   * an authorization at or past its `validBefore`, and this machine's clock can run ahead of the
+   * chain) and no job of it is live: an empty channel does not prove that a late deposit will not
+   * land. That proof is a chain read (`channels` and `pendingWithdrawals`), made here, and a read
+   * with no block time proves nothing. A retired channel with no saved config never had a payment
    * created for it, so it never held anything. A channel the read cannot prove stays.
    */
   async prune(chain?: WithdrawChain): Promise<number> {
@@ -488,12 +509,28 @@ export class NeonRefunds {
         finished.set(entry.key, entry);
         continue;
       }
-      // Every deposit authorization signed for it is past its expiry, and no job of it is live.
+      // No job of it is live. The local clock only saves a read while an authorization is surely
+      // still valid: the chain's time below is what proves it expired.
       if (!chain || (entry.holdUntil ?? 0) > this.now() || (await this.inUse(entry))) continue;
       try {
         const seen = await chain.channel(entry.terms, entry.channel);
-        if (seen.balanceAtomic === seen.claimedAtomic && seen.pendingAtomic === 0n)
-          finished.set(entry.key, entry);
+        // Every deposit authorization signed for it is past its expiry on the chain.
+        if (!(seen.nowS > 0) || seen.nowS * 1000 < (entry.holdUntil ?? 0)) continue;
+        if (seen.balanceAtomic !== seen.claimedAtomic || seen.pendingAtomic !== 0n) continue;
+        // THE PROOF, BEFORE IT IS FORGOTTEN: the seller can never claim more of this channel than
+        // it has, so a voucher of it that began at that total was charged nothing.
+        if (
+          this.options.resolve &&
+          !(await this.options
+            .resolve({
+              channelId: seen.id,
+              claimedAtomic: seen.claimedAtomic,
+              jobIds: entry.jobIds,
+            })
+            .catch(() => false))
+        )
+          continue;
+        finished.set(entry.key, entry);
       } catch {
         // Unproven stays.
       }

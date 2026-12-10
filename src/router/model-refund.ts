@@ -23,7 +23,10 @@ import { z } from 'zod';
 import { withHeldLock } from '../lib/held-lock';
 import { LockTimeoutError } from '../lib/lock';
 import { buildSiwxHeader, SIWX_CHAIN_ID, SIWX_HEADER } from '../lib/siwx';
+import { formatUsdDisplay, toMoney } from '../lib/money';
+import type { Money } from '../schemas';
 import { creditRefundedExposure } from '../lib/wallet/spend';
+import { chainCheckedStorage } from './channel-record';
 import {
   legacySharedInferenceChannel,
   modelInferenceRunDir,
@@ -105,6 +108,8 @@ const record = z.object({
   /** Set only on the one-time recovery of an old shared channel (slot 0 or 1), never on a run's. */
   legacy: z.union([z.literal(0), z.literal(1)]).optional(),
   submitted: receipt.extend({ balance: uint }).optional(),
+  /** What the channel held above its claims at the last chain read, and when (ms). */
+  held: z.object({ atomic: uint, at: z.number().int().nonnegative() }).optional(),
   state: z.enum(['pending', 'no_balance', 'closed', 'refunded']),
 });
 const settlement = z.object({
@@ -265,13 +270,16 @@ export async function hasModelRefundRecords(dataDir: string) {
  * This wallet's refunds at the configured router, and the pending ones recorded for any
  * other router (`pendingElsewhere`), which a base URL change leaves behind. Those are
  * counted and never retried: a refund request carries a wallet proof, and it goes only to
- * the router the person has configured. The journal holds no amount for a pending refund.
+ * the router the person has configured. A pending refund at the configured router that a pass
+ * read on chain is listed in `waiting`: what its channel held above its claims at that read, and
+ * why the last pass left it (its note), so a refund that cannot be signed is never just a count.
  */
 export async function readModelRefundSummary(dataDir: string, origin: string, wallet: string) {
   const canonicalOrigin = new URL(origin).origin;
   let pending = 0;
   let refunded = 0n;
   const elsewhere = new Map<string, number>();
+  const waiting: RefundWaiting[] = [];
   for await (const path of recordFiles(dataDir)) {
     const candidate = await readRecord(path).catch(() => null);
     if (candidate === null || candidate.channel.payer !== wallet.toLowerCase()) continue;
@@ -282,6 +290,16 @@ export async function readModelRefundSummary(dataDir: string, origin: string, wa
       continue;
     }
     if (candidate.state === 'pending') pending++;
+    const { held } = candidate;
+    if (candidate.state === 'pending' && held && held.atomic !== '0') {
+      const note = await readNote(path);
+      waiting.push({
+        run: candidate.runId.slice(0, 8),
+        held: toMoney(held.atomic),
+        readAt: new Date(held.at).toISOString(),
+        ...(note !== undefined ? { reason: note } : {}),
+      });
+    }
     if (candidate.state === 'refunded' && candidate.submitted) {
       refunded += BigInt(candidate.submitted.amountAtomic);
     }
@@ -292,14 +310,41 @@ export async function readModelRefundSummary(dataDir: string, origin: string, wa
     pendingElsewhere: [...elsewhere]
       .map(([recorded, count]) => ({ origin: recorded, pending: count }))
       .sort((a, b) => a.origin.localeCompare(b.origin)),
+    waiting: waiting.sort((a, b) => a.run.localeCompare(b.run)),
   };
 }
+/** A pending refund a pass read on chain: what its channel held then, and the pass's note. */
+export type RefundWaiting = { run: string; held: Money; readAt: string; reason?: string };
 export type ModelRefundSummary = Awaited<ReturnType<typeof readModelRefundSummary>>;
 export const NO_MODEL_REFUNDS: ModelRefundSummary = {
   pending: 0,
   refundedAtomic: '0',
   pendingElsewhere: [],
+  waiting: [],
 };
+
+/**
+ * The notes a pass leaves, as a person reads them. `waiting to retry` has no words of its own:
+ * the line already says that Tenjin tries again.
+ */
+const WAIT_REASONS: Record<string, string> = {
+  'no chain reads': 'no chain reads are set up',
+  'another wallet': 'another wallet paid it',
+  'another chain': 'the RPC answers for another chain',
+  'deposit not settled': 'its deposit is not settled yet',
+  'no refund receipt': 'the router gave no receipt',
+};
+
+/** What `tenjin balance` and `tenjin status` say of each refund a pass read on chain. */
+export function refundsWaitingLines(summary: ModelRefundSummary): string[] {
+  return summary.waiting.map(({ run, held, readAt, reason }) => {
+    const why =
+      reason === undefined || reason === 'waiting to retry'
+        ? ''
+        : ` Last try: ${reason.startsWith('failed:') ? 'the refund could not be signed or sent' : (WAIT_REASONS[reason] ?? reason)}.`;
+    return `subagent refund ${run} waiting: up to $${formatUsdDisplay(held.atomic)} is still in its channel (read ${readAt.slice(0, 10)}).${why} Tenjin tries again while a session is open.`;
+  });
+}
 
 /** What `tenjin balance` and `tenjin status` say of refunds left at another router. */
 export function refundsElsewhereLines(summary: ModelRefundSummary): string[] {
@@ -456,7 +501,8 @@ export class ModelRefundJournal {
         const runId = `legacy-${slot}-${channelId}`;
         const path = recordPath(this.dataDir, this.origin, runId);
         let existing = await readRecord(path).catch(() => null);
-        if (existing === null && left <= 0n) continue;
+        // A local record that says nothing is left may have missed a deposit: the chain decides.
+        if (existing === null && left <= 0n && !(await this.chainHolds(channelId))) continue;
         // Dealt with by an earlier run: nothing to report again.
         if (existing !== null && existing.state !== 'pending') continue;
         if (existing === null) {
@@ -502,6 +548,19 @@ export class ModelRefundJournal {
       }
     }
     return found;
+  }
+
+  /** Whether the chain shows money above the channel's claims; false where it cannot say. */
+  private async chainHolds(channelId: `0x${string}`): Promise<boolean> {
+    const read = this.deps.readContract;
+    if (!read) return false;
+    const reader = {
+      readContract: (args: Parameters<typeof read>[0]) => read(args, RPC_TIMEOUT_MS),
+    } as unknown as Parameters<typeof readChannelBalanceAndTotalClaimed>[0];
+    const [balance, claimed] = await readChannelBalanceAndTotalClaimed(reader, channelId).catch(
+      () => [0n, 0n] as const,
+    );
+    return balance > claimed;
   }
 
   async close(runId: string, signal?: AbortSignal): Promise<ModelRefundResult> {
@@ -604,20 +663,35 @@ export class ModelRefundJournal {
       saved.channelId,
     );
     if (balance === totalClaimed) return this.finish(path, saved, balance);
+    // What the channel still holds above its claims, as this read found it: `tenjin status`
+    // shows it while the refund waits. Written only when it changed.
+    const held = balance > totalClaimed ? balance - totalClaimed : 0n;
+    if (saved.held?.atomic !== held.toString()) {
+      saved.held = { atomic: held.toString(), at: this.now() };
+      await writeRecord(path, saved);
+    }
     if (balance < totalClaimed || saved.submitted || saved.retryAfter > this.now()) {
       return this.wait(path, 'waiting to retry');
     }
 
-    const storage = new FileClientChannelStorage({
-      directory:
-        saved.legacy === undefined
-          ? modelInferenceRunDir(this.dataDir, signer.address, this.origin, saved.runId)
-          : join(
-              payerDir(this.dataDir, signer.address),
-              'model-inference',
-              legacySharedInferenceChannel(this.origin, saved.legacy).id,
-            ),
-    });
+    // The chain's balance, read above, is what the refund is signed against: a local record that
+    // missed a deposit is dropped and rebuilt from the chain (`chainCheckedStorage`).
+    const storage = chainCheckedStorage(
+      new FileClientChannelStorage({
+        directory:
+          saved.legacy === undefined
+            ? modelInferenceRunDir(this.dataDir, signer.address, this.origin, saved.runId)
+            : join(
+                payerDir(this.dataDir, signer.address),
+                'model-inference',
+                legacySharedInferenceChannel(this.origin, saved.legacy).id,
+              ),
+      }),
+      async (channelId) =>
+        channelId === saved.channelId
+          ? balance
+          : (await readChannelBalanceAndTotalClaimed(clientSigner, channelId))[0],
+    );
     const scheme = new BatchSettlementEvmScheme(clientSigner, {
       storage,
       salt: saved.channel.salt,
