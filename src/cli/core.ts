@@ -31,6 +31,10 @@ export function registerCore(reg: Registration): void {
       'your own non-negative per-call limit (default 1.00; 0 blocks positive automatic payments)',
     )
     .option(
+      '--no-router',
+      "install with Tenjin's automatic suggestions (the hooks) off; the request tool keeps working (router.enabled false)",
+    )
+    .option(
       '--fund <usd>',
       'the amount the funding step adds, offered also when the wallet already has a balance',
     )
@@ -45,6 +49,7 @@ Examples:
   $ tenjin install --project
   $ tenjin install --yes
   $ tenjin install --max-auto-spend 0.50 --session-budget 10
+  $ tenjin install --yes --no-router
 
 The daily budget is shared across chats. Its spending counter resets 24 hours after its window starts;
 opening a new chat does not reset it. The per-call limit bounds each call, and the wallet balance is
@@ -99,6 +104,7 @@ Learn more:
                       ...(o.refresh === true ? { refresh: true } : {}),
                       ...(o.yes === true ? { yes: true } : {}),
                       ...(o.wallet === false ? { noWallet: true } : {}),
+                      ...(o.router === false ? { noRouter: true } : {}),
                       ...(typeof o.maxAutoSpend === 'string'
                         ? { maxAutoSpend: o.maxAutoSpend }
                         : {}),
@@ -642,6 +648,7 @@ function codexArgs(o: Record<string, unknown>): import('../router/codex-install'
     ...(o.project === true ? { project: true } : {}),
     ...(o.yes === true ? { yes: true } : {}),
     ...(o.wallet === false ? { noWallet: true } : {}),
+    ...(o.router === false ? { noRouter: true } : {}),
     ...(typeof o.maxAutoSpend === 'string' ? { maxAutoSpend: o.maxAutoSpend } : {}),
     ...(typeof o.sessionBudget === 'string' ? { sessionBudget: o.sessionBudget } : {}),
     ...(typeof o.fund === 'string' ? { fundUsd: o.fund } : {}),

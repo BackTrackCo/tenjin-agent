@@ -633,6 +633,18 @@ export async function persistRouterDefaults(
   return result;
 }
 
+/**
+ * `tenjin install --no-router`: write `router.enabled false` in the same locked
+ * merge every set uses. Only false is ever written here; an install without
+ * the flag, and `--refresh`, leave a saved value as it is.
+ */
+export async function persistRouterEnabledOff(dir: string): Promise<void> {
+  await persist(dir, (existing) => ({
+    ...existing,
+    router: { ...existing.router, enabled: false },
+  }));
+}
+
 /** The effective settings: the global file, `--base-url` and the env. */
 export async function resolveFromContext(ctx: CommandContext): Promise<EffectiveSettings> {
   const config = await loadRawConfig(ctx.dataDir);

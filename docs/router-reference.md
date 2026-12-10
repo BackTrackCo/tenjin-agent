@@ -220,7 +220,7 @@ The request executor is shared, but host facilities differ: Codex currently lack
 
 ## Runtime and wallet storage
 
-Installation creates a wallet if absent, fills spending defaults only as authorized, registers the selected host and prepares `~/.tenjin/runtime`. Node/package checksums and a candidate self-check precede switching. Launchers use that runtime by absolute path and do not depend on a later system Node change. Foreign launchers and user shell profiles are not overwritten. `--project` limits Claude installation to that project; Codex is user scope.
+Installation creates a wallet if absent, fills spending defaults only as authorized, registers the selected host and prepares `~/.tenjin/runtime`. Node/package checksums and a candidate self-check precede switching. Launchers use that runtime by absolute path and do not depend on a later system Node change. Foreign launchers and user shell profiles are not overwritten. `--no-router` installs with Tenjin's automatic suggestions off (`router.enabled false`); a later install and `--refresh` keep that value. `--project` limits Claude installation to that project; Codex is user scope.
 
 The encrypted wallet and credential metadata remain outside the runtime. Decryption stays in the CLI and the signer is reused inside the session's MCP process. [Wallet storage and recovery](./agent-permissions.md#wallet-passphrase-storage) covers credential stores and repair; the [safety model](./safety-model.md) records destination-check limitations and deployment-origin trust.
 
