@@ -1,6 +1,7 @@
 import { BackgroundWork } from './model-worker-background';
 import { WorkerInbox } from './model-worker-inbox';
 import {
+  completedMessageEvents,
   completedMessageSse,
   searchRefusedMessage,
   TooManyTools,
@@ -57,6 +58,7 @@ import {
   claudeManagedProviderCompatible,
   claudeMcpProviderCompatible,
   claudeWorkerAuthCompatible,
+  CLAUDE_DEEPSEEK_MODEL,
   CLAUDE_DEEPSEEK_WORKER_MODEL,
   CLAUDE_WORKER_THINKING_ENV,
   type ClaudeWorkerPermissionMode,
@@ -664,7 +666,9 @@ async function runQualifiedWorker(
     const handle = async () => {
       let timed: ReturnType<WorkerDiagnosticsRecord['call']> | undefined;
       // A streamed reply: events have left for the child (`started`), and its last one was sent.
-      const live = { started: false, stopped: false, counted: false };
+      // `opened`: the bridge opened the reply itself before the call (a Neon turn, below).
+      const live = { started: false, stopped: false, counted: false, opened: false };
+      let keepAlive: ReturnType<typeof setInterval> | undefined;
       try {
         if (
           req.method !== 'POST' ||
@@ -680,6 +684,22 @@ async function runQualifiedWorker(
             JSON.stringify({
               type: 'error',
               error: { type: 'overloaded_error', message: 'The DeepSeek job is not accepted yet' },
+            }),
+          );
+          return;
+        }
+        // A FAILURE ENDED THE JOB: no request after it is sent. Claude Code asks again at once
+        // when a streamed turn ends in an error event (without a stream where the turn was cut
+        // inside a block, and with a request to go on where it was cut after one), and that
+        // request would be a second paid call.
+        if (proxyFailure) {
+          res.writeHead(502, { 'content-type': 'application/json' }).end(
+            JSON.stringify({
+              type: 'error',
+              error: {
+                type: 'api_error',
+                message: 'Tenjin worker request stopped; inspect receipts before retrying',
+              },
             }),
           );
           return;
@@ -726,13 +746,12 @@ async function runQualifiedWorker(
           raw.stream === true
             ? (event: StreamEvent) => {
                 if (res.destroyed || res.writableEnded) return;
-                if (!res.headersSent) {
+                if (!res.headersSent)
                   res.writeHead(200, {
                     'content-type': 'text/event-stream',
                     'cache-control': 'no-cache',
                   });
-                  diagnostics.mark('firstActivity');
-                }
+                if (!live.started) diagnostics.mark('firstActivity');
                 live.started = true;
                 if (event.type === 'message_delta') live.counted = true;
                 if (event.type === 'message_stop') live.stopped = true;
@@ -819,6 +838,42 @@ async function runQualifiedWorker(
           throw new UnsupportedRequest('the request has a field or tool the bridge does not send');
         }
         assertCurrentMode();
+        // A NEON TURN IS OPENED AT ONCE: its headers and its `message_start` go to the child
+        // before anything is sent to the seller, so Claude Code's wait for a reply's first byte
+        // (360 s, then it sends the same request again) is met before the call that funds the
+        // channel, the seller's quote, the deposit read or a long thought could reach it. The
+        // seller's text then follows as it arrives (`readChatStream`), and the stop reason and
+        // the usage close the reply from the message the call returns. The start's input count is
+        // the request's size at 4 bytes a token, what the worker's progress row shows during the
+        // turn; the usage at the end carries the seller's own count, which the child keeps.
+        // A `ping` goes out every 15 s while the reply is open, as the Messages API's own
+        // keep-alive, for any wait the seller fills with no text.
+        if (provider === 'neon' && raw.stream === true) {
+          live.opened = true;
+          res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+          res.write(
+            sseFrame({
+              type: 'message_start',
+              message: {
+                id: `msg_neon_${randomBytes(12).toString('hex')}`,
+                type: 'message',
+                role: 'assistant',
+                model: CLAUDE_DEEPSEEK_MODEL,
+                content: [],
+                stop_reason: null,
+                stop_sequence: null,
+                usage: {
+                  input_tokens: Math.ceil(Buffer.byteLength(JSON.stringify(messages)) / 4),
+                  output_tokens: 0,
+                },
+              },
+            }),
+          );
+          keepAlive = setInterval(() => {
+            if (!res.destroyed && !res.writableEnded) res.write(sseFrame({ type: 'ping' }));
+          }, NEON_REPLY_PING_MS);
+          keepAlive.unref();
+        }
         // A model call that returned no result ends the job with its cause in fixed codes
         // (the router's status, a timeout, the ceiling), not as an error nobody can read.
         // A call the router confirms cost nothing is tried again for a transient failure,
@@ -864,7 +919,22 @@ async function runQualifiedWorker(
           throw modelCallStop(error);
         });
         diagnostics.mark('firstAnswer');
-        if (live.started) {
+        if (res.destroyed) {
+          // THE CHILD'S REQUEST CLOSED BEFORE ITS REPLY ENDED: nothing is written into it. The
+          // call was paid all the same, and the transport keeps that the reply was not delivered
+          // (unless another request of the child got it whole).
+          void options.transport.undelivered?.(job, message).catch(() => undefined);
+        } else if (live.opened) {
+          // The reply the bridge opened ends from the message the call returned: its blocks where
+          // none were relayed (this request joined a call another request had started), then its
+          // stop reason and its usage.
+          const events = completedMessageEvents(message).filter(
+            (event, index) =>
+              index > 0 &&
+              (!live.started || event.type === 'message_delta' || event.type === 'message_stop'),
+          );
+          res.end(events.map(sseFrame).join(''));
+        } else if (live.started) {
           // The events were the answer, and the call is settled: the receipt is checked and
           // charged. After `message_delta` (the usage was counted) only `message_stop` is
           // left to come, and it carries no content, so the reply is complete and ends with
@@ -883,16 +953,16 @@ async function runQualifiedWorker(
         // ONE REQUEST THE BRIDGE CANNOT SEND fails alone, as a provider's 400 does: nothing
         // was sent on or paid, and the native tool that asked for it reports the error.
         if (error instanceof UnsupportedRequest) {
+          const said = `Tenjin's worker bridge did not send this request: ${error.message}. Nothing was charged.`;
           if (!res.headersSent) res.writeHead(400, { 'content-type': 'application/json' });
           if (!res.destroyed)
             res.end(
-              JSON.stringify({
-                type: 'error',
-                error: {
-                  type: 'invalid_request_error',
-                  message: `Tenjin's worker bridge did not send this request: ${error.message}. Nothing was charged.`,
-                },
-              }),
+              live.opened
+                ? sseError(said)
+                : JSON.stringify({
+                    type: 'error',
+                    error: { type: 'invalid_request_error', message: said },
+                  }),
             );
           return;
         }
@@ -911,7 +981,7 @@ async function runQualifiedWorker(
         if (!res.headersSent) res.writeHead(502, { 'content-type': 'application/json' });
         if (!res.destroyed)
           res.end(
-            live.started
+            live.started || live.opened
               ? sseError('Tenjin worker request stopped; inspect receipts before retrying')
               : JSON.stringify({
                   type: 'error',
@@ -924,6 +994,7 @@ async function runQualifiedWorker(
           );
         else stop();
       } finally {
+        clearInterval(keepAlive);
         // A request the bridge refused, or one that ended before a reply.
         timed?.drop();
       }
@@ -1669,6 +1740,8 @@ async function runQualifiedWorker(
 
 /** How long a run waits for the turn a background command's end starts, before it closes. */
 const BACKGROUND_TURN_MS = 30_000;
+/** How often a Neon reply the bridge opened is sent a `ping` while it stays open. */
+const NEON_REPLY_PING_MS = 15_000;
 
 /** Native local settings and MCP config of repositories nested in a worker root: closed. */
 const NESTED_PRIVATE = ['.claude/settings.local.json', '.mcp.json'];

@@ -160,3 +160,117 @@ it('ends a stream past its byte limit, and names an idle cut by its signal', asy
   idle.abort();
   await expect(read).rejects.toMatchObject({ end: 'idle', partial: 'slow', timedOut: true });
 });
+
+/** A body that gives one piece each time it is read, and tells how many events had been relayed
+ *  when each read was asked for. */
+function paced(pieces: string[], relayed: () => number, asked: number[]) {
+  const encoder = new TextEncoder();
+  let next = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      asked.push(relayed());
+      if (next < pieces.length) controller.enqueue(encoder.encode(pieces[next++]));
+      else controller.close();
+    },
+  });
+}
+
+// Failure caught 2026-12-09: a Neon reply reached the worker's child only once the whole call had
+// ended, so Claude Code's own wait for the first byte ran out at 360 s and it sent the same turn
+// again, a second paid call. The child now reads the text as it arrives, and the tool calls once
+// the reply has ended, with the ids the whole reply gives them, so their thought signatures stay
+// keyed by the ids the child sends back.
+it('relays the text as it arrives and each tool call whole at the end, with the ids of the reply', async () => {
+  const events: Record<string, unknown>[] = [];
+  const asked: number[] = [];
+  const reply = await readChatStream(
+    paced(
+      [
+        chunk({ role: 'assistant', reasoning_content: 'Plan first.' }),
+        chunk({ content: 'Reading ' }),
+        chunk({ content: 'it.' }),
+        chunk({
+          tool_calls: [
+            {
+              index: 0,
+              type: 'function',
+              function: { name: 'Read', arguments: '{"file' },
+              extra_content: { google: { thought_signature: 'sig' } },
+            },
+          ],
+        }),
+        chunk({ tool_calls: [{ index: 0, function: { arguments: '_path":"a.md"}' } }] }),
+        finish('tool_calls'),
+        usage,
+        'data: [DONE]\n\n',
+      ],
+      () => events.length,
+      asked,
+    ),
+    { relay: (event) => events.push(event) },
+  );
+  // The thought gave no event; each piece of text did, before the next piece was read.
+  expect(asked.slice(0, 4)).toEqual([0, 0, 2, 3]);
+  expect(events.slice(0, 3)).toEqual([
+    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Reading ' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'it.' } },
+  ]);
+  const carry = {};
+  const message = messageOf(reply, carry, 'nanogpt');
+  const use = (message.content as { type: string; id?: string }[]).find(
+    (block) => block.type === 'tool_use',
+  )!;
+  expect(use.id).toMatch(/^call_/);
+  expect(events.slice(3)).toEqual([
+    { type: 'content_block_stop', index: 0 },
+    {
+      type: 'content_block_start',
+      index: 1,
+      content_block: { type: 'tool_use', id: use.id, name: 'Read', input: {} },
+    },
+    {
+      type: 'content_block_delta',
+      index: 1,
+      delta: { type: 'input_json_delta', partial_json: '{"file_path":"a.md"}' },
+    },
+    { type: 'content_block_stop', index: 1 },
+  ]);
+  // The child holds the message the whole reply gives, and the signature is kept by its id.
+  expect(message.content).toEqual([
+    { type: 'text', text: 'Reading it.' },
+    { type: 'tool_use', id: use.id, name: 'Read', input: { file_path: 'a.md' } },
+  ]);
+  expect(carry).toEqual({ [use.id!]: { extra_content: { google: { thought_signature: 'sig' } } } });
+});
+
+it('leaves a cut reply relayed up to its text, with no tool call, and a bad tool call unrelayed', async () => {
+  const events: Record<string, unknown>[] = [];
+  const cut = await readChatStream(
+    body(
+      chunk({ content: 'Half' }),
+      chunk({ tool_calls: [{ index: 0, id: 'call_1', function: { name: 'Read' } }] }),
+      'event: error\ndata: {"error":{"code":"upstream_error"}}\n\n',
+    ),
+    { relay: (event) => events.push(event) },
+  ).catch((error: unknown) => error);
+  expect(cut).toMatchObject({ end: 'error', partial: 'Half' });
+  expect(events.map((event) => event.type)).toEqual(['content_block_start', 'content_block_delta']);
+  // A tool call whose arguments are not an object makes the reply invalid: no tool is given.
+  const bad: Record<string, unknown>[] = [];
+  await readChatStream(
+    body(
+      chunk({
+        tool_calls: [{ index: 0, id: 'call_1', function: { name: 'Read', arguments: '[1]' } }],
+      }),
+      finish('tool_calls'),
+    ),
+    {
+      relay: (event) => {
+        bad.push(event);
+        throw new Error('a closed socket');
+      },
+    },
+  );
+  expect(bad).toEqual([]);
+});

@@ -5,7 +5,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CommandContext } from '../context';
 import type { ModelJob } from './model-job';
 import type { ModelCallFailed } from './model-worker-control';
-import { isNeonRevisionQuote, neonRevisionApproval, runNeonApprove } from './neon-approve';
+import {
+  isNeonRevisionQuote,
+  neonMissApproval,
+  neonRevisionApproval,
+  runNeonApprove,
+} from './neon-approve';
 import { neonMinimumJobAtomic } from './neon-chat';
 import type { NeonTerms } from './neon-terms';
 import { neonRoomLeftAtomic, NeonTransport } from './neon-transport';
@@ -127,4 +132,60 @@ it('asks about a revision past the job ceiling before anything is sent, and the 
   expect(post).toHaveBeenCalledTimes(2);
   // A quote that is not a Neon revision's is none of this module's.
   expect(await runNeonApprove({ quote: 'q_unknown00000' }, { dataDir: data })).toBeNull();
+});
+
+// Failure caught 2026-12-09: a job whose third call did not fit had paid for two, and the parent
+// was told "started: false" and "Nothing was sent and nothing was paid", so it treated the job as
+// one that never ran. The answer now says the worker ran, that only the call that did not fit was
+// not sent, and what the earlier calls count.
+it('says the worker ran and what its calls count, where a call did not fit after paid ones', async () => {
+  dir = await realpath(await mkdtemp(join(tmpdir(), 'neon-miss-')));
+  const data = join(dir, 'data');
+  const repo = join(dir, 'repo');
+  await mkdir(data);
+  await mkdir(join(repo, '.git'), { recursive: true });
+  await writeFile(join(data, 'config.json'), '{}');
+  const ctx = {
+    flags: { json: true, timeout: 30_000 },
+    dataDir: data,
+    io: { stdout: process.stdout, stderr: process.stderr, isTTY: false },
+  } as CommandContext;
+  const post = vi.fn(async () => ({
+    status: 200,
+    text: JSON.stringify(REPLY),
+    ceilingAtomic: 40_000n,
+    costAtomic: 7_321n,
+    depositedAtomic: 0n,
+  }));
+  const neon = new NeonTransport({
+    dataDir: data,
+    ctx,
+    provider: {} as never,
+    authorizer: {} as never,
+    batch: () => ({ post, refund: async () => ({ success: true }), transmitted: false }) as never,
+  });
+  const job = {
+    id: '6f2f8f0e-2b64-4b4f-9a39-6d3b2f1c0a12',
+    sessionId: 's',
+    turnId: 't',
+    callId: 'c',
+    root: repo,
+    task: 'Write',
+    native: { prompt: 'Write', subagent_type: 'general-purpose' },
+    decision: { provider: 'neon', neonTerms: TERMS },
+    capAtomic: '20000',
+    state: 'running',
+    expiresAt: Date.now() + 60_000,
+  } as unknown as ModelJob;
+  const signal = new AbortController().signal;
+  await neon.messages(job, MESSAGES, signal);
+  // The next call does not fit: nothing of it is sent, and what it needs is kept.
+  await neon.messages(job, { ...MESSAGES, max_tokens: 15_000 }, signal).catch(() => undefined);
+  expect(post).toHaveBeenCalledTimes(1);
+  const ask = (await neonMissApproval(data, job, 'worker-handle'))!;
+  expect(ask).toMatchObject({ status: 'needs_approval', started: true });
+  expect(ask.reason).not.toContain('nothing was paid');
+  expect(ask.reason).toContain('That call was not sent and not paid.');
+  expect(ask.reason).toContain("The job's earlier calls were sent and count $0.007321 so far");
+  expect(ask.instruction).toContain('go on');
 });

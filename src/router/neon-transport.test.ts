@@ -2319,3 +2319,170 @@ describe('a voucher left unknown, after its channel is provably finished', () =>
     expect((await readNeonRecord(data, id))!.calls[1]).toMatchObject({ settlement: 'unknown' });
   });
 });
+
+// Failure caught 2026-12-09, a Neon turn of about 12 minutes: Claude Code's own wait for the first
+// byte of a reply ran out at 360 s and it sent the same turn again. The transport queued the copy
+// behind the first call and paid for both; the first reply went into a request the child had
+// closed, and the copy, given only what room was left, was cut and paid as well.
+describe('one paid call for one request', () => {
+  const held = () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    return { gate, release };
+  };
+
+  it('joins a request the same as one in flight, sends and pays it once, and answers both', async () => {
+    const { ctx, repo, data } = await fixture();
+    const { gate, release } = held();
+    const { transport: neon, batch } = withBatch(ctx, async () => {
+      await gate;
+      return batchAnswer();
+    });
+    const sent = job(repo);
+    const first = neon.messages(sent, MESSAGES, signal());
+    await vi.waitFor(() => expect(batch.post).toHaveBeenCalledOnce());
+    const again = neon.messages(sent, structuredClone(MESSAGES), signal());
+    release();
+    const [a, b] = await Promise.all([first, again]);
+    expect(batch.post).toHaveBeenCalledOnce();
+    expect(b).toEqual(a);
+    expect(a).toMatchObject({ content: [{ type: 'text', text: 'Release notes.' }] });
+    expect((await readNeonRecord(data, sent.id))!.calls).toHaveLength(1);
+    // Ended, the call is no longer joined: the same request after it is a new call.
+    await neon.messages(sent, MESSAGES, signal());
+    expect(batch.post).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives the child the text of a streamed turn as it arrives, and never tries a call cut after it again', async () => {
+    const { ctx, repo } = await fixture();
+    const state = { transmitted: false };
+    const events: Record<string, unknown>[] = [];
+    let beforeCut = 0;
+    const { transport: neon } = withBatch(
+      ctx,
+      async (_body, _signal, _room, reader) => {
+        state.transmitted = true;
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                frame({ choices: [{ index: 0, delta: { content: 'Half of the notes' } }] }),
+              ),
+            );
+          },
+          pull(controller) {
+            // The text was given before the stream went on to its cut.
+            beforeCut = events.length;
+            controller.enqueue(
+              new TextEncoder().encode(
+                'event: error\ndata: {"error":{"code":"upstream_error"}}\n\n',
+              ),
+            );
+          },
+        });
+        await reader!(new Response(body, { headers: { 'content-type': 'text/event-stream' } }));
+        return batchAnswer();
+      },
+      state,
+    );
+    const failed = await neon
+      .messages(job(repo), MESSAGES, signal(), undefined, undefined, (event) => events.push(event))
+      .catch((error: unknown) => error);
+    expect(beforeCut).toBe(2);
+    expect(events).toEqual([
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'text_delta', text: 'Half of the notes' },
+      },
+    ]);
+    expect(failed).toBeInstanceOf(ModelCallFailed);
+    expect((failed as ModelCallFailed).detail).toMatchObject({ relayed: true });
+    expect(retryableModelCall(failed)).toBe(false);
+  });
+
+  it('never gives the child the reply of the call that funds the channel', async () => {
+    const { ctx, repo } = await fixture();
+    let n = 0;
+    const events: Record<string, unknown>[] = [];
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async (_body, _signal, _room, reader) => {
+        const funding = n++ === 0;
+        const read = await reader!(
+          streamed(
+            frame({
+              choices: [
+                {
+                  index: 0,
+                  delta: { content: funding ? 'OK' : 'Release notes.' },
+                  finish_reason: 'stop',
+                },
+              ],
+            }),
+            'data: [DONE]\n\n',
+          ),
+        );
+        return funding
+          ? batchAnswer({
+              text: read.text,
+              depositedAtomic: 1_000_000n,
+              depositRead: { outcome: 'landed', ms: 4_445 },
+              costAtomic: 697n,
+            })
+          : batchAnswer({ text: read.text, depositedAtomic: 0n });
+      },
+      undefined,
+      undefined,
+      (() => {
+        const left = [0n, 999_303n];
+        return { unspent: async () => left.shift() ?? 0n };
+      })(),
+    );
+    await neon.messages(
+      job(repo),
+      { ...MESSAGES, max_tokens: 40_000 },
+      signal(),
+      undefined,
+      undefined,
+      (event) => events.push(event),
+    );
+    expect(batch.post).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(events)).not.toContain('"OK"');
+    expect(events).toContainEqual({
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text: 'Release notes.' },
+    });
+  });
+
+  it('keeps a paid reply no request got whole as undelivered, and one another request got as delivered', async () => {
+    const { ctx, repo, data } = await fixture();
+    const { gate, release } = held();
+    const { transport: neon, batch } = withBatch(ctx, async () => {
+      await gate;
+      return batchAnswer();
+    });
+    const sent = job(repo);
+    const first = neon.messages(sent, MESSAGES, signal());
+    await vi.waitFor(() => expect(batch.post).toHaveBeenCalledOnce());
+    const again = neon.messages(sent, MESSAGES, signal());
+    release();
+    const [closed] = await Promise.all([first, again]);
+    // The first request had closed; the one that joined it got the reply whole.
+    await neon.undelivered(sent, closed);
+    expect((await readNeonRecord(data, sent.id))!.undelivered).toEqual([]);
+    expect(await neon.summary(sent)).not.toHaveProperty('undelivered');
+    // A call whose only request had closed is on record as paid and not delivered.
+    const alone = await neon.messages(sent, { ...MESSAGES, max_tokens: 15_000 }, signal());
+    await neon.undelivered(sent, alone);
+    const record = (await readNeonRecord(data, sent.id))!;
+    expect(record.undelivered).toEqual([2]);
+    expect(record.notSent.at(-1)).toContain('call 2: its reply was paid');
+    expect(await neon.summary(sent)).toMatchObject({
+      reservedAtomic: record.spentAtomic,
+      undelivered: ['call-2'],
+    });
+  });
+});

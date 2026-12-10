@@ -1,4 +1,6 @@
 import { isRecord } from '../lib/guards';
+import type { StreamEvent } from './model-stream';
+import { toolUses } from './neon-chat';
 
 /**
  * THE NEON SELLER'S STREAMED REPLY, read as it arrives and put back together as the one chat
@@ -124,6 +126,72 @@ function partialOf(into: Assembled): string {
 }
 
 /**
+ * THE CHILD'S EVENTS OF A STREAMED REPLY, as soon as each can be known: the answer's text as it
+ * arrives, in one `text` block, then each tool call whole once the reply has ended. That is the
+ * block order `messageOf` gives the whole reply, so the child holds the same message either
+ * way. The thought goes to no event: it stays in the reply, where `messageOf` keeps the
+ * signatures the next request needs. `message_start`, the stop reason and the usage are the
+ * bridge's own (`model-worker.ts`): it opens the reply before the call is sent, and closes it from
+ * the message the call returns.
+ */
+class Relay {
+  private next = 0;
+  private open: number | null = null;
+  constructor(private readonly to: (event: StreamEvent) => void) {}
+  /** What the child is given never ends the call: the call runs on to its receipt. */
+  private emit(event: StreamEvent) {
+    try {
+      this.to(event);
+    } catch {
+      // Display only.
+    }
+  }
+  text(piece: string) {
+    if (piece === '') return;
+    if (this.open === null) {
+      this.open = this.next++;
+      this.emit({
+        type: 'content_block_start',
+        index: this.open,
+        content_block: { type: 'text', text: '' },
+      });
+    }
+    this.emit({
+      type: 'content_block_delta',
+      index: this.open,
+      delta: { type: 'text_delta', text: piece },
+    });
+  }
+  /** The reply ended whole: the text block closes, and each tool call is given in order. */
+  end(calls: unknown[]) {
+    if (this.open !== null) this.emit({ type: 'content_block_stop', index: this.open });
+    this.open = null;
+    let uses: ReturnType<typeof toolUses>;
+    try {
+      uses = toolUses(calls);
+    } catch {
+      // An invalid call makes the whole reply invalid: the call fails after this, with no tool
+      // given to the child.
+      return;
+    }
+    for (const use of uses) {
+      const index = this.next++;
+      this.emit({
+        type: 'content_block_start',
+        index,
+        content_block: { type: 'tool_use', id: use.id, name: use.name, input: {} },
+      });
+      this.emit({
+        type: 'content_block_delta',
+        index,
+        delta: { type: 'input_json_delta', partial_json: JSON.stringify(use.input) },
+      });
+      this.emit({ type: 'content_block_stop', index });
+    }
+  }
+}
+
+/**
  * Reads a streamed reply to its end and returns the chat completion it makes. `onActivity` runs
  * at every chunk of bytes, comments and keep-alives included: the caller's idle limit is re-armed
  * there. A stream that ends with `[DONE]`, or that ends after a chunk named its finish reason, is
@@ -136,6 +204,8 @@ export async function readChatStream(
     maxBytes?: number;
     /** The caller's idle limit: a read it ended is an `idle` cut, any other a `lost` one. */
     idle?: AbortSignal;
+    /** The child's events of the reply as they can be known (see {@link Relay}). */
+    relay?: (event: StreamEvent) => void;
   } = {},
 ): Promise<Record<string, unknown>> {
   const into: Assembled = {
@@ -146,6 +216,7 @@ export async function readChatStream(
   };
   if (!body) throw new NeonStreamCut('lost', '');
   const maxBytes = options.maxBytes ?? NEON_STREAM_MAX_BYTES;
+  const relay = options.relay ? new Relay(options.relay) : undefined;
   const decoder = new TextDecoder();
   const reader = body.getReader();
   let buffer = '';
@@ -175,7 +246,12 @@ export async function readChatStream(
     }
     if (isRecord(chunk) && isRecord(chunk.error))
       throw new NeonStreamCut('error', partialOf(into), errorDetail(text));
-    if (isRecord(chunk)) absorb(into, chunk);
+    if (isRecord(chunk)) {
+      absorb(into, chunk);
+      const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
+      const content = isRecord(choice) && isRecord(choice.delta) ? choice.delta.content : undefined;
+      if (relay && typeof content === 'string') relay.text(content);
+    }
     return false;
   };
   try {
@@ -207,8 +283,10 @@ export async function readChatStream(
   }
   if (!done && into.finishReason === undefined) throw new NeonStreamCut('lost', partialOf(into));
   const message = { ...into.message };
-  if (into.toolCalls.size > 0)
-    message.tool_calls = [...into.toolCalls].sort(([a], [b]) => a - b).map(([, call]) => call);
+  const calls = [...into.toolCalls].sort(([a], [b]) => a - b).map(([, call]) => call);
+  // The relay gives a call with no id the one its reply then carries (see `toolUses`).
+  relay?.end(calls);
+  if (calls.length > 0) message.tool_calls = calls;
   return {
     ...into.head,
     object: 'chat.completion',

@@ -4221,3 +4221,261 @@ it("removes an earlier job's GitHub token by its shape when this job's GitHub se
   expect(sent).not.toContain(EARLIER);
   expect(sent).toContain('earlier push used [redacted job secret]');
 });
+
+/** A response as the bridge writes it: its status, what it wrote in order, and its end. With
+ *  `held`, the callback of its end waits for `flush`, as a socket's does until the bytes leave. */
+function bridgeResponse(held = false) {
+  let ended!: () => void;
+  const done = new Promise<void>((resolve) => (ended = resolve));
+  let pending: (() => void) | undefined;
+  const res = {
+    headersSent: false,
+    destroyed: false,
+    writableEnded: false,
+    status: 0,
+    text: '',
+    writeHead(status: number) {
+      res.status = status;
+      res.headersSent = true;
+      return res;
+    },
+    write(chunk: string) {
+      res.text += chunk;
+      return true;
+    },
+    end(chunk?: unknown, callback?: () => void) {
+      if (typeof chunk === 'string') res.text += chunk;
+      res.writableEnded = true;
+      const after = typeof chunk === 'function' ? (chunk as () => void) : callback;
+      if (held) pending = after;
+      else after?.();
+      ended();
+      return res;
+    },
+  };
+  return { res, done, flush: () => pending?.() };
+}
+/** The events a streamed reply carried, in order. */
+const sseEvents = (text: string) =>
+  text
+    .split('\n\n')
+    .filter((frame) => frame.includes('data: '))
+    .map(
+      (frame) =>
+        JSON.parse(frame.slice(frame.indexOf('data: ') + 6)) as {
+          type: string;
+          message: { usage: { input_tokens: number } };
+        } & Record<string, unknown>,
+    );
+/** A worker whose child sends the bridge what `send` posts, after its start. */
+function childPosts(
+  send: (
+    post: (body: Record<string, unknown>, res: ReturnType<typeof bridgeResponse>['res']) => void,
+  ) => Promise<void>,
+) {
+  vi.mocked(query).mockImplementation((call) => {
+    const post = (body: Record<string, unknown>, res: unknown) =>
+      (native.createServer.mock.calls[0]![0] as (request: unknown, response: unknown) => void)(
+        {
+          method: 'POST',
+          url: '/v1/messages',
+          headers: { 'x-api-key': call.options?.env?.ANTHROPIC_API_KEY },
+          async *[Symbol.asyncIterator]() {
+            yield Buffer.from(JSON.stringify(body));
+          },
+        },
+        res,
+      );
+    return {
+      async *[Symbol.asyncIterator]() {
+        yield { type: 'system', subtype: 'init', permissionMode: 'default', cwd: '/repo' };
+        await send(post);
+        yield { type: 'result', subtype: 'success', result: 'done' };
+      },
+      accountInfo: async () => ({ apiProvider: 'firstParty', apiKeySource: 'apiKeyHelper' }),
+      mcpServerStatus: async () => [],
+      close: native.close,
+    } as unknown as ReturnType<typeof query>;
+  });
+}
+const NEON_TURN = {
+  model: 'deepseek-flash',
+  max_tokens: 16_000,
+  stream: true,
+  messages: [{ role: 'user', content: 'Write the notes.' }],
+};
+const NEON_MESSAGE = {
+  id: 'msg_neon_1',
+  type: 'message',
+  role: 'assistant',
+  model: 'deepseek-flash',
+  content: [{ type: 'text', text: 'Release notes.' }],
+  stop_reason: 'end_turn',
+  stop_sequence: null,
+  usage: { input_tokens: 1_000, output_tokens: 50, cache_read_input_tokens: 200 },
+};
+const neonJob = { ...job, decision: { ...job.decision, provider: 'neon' } } as unknown as ModelJob;
+type Relay = (event: Record<string, unknown>) => void;
+
+// Failure caught 2026-12-09, a Neon turn of about 12 minutes: the bridge wrote nothing to the child
+// until the paid call had ended, so Claude Code's own wait for a first byte ran out at 360 s and it
+// sent the same turn again: two paid calls, and the first reply went into a closed request. The
+// reply is now opened before anything is sent, so that wait is met, and the text follows as it
+// comes, so the person and the parent see the turn move.
+it('opens a streamed Neon turn before its call is sent, gives its text as it comes, and ends it from the message', async () => {
+  const { res, done } = bridgeResponse();
+  let atSend = '';
+  let midway = '';
+  let pinged = '';
+  const messages = vi.fn(async (...args: unknown[]) => {
+    const stream = args[5] as Relay;
+    atSend = res.text;
+    // A wait with no text: the open reply is kept alive.
+    vi.advanceTimersByTime(15_000);
+    pinged = res.text;
+    stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+    stream({
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text: 'Release notes.' },
+    });
+    midway = res.text;
+    stream({ type: 'content_block_stop', index: 0 });
+    return NEON_MESSAGE;
+  });
+  childPosts(async (post) => {
+    post(NEON_TURN, res);
+    await done;
+  });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  const dataDir = await mkdtemp(join(tmpdir(), 'neon-open-'));
+  try {
+    await runModelWorker(neonJob, {
+      ...options(),
+      dataDir,
+      transport: { messages } as unknown as ModelTransport,
+    });
+  } finally {
+    vi.useRealTimers();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+  expect(res.status).toBe(200);
+  // Before the call was sent, the child had the reply's start.
+  expect(sseEvents(atSend).map((event) => event.type)).toEqual(['message_start']);
+  expect(sseEvents(pinged).at(-1)).toEqual({ type: 'ping' });
+  expect(midway).toContain('"text":"Release notes."');
+  const events = sseEvents(res.text).filter((event) => event.type !== 'ping');
+  expect(events.map((event) => event.type)).toEqual([
+    'message_start',
+    'content_block_start',
+    'content_block_delta',
+    'content_block_stop',
+    'message_delta',
+    'message_stop',
+  ]);
+  // The start counts the request at 4 bytes a token; the end carries the seller's own usage.
+  expect(events[0]!.message.usage.input_tokens).toBeGreaterThan(0);
+  expect(events[4]).toEqual({
+    type: 'message_delta',
+    delta: { stop_reason: 'end_turn', stop_sequence: null },
+    usage: NEON_MESSAGE.usage,
+  });
+});
+
+it('answers a Neon request that joined a call in flight with the whole message, after the start it opened', async () => {
+  const { res, done } = bridgeResponse();
+  // A request that joined a call another request had started is given no events.
+  const messages = vi.fn(async () => NEON_MESSAGE);
+  childPosts(async (post) => {
+    post(NEON_TURN, res);
+    await done;
+  });
+  const dataDir = await mkdtemp(join(tmpdir(), 'neon-joined-'));
+  try {
+    await runModelWorker(neonJob, {
+      ...options(),
+      dataDir,
+      transport: { messages } as unknown as ModelTransport,
+    });
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+  const events = sseEvents(res.text);
+  expect(events.map((event) => event.type)).toEqual([
+    'message_start',
+    'content_block_start',
+    'content_block_delta',
+    'content_block_stop',
+    'message_delta',
+    'message_stop',
+  ]);
+  expect(events[2]).toMatchObject({ delta: { text: 'Release notes.' } });
+});
+
+it('writes nothing into a Neon request the child closed, and tells the transport the paid reply was not delivered', async () => {
+  const { res } = bridgeResponse();
+  const undelivered = vi.fn(async () => undefined);
+  const messages = vi.fn(async () => {
+    // The child's request closed while the call ran.
+    res.destroyed = true;
+    return NEON_MESSAGE;
+  });
+  childPosts(async (post) => {
+    post(NEON_TURN, res);
+    await vi.waitFor(() => expect(undelivered).toHaveBeenCalled());
+  });
+  const dataDir = await mkdtemp(join(tmpdir(), 'neon-closed-'));
+  try {
+    await runModelWorker(neonJob, {
+      ...options(),
+      dataDir,
+      transport: { messages, undelivered } as unknown as ModelTransport,
+    });
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+  expect(undelivered).toHaveBeenCalledWith(expect.objectContaining({ id: job.id }), NEON_MESSAGE);
+  expect(sseEvents(res.text).map((event) => event.type)).toEqual(['message_start']);
+});
+
+// Local check 2026-12-09 with Claude Code 2.1.340: a streamed turn that ends in an error event
+// inside a block is asked again at once without a stream, and one cut after a whole block is
+// asked to go on. After a paid cut, either would be a second paid call.
+it('sends no request after a Neon failure that ended the job', async () => {
+  // The child's next request comes before the bytes of the error have left, so before the stop
+  // that follows them.
+  const cut = bridgeResponse(true);
+  const again = bridgeResponse();
+  const messages = vi.fn(async (...args: unknown[]) => {
+    const stream = args[5] as Relay;
+    stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+    stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Half' } });
+    throw new ModelCallFailed('The Neon reply stream carried an error', {
+      cause: 'failed',
+      code: 'stream_cut',
+    });
+  });
+  childPosts(async (post) => {
+    post(NEON_TURN, cut.res);
+    await cut.done;
+    post({ ...NEON_TURN, stream: false, max_tokens: 64_000 }, again.res);
+    await again.done;
+    cut.flush();
+  });
+  const dataDir = await mkdtemp(join(tmpdir(), 'neon-ended-'));
+  try {
+    await expect(
+      runModelWorker(neonJob, {
+        ...options(),
+        dataDir,
+        transport: { messages } as unknown as ModelTransport,
+      }),
+    ).rejects.toThrow();
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+  // The cut turn ended in an error event in its open stream.
+  expect(sseEvents(cut.res.text).at(-1)).toMatchObject({ type: 'error' });
+  expect(again.res.status).toBe(502);
+  expect(messages).toHaveBeenCalledOnce();
+});

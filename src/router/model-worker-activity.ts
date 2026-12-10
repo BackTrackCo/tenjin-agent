@@ -69,6 +69,8 @@ const spendSchema = z
     reservedAtomic: z.string().regex(/^\d{1,30}$/),
     actualAtomic: z.string().regex(/^\d{1,30}$/),
     uncertain: z.array(id).max(128),
+    /** Paid Neon calls whose reply the worker did not get whole. */
+    undelivered: z.array(id).max(128).optional(),
   })
   .strict();
 export type ModelWorkerActivitySpend = z.infer<typeof spendSchema>;

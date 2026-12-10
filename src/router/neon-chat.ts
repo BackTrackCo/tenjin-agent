@@ -392,6 +392,34 @@ const STOP_REASONS: Record<string, string> = {
 };
 
 /**
+ * A REPLY'S TOOL CALLS AS THE `tool_use` BLOCKS THE CHILD READS, in their order: one rule for the
+ * whole reply ({@link messageOf}) and for the events of a streamed one (`neon-stream.ts`). A call
+ * with no function name, or with arguments that are not a JSON object, makes the whole reply
+ * invalid. A call with no id is given one, written onto the call itself, so that a later read of
+ * the same reply gives the same id, and the call's thought signature stays keyed by it.
+ */
+export function toolUses(calls: unknown[]): { id: string; name: string; input: unknown }[] {
+  return calls.map((call) => {
+    if (!isRecord(call) || !isRecord(call.function) || typeof call.function.name !== 'string')
+      throw new NeonReplyInvalid('A tool call has no function name');
+    if (typeof call.id !== 'string' || call.id.length === 0)
+      call.id = `call_${randomBytes(12).toString('hex')}`;
+    let input: unknown = {};
+    const raw = call.function.arguments;
+    if (typeof raw === 'string' && raw.trim().length > 0) {
+      try {
+        input = JSON.parse(raw);
+      } catch {
+        throw new NeonReplyInvalid('A tool call has arguments that are not JSON');
+      }
+    } else if (isRecord(raw)) input = raw;
+    if (!isRecord(input))
+      throw new NeonReplyInvalid('A tool call has arguments that are not an object');
+    return { id: call.id as string, name: call.function.name, input };
+  });
+}
+
+/**
  * A CHAT COMPLETIONS REPLY AS THE ANTHROPIC MESSAGE THE WORKER'S CHILD READS: its text, its
  * tool calls as `tool_use` blocks, the stop reason and the usage. The thought fields of the
  * reply are put in `carry` (see {@link ThoughtCarry}). A reply with no choice, or with a tool
@@ -414,30 +442,15 @@ export function messageOf(
   if (text.length > 0) content.push({ type: 'text', text });
   const calls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
   let first: string | undefined;
-  for (const call of calls) {
-    if (!isRecord(call) || !isRecord(call.function) || typeof call.function.name !== 'string')
-      throw new NeonReplyInvalid('A tool call has no function name');
-    const id =
-      typeof call.id === 'string' && call.id.length > 0
-        ? call.id
-        : `call_${randomBytes(12).toString('hex')}`;
-    let input: unknown = {};
-    const raw = call.function.arguments;
-    if (typeof raw === 'string' && raw.trim().length > 0) {
-      try {
-        input = JSON.parse(raw);
-      } catch {
-        throw new NeonReplyInvalid('A tool call has arguments that are not JSON');
-      }
-    } else if (isRecord(raw)) input = raw;
-    if (!isRecord(input))
-      throw new NeonReplyInvalid('A tool call has arguments that are not an object');
+  for (const [index, use] of toolUses(calls).entries()) {
     const extras = Object.fromEntries(
-      Object.entries(call).filter(([key]) => !TOOL_CALL_FIELDS.has(key)),
+      Object.entries(calls[index] as Record<string, unknown>).filter(
+        ([key]) => !TOOL_CALL_FIELDS.has(key),
+      ),
     );
-    if (Object.keys(extras).length > 0) carry[id] = extras;
-    first ??= id;
-    content.push({ type: 'tool_use', id, name: call.function.name, input });
+    if (Object.keys(extras).length > 0) carry[use.id] = extras;
+    first ??= use.id;
+    content.push({ type: 'tool_use', ...use });
   }
   if (first !== undefined) {
     const extras = Object.fromEntries(
