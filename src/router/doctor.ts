@@ -1304,7 +1304,7 @@ function routingCheck(router: RouterSettings | Error): RouterCheck {
       name,
       status: 'warn',
       required: false,
-      detail: `router.offers is false, so ${OFFERS_OFF.headline.toLowerCase()}; ${OFFERS_OFF.stays.toLowerCase()}`,
+      detail: `router.offers is false, so ${OFFERS_OFF.headline}; ${OFFERS_OFF.stays.replace(/^Calls/, 'calls')}`,
       fix: `Run \`${OFFERS_OFF.turnOn}\` to get offers again.`,
     };
   }
