@@ -18,7 +18,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALPHA32_ATTESTATIONS, attestationsFor } from './fixtures/npm-attestations';
-import { renderCodexHostFiles, renderHostFiles, RUNTIME_MISSING_FIX } from '../router/plugin-files';
+import {
+  renderCodexHostFiles,
+  renderHostFiles,
+  renderLauncherSh,
+  RUNTIME_MISSING_FIX,
+} from '../router/plugin-files';
 import { setupRuntime } from './runtime';
 import { activate, collect, NewerRuntime, removeRuntime } from './runtime-activate';
 import { pathLine, removeLaunchers, writeLaunchers } from './runtime-launchers';
@@ -606,14 +611,20 @@ describe('launchers', () => {
       { node, entry },
       { env: { PATH: bin() }, platform: 'linux' },
     );
-    expect(r).toEqual({ paths: [join(bin(), 'tenjin')], state: 'written', onPath: true });
-    expect(statSync(join(bin(), 'tenjin')).mode & 0o777).toBe(0o755);
-    const run = spawnSync(join(bin(), 'tenjin'), ['a', 'b c', "d'e"], { encoding: 'utf8' });
-    expect(run.stdout).toBe(`[${entry}][a][b c][d'e]`);
-    expect(run.status).toBe(7);
-    expect(
-      (await writeLaunchers(home, { node, entry }, { env: {}, platform: 'linux' })).state,
-    ).toBe('current');
+    expect(r).toEqual({
+      paths: [join(bin(), 'tenjin')],
+      state: 'written',
+      onPath: true,
+      eververb: { paths: [join(bin(), 'eververb')], state: 'written' },
+    });
+    for (const command of ['tenjin', 'eververb']) {
+      expect(statSync(join(bin(), command)).mode & 0o777).toBe(0o755);
+      const run = spawnSync(join(bin(), command), ['a', 'b c', "d'e"], { encoding: 'utf8' });
+      expect(run.stdout).toBe(`[${entry}][a][b c][d'e]`);
+      expect(run.status).toBe(7);
+    }
+    const again = await writeLaunchers(home, { node, entry }, { env: {}, platform: 'linux' });
+    expect([again.state, again.eververb.state]).toEqual(['current', 'current']);
   });
 
   it.skipIf(!POSIX)('says the runtime is missing and exits 1 when the node is gone', async () => {
@@ -633,26 +644,48 @@ describe('launchers', () => {
     expect(renames.mock.calls.some(([, to]) => to === join(bin(), 'tenjin'))).toBe(true);
   });
 
-  it('leaves a foreign file, and npm’s own link, as they are', async () => {
+  it('leaves a foreign file, and npm’s own link, as they are, and still writes eververb', async () => {
     mkdirSync(bin(), { recursive: true });
     writeFileSync(join(bin(), 'tenjin'), '#!/bin/sh\necho mine\n');
     const foreign = await writeLaunchers(home, launch(), { env: {}, platform: 'linux' });
     expect(foreign).toMatchObject({
       state: 'foreign',
       reason: `${join(bin(), 'tenjin')} is not Tenjin's`,
+      eververb: { state: 'written' },
     });
     expect(readFileSync(join(bin(), 'tenjin'), 'utf8')).toBe('#!/bin/sh\necho mine\n');
     expect(await removeLaunchers(home, 'linux')).toEqual({
-      removed: [],
+      removed: [join(bin(), 'eververb')],
       left: [join(bin(), 'tenjin')],
     });
+    expect(readFileSync(join(bin(), 'tenjin'), 'utf8')).toBe('#!/bin/sh\necho mine\n');
 
     rmSync(join(bin(), 'tenjin'));
     const pkg = npmPackage('0.1.0-alpha.30', null);
     symlinkSync(join(pkg, 'dist', 'index.js'), join(bin(), 'tenjin'));
     const npm = await writeLaunchers(home, launch(), { env: {}, platform: 'linux' });
     expect(npm.state).toBe('npm');
+    expect(npm.eververb.state).toBe('written');
     expect(lstatSync(join(bin(), 'tenjin')).isSymbolicLink()).toBe(true);
+    expect(readFileSync(join(bin(), 'eververb'), 'utf8')).toBe(
+      renderLauncherSh({ ...launch(), platform: 'linux' }),
+    );
+  });
+
+  it('never touches another program’s eververb, and writes tenjin beside it', async () => {
+    mkdirSync(bin(), { recursive: true });
+    writeFileSync(join(bin(), 'eververb'), '#!/bin/sh\necho other\n');
+    const r = await writeLaunchers(home, launch(), { env: {}, platform: 'linux' });
+    expect(r).toMatchObject({
+      state: 'written',
+      eververb: { state: 'foreign', reason: `${join(bin(), 'eververb')} is not Tenjin's` },
+    });
+    expect(readFileSync(join(bin(), 'eververb'), 'utf8')).toBe('#!/bin/sh\necho other\n');
+    expect(await removeLaunchers(home, 'linux')).toEqual({
+      removed: [join(bin(), 'tenjin')],
+      left: [join(bin(), 'eververb')],
+    });
+    expect(readFileSync(join(bin(), 'eververb'), 'utf8')).toBe('#!/bin/sh\necho other\n');
   });
 
   it('treats a shim naming node_modules/tenjin-cli as npm’s', async () => {
@@ -669,10 +702,10 @@ describe('launchers', () => {
   it('removes only its own launchers', async () => {
     await writeLaunchers(home, launch(), { env: {}, platform: 'linux' });
     expect(await removeLaunchers(home, 'linux')).toEqual({
-      removed: [join(bin(), 'tenjin')],
+      removed: [join(bin(), 'tenjin'), join(bin(), 'eververb')],
       left: [],
     });
-    expect(existsSync(join(bin(), 'tenjin'))).toBe(false);
+    expect(readdirSync(bin())).toEqual([]);
   });
 
   it('is failed, never thrown, when the folder cannot be written', async () => {
@@ -680,6 +713,7 @@ describe('launchers', () => {
     const r = await writeLaunchers(home, launch(), { env: {}, platform: 'linux' });
     expect(r.state).toBe('failed');
     expect(r.reason).toBeTruthy();
+    expect(r.eververb.state).toBe('failed');
   });
 
   it('writes tenjin.cmd beside the sh launcher on win32, and fails a home it cannot express', async () => {
@@ -699,6 +733,10 @@ describe('launchers', () => {
     );
     expect(r.state).toBe('failed');
     expect(r.paths).toEqual([join(bin(), 'tenjin'), join(bin(), 'tenjin.cmd')]);
+    expect(r.eververb).toMatchObject({
+      state: 'failed',
+      paths: [join(bin(), 'eververb'), join(bin(), 'eververb.cmd')],
+    });
     expect(existsSync(bin())).toBe(false);
   });
 
@@ -865,7 +903,7 @@ describe('activate', () => {
     await act.restore();
     expect(existsSync(runtimeStatePath(root))).toBe(false);
     expect(snapshot(join(root, 'claude'))).toEqual({});
-    expect(existsSync(join(home, '.local', 'bin', 'tenjin'))).toBe(false);
+    expect(snapshot(join(home, '.local', 'bin'))).toEqual({});
   });
 
   /**

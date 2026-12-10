@@ -14,7 +14,7 @@ import { runningGlibc, unpinnedPlatform } from '../lib/runtime-fetch';
 import { resolveContextSettings } from '../lib/settings';
 import type { SpendPolicy } from '../lib/policy';
 import type { RuntimeSetup, setupRuntime } from '../lib/runtime';
-import type { LauncherResult } from '../lib/runtime-launchers';
+import type { CommandLauncher, LauncherResult } from '../lib/runtime-launchers';
 import { hasRuntime, runtimeBuild, type RuntimePointer } from '../lib/runtime-layout';
 import { removeRetiredSkills } from '../lib/skill-placement';
 import { loadRawConfig } from '../lib/config';
@@ -942,24 +942,40 @@ function runtimeSentence(rt: RuntimeSetup, home: string): string | null {
 }
 
 /**
- * What the person needs to know about the `tenjin` launcher: only a file in
- * its place that is not Tenjin's, a write that failed, or a launcher folder
- * off PATH. npm's own link there (npm prefix `~/.local`) says nothing.
+ * What the person needs to know about the launchers: only a file in a
+ * launcher's place that is not Tenjin's, a write that failed, or a launcher
+ * folder off PATH. npm's own link there (npm prefix `~/.local`) says nothing.
+ * The `eververb` launcher adds a line of its own only for a file that is not
+ * Tenjin's, or a write that failed while `tenjin`'s did not: rerunning install
+ * retries both.
  */
-function launcherSentence(launcher: LauncherResult | null, home: string): string | null {
-  if (launcher === null) return null;
-  if (launcher.state === 'foreign') {
-    const who = launcher.reason?.replace(/ is not Tenjin's$/, '') ?? launcher.paths[0] ?? '';
-    return `${who} is not Tenjin's, so it was left as it is, and \`tenjin\` there runs that file instead of Tenjin's runtime. Move it aside and run \`tenjin install\` again to put Tenjin's there.`;
+function launcherSentences(launcher: LauncherResult | null, home: string): string[] {
+  if (launcher === null) return [];
+  const out: string[] = [];
+  const foreign = (c: CommandLauncher, command: string) => {
+    const who = c.reason?.replace(/ is not Tenjin's$/, '') ?? c.paths[0] ?? '';
+    return `${who} is not Tenjin's, so it was left as it is, and \`${command}\` there runs that file instead of Tenjin's runtime. Move it aside and run \`tenjin install\` again to put Tenjin's there.`;
+  };
+  const dir = (c: CommandLauncher) =>
+    c.paths[0] !== undefined ? tilde(dirname(c.paths[0]), home) : '';
+  if (launcher.state === 'foreign') out.push(foreign(launcher, 'tenjin'));
+  else if (launcher.state === 'failed') {
+    out.push(
+      `Tenjin's \`tenjin\` launcher could not be written to ${dir(launcher)} (${launcher.reason ?? 'unknown reason'}), so a terminal finds \`tenjin\` only through npm's copy; run \`tenjin install\` again to retry.`,
+    );
+  } else if ((launcher.state === 'written' || launcher.state === 'current') && !launcher.onPath) {
+    out.push(
+      `~/.local/bin is not on your PATH, so a terminal will not find \`tenjin\` once npm's copy is gone (inside Claude Code the plugin's own \`tenjin\` is on the Bash tool's PATH). Add it: ${launcher.pathLine ?? ''}`,
+    );
   }
-  if (launcher.state === 'failed') {
-    const dir = launcher.paths[0] !== undefined ? tilde(dirname(launcher.paths[0]), home) : '';
-    return `Tenjin's \`tenjin\` launcher could not be written to ${dir} (${launcher.reason ?? 'unknown reason'}), so a terminal finds \`tenjin\` only through npm's copy; run \`tenjin install\` again to retry.`;
+  const { eververb } = launcher;
+  if (eververb.state === 'foreign') out.push(foreign(eververb, 'eververb'));
+  else if (eververb.state === 'failed' && launcher.state !== 'failed') {
+    out.push(
+      `Tenjin's \`eververb\` launcher could not be written to ${dir(eververb)} (${eververb.reason ?? 'unknown reason'}); run \`tenjin install\` again to retry.`,
+    );
   }
-  if ((launcher.state === 'written' || launcher.state === 'current') && !launcher.onPath) {
-    return `~/.local/bin is not on your PATH, so a terminal will not find \`tenjin\` once npm's copy is gone (inside Claude Code the plugin's own \`tenjin\` is on the Bash tool's PATH). Add it: ${launcher.pathLine ?? ''}`;
-  }
-  return null;
+  return out;
 }
 
 /** The runtime's lines under install's summary: where it runs from, or what needs the person. */
@@ -972,10 +988,9 @@ export function runtimeLines(
   if (rt === null || sharedResults.has(rt)) return [];
   const warn = (text: string) => paint(ctx.io, 'yellow', `! ${text}`);
   const runs = runtimeSentence(rt, home);
-  const launcher = launcherSentence(rt.launcher, home);
   return [
     ...(!concise && runs !== null ? [`  ${runs}`] : []),
-    ...(launcher !== null ? [warn(launcher)] : []),
+    ...launcherSentences(rt.launcher, home).map(warn),
   ];
 }
 
@@ -1135,8 +1150,7 @@ function runtimeNotices(rt: RuntimeSetup, home: string): string[] {
   const out: string[] = [];
   const runs = runtimeSentence(rt, home);
   if (runs !== null) out.push(`Tenjin ${runs.charAt(0).toLowerCase()}${runs.slice(1)}`);
-  const launcher = launcherSentence(rt.launcher, home);
-  if (launcher !== null) out.push(launcher);
+  out.push(...launcherSentences(rt.launcher, home));
   return out;
 }
 

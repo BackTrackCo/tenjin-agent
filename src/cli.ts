@@ -160,7 +160,7 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
   const runCommand = async (command: string, cmd: Command, run: CommandRun): Promise<void> => {
     const json = cmd.optsWithGlobals().json === true;
     // `install --refresh` promises to converge what exists and add nothing but
-    // Tenjin's runtime, its launcher and the record of Claude Code's project
+    // Tenjin's runtime, its launchers and the record of Claude Code's project
     // installs. Under `tenjin update` the child is held to that by
     // TENJIN_NO_UPDATE_CHECK, but a hand-run refresh arrives here with nothing
     // set, and the nudge below would materialize `update-check.json` under a

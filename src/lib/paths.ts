@@ -56,13 +56,21 @@ export function runtimeDir(dir: string = dataDir()): string {
 }
 
 /**
- * Where the `tenjin` launcher goes: `~/.local/bin`, the folder the XDG layout
- * and most shells' defaults already put on PATH, and none of a Node version
- * manager's.
+ * Where the launchers go: `~/.local/bin`, the folder the XDG layout and most
+ * shells' defaults already put on PATH, and none of a Node version manager's.
  */
 export function launcherDir(home: string = homedir()): string {
   return join(home, '.local', 'bin');
 }
+
+/**
+ * The commands the runtime puts in {@link launcherDir}, each a launcher of the
+ * same runtime. `tenjin` comes first: install's setup continuation runs it.
+ * Each is decided on its own, so another program's file at one name never
+ * stops the CLI from writing the other.
+ */
+export const LAUNCHER_COMMANDS = ['tenjin', 'eververb'] as const;
+export type LauncherCommand = (typeof LAUNCHER_COMMANDS)[number];
 
 export function configPath(dir: string = dataDir()): string {
   return join(dir, 'config.json');

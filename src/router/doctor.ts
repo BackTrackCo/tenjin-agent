@@ -7,7 +7,15 @@ import { autoUpdateLine } from '../lib/auto-update';
 import { hasCode } from '../lib/errno';
 import { CliError } from '../lib/errors';
 import { toMoney } from '../lib/money';
-import { isDefaultDataDir, launcherDir, realOr, runtimeDir, samePath, tilde } from '../lib/paths';
+import {
+  isDefaultDataDir,
+  LAUNCHER_COMMANDS,
+  launcherDir,
+  realOr,
+  runtimeDir,
+  samePath,
+  tilde,
+} from '../lib/paths';
 import { readRuntimeState, runtimeBuild, type RuntimeState } from '../lib/runtime-layout';
 import { resolveContextSettings } from '../lib/settings';
 import { isNewer } from '../lib/update-check';
@@ -1006,7 +1014,7 @@ const exists = async (path: string): Promise<boolean> =>
  * - an absolute Node or entry that is not there, or that does not run: Claude
  *   Code cannot start the router (the one required failure, where `router
  *   server` fails too);
- * - otherwise ok, and the launcher a terminal needs is checked with it.
+ * - otherwise ok, and the launchers a terminal needs are checked with it.
  */
 async function runtimeCheck(i: {
   launch: PluginLaunch | null;
@@ -1122,18 +1130,23 @@ async function runtimeCheck(i: {
     'unknown';
   const from = runtimeBuild(dirname(launch.entry))?.root ?? i.root;
   const detail = `Claude Code starts tenjin ${run.stdout.trim()} on Node ${nodeVersion} from ${t(from)}`;
-  // THE LAUNCHER A TERMINAL NEEDS once npm's copy is gone.
+  // THE LAUNCHERS A TERMINAL NEEDS once npm's copy is gone. Another program's
+  // file at a launcher's path counts as there: install leaves it and says so.
   const platform = process.platform;
-  const launcher = join(launcherDir(i.home), platform === 'win32' ? 'tenjin.cmd' : 'tenjin');
-  if (!(await exists(launcher))) {
+  const launcherOf = (command: string) =>
+    join(launcherDir(i.home), platform === 'win32' ? `${command}.cmd` : command);
+  for (const command of LAUNCHER_COMMANDS) {
+    const path = launcherOf(command);
+    if (await exists(path)) continue;
     return {
       name,
       status: 'warn',
       required: false,
-      detail: `${detail}; ${t(launcher)} is missing, so a terminal does not find Tenjin's \`tenjin\``,
+      detail: `${detail}; ${t(path)} is missing, so a terminal does not find Tenjin's \`${command}\``,
       fix: `Run \`tenjin install${flag}\` to write it.`,
     };
   }
+  const launcher = launcherOf('tenjin');
   // Off PATH is only worth a row when the terminal finds no `tenjin` at all: npm's
   // copy hands off to the runtime, and an old one gets its own row below.
   if (i.onPath === null && !launcherOnPath(launcherDir(i.home), i.env, platform)) {

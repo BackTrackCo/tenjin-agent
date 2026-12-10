@@ -49,7 +49,8 @@ function handoff(value: unknown): unknown {
     ...(record(launcher) &&
     ['written', 'current'].includes(String(launcher.state)) &&
     !launcher.reason &&
-    !launcher.fix
+    !launcher.fix &&
+    (!record(launcher.eververb) || ['written', 'current'].includes(String(launcher.eververb.state)))
       ? {}
       : { launcher }),
     ...(record(mcpServer) &&

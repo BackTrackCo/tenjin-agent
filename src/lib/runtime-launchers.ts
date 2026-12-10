@@ -7,30 +7,43 @@ import {
   type RuntimeLaunch,
 } from '../router/plugin-files';
 import { writeFileAtomic } from './atomic-json';
-import { launcherDir } from './paths';
+import { LAUNCHER_COMMANDS, launcherDir, type LauncherCommand } from './paths';
 import { packageRootOf } from './runtime-place';
 
 // ---------------------------------------------------------------------------
 // Launchers
 // ---------------------------------------------------------------------------
 
-export interface LauncherResult {
+/**
+ * `written` or `current` (ours, now right), `foreign` (a file that is not
+ * ours, left as it is), `npm` (npm's own link with prefix `~/.local`, left),
+ * `failed` (not written), `skipped` (no launcher for this run).
+ */
+export type LauncherState = 'written' | 'current' | 'foreign' | 'npm' | 'failed' | 'skipped';
+
+/** One command's launcher files and what happened to them. */
+export interface CommandLauncher {
   paths: string[];
-  /**
-   * `written` or `current` (ours, now right), `foreign` (a file that is not
-   * ours, left as it is), `npm` (npm's own link with prefix `~/.local`, left),
-   * `failed` (not written), `skipped` (no launcher for this run).
-   */
-  state: 'written' | 'current' | 'foreign' | 'npm' | 'failed' | 'skipped';
+  state: LauncherState;
+  reason?: string;
+}
+
+/** The `tenjin` launcher's result, with the folder's PATH facts and the `eververb` launcher's own result. */
+export interface LauncherResult extends CommandLauncher {
   /** Is the launcher folder on this environment's PATH? */
   onPath: boolean;
   /** The line that puts it there, when it is not. */
   pathLine?: string;
-  reason?: string;
+  eververb: CommandLauncher;
 }
 
+/** One command's launcher files: the sh launcher, and the `.cmd` beside it on win32. */
+const commandFiles = (command: LauncherCommand, platform: NodeJS.Platform): string[] =>
+  platform === 'win32' ? [command, `${command}.cmd`] : [command];
+
+/** Every launcher file name, command by command. */
 export const launcherNames = (platform: NodeJS.Platform): string[] =>
-  platform === 'win32' ? ['tenjin', 'tenjin.cmd'] : ['tenjin'];
+  LAUNCHER_COMMANDS.flatMap((command) => commandFiles(command, platform));
 
 /** The line that adds `~/.local/bin` to PATH for the shell this environment runs. Install prints it; it never edits a shell file. */
 export function pathLine(env: NodeJS.ProcessEnv, _home: string, platform: NodeJS.Platform): string {
@@ -59,7 +72,7 @@ function onPath(dir: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform):
     .some((entry) => norm(entry) === want);
 }
 
-/** npm's own `tenjin` (npm prefix `~/.local`): a link into a tenjin-cli package, or its shim naming one. */
+/** npm's own launcher file (npm prefix `~/.local`): a link into a tenjin-cli package, or its shim naming one. */
 async function npmsOwn(path: string, isLink: boolean, body: string | null): Promise<boolean> {
   if (isLink) {
     try {
@@ -89,10 +102,37 @@ export async function inspectLauncher(path: string): Promise<LauncherFile> {
 }
 
 /**
- * The `tenjin` launcher in `~/.local/bin` (and `tenjin.cmd` on Windows), written
- * atomically at 0o755, so a terminal finds Tenjin with no npm folder and no
- * `node` on PATH. Only a file carrying {@link LAUNCHER_MARKER} is replaced.
- * Never throws; a failed write is `failed`, and the runtime works without it.
+ * One command's launcher files: left as they are when any is not ours (another
+ * program's, or npm's own link), else each that differs is written atomically
+ * at 0o755. Never throws; a failed write is `failed`.
+ */
+async function writeCommand(paths: string[], bodies: string[]): Promise<CommandLauncher> {
+  const existing = await Promise.all(paths.map(inspectLauncher));
+  const foreign = paths.filter((_, i) => existing[i]!.state === 'foreign');
+  if (foreign.length > 0) {
+    return { paths, state: 'foreign', reason: `${foreign.join(', ')} is not Tenjin's` };
+  }
+  if (existing.some((f) => f.state === 'npm')) return { paths, state: 'npm' };
+  if (existing.every((f, i) => f.body === bodies[i])) return { paths, state: 'current' };
+  try {
+    for (const [i, path] of paths.entries()) {
+      if (existing[i]!.body !== bodies[i]) {
+        await writeFileAtomic(path, bodies[i]!, { mode: 0o755, dirMode: 0o755 });
+      }
+    }
+  } catch (err) {
+    return { paths, state: 'failed', reason: err instanceof Error ? err.message : String(err) };
+  }
+  return { paths, state: 'written' };
+}
+
+/**
+ * The launchers in `~/.local/bin`: `tenjin` and `eververb` (each with a `.cmd`
+ * on Windows), every one the same runtime launcher, so a terminal finds Tenjin
+ * with no npm folder and no `node` on PATH. Each command is decided on its own:
+ * npm's `tenjin` or another program's never stops `eververb` being written, and
+ * only a file carrying {@link LAUNCHER_MARKER} is replaced. Never throws; a
+ * failed write is `failed`, and the runtime works without it.
  */
 export async function writeLaunchers(
   home: string,
@@ -101,7 +141,8 @@ export async function writeLaunchers(
 ): Promise<LauncherResult> {
   const platform = o.platform ?? launch.platform ?? process.platform;
   const dir = launcherDir(home);
-  const paths = launcherNames(platform).map((name) => join(dir, name));
+  const pathsOf = (command: LauncherCommand) =>
+    commandFiles(command, platform).map((name) => join(dir, name));
   const found = onPath(dir, o.env, platform);
   const where = { onPath: found, ...(found ? {} : { pathLine: pathLine(o.env, home, platform) }) };
   let bodies: string[];
@@ -109,35 +150,18 @@ export async function writeLaunchers(
     const full = { ...launch, platform, home: launch.home ?? home };
     bodies = [renderLauncherSh(full), ...(platform === 'win32' ? [renderLauncherCmd(full)] : [])];
   } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
     return {
-      paths,
+      paths: pathsOf('tenjin'),
       state: 'failed',
       ...where,
-      reason: err instanceof Error ? err.message : String(err),
+      reason,
+      eververb: { paths: pathsOf('eververb'), state: 'failed', reason },
     };
   }
-  const existing = await Promise.all(paths.map(inspectLauncher));
-  const foreign = paths.filter((_, i) => existing[i]!.state === 'foreign');
-  if (foreign.length > 0) {
-    return { paths, state: 'foreign', ...where, reason: `${foreign.join(', ')} is not Tenjin's` };
-  }
-  if (existing.some((f) => f.state === 'npm')) return { paths, state: 'npm', ...where };
-  if (existing.every((f, i) => f.body === bodies[i])) return { paths, state: 'current', ...where };
-  try {
-    for (const [i, path] of paths.entries()) {
-      if (existing[i]!.body !== bodies[i]) {
-        await writeFileAtomic(path, bodies[i]!, { mode: 0o755, dirMode: 0o755 });
-      }
-    }
-  } catch (err) {
-    return {
-      paths,
-      state: 'failed',
-      ...where,
-      reason: err instanceof Error ? err.message : String(err),
-    };
-  }
-  return { paths, state: 'written', ...where };
+  const tenjin = await writeCommand(pathsOf('tenjin'), bodies);
+  const eververb = await writeCommand(pathsOf('eververb'), bodies);
+  return { ...tenjin, ...where, eververb };
 }
 
 /** Remove the launchers this CLI wrote; anything without the marker is left and named. */
@@ -147,12 +171,13 @@ export async function removeLaunchers(
 ): Promise<{ removed: string[]; left: string[] }> {
   const removed: string[] = [];
   const left: string[] = [];
-  for (const name of ['tenjin', 'tenjin.cmd']) {
+  // Every command's `.cmd` too, whatever the platform: a stray one of ours goes.
+  for (const name of launcherNames('win32')) {
     const path = join(launcherDir(home), name);
     const found = await inspectLauncher(path);
     if (found.state === 'absent') continue;
     if (found.state !== 'ours') {
-      if (name === 'tenjin' || platform === 'win32') left.push(path);
+      if (!name.endsWith('.cmd') || platform === 'win32') left.push(path);
       continue;
     }
     try {
