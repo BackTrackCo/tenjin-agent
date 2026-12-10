@@ -229,8 +229,8 @@ export interface RouterInstallArgs {
    */
   fundUsd?: string;
   /**
-   * `--no-router`: install with Tenjin's automatic suggestions (the hooks) off,
-   * which writes `router.enabled false`. The request tool keeps working. An
+   * `--no-router`: install with `router.enabled false`, which stops every hook
+   * offer. The request tool keeps working. An
    * install without it leaves a saved value alone, as `--refresh` does.
    */
   noRouter?: boolean;
@@ -411,8 +411,8 @@ export async function runRouterInstall(
   const named = namedLimits(args);
   const fundUsd = namedFund(args);
   if (args.noRouter === true && args.refresh === true) {
-    throw new CliError('USAGE', '--no-router writes a setting, and --refresh writes none.', {
-      fix: 'Run `tenjin install --no-router` without --refresh, or `tenjin config set router.enabled false`.',
+    throw new CliError('USAGE', "--no-router can't be used with --refresh.", {
+      fix: 'Run `tenjin config set router.enabled false`.',
     });
   }
   const cwd = deps.cwd ?? process.cwd();
@@ -1308,7 +1308,7 @@ function parseLimit(answer: string, per: 'call' | 'day'): { value: string } | { 
   if (per === 'day' && atomic === '0') {
     return {
       refusal:
-        'The limit must be more than zero; `tenjin config set router.enabled false` stops automatic suggestions.',
+        'The limit must be more than zero; `tenjin config set router.enabled false` turns the router off.',
     };
   }
   return { value: atomic };

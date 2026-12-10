@@ -520,7 +520,7 @@ describe('install asks a person the spend question once', () => {
     const messages = promptAmount.mock.calls.map(([message]) => message);
     expect(messages).toHaveLength(8);
     expect(messages[1]).toMatch(
-      /^The limit must be more than zero; `tenjin config set router\.enabled false` stops automatic suggestions\. /,
+      /^The limit must be more than zero; `tenjin config set router\.enabled false` turns the router off\. /,
     );
     expect(messages[2]).toMatch(/^Invalid USD amount: "-1"\. /);
     expect(messages[4]).toMatch(/^Invalid USD amount: "-1"\. /);

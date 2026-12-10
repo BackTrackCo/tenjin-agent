@@ -555,7 +555,7 @@ async function requestTool(
   args: RequestToolArgs,
   deps: RequestToolDeps,
 ): Promise<RequestToolResult> {
-  // `router.enabled` governs the hooks' automatic suggestions, not this tool.
+  // `router.enabled` governs the hooks' offers, not this tool.
   // Only settings that cannot be read stop it: nothing is sent, nothing is paid.
   const here = await routerHere(deps);
   if ('off' in here) return fail('needs_input', here.off, { nextStep: ROUTER_OFF_NEXT_STEP });
@@ -3072,7 +3072,7 @@ const ROUTER_OFF_NEXT_STEP =
 
 /**
  * `router.*` for this directory. `router.enabled` is NOT read here: it stops
- * the hooks' automatic suggestions, and this tool answers the calls an agent or
+ * the hooks' offers, and this tool answers the calls an agent or
  * a script makes whatever it says, under the same spend limits and checks. A
  * layer that cannot be read is the one failure: the settings every call sends
  * are unknown, so nothing is asked, sent or paid.

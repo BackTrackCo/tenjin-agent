@@ -30,10 +30,7 @@ export function registerCore(reg: Registration): void {
       '--max-auto-spend <usd>',
       'your own non-negative per-call limit (default 1.00; 0 blocks positive automatic payments)',
     )
-    .option(
-      '--no-router',
-      "install with Tenjin's automatic suggestions (the hooks) off; the request tool keeps working (router.enabled false)",
-    )
+    .option('--no-router', 'install with router.enabled false')
     .option(
       '--fund <usd>',
       'the amount the funding step adds, offered also when the wallet already has a balance',
@@ -53,7 +50,7 @@ Examples:
 
 The daily budget is shared across chats. Its spending counter resets 24 hours after its window starts;
 opening a new chat does not reset it. The per-call limit bounds each call, and the wallet balance is
-the hard stop. To stop Tenjin's automatic suggestions here (the request tool keeps working):
+the hard stop. To turn off automatic routing here:
   $ tenjin config set router.enabled false
 
 Learn more:

@@ -123,7 +123,7 @@ async function onOrPaused(
             ]
           : [
               '○ Tenjin is paused',
-              '  Its automatic suggestions are off until you turn it back on:',
+              '  It offers nothing until you turn it back on:',
               '  tenjin config set router.enabled true',
             ],
     };

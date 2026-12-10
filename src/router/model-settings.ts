@@ -50,7 +50,7 @@ export function disclosureCovers(repositories: readonly string[], path: string):
  * What a worker's job runs under.
  *
  * A NEON JOB needs no consent: the person or a skill they run asks for it, and only the
- * person's spend limits apply. `router.enabled false` stops the hooks' automatic suggestions, not a job
+ * person's spend limits apply. `router.enabled false` stops the hooks' offers, not a job
  * the agent starts itself, so it is not read here; settings that cannot be read stop the job. From the person's side a job is
  * one call, so its cap is their per-call spend limit, read fresh.
  *
