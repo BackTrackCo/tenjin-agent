@@ -34,7 +34,7 @@ import { checkEligibility, type Eligibility, type EligibilityInput } from './eli
 import { SUGGESTED_FUND_USD, unpaid } from './fee';
 import { NEW_SESSION_STEP, pluginProof, projectInstallHere } from './install';
 import { inspectLegacyInstall, type LegacyInstall } from './legacy-install';
-import { OFFERS_OFF, routerSettings, type RouterSettings } from './settings';
+import { routerSettings, type RouterSettings } from './settings';
 import { MARKETPLACE_NAME, MCP_SERVER_NAME, PLUGIN_ID, PLUGIN_SERVER, REQUEST_TOOL } from './names';
 import { LAUNCHER_MARKER, PLUGIN_DIR, RUNTIME_MISSING_FIX } from './plugin-files';
 import { folderState, readPluginListing, type PluginScope } from './plugin-registration';
@@ -1297,15 +1297,6 @@ function routingCheck(router: RouterSettings | Error): RouterCheck {
         router.enabled.source === 'file'
           ? 'Run `tenjin config set router.enabled true` to route again.'
           : `Remove router.enabled from ${file} to route here again.`,
-    };
-  }
-  if (!router.offers.value) {
-    return {
-      name,
-      status: 'warn',
-      required: false,
-      detail: `router.offers is false, so ${OFFERS_OFF.headline}; ${OFFERS_OFF.stays.replace(/^Calls/, 'calls')}`,
-      fix: `Run \`${OFFERS_OFF.turnOn}\` to get offers again.`,
     };
   }
   return { name, status: 'ok', required: false, detail: 'on' };

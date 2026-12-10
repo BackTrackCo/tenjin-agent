@@ -374,23 +374,6 @@ describe('tenjin install', () => {
     expect(nextLine(result)).toContain('open a new Claude Code session');
   });
 
-  it('--no-offers writes router.offers false, a later install keeps it, and --refresh refuses the flag', async () => {
-    await runRouterInstall({ noOffers: true }, ctx(), deps());
-    expect((await loadRawConfig(data)).router?.offers).toBe(false);
-    await runRouterInstall({}, ctx(), deps());
-    expect((await loadRawConfig(data)).router?.offers).toBe(false);
-    await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect((await loadRawConfig(data)).router?.offers).toBe(false);
-    await expect(
-      runRouterInstall({ refresh: true, noOffers: true }, ctx(), deps()),
-    ).rejects.toMatchObject({ code: 'USAGE' });
-  });
-
-  it('an install without --no-offers leaves router.offers unwritten', async () => {
-    await runRouterInstall({}, ctx(), deps());
-    expect((await loadRawConfig(data)).router?.offers).toBeUndefined();
-  });
-
   it('creates no wallet with --no-wallet', async () => {
     const createWallet = vi.fn(async () => ADDRESS);
     const result = await runRouterInstall({ noWallet: true }, ctx(), deps({ createWallet }));
@@ -905,16 +888,6 @@ describe('doctor and the router switch', () => {
     const elsewhere = join(home, 'other');
     await mkdir(join(elsewhere, '.git'), { recursive: true });
     expect((await hooksCheck(elsewhere)).status).toBe('ok');
-  });
-
-  it('warns, with the name Tenjin capitalised, when only the offers are off', async () => {
-    await runRouterInstall({}, ctx(), deps());
-    await writeFile(join(data, 'config.json'), JSON.stringify({ router: { offers: false } }));
-    const off = await hooksCheck(home);
-    expect(off.status).toBe('warn');
-    expect(off.detail).toBe(
-      'router.offers is false, so Tenjin offers nothing on its own; calls your agent or a script makes still work',
-    );
   });
 });
 

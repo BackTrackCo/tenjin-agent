@@ -17,7 +17,7 @@ import {
   tasksOf,
   type Identities,
 } from '../router/identities';
-import { OFFERS_OFF, type ReplacementSetting, type RouterSettings } from '../router/settings';
+import type { ReplacementSetting, RouterSettings } from '../router/settings';
 import type { SavedAccount } from '../router/accounts/saved';
 import { pidAlive, readObservations, type RouterObservation } from '../router/router-observation';
 
@@ -600,8 +600,6 @@ export interface SettingsReadback {
   scopes: Record<string, SettingScope>;
   /** False while Tenjin is paused, here or by a project file. */
   enabled: boolean;
-  /** False while Tenjin offers nothing on its own (`router.offers`). */
-  offers: boolean;
   policy: { status: RouterSettings['policy']['status']; problem?: string };
   /** The hash every routing call sends now: shown, never authority. */
   settingsHash?: string;
@@ -685,10 +683,7 @@ export const POLICY_INVALID_TEXT =
   "Your Tenjin settings can't be read, so Tenjin won't route or run anything until they're fixed.";
 
 export function settingsReadback(
-  router: Pick<
-    RouterSettings,
-    'enabled' | 'offers' | 'policy' | 'nativeReplacement' | 'wire' | 'accounts'
-  >,
+  router: Pick<RouterSettings, 'enabled' | 'policy' | 'nativeReplacement' | 'wire' | 'accounts'>,
   identities: Identities | undefined,
   limits: LimitsReadback,
   support: ReplacementSupport,
@@ -702,7 +697,6 @@ export function settingsReadback(
     saved: SAVED_HERE,
     scopes: { ...SETTING_SCOPES },
     enabled: enabled.value,
-    offers: router.offers.value,
     policy: {
       status: policy.status,
       ...(policy.status === 'invalid' ? { problem: policy.problem } : {}),
@@ -722,11 +716,6 @@ export function settingsReadback(
         : 'on this machine';
     lines.push(
       `  Tenjin is paused ${where}, so none of these apply until it is on again (router.enabled).`,
-    );
-  }
-  if (enabled.value && !router.offers.value) {
-    lines.push(
-      `  ${OFFERS_OFF.headline} (router.offers). ${OFFERS_OFF.stays}. To turn offers on again: ${OFFERS_OFF.turnOn}`,
     );
   }
   if (policy.status === 'invalid') {

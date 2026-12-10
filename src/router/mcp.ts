@@ -1012,10 +1012,8 @@ async function topUpAtStart(
 ): Promise<void> {
   if (isModelWorkerProcess(env)) return;
   try {
-    const { enabled, offers } = await routerSettings({ cwd, dataDir: ctx.dataDir });
-    // No offers means no routing nobody asked for: the first call that needs
-    // a deposit starts the top-up itself.
-    if (!enabled.value || !offers.value) return;
+    const { enabled } = await routerSettings({ cwd, dataDir: ctx.dataDir });
+    if (!enabled.value) return;
     const settings = await resolveContextSettings(ctx);
     await payer.topUpIfLow(settings.baseUrl);
   } catch {

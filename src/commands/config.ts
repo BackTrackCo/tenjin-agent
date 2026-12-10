@@ -39,7 +39,6 @@ import { ROUTER_DEFAULTS, type RouterLimits } from '../router/spend-question';
 import {
   projectRouterPath,
   readProjectRouterFile,
-  OFFERS_OFF,
   routerSettings,
   type RouterSettings,
 } from '../router/settings';
@@ -102,8 +101,6 @@ const KEY_DESCRIPTIONS: Record<string, string> = {
     'session=a hook packet carries up to six prior messages, turn=the current turn only; --project and --local as for router.enabled',
   'router.improve':
     'Help improve routing: true=Tenjin keeps the secret-masked text of turns the router sees, to grade its offers; false (the default) keeps none, and turning it off deletes what was kept; this machine only, never --project',
-  'router.offers':
-    'false stops Tenjin offering anything on its own (hook offers, replacement, delegated-task lines) and the routing fee for them; the request tool still runs calls your agent or a script makes; this machine only, never --project',
   'experimental.bazaar':
     "EXPERIMENTAL. on=the router may also suggest unreviewed sellers from Coinbase's open x402 Bazaar, off=curated services and Tenjin's reviewed list only",
 };
@@ -135,9 +132,7 @@ function renderRouterSetting(key: RouterConfigKey, settings: RouterSettings): Re
       ? settings.enabled
       : key === 'router.context'
         ? settings.context
-        : key === 'router.improve'
-          ? settings.improve
-          : settings.offers;
+        : settings.improve;
   return { value, source, ...(path !== undefined ? { path } : {}) };
 }
 
@@ -148,10 +143,6 @@ function renderRouterSetting(key: RouterConfigKey, settings: RouterSettings): Re
 export const IMPROVE_ON_NOTE =
   'Help improve routing is on: Tenjin keeps the secret-masked text of turns the router sees, including anything pasted into them, to check and improve its offers. ' +
   'Turn it off any time with `tenjin config set router.improve false`, which also deletes what was kept.';
-
-/** Said when offers are turned off. Status, doctor and the readback build their
- *  lines from the same {@link OFFERS_OFF} words. */
-const OFFERS_OFF_NOTE = `${OFFERS_OFF.headline}: no hook offers, and no routing fee for them. ${OFFERS_OFF.stays}. To turn offers on again: \`${OFFERS_OFF.turnOn}\`.`;
 
 /** Router keys resolve against the directory the command runs in, as a hook would. */
 async function resolveRouterFromContext(ctx: CommandContext): Promise<RouterSettings> {
@@ -380,14 +371,6 @@ export async function runConfigSet(
     }
     return setImprove(value, ctx);
   }
-  if (key === 'router.offers') {
-    if (project === true) {
-      throw new CliError('USAGE', 'router.offers is not a project key', {
-        fix: 'It is your own choice for this machine: drop --project to set it.',
-      });
-    }
-    return setOffers(value, ctx);
-  }
   if (isProjectRouterKey(key)) {
     return setRouterKey(key, value, ctx, project === true ? { local: local === true } : undefined);
   }
@@ -444,31 +427,11 @@ async function setExperimentalKey(
 }
 
 /** The router keys a project file may carry: both only ever tighten. */
-type ProjectRouterKey = Exclude<RouterConfigKey, 'router.improve' | 'router.offers'>;
+type ProjectRouterKey = Exclude<RouterConfigKey, 'router.improve'>;
 const PROJECT_ROUTER_KEYS: readonly ProjectRouterKey[] = ['router.enabled', 'router.context'];
 
 function isProjectRouterKey(key: string): key is ProjectRouterKey {
   return (PROJECT_ROUTER_KEYS as readonly string[]).includes(key);
-}
-
-/**
- * `config set router.offers true|false` into the global config only. False
- * stops Tenjin's hook offers and the routing fee for them; the request tool
- * still answers calls the agent or a script makes, so it says what stays.
- */
-async function setOffers(value: string, ctx: CommandContext): Promise<CommandResult> {
-  const key = 'router.offers';
-  const parsed = parseBoolean(value);
-  await persist(ctx.dataDir, (existing) => ({
-    ...existing,
-    router: { ...existing.router, offers: parsed },
-  }));
-  const written: RenderedSetting = { value: parsed, source: 'file', path: configPath(ctx.dataDir) };
-  const note = parsed ? undefined : OFFERS_OFF_NOTE;
-  return {
-    data: { key, ...written, ...(note !== undefined ? { note } : {}) },
-    humanLines: [formatLine(key, written), ...(note !== undefined ? [note] : [])],
-  };
 }
 
 /**
@@ -668,18 +631,6 @@ export async function persistRouterDefaults(
     return next;
   });
   return result;
-}
-
-/**
- * `tenjin install --no-offers`: write `router.offers false` in the same locked
- * merge every set uses. Only the false value is ever written here; an install
- * without the flag leaves a saved value as it is, and so does `--refresh`.
- */
-export async function persistRouterOffersOff(dir: string): Promise<void> {
-  await persist(dir, (existing) => ({
-    ...existing,
-    router: { ...existing.router, offers: false },
-  }));
 }
 
 /** The effective settings: the global file, `--base-url` and the env. */

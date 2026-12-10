@@ -2823,17 +2823,6 @@ describe('the tool list, read for free', () => {
     },
   );
 
-  it('still lists the rows when router.offers is false, because only the hooks read it', async () => {
-    await writeFile(join(dir, 'config.json'), JSON.stringify({ router: { offers: false } }));
-    const { fetchImpl, calls } = net([{ url: ROUTER, status: 200, body: BROWSE }]);
-    const result = await runRequestTool(
-      { browse: 'live crypto prices' },
-      { ...deps(fetchImpl), route },
-    );
-    expect(result.envelope.status).toBe('browse');
-    expect(calls).toHaveLength(1);
-  });
-
   it('lists the rows for a need, sends only the browse, and pays nothing', async () => {
     const { fetchImpl, calls } = net([{ url: ROUTER, status: 200, body: BROWSE }]);
     const auth = authorizer();

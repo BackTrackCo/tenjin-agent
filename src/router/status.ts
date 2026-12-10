@@ -14,7 +14,7 @@ import { ROUTING_DEPOSIT_KEY, SUGGESTED_FUND_USD } from './fee';
 import { accountJobs, cachedIdentities, labelOf, type Identities } from './identities';
 import { NO_MODEL_REFUNDS, readModelRefundSummary, refundsElsewhereLines } from './model-refund';
 import { readVaultHeader } from './accounts/vault';
-import { OFFERS_OFF, routerSettings, type RouterSettings } from './settings';
+import { routerSettings, type RouterSettings } from './settings';
 import { BUILT_IN_SOURCE, type Target } from './settings-wire';
 
 /**
@@ -107,27 +107,15 @@ async function walletRoutingSpent(ctx: CommandContext): Promise<bigint> {
 async function onOrPaused(
   ctx: CommandContext,
   cwd: string,
-): Promise<{ enabled: boolean; notice: string[]; router?: RouterSettings }> {
+): Promise<{ enabled: boolean; paused: string[]; router?: RouterSettings }> {
   try {
     const router = await routerSettings({ cwd, dataDir: ctx.dataDir });
     const { enabled } = router;
-    if (enabled.value) {
-      return {
-        enabled: true,
-        router,
-        notice: router.offers.value
-          ? []
-          : [
-              `○ ${OFFERS_OFF.headline}`,
-              `  ${OFFERS_OFF.stays}. To turn offers on again:`,
-              `  ${OFFERS_OFF.turnOn}`,
-            ],
-      };
-    }
+    if (enabled.value) return { enabled: true, paused: [], router };
     return {
       enabled: false,
       router,
-      notice:
+      paused:
         enabled.source === 'project' || enabled.source === 'local'
           ? [
               '○ Tenjin is paused here',
@@ -143,7 +131,7 @@ async function onOrPaused(
     const why = err instanceof Error ? err.message : String(err);
     return {
       enabled: false,
-      notice: ['○ Tenjin is off here', `  Its on/off setting can't be read (${why}).`],
+      paused: ['○ Tenjin is off here', `  Its on/off setting can't be read (${why}).`],
     };
   }
 }
@@ -449,18 +437,11 @@ export async function runRouterStatus(
   };
   const yellow = (text: string) => paint(ctx.io, 'yellow', text);
   const low = wallet?.atomic != null && lowBalance(wallet.atomic, settings.policy);
-  // A paused Tenjin says only that. With offers off it is still on for calls
-  // that are asked for, which still pay, so the low-balance warning stays.
-  const lowLine = yellow('! Tenjin is on, but your balance is low');
   const head = !power.enabled
-    ? power.notice
-    : power.notice.length > 0
-      ? low
-        ? [...power.notice, lowLine]
-        : power.notice
-      : low
-        ? [lowLine]
-        : [`${paint(ctx.io, 'green', '●')} Tenjin is on`];
+    ? power.paused
+    : low
+      ? [yellow('! Tenjin is on, but your balance is low')]
+      : [`${paint(ctx.io, 'green', '●')} Tenjin is on`];
   const balance: Row[] =
     wallet === null
       ? []

@@ -46,12 +46,7 @@ afterEach(async () => {
 it('loads a saved subagent setting and consent without an error, and reads neither', async () => {
   await expect(loadRawConfig(dir)).resolves.toMatchObject({ router: saved });
   const config = await loadConfig(dir);
-  expect(config.router).toEqual({
-    enabled: true,
-    context: 'session',
-    improve: false,
-    offers: true,
-  });
+  expect(config.router).toEqual({ enabled: true, context: 'session', improve: false });
   const settings = await routerSettings({ cwd: repo, dataDir: dir });
   expect(settings).not.toHaveProperty('subagents');
   expect(await modelSettings(dir, repo)).toBeNull();

@@ -31,10 +31,6 @@ export function registerCore(reg: Registration): void {
       'your own non-negative per-call limit (default 1.00; 0 blocks positive automatic payments)',
     )
     .option(
-      '--no-offers',
-      'Tenjin offers nothing on its own (router.offers false); calls your agent or a script makes still work',
-    )
-    .option(
       '--fund <usd>',
       'the amount the funding step adds, offered also when the wallet already has a balance',
     )
@@ -49,14 +45,10 @@ Examples:
   $ tenjin install --project
   $ tenjin install --yes
   $ tenjin install --max-auto-spend 0.50 --session-budget 10
-  $ tenjin install --yes --no-offers
 
 The daily budget is shared across chats. Its spending counter resets 24 hours after its window starts;
 opening a new chat does not reset it. The per-call limit bounds each call, and the wallet balance is
-the hard stop. To stop Tenjin offering anything on its own, with no routing fee for it, and keep the
-request tool for calls you or your agent make:
-  $ tenjin config set router.offers false
-To disable Tenjin altogether here:
+the hard stop. To disable Tenjin requests and automatic routing here:
   $ tenjin config set router.enabled false
 
 Learn more:
@@ -107,7 +99,6 @@ Learn more:
                       ...(o.refresh === true ? { refresh: true } : {}),
                       ...(o.yes === true ? { yes: true } : {}),
                       ...(o.wallet === false ? { noWallet: true } : {}),
-                      ...(o.offers === false ? { noOffers: true } : {}),
                       ...(typeof o.maxAutoSpend === 'string'
                         ? { maxAutoSpend: o.maxAutoSpend }
                         : {}),
@@ -299,12 +290,7 @@ Examples:
     .addHelpText(
       'after',
       configExamples(
-        [
-          'set maxAutoSpend 0.50',
-          'set router.improve false',
-          'set router.offers false',
-          'set --project router.enabled false',
-        ],
+        ['set maxAutoSpend 0.50', 'set router.improve false', 'set --project router.enabled false'],
         EVERY_KEY,
       ),
     )
@@ -656,7 +642,6 @@ function codexArgs(o: Record<string, unknown>): import('../router/codex-install'
     ...(o.project === true ? { project: true } : {}),
     ...(o.yes === true ? { yes: true } : {}),
     ...(o.wallet === false ? { noWallet: true } : {}),
-    ...(o.offers === false ? { noOffers: true } : {}),
     ...(typeof o.maxAutoSpend === 'string' ? { maxAutoSpend: o.maxAutoSpend } : {}),
     ...(typeof o.sessionBudget === 'string' ? { sessionBudget: o.sessionBudget } : {}),
     ...(typeof o.fund === 'string' ? { fundUsd: o.fund } : {}),

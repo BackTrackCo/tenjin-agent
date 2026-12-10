@@ -47,7 +47,6 @@ describe('routerSettings', () => {
       enabled: { value: true, source: 'default' },
       context: { value: 'session', source: 'default' },
       improve: { value: false, source: 'default' },
-      offers: { value: true, source: 'default' },
       policy: { status: 'none' },
       nativeReplacement: { mode: 'off' },
       wire: {
@@ -62,14 +61,6 @@ describe('routerSettings', () => {
       },
       accounts: { saved: [], connected: [] },
     });
-  });
-
-  /** Offers off is this machine's own choice: a repository's file cannot set it. */
-  it('reads router.offers from the global file alone', async () => {
-    await put(project(repo), { router: { offers: false } });
-    expect((await resolve(repo)).offers).toEqual({ value: true, source: 'default' });
-    await put(join(data, 'config.json'), { router: { offers: false } });
-    expect((await resolve(repo)).offers.value).toBe(false);
   });
 
   /** Help improve routing is the person's own consent: only the global file

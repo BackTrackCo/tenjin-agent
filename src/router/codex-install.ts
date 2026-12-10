@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../package.json';
-import { persistRouterDefaults, persistRouterOffersOff } from '../commands/config';
+import { persistRouterDefaults } from '../commands/config';
 import { versionFreeEntry } from '../commands/update';
 import type { WalletDeps, WalletOutcome } from '../commands/install-wallet';
 import { autoUpdateLine } from '../lib/auto-update';
@@ -78,8 +78,6 @@ export interface CodexArgs {
   sessionBudget?: string;
   /** `--fund <usd>`: the amount of the funding step, as for the Claude install. */
   fundUsd?: string;
-  /** `--no-offers`: write `router.offers false`, as for the Claude install. */
-  noOffers?: boolean;
 }
 
 export interface CodexRun {
@@ -398,7 +396,6 @@ export async function runCodexInstall(
     false,
   );
   const spend = await persistRouterDefaults(ctx.dataDir, false, limits, named.keys);
-  if (args.noOffers === true) await persistRouterOffersOff(ctx.dataDir);
   const fromRuntime = runtimeHosts(rt);
   const hosts =
     rt.state === 'skipped'

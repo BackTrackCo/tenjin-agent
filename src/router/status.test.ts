@@ -137,21 +137,6 @@ describe('status, the balance line', () => {
     expect(lines(enough)[0]).toBe('● Tenjin is on');
   });
 
-  it('keeps the low-balance warning, under the offers line, when offers are off', async () => {
-    await writeFile(join(dir, 'config.json'), JSON.stringify({ router: { offers: false } }));
-    const low = lines(await status(0n));
-    expect(low.slice(0, 5)).toEqual([
-      '○ Tenjin offers nothing on its own',
-      'Calls your agent or a script makes still work. To turn offers on again:',
-      'tenjin config set router.offers true',
-      '! Tenjin is on, but your balance is low',
-      '',
-    ]);
-    const enough = lines(await status(5_000_000n));
-    expect(enough[0]).toBe('○ Tenjin offers nothing on its own');
-    expect(enough).not.toContain('! Tenjin is on, but your balance is low');
-  });
-
   it('says the balance is unknown when the RPC did not answer, without a funding line', async () => {
     const result = await status(null);
     expect(lines(result)[2]).toBe('Balance unknown');
