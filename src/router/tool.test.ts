@@ -2860,7 +2860,7 @@ describe('the tool list, read for free', () => {
   });
 
   /**
-   * `router.enabled false` STOPS THE HOOKS' SUGGESTIONS, NOT THIS TOOL: a
+   * `router.enabled false` STOPS THE HOOKS' OFFERS, NOT THIS TOOL: a
    * `{browse}` and a `{tool}` read answer as they do with the router on, from
    * the machine file and from a repository file alike.
    */
