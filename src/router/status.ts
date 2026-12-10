@@ -118,12 +118,12 @@ async function onOrPaused(
       paused:
         enabled.source === 'project' || enabled.source === 'local'
           ? [
-              "○ Tenjin's automatic suggestions are off here",
-              `  Calls your agent or a script makes still work. They stay off until router.enabled is true in ${enabled.path ?? 'its project file'}.`,
+              '○ Tenjin is paused here',
+              `  It offers nothing here until router.enabled is true in ${enabled.path ?? 'its project file'}.`,
             ]
           : [
-              "○ Tenjin's automatic suggestions are off",
-              '  Calls your agent or a script makes still work. To turn them back on:',
+              '○ Tenjin is paused',
+              '  Its automatic suggestions are off until you turn it back on:',
               '  tenjin config set router.enabled true',
             ],
     };
@@ -437,15 +437,10 @@ export async function runRouterStatus(
   };
   const yellow = (text: string) => paint(ctx.io, 'yellow', text);
   const low = wallet?.atomic != null && lowBalance(wallet.atomic, settings.policy);
-  // With the suggestions off, the request tool still runs and pays, so the
-  // low-balance warning stays. Settings that could not be read say only that.
-  const lowLine = yellow('! Tenjin is on, but your balance is low');
   const head = !power.enabled
-    ? low && power.router !== undefined
-      ? [...power.paused, lowLine]
-      : power.paused
+    ? power.paused
     : low
-      ? [lowLine]
+      ? [yellow('! Tenjin is on, but your balance is low')]
       : [`${paint(ctx.io, 'green', '●')} Tenjin is on`];
   const balance: Row[] =
     wallet === null

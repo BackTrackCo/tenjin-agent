@@ -1,12 +1,14 @@
 import { readCappedStdin, sessionIdOf } from './harness-event';
 import { renderProgress } from './progress';
+import { routerSettings } from './settings';
 import type { Io } from '../lib/output';
 
 /**
  * `tenjin status-line`: the live footer Claude Code runs on its own refresh.
  *
- * CHEAP AND READ-ONLY. One JSON event on stdin for the session identity, one
- * read of that session's progress directory, one line out. No network call, no wallet, no write: it runs once a
+ * CHEAP AND READ-ONLY. One JSON event on stdin for the session identity, the
+ * router's own switch for its directory, one read of that session's progress
+ * directory, one line out. No network call, no wallet, no write: it runs once a
  * second for as long as a session is open, so anything it touched would be
  * touched 3,600 times an hour.
  *
@@ -51,8 +53,12 @@ export async function runStatusLine(io: Io, deps: StatusLineDeps): Promise<void>
     const event: unknown = JSON.parse(raw);
     const sessionId = sessionIdOf(event);
     if (sessionId === null) return;
-    // `router.enabled false` stops only the hooks' suggestions, so the session's
-    // own request-tool calls still show here.
+    // Off here means no footer: the router is not running in this directory.
+    const router = await routerSettings(
+      { cwd: cwdOf(event) ?? process.cwd(), dataDir: deps.dataDir },
+      { warn: () => undefined },
+    );
+    if (!router.enabled.value) return;
     const columns = Number((deps.env ?? process.env).COLUMNS);
     rendered = await renderProgress(deps.dataDir, sessionId, {
       ...(Number.isFinite(columns) && columns > 0 ? { columns } : {}),
@@ -62,4 +68,10 @@ export async function runStatusLine(io: Io, deps: StatusLineDeps): Promise<void>
     return;
   }
   if (rendered.length > 0) io.stdout.write(`${rendered}\n`);
+}
+
+/** The session's working directory, which `router.*` resolves from. */
+function cwdOf(event: unknown): string | null {
+  const value = (event as { cwd?: unknown }).cwd;
+  return typeof value === 'string' && value.length > 0 ? value : null;
 }

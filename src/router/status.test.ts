@@ -244,28 +244,16 @@ describe('status, accounts and settings', () => {
     });
   });
 
-  it('says when the automatic suggestions are off, and the command that turns them back on', async () => {
+  it('says when Tenjin is paused, and the command that turns it back on', async () => {
     await save({ enabled: false });
     const result = await status(1_000_000n);
     expect(lines(result).slice(0, 4)).toEqual([
-      "○ Tenjin's automatic suggestions are off",
-      'Calls your agent or a script makes still work. To turn them back on:',
+      '○ Tenjin is paused',
+      'Its automatic suggestions are off until you turn it back on:',
       'tenjin config set router.enabled true',
       '',
     ]);
     expect(result.data).toMatchObject({ enabled: false });
-  });
-
-  it('keeps the low-balance warning when the automatic suggestions are off', async () => {
-    await save({ enabled: false });
-    const result = await status(0n);
-    expect(lines(result).slice(0, 5)).toEqual([
-      "○ Tenjin's automatic suggestions are off",
-      'Calls your agent or a script makes still work. To turn them back on:',
-      'tenjin config set router.enabled true',
-      '! Tenjin is on, but your balance is low',
-      '',
-    ]);
   });
 
   it('counts the rules once they no longer fit the row', async () => {
