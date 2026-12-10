@@ -1051,13 +1051,23 @@ describe('the runtime rows', () => {
       status: 'warn',
       fix: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`,
     });
-    // npm's copy still answers in a terminal and hands off, so off PATH is no finding.
+    expect(off.by['runtime']?.detail).toContain('does not find `tenjin` there');
+    // npm's copy still answers `tenjin` in a terminal and hands off, but no npm
+    // copy carries `eververb`, so off PATH still costs that one.
     const npmCopy = join(root, 'npm', 'bin', 'tenjin');
     const viaNpm = await run({
       ...offPath,
       pathTenjin: async () => ({ path: npmCopy, marked: false, version: CLI, handsOff: true }),
     });
-    expect(viaNpm.by['runtime']).toMatchObject({ status: 'ok' });
+    expect(viaNpm.by['runtime']).toMatchObject({
+      status: 'warn',
+      fix: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`,
+    });
+    expect(viaNpm.by['runtime']?.detail).toContain('does not find `eververb` there');
+    const onPath = await run({
+      pathTenjin: async () => ({ path: npmCopy, marked: false, version: CLI, handsOff: true }),
+    });
+    expect(onPath.by['runtime']).toMatchObject({ status: 'ok' });
   });
 
   it('shows no runtime row under a non-default data dir', async () => {

@@ -678,9 +678,19 @@ describe('the launcher lines', () => {
     expect(warnings(result.humanLines!)[0]).toContain('(EACCES)');
   });
 
-  it('says nothing for npm’s own link, even off PATH', async () => {
-    const result = await run({ ...launcherOk, state: 'npm', onPath: false, pathLine: 'x' });
-    expect(warnings(result.humanLines!)).toEqual([]);
+  it('says nothing for npm’s own link, and off PATH names only eververb', async () => {
+    const onPath = await run({ ...launcherOk, state: 'npm' });
+    expect(warnings(onPath.humanLines!)).toEqual([]);
+    const off = await run({
+      ...launcherOk,
+      state: 'npm',
+      onPath: false,
+      pathLine: 'fish_add_path ~/.local/bin',
+    });
+    const said = warnings(off.humanLines!);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('will not find `eververb`');
+    expect(said[0]).toContain('fish_add_path ~/.local/bin');
   });
 
   it('names an eververb that is not Tenjin’s, beside a tenjin launcher that is fine', async () => {

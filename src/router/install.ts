@@ -945,9 +945,10 @@ function runtimeSentence(rt: RuntimeSetup, home: string): string | null {
  * What the person needs to know about the launchers: only a file in a
  * launcher's place that is not Tenjin's, a write that failed, or a launcher
  * folder off PATH. npm's own link there (npm prefix `~/.local`) says nothing.
- * The `eververb` launcher adds a line of its own only for a file that is not
- * Tenjin's, or a write that failed while `tenjin`'s did not: rerunning install
- * retries both.
+ * The `eververb` launcher adds a line of its own only when `tenjin`'s line does
+ * not already cover it: a file that is not Tenjin's, a write that failed while
+ * `tenjin`'s did not (rerunning install retries both), or a folder off PATH
+ * when `tenjin` there is not Tenjin's (no npm copy carries `eververb`).
  */
 function launcherSentences(launcher: LauncherResult | null, home: string): string[] {
   if (launcher === null) return [];
@@ -958,12 +959,13 @@ function launcherSentences(launcher: LauncherResult | null, home: string): strin
   };
   const dir = (c: CommandLauncher) =>
     c.paths[0] !== undefined ? tilde(dirname(c.paths[0]), home) : '';
+  const ours = (c: CommandLauncher) => c.state === 'written' || c.state === 'current';
   if (launcher.state === 'foreign') out.push(foreign(launcher, 'tenjin'));
   else if (launcher.state === 'failed') {
     out.push(
       `Tenjin's \`tenjin\` launcher could not be written to ${dir(launcher)} (${launcher.reason ?? 'unknown reason'}), so a terminal finds \`tenjin\` only through npm's copy; run \`tenjin install\` again to retry.`,
     );
-  } else if ((launcher.state === 'written' || launcher.state === 'current') && !launcher.onPath) {
+  } else if (ours(launcher) && !launcher.onPath) {
     out.push(
       `~/.local/bin is not on your PATH, so a terminal will not find \`tenjin\` once npm's copy is gone (inside Claude Code the plugin's own \`tenjin\` is on the Bash tool's PATH). Add it: ${launcher.pathLine ?? ''}`,
     );
@@ -973,6 +975,10 @@ function launcherSentences(launcher: LauncherResult | null, home: string): strin
   else if (eververb.state === 'failed' && launcher.state !== 'failed') {
     out.push(
       `Tenjin's \`eververb\` launcher could not be written to ${dir(eververb)} (${eververb.reason ?? 'unknown reason'}); run \`tenjin install\` again to retry.`,
+    );
+  } else if (ours(eververb) && !launcher.onPath && !ours(launcher)) {
+    out.push(
+      `~/.local/bin is not on your PATH, so a terminal will not find \`eververb\`. Add it: ${launcher.pathLine ?? ''}`,
     );
   }
   return out;

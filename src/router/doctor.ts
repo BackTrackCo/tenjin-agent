@@ -1147,15 +1147,17 @@ async function runtimeCheck(i: {
     };
   }
   const launcher = launcherOf('tenjin');
-  // Off PATH is only worth a row when the terminal finds no `tenjin` at all: npm's
-  // copy hands off to the runtime, and an old one gets its own row below.
-  if (i.onPath === null && !launcherOnPath(launcherDir(i.home), i.env, platform)) {
+  // Off PATH costs `tenjin` only when the terminal finds no `tenjin` at all: npm's
+  // copy hands off to the runtime, and an old one gets its own row below. No npm
+  // copy carries `eververb`, so off PATH always costs it.
+  if (!launcherOnPath(launcherDir(i.home), i.env, platform)) {
+    const command = i.onPath === null ? 'tenjin' : 'eververb';
     const { pathLine } = await import('../lib/runtime-launchers');
     return {
       name,
       status: 'warn',
       required: false,
-      detail: `${detail}; ${t(launcherDir(i.home))} is not on your PATH, so a terminal does not find \`tenjin\` there`,
+      detail: `${detail}; ${t(launcherDir(i.home))} is not on your PATH, so a terminal does not find \`${command}\` there`,
       fix: pathLine(i.env, i.home, platform),
     };
   }
