@@ -1219,6 +1219,25 @@ describe('setupRuntime', () => {
   );
 
   it.skipIf(!POSIX)(
+    'puts back a removed eververb when the runtime is already current, with no download',
+    async () => {
+      await setup('0.1.0-alpha.32');
+      const bin = join(home, '.local', 'bin');
+      const before = snapshot(bin);
+      expect(Object.keys(before).sort()).toEqual(['eververb', 'tenjin']);
+      rmSync(join(bin, 'eververb'));
+      const fetchImpl = nodeServer();
+      const again = await setup('0.1.0-alpha.32', { fetchImpl });
+      expect(again).toMatchObject({
+        state: 'current',
+        launcher: { state: 'current', eververb: { state: 'written' } },
+      });
+      expect(snapshot(bin)).toEqual(before);
+      expect(fetchImpl.urls).toEqual([]);
+    },
+  );
+
+  it.skipIf(!POSIX)(
     'renders the mod the build ships into runtime/claude, then reports it current',
     async () => {
       const mod = {
