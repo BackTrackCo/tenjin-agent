@@ -11,7 +11,7 @@ import { prepareWorkerGithub } from './worker-github';
 import { osCredentialStorePaths } from './model-worker-privacy';
 import type { ModelJob } from './model-job';
 import type { ModelTransport } from './model-transport';
-import type { ModelWorkerLiveUpdate } from './model-worker-activity';
+import { ModelWorkerActivity, type ModelWorkerLiveUpdate } from './model-worker-activity';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -4553,3 +4553,70 @@ for (const provider of ['neon', 'deepseek'] as const)
     expect(res.text).not.toContain('tenjin_live_thinking');
     expect(res.text).toContain('Then the steps follow.');
   });
+
+// A worker run is handed the session's own `ModelWorkerActivity` (`accept.activity`), so its
+// live row must reach that instance's method as a method: a copy of it taken off the instance
+// had no activity to change, every update threw inside the live row's guard, and the row stayed
+// as it was until the block ended.
+it('shows a streamed reply on the activity a worker run is handed, before the block ends', async () => {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 550));
+  const text = `The notes use ${GITHUB_TOKEN} to push. ` + 'Then the steps follow. '.repeat(20);
+  const { res, done } = bridgeResponse();
+  const dataDir = await mkdtemp(join(tmpdir(), 'live-activity-'));
+  const activity = new ModelWorkerActivity({
+    dataDir,
+    binding: {
+      parentSessionId: crypto.randomUUID(),
+      root: dataDir,
+      configDir: dataDir,
+      offerId: crypto.randomUUID(),
+      workerHandle: `tenjin-worker-${crypto.randomUUID()}`,
+      nativeProfile: 'general-purpose',
+      continuationId: crypto.randomUUID(),
+      sdkSessionId: crypto.randomUUID(),
+      generation: crypto.randomUUID(),
+    },
+  });
+  activity.running();
+  const seen: ReturnType<ModelWorkerActivity['snapshot']>[] = [];
+  const messages = vi.fn(async (...args: unknown[]) => {
+    const stream = args[5] as Relay;
+    stream({ type: 'tenjin_live_thinking', bytes: 800 });
+    await pause();
+    seen.push(activity.snapshot());
+    stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+    stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+    await pause();
+    seen.push(activity.snapshot());
+    stream({ type: 'content_block_stop', index: 0 });
+    return { ...NEON_MESSAGE, id: 'msg_neon_1' };
+  });
+  childPosts(async (post) => {
+    post(NEON_TURN, res);
+    await done;
+  });
+  const warn = vi.fn();
+  try {
+    await runModelWorker(neonJob, {
+      ...options(),
+      dataDir,
+      warn,
+      transport: { messages } as unknown as ModelTransport,
+      activity,
+    });
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+  // The live row never skipped an update.
+  expect(warn.mock.calls.flat().join('\n')).not.toContain('live row');
+  const [thinking, writing] = seen;
+  expect(thinking?.live).toEqual({ state: 'thinking' });
+  expect(writing?.live?.state).toBe('writing');
+  expect(writing?.live?.text).toContain('The notes use [redacted job secret] to push.');
+  expect(JSON.stringify(seen)).not.toContain(GITHUB_TOKEN);
+  // The output counted while it streamed, before the child's own message gave a count.
+  expect(writing!.tokens).toBeGreaterThan(thinking!.tokens);
+  // The reply's end clears the row.
+  expect(activity.snapshot().live).toBeUndefined();
+  expect(res.status).toBe(200);
+});

@@ -757,11 +757,12 @@ async function runQualifiedWorker(
         // the model does and the end of the text it writes, before Claude Code hands on the
         // block it is in, which it does only once that block ends. Masked as a finished row is,
         // and throttled (`LiveReply`). Each event is shown after the child has it, and a display
-        // error never reaches the child, the call or its payment.
-        const activityLive = options.activity?.live;
-        if (raw.stream === true && activityLive) {
+        // error never reaches the child, the call or its payment. The activity is the session's
+        // `ModelWorkerActivity`, so its `live` is called on it, never as a copy of the method.
+        const activity = options.activity;
+        if (raw.stream === true && activity?.live) {
           const owner: LiveReply = new LiveReply({
-            report: (update) => activityLive(owner, update),
+            report: (update) => activity.live?.(owner, update),
             redact: redactAll,
             hold: liveHold,
             ...(options.warn ? { warn: options.warn } : {}),
