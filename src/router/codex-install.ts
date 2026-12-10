@@ -456,6 +456,7 @@ export async function runCodexInstall(
       wallet,
       spend: { ...spend, effective },
       runtime: runtimeData(rt),
+      launcher: rt.launcher,
       nextSteps,
       disclosure: DISCLOSURE,
       ...(funding?.warning !== undefined ? { fundingWarning: funding.warning } : {}),

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandContext } from '../context';
 import { CliError } from '../lib/errors';
 import type { RuntimeSetup } from '../lib/runtime';
+import type { LauncherResult } from '../lib/runtime-launchers';
 import { parseCodexHistory } from './codex-history';
 import { codexRouterEvent, codexResponse } from './codex-event';
 import { at, CODEX_PLUGIN, codexHookRows } from './codex-host';
@@ -25,6 +26,7 @@ import { runHookKind } from './hook-command';
 import { CODEX_ALLOW_HOOK_COMMAND, renderCodexHooks } from './plugin-files';
 import { trustCodexHooks } from '../lib/codex-trust';
 import { runNativeHook, runPromptHook, runShortfallHook } from './hooks';
+import { installOutput } from './install-output';
 import { CODEX_REQUEST_TOOL, requestToolName } from './names';
 import { resolveProgressSession, sessionDir } from './progress';
 
@@ -716,6 +718,28 @@ describe('Codex install, uninstall and doctor', () => {
     );
     expect(JSON.stringify(out)).not.toContain('Help improve routing');
     expect(out.humanLines?.join('\n')).not.toContain('0x111111');
+  });
+
+  it('carries the launchers in its result, and an off-PATH fix through the agent handoff', async () => {
+    const env = { CODEX_SESSION_ID: 'session' };
+    const agent = { ...ctx(), flags: { json: false, timeout: 1000 } };
+    const install = async (launcher: LauncherResult) => {
+      const { deps } = host({}, { launcher });
+      deps.env = env;
+      deps.funding = async () => undefined;
+      const out = await runCodexInstall({ yes: true }, agent, deps);
+      expect(out.data).toMatchObject({ launcher });
+      return installOutput(out, agent, false, env).data as { launcher?: unknown };
+    };
+    const onPath: LauncherResult = {
+      paths: ['/h/.local/bin/tenjin'],
+      state: 'written',
+      onPath: true,
+      eververb: { paths: ['/h/.local/bin/eververb'], state: 'written' },
+    };
+    expect(await install(onPath)).not.toHaveProperty('launcher');
+    const off = { ...onPath, onPath: false, pathLine: 'fish_add_path ~/.local/bin' };
+    expect((await install(off)).launcher).toEqual(off);
   });
 
   it('hands Codex the funding step for the --fund amount, also for a wallet that holds money', async () => {
