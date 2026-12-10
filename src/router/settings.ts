@@ -67,6 +67,18 @@ import {
  * restarting `tenjin mcp`.
  */
 
+/**
+ * THE ONE WORDING OF "OFFERS ARE OFF" (`router.offers false`), so `config set`,
+ * `status`, `doctor` and the settings readback say the same thing. Only what
+ * stops is named: hook offers, replacement, delegated-task lines and the
+ * routing fee for them. Background updates and wallet notices are not offers.
+ */
+export const OFFERS_OFF = {
+  headline: 'Tenjin offers nothing on its own',
+  stays: 'Calls your agent or a script makes still work',
+  turnOn: 'tenjin config set router.offers true',
+} as const;
+
 /** The committed project file and the personal one beside it. */
 export const PROJECT_ROUTER_FILE = join('.tenjin', 'config.json');
 export const LOCAL_ROUTER_FILE = join('.tenjin', 'config.local.json');

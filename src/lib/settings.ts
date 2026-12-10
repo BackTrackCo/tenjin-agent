@@ -19,7 +19,7 @@ export interface ResolvedSettings {
   bazaarRegistries: string[];
   /** `experimental.bazaar`: whether the router may also offer the open Bazaar's
    *  unreviewed sellers. Tenjin's reviewed list is always requested; only
-   *  `router.enabled false` stops every offer. */
+   *  `router.enabled false` or `router.offers false` stops every offer. */
   experimentalBazaar: boolean;
   /**
    * Hard per-send cap for `tenjin wallet send`: SEND_MAX_UNSET = never configured

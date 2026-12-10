@@ -39,6 +39,7 @@ import { ROUTER_DEFAULTS, type RouterLimits } from '../router/spend-question';
 import {
   projectRouterPath,
   readProjectRouterFile,
+  OFFERS_OFF,
   routerSettings,
   type RouterSettings,
 } from '../router/settings';
@@ -102,7 +103,7 @@ const KEY_DESCRIPTIONS: Record<string, string> = {
   'router.improve':
     'Help improve routing: true=Tenjin keeps the secret-masked text of turns the router sees, to grade its offers; false (the default) keeps none, and turning it off deletes what was kept; this machine only, never --project',
   'router.offers':
-    'false stops everything Tenjin does on its own: every hook offer and the routing fee it settles, replacement and subagent offers; the request tool still runs calls your agent or a script makes; this machine only, never --project',
+    'false stops Tenjin offering anything on its own (hook offers, replacement, delegated-task lines) and the routing fee for them; the request tool still runs calls your agent or a script makes; this machine only, never --project',
   'experimental.bazaar':
     "EXPERIMENTAL. on=the router may also suggest unreviewed sellers from Coinbase's open x402 Bazaar, off=curated services and Tenjin's reviewed list only",
 };
@@ -148,9 +149,9 @@ export const IMPROVE_ON_NOTE =
   'Help improve routing is on: Tenjin keeps the secret-masked text of turns the router sees, including anything pasted into them, to check and improve its offers. ' +
   'Turn it off any time with `tenjin config set router.improve false`, which also deletes what was kept.';
 
-/** Said when offers are turned off, and by status, doctor and the readback. */
-export const OFFERS_OFF_NOTE =
-  'Tenjin offers nothing on its own: no hook offers, and no routing fee for them. Calls your agent or a script makes with the request tool still work. Turn offers on again with `tenjin config set router.offers true`.';
+/** Said when offers are turned off. Status, doctor and the readback build their
+ *  lines from the same {@link OFFERS_OFF} words. */
+const OFFERS_OFF_NOTE = `${OFFERS_OFF.headline}: no hook offers, and no routing fee for them. ${OFFERS_OFF.stays}. To turn offers on again: \`${OFFERS_OFF.turnOn}\`.`;
 
 /** Router keys resolve against the directory the command runs in, as a hook would. */
 async function resolveRouterFromContext(ctx: CommandContext): Promise<RouterSettings> {
@@ -452,8 +453,8 @@ function isProjectRouterKey(key: string): key is ProjectRouterKey {
 
 /**
  * `config set router.offers true|false` into the global config only. False
- * stops everything Tenjin does on its own; the request tool still answers calls
- * the agent or a script makes, so it says what stays.
+ * stops Tenjin's hook offers and the routing fee for them; the request tool
+ * still answers calls the agent or a script makes, so it says what stays.
  */
 async function setOffers(value: string, ctx: CommandContext): Promise<CommandResult> {
   const key = 'router.offers';

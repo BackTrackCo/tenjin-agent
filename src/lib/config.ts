@@ -45,8 +45,8 @@ export type RouterLayer = z.infer<typeof RouterLayerSchema>;
  * improve routing", which only this file carries. It is the person's consent
  * for the router to keep the masked text of the turns it sees, so a file a
  * repository commits can never give it ({@link parseRouterLayer} drops it).
- * `offers` is this file's alone too: false stops everything Tenjin does on its
- * own (every hook decision and the fee it settles), and leaves the `request`
+ * `offers` is this file's alone too: false stops every hook decision (offers,
+ * replacement, delegated-task lines) and the fee it settles, and leaves the `request`
  * tool to calls the agent or a script makes. A repository must not switch
  * either of them.
  */

@@ -17,7 +17,7 @@ import {
   tasksOf,
   type Identities,
 } from '../router/identities';
-import type { ReplacementSetting, RouterSettings } from '../router/settings';
+import { OFFERS_OFF, type ReplacementSetting, type RouterSettings } from '../router/settings';
 import type { SavedAccount } from '../router/accounts/saved';
 import { pidAlive, readObservations, type RouterObservation } from '../router/router-observation';
 
@@ -726,7 +726,7 @@ export function settingsReadback(
   }
   if (enabled.value && !router.offers.value) {
     lines.push(
-      '  Tenjin offers nothing on its own (router.offers). Calls your agent or a script makes still work: tenjin config set router.offers true',
+      `  ${OFFERS_OFF.headline} (router.offers). ${OFFERS_OFF.stays}. To turn offers on again: ${OFFERS_OFF.turnOn}`,
     );
   }
   if (policy.status === 'invalid') {

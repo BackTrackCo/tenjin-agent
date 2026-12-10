@@ -34,7 +34,7 @@ import { checkEligibility, type Eligibility, type EligibilityInput } from './eli
 import { SUGGESTED_FUND_USD, unpaid } from './fee';
 import { NEW_SESSION_STEP, pluginProof, projectInstallHere } from './install';
 import { inspectLegacyInstall, type LegacyInstall } from './legacy-install';
-import { routerSettings, type RouterSettings } from './settings';
+import { OFFERS_OFF, routerSettings, type RouterSettings } from './settings';
 import { MARKETPLACE_NAME, MCP_SERVER_NAME, PLUGIN_ID, PLUGIN_SERVER, REQUEST_TOOL } from './names';
 import { LAUNCHER_MARKER, PLUGIN_DIR, RUNTIME_MISSING_FIX } from './plugin-files';
 import { folderState, readPluginListing, type PluginScope } from './plugin-registration';
@@ -1304,9 +1304,8 @@ function routingCheck(router: RouterSettings | Error): RouterCheck {
       name,
       status: 'warn',
       required: false,
-      detail:
-        'router.offers is false, so Tenjin offers nothing on its own; calls you or your agent make still work',
-      fix: 'Run `tenjin config set router.offers true` to get offers again.',
+      detail: `router.offers is false, so ${OFFERS_OFF.headline.toLowerCase()}; ${OFFERS_OFF.stays.toLowerCase()}`,
+      fix: `Run \`${OFFERS_OFF.turnOn}\` to get offers again.`,
     };
   }
   return { name, status: 'ok', required: false, detail: 'on' };
