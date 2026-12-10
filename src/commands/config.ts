@@ -84,7 +84,7 @@ const KEY_WIDTH = Math.max(
  */
 const KEY_DESCRIPTIONS: Record<string, string> = {
   maxAutoSpend:
-    'automatic router limit per call, the runaway guard: default 1.00, 0 blocks positive automatic payments; router.enabled false turns the router off',
+    'automatic router limit per call, the runaway guard: default 1.00, 0 blocks positive automatic payments; router.enabled false stops automatic suggestions',
   sessionBudget:
     'automatic router daily budget shared across chats (5 by default): 0 blocks automatic spend, none removes the ceiling',
   sendMaxAmount:
@@ -96,7 +96,7 @@ const KEY_DESCRIPTIONS: Record<string, string> = {
   'update.mode':
     "auto=update in the background where Tenjin's runtime is set up (else as nudge), nudge=report a newer version (stderr line, JSON envelope, hook output), off=neither report nor ask npm",
   'router.enabled':
-    'false stops every router hook and the request tool; --project sets it for this repository, --project --local for you alone in it',
+    "false stops Tenjin's automatic suggestions (the hooks), and the request tool keeps working; --project sets it for this repository, --project --local for you alone in it",
   'router.context':
     'session=a hook packet carries up to six prior messages, turn=the current turn only; --project and --local as for router.enabled',
   'router.improve':
@@ -269,8 +269,8 @@ function listingLines(
   if (!enabled.value) {
     lines.push(
       enabled.source === 'project' || enabled.source === 'local'
-        ? `○ Tenjin is paused here by ${enabled.path ?? 'a project file'}, so none of this applies`
-        : '○ Tenjin is paused, so none of this applies: tenjin config set router.enabled true',
+        ? `○ Tenjin's automatic suggestions are paused here by ${enabled.path ?? 'a project file'}; these rules still apply to calls you or your agent make`
+        : "○ Tenjin's automatic suggestions are paused; these rules still apply to calls you or your agent make: tenjin config set router.enabled true",
       '',
     );
   }

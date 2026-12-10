@@ -48,7 +48,7 @@ Examples:
 
 The daily budget is shared across chats. Its spending counter resets 24 hours after its window starts;
 opening a new chat does not reset it. The per-call limit bounds each call, and the wallet balance is
-the hard stop. To disable Tenjin requests and automatic routing here:
+the hard stop. To stop Tenjin's automatic suggestions here (the request tool keeps working):
   $ tenjin config set router.enabled false
 
 Learn more:

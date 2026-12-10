@@ -1292,11 +1292,11 @@ function routingCheck(router: RouterSettings | Error): RouterCheck {
       name,
       status: 'warn',
       required: false,
-      detail: `router.enabled is false in ${file}, so nothing is routed from this directory`,
+      detail: `router.enabled is false in ${file}, so Tenjin makes no automatic suggestions from this directory`,
       fix:
         router.enabled.source === 'file'
-          ? 'Run `tenjin config set router.enabled true` to route again.'
-          : `Remove router.enabled from ${file} to route here again.`,
+          ? 'Run `tenjin config set router.enabled true` to get automatic suggestions again.'
+          : `Remove router.enabled from ${file} to get automatic suggestions here again.`,
     };
   }
   return { name, status: 'ok', required: false, detail: 'on' };

@@ -1291,7 +1291,7 @@ function parseLimit(answer: string, per: 'call' | 'day'): { value: string } | { 
   if (per === 'day' && atomic === '0') {
     return {
       refusal:
-        'The limit must be more than zero; `tenjin config set router.enabled false` turns the router off.',
+        'The limit must be more than zero; `tenjin config set router.enabled false` stops automatic suggestions.',
     };
   }
   return { value: atomic };

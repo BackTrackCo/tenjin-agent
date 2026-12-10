@@ -249,7 +249,7 @@ describe('status, accounts and settings', () => {
     const result = await status(1_000_000n);
     expect(lines(result).slice(0, 4)).toEqual([
       '○ Tenjin is paused',
-      'It offers nothing until you turn it back on:',
+      'Its automatic suggestions are off until you turn it back on:',
       'tenjin config set router.enabled true',
       '',
     ]);

@@ -555,9 +555,8 @@ async function requestTool(
   args: RequestToolArgs,
   deps: RequestToolDeps,
 ): Promise<RequestToolResult> {
-  // THE SAME SWITCH THE HOOKS OBEY, read first. The tool is pre-allowed, so
-  // without this it would be a second path off the machine in a repository the
-  // user marked private: nothing is sent and nothing is paid.
+  // `router.enabled` governs the hooks' automatic suggestions, not this tool.
+  // Only settings that cannot be read stop it: nothing is sent, nothing is paid.
   const here = await routerHere(deps);
   if ('off' in here) return fail('needs_input', here.off, { nextStep: ROUTER_OFF_NEXT_STEP });
   // RULES THIS BUILD CANNOT READ ARE NEVER GUESSED: nothing is asked, sent or
@@ -3072,9 +3071,11 @@ const ROUTER_OFF_NEXT_STEP =
   'Continue with your own tools. Nothing was sent to the router and nothing was bought.';
 
 /**
- * `router.*` for this directory, or why the router is off here, naming the key
- * and the file that set it. A layer that cannot be read is off: a switch the
- * user set must not fail open.
+ * `router.*` for this directory. `router.enabled` is NOT read here: it stops
+ * the hooks' automatic suggestions, and this tool answers the calls an agent or
+ * a script makes whatever it says, under the same spend limits and checks. A
+ * layer that cannot be read is the one failure: the settings every call sends
+ * are unknown, so nothing is asked, sent or paid.
  */
 async function routerHere(
   deps: RequestToolDeps,
@@ -3084,13 +3085,10 @@ async function routerHere(
       cwd: deps.cwd ?? process.cwd(),
       dataDir: deps.ctx.dataDir,
     });
-    if (settings.enabled.value) return { settings };
-    return {
-      off: `router.enabled is false in ${settings.enabled.path ?? 'the config'}, so the router is off here.`,
-    };
+    return { settings };
   } catch (err) {
     return {
-      off: `router.enabled could not be read (${err instanceof Error ? err.message : String(err)}), so the router is off here.`,
+      off: `Tenjin's settings could not be read (${err instanceof Error ? err.message : String(err)}), so nothing was sent or bought.`,
     };
   }
 }

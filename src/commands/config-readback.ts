@@ -715,7 +715,7 @@ export function settingsReadback(
         ? `by ${enabled.path ?? 'a project file'}`
         : 'on this machine';
     lines.push(
-      `  Tenjin is paused ${where}, so none of these apply until it is on again (router.enabled).`,
+      `  Tenjin's automatic suggestions are paused ${where} (router.enabled). These settings still apply to calls you or your agent make.`,
     );
   }
   if (policy.status === 'invalid') {

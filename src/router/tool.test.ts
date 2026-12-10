@@ -956,36 +956,6 @@ describe('the redirect a lookup answers', () => {
 });
 
 /**
- * THE TOOL OBEYS THE SAME SWITCH AS THE HOOKS. It is pre-allowed, so without
- * this a repository marked private would still have a path off the machine.
- */
-describe('the request tool in a directory where the router is off', () => {
-  it('refuses with needs_input naming the key, and sends and pays nothing', async () => {
-    const repo = join(dir, 'repo');
-    await mkdir(join(repo, '.git'), { recursive: true });
-    await mkdir(join(repo, '.tenjin'), { recursive: true });
-    const file = join(repo, '.tenjin', 'config.json');
-    await writeFile(file, JSON.stringify({ router: { enabled: false } }));
-    const { fetchImpl, calls } = net([
-      { url: ROUTER, status: 200, body: decision() },
-      ...providerLegs(),
-    ]);
-    const auth = authorizer();
-    const result = await runRequestTool(
-      { query: 'BTC and ETH price', id: 'k3f9-abcd' },
-      { ...deps(fetchImpl, auth), cwd: repo },
-    );
-    expect(result.isError).toBe(false);
-    expect(result.envelope.status).toBe('needs_input');
-    expect(result.envelope.reason).toContain('router.enabled');
-    expect(result.envelope.reason).toContain(file);
-    expect(result.envelope.nextStep).toContain('Nothing was sent');
-    expect(calls).toHaveLength(0);
-    expect(auth.authorize).not.toHaveBeenCalled();
-  });
-});
-
-/**
  * A SERVICE NOBODY CURATED. The tool's fallback answer names it and pays
  * nothing; the host's second call, with the id and its own input, comes back
  * as an ordinary execute and pays through the same path and caps as any other.
@@ -1962,6 +1932,21 @@ describe('an offer with a request spec', () => {
     expect(report).not.toHaveProperty('reason');
   });
 
+  it('still refuses a call the spend policy denies with router.enabled false, and signs nothing', async () => {
+    await writeFile(join(dir, 'config.json'), JSON.stringify({ router: { enabled: false } }));
+    await storeSpecs(dir, [quoteSpec()]);
+    const auth = authorizer('deny');
+    const { fetchImpl, calls } = net([
+      { url: PROVIDER, status: 402, body: {}, headers: { 'PAYMENT-REQUIRED': challenge() } },
+    ]);
+    const result = await runRequestTool(
+      { id: SPEC_ID, input: { symbol: 'BTC' } },
+      deps(fetchImpl, auth),
+    );
+    expect(result.envelope).toMatchObject({ status: 'needs_approval' });
+    expect(calls.filter((call) => call.paid)).toEqual([]);
+  });
+
   it('pays once per spec id: a retry after a paid call sends and pays nothing', async () => {
     await storeSpecs(dir, [quoteSpec()]);
     const auth = authorizer();
@@ -2872,6 +2857,44 @@ describe('the tool list, read for free', () => {
       tool: 'cmc-quotes',
       harness: 'codex',
     });
+  });
+
+  /**
+   * `router.enabled false` STOPS THE HOOKS' SUGGESTIONS, NOT THIS TOOL: a
+   * `{browse}` and a `{tool}` read answer as they do with the router on, from
+   * the machine file and from a repository file alike.
+   */
+  it.each([
+    ['the machine file', (repo: string) => join(repo, '..', 'config.json')],
+    ['a repository file', (repo: string) => join(repo, '.tenjin', 'config.json')],
+  ])('browses and reads a spec with router.enabled false in %s', async (_, where) => {
+    const repo = join(dir, 'repo');
+    await mkdir(join(repo, '.git'), { recursive: true });
+    await mkdir(join(repo, '.tenjin'), { recursive: true });
+    await writeFile(where(repo), JSON.stringify({ router: { enabled: false } }));
+    const listed = net([{ url: ROUTER, status: 200, body: BROWSE }]);
+    const browsed = await runRequestTool(
+      { browse: 'live crypto prices' },
+      { ...deps(listed.fetchImpl), cwd: repo, route },
+    );
+    expect(browsed.envelope.status).toBe('browse');
+    expect(listed.calls).toHaveLength(1);
+    const spec = net([{ url: ROUTER, status: 200, body: BY_ID }]);
+    const read = await runRequestTool(
+      { tool: 'cmc-quotes' },
+      { ...deps(spec.fetchImpl), cwd: repo, route },
+    );
+    expect(read.envelope.status).not.toBe('needs_input');
+    expect(spec.calls).toHaveLength(1);
+  });
+
+  it('sends nothing when the settings cannot be read, as the hooks do', async () => {
+    await writeFile(join(dir, 'config.json'), '{not json');
+    const { fetchImpl, calls } = net([{ url: ROUTER, status: 200, body: BROWSE }]);
+    const result = await runRequestTool({ browse: 'live crypto prices' }, deps(fetchImpl));
+    expect(result.envelope.status).toBe('needs_input');
+    expect(result.envelope.reason).toContain('could not be read');
+    expect(calls).toHaveLength(0);
   });
 
   it('browses every tool for an empty need, and says so when none fit', async () => {
