@@ -8,7 +8,9 @@ import {
   workerMessages,
   workerSearchMessages,
 } from './model-messages';
-import { RelayedCut, sseError, sseFrame, type StreamEvent } from './model-stream';
+import { isDisplayEvent, RelayedCut, sseError, sseFrame, type StreamEvent } from './model-stream';
+import { LiveReply } from './model-worker-live';
+import type { ModelWorkerLiveUpdate } from './model-worker-activity';
 import { WorkerDiagnosticsRecord, type ModelCallTiming } from './model-worker-diagnostics';
 import type { Identities } from './identities';
 import {
@@ -109,6 +111,7 @@ import {
   type ClaudeWorkspace,
 } from './claude-workspace';
 import {
+  GITHUB_TOKEN_SHAPE_CHARS,
   prepareWorkerGithub,
   redactGithubTokenShapes,
   redactWorkerJson,
@@ -297,6 +300,8 @@ export async function runModelWorker(
         via: string,
         figures?: { bytes: number; code: number; codeText: string },
       ) => void;
+      /** One streamed reply as it is written, from the bridge's own events (`LiveReply`). */
+      live?: (owner: object, update: ModelWorkerLiveUpdate) => void;
     };
     permission: (
       tool: string,
@@ -544,6 +549,13 @@ async function runQualifiedWorker(
   // The job's own bridge token and GitHub token, wherever they appear in text that leaves
   // this process or is written to disk.
   const redactAll = (text: string) => removeSecrets(text);
+  // The longest text `redactAll` replaces: a live row holds back that much of the text in
+  // progress, so a value still arriving is never shown in part (`LiveReply`).
+  const liveHold = () =>
+    Math.max(
+      github ? 0 : GITHUB_TOKEN_SHAPE_CHARS,
+      ...[token, ...secrets, ...walletSecrets].map((value) => JSON.stringify(value).length),
+    );
   try {
     options.signal.throwIfAborted();
     assertCurrentMode();
@@ -669,6 +681,8 @@ async function runQualifiedWorker(
       // `opened`: the bridge opened the reply itself before the call (a Neon turn, below).
       const live = { started: false, stopped: false, counted: false, opened: false };
       let keepAlive: ReturnType<typeof setInterval> | undefined;
+      // The worker's live row of this request's reply, while it streams. Display only.
+      let liveReply: LiveReply | undefined;
       try {
         if (
           req.method !== 'POST' ||
@@ -739,23 +753,40 @@ async function runQualifiedWorker(
           else
             res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(message));
         };
+        // THE WORKER'S LIVE ROW, from the same events the child is given, either provider's: what
+        // the model does and the end of the text it writes, before Claude Code hands on the
+        // block it is in, which it does only once that block ends. Masked as a finished row is,
+        // and throttled (`LiveReply`). Each event is shown after the child has it, and a display
+        // error never reaches the child, the call or its payment.
+        const activityLive = options.activity?.live;
+        if (raw.stream === true && activityLive) {
+          const owner: LiveReply = new LiveReply({
+            report: (update) => activityLive(owner, update),
+            redact: redactAll,
+            hold: liveHold,
+            ...(options.warn ? { warn: options.warn } : {}),
+          });
+          liveReply = owner;
+        }
         // The provider's events go to the child as they arrive, when it asked for a stream.
         // A child that has gone away is no longer written to; the call runs on to its
-        // receipt.
+        // receipt. A display event goes to the live row alone.
         const relayEvent =
           raw.stream === true
             ? (event: StreamEvent) => {
-                if (res.destroyed || res.writableEnded) return;
-                if (!res.headersSent)
-                  res.writeHead(200, {
-                    'content-type': 'text/event-stream',
-                    'cache-control': 'no-cache',
-                  });
-                if (!live.started) diagnostics.mark('firstActivity');
-                live.started = true;
-                if (event.type === 'message_delta') live.counted = true;
-                if (event.type === 'message_stop') live.stopped = true;
-                res.write(sseFrame(event));
+                if (!isDisplayEvent(event) && !res.destroyed && !res.writableEnded) {
+                  if (!res.headersSent)
+                    res.writeHead(200, {
+                      'content-type': 'text/event-stream',
+                      'cache-control': 'no-cache',
+                    });
+                  if (!live.started) diagnostics.mark('firstActivity');
+                  live.started = true;
+                  if (event.type === 'message_delta') live.counted = true;
+                  if (event.type === 'message_stop') live.stopped = true;
+                  res.write(sseFrame(event));
+                }
+                liveReply?.see(event);
               }
             : undefined;
         // A WORKER'S WEB SEARCH IS ONE MODEL CALL: the nested request becomes a Messages
@@ -851,24 +882,24 @@ async function runQualifiedWorker(
         if (provider === 'neon' && raw.stream === true) {
           live.opened = true;
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-          res.write(
-            sseFrame({
-              type: 'message_start',
-              message: {
-                id: `msg_neon_${randomBytes(12).toString('hex')}`,
-                type: 'message',
-                role: 'assistant',
-                model: CLAUDE_DEEPSEEK_MODEL,
-                content: [],
-                stop_reason: null,
-                stop_sequence: null,
-                usage: {
-                  input_tokens: Math.ceil(Buffer.byteLength(JSON.stringify(messages)) / 4),
-                  output_tokens: 0,
-                },
+          const start: StreamEvent = {
+            type: 'message_start',
+            message: {
+              id: `msg_neon_${randomBytes(12).toString('hex')}`,
+              type: 'message',
+              role: 'assistant',
+              model: CLAUDE_DEEPSEEK_MODEL,
+              content: [],
+              stop_reason: null,
+              stop_sequence: null,
+              usage: {
+                input_tokens: Math.ceil(Buffer.byteLength(JSON.stringify(messages)) / 4),
+                output_tokens: 0,
               },
-            }),
-          );
+            },
+          };
+          res.write(sseFrame(start));
+          liveReply?.see(start);
           keepAlive = setInterval(() => {
             if (!res.destroyed && !res.writableEnded) res.write(sseFrame({ type: 'ping' }));
           }, NEON_REPLY_PING_MS);
@@ -995,6 +1026,7 @@ async function runQualifiedWorker(
         else stop();
       } finally {
         clearInterval(keepAlive);
+        liveReply?.end();
         // A request the bridge refused, or one that ended before a reply.
         timed?.drop();
       }

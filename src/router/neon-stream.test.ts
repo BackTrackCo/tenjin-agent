@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { messageOf } from './neon-chat';
+import { LIVE_THINKING_EVENT } from './model-stream';
 import { NeonStreamCut, readChatStream } from './neon-stream';
 
 /** A body that yields each piece as one chunk of bytes, then ends. */
@@ -209,9 +210,12 @@ it('relays the text as it arrives and each tool call whole at the end, with the 
     ),
     { relay: (event) => events.push(event) },
   );
-  // The thought gave no event; each piece of text did, before the next piece was read.
-  expect(asked.slice(0, 4)).toEqual([0, 0, 2, 3]);
-  expect(events.slice(0, 3)).toEqual([
+  // The thought gave its size alone, as a display event the bridge never gives the child; each
+  // piece of text gave its event before the next piece was read.
+  expect(asked.slice(0, 4)).toEqual([0, 1, 3, 4]);
+  expect(events[0]).toEqual({ type: LIVE_THINKING_EVENT, bytes: 'Plan first.'.length });
+  expect(JSON.stringify(events)).not.toContain('Plan first');
+  expect(events.slice(1, 4)).toEqual([
     { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
     { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Reading ' } },
     { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'it.' } },
@@ -222,7 +226,7 @@ it('relays the text as it arrives and each tool call whole at the end, with the 
     (block) => block.type === 'tool_use',
   )!;
   expect(use.id).toMatch(/^call_/);
-  expect(events.slice(3)).toEqual([
+  expect(events.slice(4)).toEqual([
     { type: 'content_block_stop', index: 0 },
     {
       type: 'content_block_start',
@@ -273,4 +277,22 @@ it('leaves a cut reply relayed up to its text, with no tool call, and a bad tool
     },
   );
   expect(bad).toEqual([]);
+});
+
+it('gives a thought sent under both names one display event of its size', async () => {
+  const events: Record<string, unknown>[] = [];
+  await readChatStream(
+    body(
+      chunk({ reasoning_content: 'Think.', reasoning: 'Think.' }),
+      chunk({ reasoning: 'More' }),
+      chunk({ reasoning_content: '' }),
+      chunk({ content: 'Done.' }),
+      finish('stop'),
+    ),
+    { relay: (event) => events.push(event) },
+  );
+  expect(events.filter((event) => event.type === LIVE_THINKING_EVENT)).toEqual([
+    { type: LIVE_THINKING_EVENT, bytes: 6 },
+    { type: LIVE_THINKING_EVENT, bytes: 4 },
+  ]);
 });

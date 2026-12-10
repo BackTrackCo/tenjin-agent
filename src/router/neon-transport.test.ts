@@ -55,6 +55,7 @@ import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file
 import { appendPaidRecord, reconcilePayments } from './paid';
 import type { StreamRead } from './neon-seller';
 import type { NeonTerms } from './neon-terms';
+import { LIVE_THINKING_EVENT } from './model-stream';
 
 let dir: string;
 afterEach(async () => {
@@ -2400,6 +2401,33 @@ describe('one paid call for one request', () => {
     expect(failed).toBeInstanceOf(ModelCallFailed);
     expect((failed as ModelCallFailed).detail).toMatchObject({ relayed: true });
     expect(retryableModelCall(failed)).toBe(false);
+  });
+
+  it('counts a call that gave only display events as relayed to no one', async () => {
+    const { ctx, repo } = await fixture();
+    const state = { transmitted: false };
+    const events: Record<string, unknown>[] = [];
+    const { transport: neon } = withBatch(
+      ctx,
+      async (_body, _signal, _room, reader) => {
+        state.transmitted = true;
+        await reader!(
+          streamed(
+            frame({ choices: [{ index: 0, delta: { reasoning_content: 'Planning the notes' } }] }),
+            'event: error\ndata: {"error":{"code":"upstream_error"}}\n\n',
+          ),
+        );
+        return batchAnswer();
+      },
+      state,
+    );
+    const failed = await neon
+      .messages(job(repo), MESSAGES, signal(), undefined, undefined, (event) => events.push(event))
+      .catch((error: unknown) => error);
+    // The live row heard of the thought; the child was given nothing.
+    expect(events).toEqual([{ type: LIVE_THINKING_EVENT, bytes: 'Planning the notes'.length }]);
+    expect(failed).toBeInstanceOf(ModelCallFailed);
+    expect((failed as ModelCallFailed).detail.relayed).toBeUndefined();
   });
 
   it('never gives the child the reply of the call that funds the channel', async () => {

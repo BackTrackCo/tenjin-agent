@@ -691,6 +691,22 @@ function activityOf(response: unknown, offerId: string): TenjinModelActivity | u
           },
         }
       : {}),
+    ...liveOf(record(a.live)),
+  };
+}
+/** The model call in progress, as the CLI's live row reports it; nothing when it is not one. */
+function liveOf(given: Json | undefined): Pick<TenjinModelActivity, 'live'> {
+  const state = given?.state;
+  if (state !== 'thinking' && state !== 'writing' && state !== 'tool') return {};
+  return {
+    live: {
+      state,
+      ...(state === 'tool' && short(given?.name, 120) ? { name: clean(given.name, 120) } : {}),
+      // Its lines kept: the row shows the last one written.
+      ...(state === 'writing' && typeof given?.text === 'string'
+        ? { text: plain(given.text, 600) }
+        : {}),
+    },
   };
 }
 async function refresh($: Dollar, offerId: string, isCurrent = () => true): Promise<boolean> {
@@ -931,10 +947,31 @@ function targetOf(summary: string | undefined, cwd: string): string | undefined 
   );
   return shown.length <= 48 ? shown.join('') : '…' + shown.slice(-47).join('');
 }
+/** The text in progress the row shows: the end of its last line, so the newest words fit. */
+const LIVE_CHARS = 60;
+/**
+ * WHAT THE MODEL CALL IN PROGRESS DOES, before its block ends: `Thinking…` (never its
+ * reasoning), `Writing: …its last words`, or `Write(…)` while a call's input is written.
+ */
+function liveStep(live: NonNullable<TenjinModelActivity['live']>): string {
+  if (live.state === 'thinking') return 'Thinking…';
+  if (live.state === 'tool') return (live.name ?? 'Tool') + '(…)';
+  const line = (live.text ?? '')
+    .split('\n')
+    .map((part) => clean(part, 400))
+    .filter(Boolean)
+    .at(-1);
+  if (!line) return 'Writing…';
+  const chars = Array.from(line);
+  return (
+    'Writing: ' + (chars.length <= LIVE_CHARS ? line : '…' + chars.slice(1 - LIVE_CHARS).join(''))
+  );
+}
 /** The worker's latest step as a native subagent row names one: `Read(src/a.ts)`. */
 function stepOf(activity: TenjinModelActivity, cwd: string): string | undefined {
   const latest = activity.rows.at(-1);
   if (latest?.kind === 'status' && latest.state === 'running' && latest.text) return latest.text;
+  if (activity.live && activity.state === 'running') return liveStep(activity.live);
   const tool = [...activity.rows].reverse().find((r) => r.kind === 'tool' && r.name);
   if (!tool?.name) return undefined;
   const target = tool.command ? clean(tool.command, 96) : targetOf(tool.inputSummary, cwd);
@@ -2438,8 +2475,10 @@ export function registerModelViewer(on: On): void {
       !item.inspectionUnavailable && (a?.state === 'starting' || a?.state === 'running');
     // ONE STATUS LINE, since a subagent's view has no other place for its model,
     // counts and spend. What the worker does is the transcript's to show, not
-    // this band's. While it runs, only what has settled: never a reservation
-    // that reads as a price.
+    // this band's, but for a block still being written: the transcript writes each
+    // reply once it has ended, so a second line says what the model call in progress
+    // does (`liveStep`) until then. While it runs, only what has settled: never a
+    // reservation that reads as a price.
     const worker = (await $.state.get({ ...WORKERS, id: item.offerId })).value?.worker;
     const line = [
       worker ?? 'DeepSeek V4.1 Flash 1017',
@@ -2458,9 +2497,22 @@ export function registerModelViewer(on: On): void {
     ]
       .filter((part): part is string => part !== undefined)
       .join(' · ');
+    const now =
+      running && a?.state === 'running' && a.live && maxRows >= 2 ? liveStep(a.live) : undefined;
     return (
       <Box flexDirection="column" width={width}>
-        <Text wrap="truncate-end">{Array.from(clean(line, 640)).slice(0, width).join('')}</Text>
+        {[
+          <Text key="status" wrap="truncate-end">
+            {Array.from(clean(line, 640)).slice(0, width).join('')}
+          </Text>,
+          ...(now
+            ? [
+                <Text key="live" dimColor wrap="truncate-end">
+                  {Array.from(now).slice(0, width).join('')}
+                </Text>,
+              ]
+            : []),
+        ]}
       </Box>
     );
   });

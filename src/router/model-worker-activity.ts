@@ -74,6 +74,31 @@ const spendSchema = z
   })
   .strict();
 export type ModelWorkerActivitySpend = z.infer<typeof spendSchema>;
+/** The most of the text in progress an activity holds: its end, so a reader that polls sees it move. */
+export const LIVE_TEXT_BYTES = 512;
+/**
+ * THE MODEL CALL IN PROGRESS, as the row shows it before a block ends: whether the model
+ * thinks (its reasoning is never shown), writes text, or writes a tool call's input, and the
+ * end of the text it writes, at most {@link LIVE_TEXT_BYTES}. Absent between calls.
+ */
+export type ModelWorkerLive = {
+  state: 'thinking' | 'writing' | 'tool';
+  /** The tool call being written: its name. */
+  name?: string;
+  /** The end of the text block being written, masked as a finished row is. */
+  text?: string;
+};
+/** What the bridge reports of one reply while it streams (`model-worker-live.ts`). */
+export type ModelWorkerLiveUpdate = {
+  /** The reply's own id, as its finished blocks then carry it. */
+  message?: string;
+  /** The reply's input, from its start: the request's tokens, cache included. */
+  input?: number;
+  /** The reply's output so far: the seller's count once given, else 4 bytes a token. */
+  output: number;
+  /** What the model does now; absent once the reply has ended. */
+  live?: ModelWorkerLive;
+};
 export type ModelWorkerActivitySnapshot = {
   version: 1;
   binding: ModelWorkerActivityBinding;
@@ -92,6 +117,8 @@ export type ModelWorkerActivitySnapshot = {
   spend?: ModelWorkerActivitySpend;
   /** A completed worker's answer, as the parent receives it, for the viewer's transcript. */
   result?: string;
+  /** While a model call streams: what it does now and the end of its text (display only). */
+  live?: ModelWorkerLive;
 };
 
 /** What `subagent_activity` answers and the progress file holds: display data only. */
@@ -131,6 +158,7 @@ export function activityAnswer(
           }
         : {}),
       ...(snapshot.spend ? { spend: snapshot.spend } : {}),
+      ...(snapshot.live ? { live: snapshot.live } : {}),
       ...(options.result && snapshot.result !== undefined ? { result: snapshot.result } : {}),
     },
   };
@@ -298,6 +326,23 @@ function preview(value: string): string {
   return bytes.subarray(0, MAX_FIELD_BYTES - 24).toString('utf8') + ' [preview shortened]';
 }
 
+/** The end of a text in progress, cleaned as {@link preview} cleans a row, its lines kept. */
+function livePreview(value: string): string {
+  const safe = stripVTControlCharacters(value.slice(-4 * LIVE_TEXT_BYTES)).replace(
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g,
+    '',
+  );
+  if (Buffer.byteLength(safe) <= LIVE_TEXT_BYTES) return safe;
+  // Whole characters from the end, so the text never starts inside one.
+  const chars = Array.from(safe);
+  let bytes = Buffer.byteLength('…');
+  let from = chars.length;
+  while (from > 0 && bytes + Buffer.byteLength(chars[from - 1]!) <= LIVE_TEXT_BYTES)
+    bytes += Buffer.byteLength(chars[--from]!);
+  return '…' + chars.slice(from).join('');
+}
+
 const SECRET_FIELD = /pass|token|secret|auth|cookie|credential|private.?key|api.?key|headers?|env/i;
 const PATH_FIELD = /^(?:file_path|path|directory|cwd|root)$/;
 function inputSummary(value: unknown): string {
@@ -395,6 +440,10 @@ export class ModelWorkerActivity {
   private listeners = new Set<() => void>();
   /** Each reply's output tokens, the largest seen for it. */
   private output = new Map<string, number>();
+  /** The latest request's input tokens, cache included, from its reply's usage. */
+  private input: number | undefined;
+  /** The request whose reply set `live`: another request's end does not clear it. */
+  private liveOwner: object | undefined;
   private holding = false;
   private held = false;
   /** Calls a router tool served, by row id, until their rows have settled. */
@@ -492,7 +541,78 @@ export class ModelWorkerActivity {
     for (const row of this.value.rows) {
       if (row.state === 'running') row.state = state === 'completed' ? 'unknown' : state;
     }
+    delete this.value.live;
     this.boundSnapshot();
+  }
+
+  /**
+   * ONE REPLY AS IT STREAMS, from the events the bridge gives the worker (`model-worker-live.ts`,
+   * which throttles them): what the model does now and the end of the text it writes, and its
+   * output so far in the token count, which then moves during a long block, as Claude Code's own
+   * count does only once the block ends. The count never goes down, and a later count of the same
+   * reply raises it only. An update with no `live` ends the display of that request's reply.
+   * Display only: the bridge has masked the text, and this cleans and bounds it.
+   */
+  live(
+    owner: object,
+    update: ModelWorkerLiveUpdate,
+    generation = this.value.binding.generation,
+  ): void {
+    try {
+      if (!this.current(generation) || this.terminal()) return;
+      let moved = false;
+      const message =
+        typeof update.message === 'string' && update.message.length <= 200
+          ? update.message
+          : undefined;
+      const count = (value: unknown) =>
+        typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+      const output = count(update.output);
+      const input = count(update.input);
+      if (input !== undefined) this.input = input;
+      if (message !== undefined && output !== undefined) {
+        this.output.set(message, Math.max(this.output.get(message) ?? 0, output));
+        if (this.output.size > MAX_SEEN) this.output.delete(this.output.keys().next().value!);
+      }
+      if (this.input !== undefined) {
+        const outputs = [...this.output.values()].reduce((sum, n) => sum + n, 0);
+        const tokens = Math.max(this.value.tokens, this.input + outputs);
+        if (Number.isSafeInteger(tokens) && tokens !== this.value.tokens) {
+          this.value.tokens = tokens;
+          moved = true;
+        }
+      }
+      const shown = update.live;
+      if (!shown) {
+        if (this.liveOwner === owner && this.value.live) {
+          delete this.value.live;
+          this.liveOwner = undefined;
+          moved = true;
+        }
+      } else if (['thinking', 'writing', 'tool'].includes(shown.state)) {
+        const text =
+          shown.state === 'writing' && typeof shown.text === 'string'
+            ? livePreview(shown.text)
+            : '';
+        const live: ModelWorkerLive = {
+          state: shown.state,
+          ...(shown.state === 'tool' && typeof shown.name === 'string' && shown.name
+            ? { name: preview(shown.name).slice(0, 120) }
+            : {}),
+          ...(text ? { text } : {}),
+        };
+        this.liveOwner = owner;
+        if (canonicalHash(live) !== canonicalHash(this.value.live ?? null)) {
+          this.value.live = live;
+          moved = true;
+        }
+      }
+      if (!moved) return;
+      this.value.sequence++;
+      this.boundSnapshot();
+    } catch {
+      // Display only.
+    }
   }
 
   /**
@@ -558,6 +678,7 @@ export class ModelWorkerActivity {
           if (this.output.size > MAX_SEEN) this.output.delete(this.output.keys().next().value!);
         }
         const outputs = [...this.output.values()].reduce((sum, n) => sum + n, 0);
+        if (usage !== undefined) this.input = usage - (output ?? 0);
         const tokens =
           usage === undefined
             ? undefined

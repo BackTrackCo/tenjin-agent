@@ -11,6 +11,7 @@ import { prepareWorkerGithub } from './worker-github';
 import { osCredentialStorePaths } from './model-worker-privacy';
 import type { ModelJob } from './model-job';
 import type { ModelTransport } from './model-transport';
+import type { ModelWorkerLiveUpdate } from './model-worker-activity';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -4479,3 +4480,76 @@ it('sends no request after a Neon failure that ended the job', async () => {
   expect(again.res.status).toBe(502);
   expect(messages).toHaveBeenCalledOnce();
 });
+
+// Seen 2026-12-09 on a Neon turn of about 12 minutes: Claude Code hands its own messages on only
+// as each block ends, so the worker's row showed nothing of a long block until it was whole. The
+// row now follows the bridge's own events, either provider's: the model thinks, then writes, the
+// end of its text masked as a finished row is.
+for (const provider of ['neon', 'deepseek'] as const)
+  it(`shows a ${provider} reply on the worker's live row as it streams, masked, from the events the child is given`, async () => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 550));
+    const text = `The notes use ${GITHUB_TOKEN} to push. ` + 'Then the steps follow. '.repeat(20);
+    const { res, done } = bridgeResponse();
+    const live = vi.fn();
+    const messages = vi.fn(async (...args: unknown[]) => {
+      const stream = args[5] as Relay;
+      if (provider === 'deepseek')
+        stream({
+          type: 'message_start',
+          message: { id: 'msg_ds_1', usage: { input_tokens: 900, output_tokens: 1 } },
+        });
+      else stream({ type: 'tenjin_live_thinking', bytes: 800 });
+      await pause();
+      stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+      stream({
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'text_delta', text },
+      });
+      await pause();
+      stream({ type: 'content_block_stop', index: 0 });
+      if (provider === 'deepseek') {
+        stream({
+          type: 'message_delta',
+          delta: { stop_reason: 'end_turn' },
+          usage: { output_tokens: 120 },
+        });
+        stream({ type: 'message_stop' });
+      }
+      return { ...NEON_MESSAGE, id: provider === 'neon' ? 'msg_neon_1' : 'msg_ds_1' };
+    });
+    childPosts(async (post) => {
+      post(NEON_TURN, res);
+      await done;
+    });
+    const dataDir = await mkdtemp(join(tmpdir(), 'live-row-'));
+    try {
+      await runModelWorker(provider === 'neon' ? neonJob : job, {
+        ...options(),
+        dataDir,
+        transport: { messages } as unknown as ModelTransport,
+        activity: { observe: vi.fn(), running: vi.fn(), live },
+      });
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
+    const updates = live.mock.calls as [object, ModelWorkerLiveUpdate][];
+    const shown = updates.map(([, update]) => update.live);
+    // One request owns every update of its reply.
+    expect(new Set(updates.map(([owner]) => owner)).size).toBe(1);
+    if (provider === 'neon') expect(shown).toContainEqual({ state: 'thinking' });
+    const writing = shown.find((now) => now?.state === 'writing' && now.text);
+    expect(writing?.text).toContain('The notes use [redacted job secret] to push.');
+    expect(JSON.stringify(updates)).not.toContain(GITHUB_TOKEN);
+    // The reply's end clears the row, and its output stays counted.
+    const last = updates.at(-1)![1];
+    expect(last.live).toBeUndefined();
+    // The seller's count where it gave one, else the thought and the text at 4 bytes a token.
+    expect(last.output).toBe(
+      provider === 'deepseek' ? 120 : Math.ceil((800 + Buffer.byteLength(text)) / 4),
+    );
+    // The child was given its reply, and never a display event.
+    expect(res.status).toBe(200);
+    expect(res.text).not.toContain('tenjin_live_thinking');
+    expect(res.text).toContain('Then the steps follow.');
+  });

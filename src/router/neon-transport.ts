@@ -60,7 +60,7 @@ import { channelConfigOf, type WithdrawDeps } from './neon-withdraw';
 import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
 import { neonLimits, neonRoom } from './neon-room';
 import { NeonStreamCut, readChatStream } from './neon-stream';
-import type { StreamEvent } from './model-stream';
+import { isDisplayEvent, type StreamEvent } from './model-stream';
 import type { PinnedFetchOptions } from './pinned-fetch';
 
 /**
@@ -714,7 +714,8 @@ export class NeonTransport {
       const relay =
         stream &&
         ((event: StreamEvent) => {
-          seen.relayed = true;
+          // A display event reaches no worker: it does not make the call relayed.
+          if (!isDisplayEvent(event)) seen.relayed = true;
           stream(event);
         });
       const started: NeonFlight = { waiters: 1, lost: 0 } as NeonFlight;

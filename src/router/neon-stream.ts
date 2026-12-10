@@ -1,5 +1,5 @@
 import { isRecord } from '../lib/guards';
-import type { StreamEvent } from './model-stream';
+import { LIVE_THINKING_EVENT, type StreamEvent } from './model-stream';
 import { toolUses } from './neon-chat';
 
 /**
@@ -129,8 +129,10 @@ function partialOf(into: Assembled): string {
  * THE CHILD'S EVENTS OF A STREAMED REPLY, as soon as each can be known: the answer's text as it
  * arrives, in one `text` block, then each tool call whole once the reply has ended. That is the
  * block order `messageOf` gives the whole reply, so the child holds the same message either
- * way. The thought goes to no event: it stays in the reply, where `messageOf` keeps the
- * signatures the next request needs. `message_start`, the stop reason and the usage are the
+ * way. The thought goes to no event of the child's: it stays in the reply, where `messageOf`
+ * keeps the signatures the next request needs. Its size alone goes to the worker's live row,
+ * as a display event the bridge never writes to the child (`LIVE_THINKING_EVENT`), so the row
+ * can say the model thinks. `message_start`, the stop reason and the usage are the
  * bridge's own (`model-worker.ts`): it opens the reply before the call is sent, and closes it from
  * the message the call returns.
  */
@@ -161,6 +163,11 @@ class Relay {
       index: this.open,
       delta: { type: 'text_delta', text: piece },
     });
+  }
+  /** The seller's reasoning arrived: its size, for the live row only. */
+  thinking(piece: string) {
+    if (piece !== '')
+      this.emit({ type: LIVE_THINKING_EVENT, bytes: Buffer.byteLength(piece) } as StreamEvent);
   }
   /** The reply ended whole: the text block closes, and each tool call is given in order. */
   end(calls: unknown[]) {
@@ -249,8 +256,15 @@ export async function readChatStream(
     if (isRecord(chunk)) {
       absorb(into, chunk);
       const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
-      const content = isRecord(choice) && isRecord(choice.delta) ? choice.delta.content : undefined;
-      if (relay && typeof content === 'string') relay.text(content);
+      const delta = isRecord(choice) && isRecord(choice.delta) ? choice.delta : undefined;
+      if (relay && delta) {
+        // One of the two names, never both counted: a seller may send the same thought in each.
+        const thought = [delta.reasoning_content, delta.reasoning].find(
+          (part) => typeof part === 'string',
+        );
+        if (typeof thought === 'string') relay.thinking(thought);
+        if (typeof delta.content === 'string') relay.text(delta.content);
+      }
     }
     return false;
   };

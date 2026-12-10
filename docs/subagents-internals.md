@@ -4,7 +4,7 @@ The Claude Code plugin leaves new assignments to the host. The MCP server still 
 
 ## Worker progress
 
-The plugin's progress viewer requires both a plugin state entry for the job and a matching CLI job record owned by the session. The viewer's activity read is reserved for the plugin. The CLI holds live activity in memory and removes its local display file when the job ends.
+The plugin's progress viewer requires both a plugin state entry for the job and a matching CLI job record owned by the session. The viewer's activity read is reserved for the plugin. The CLI holds live activity in memory and removes its local display file when the job ends. While a model call streams, the activity also holds the call in progress (`live`): whether the model thinks, writes text or writes a tool call, that call's tool name, and at most the last 512 bytes of the text, masked as a finished row is. It comes from the events the bridge gives the worker, at most twice a second, and the display file holds it as it holds the rows, rewritten at most once a second. Nothing else is written for it.
 
 ## A job's folders on disk
 

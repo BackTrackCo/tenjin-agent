@@ -36,6 +36,14 @@ export function streamIdleMs(decision: Record<string, unknown>): number {
 
 export type StreamEvent = { type: string } & Record<string, unknown>;
 
+/**
+ * A DISPLAY EVENT: a Neon reply's reasoning arrived, `bytes` of it, never its text. It goes to
+ * the worker's live row alone (`model-worker-live.ts`): the bridge never writes it to the worker,
+ * and a call that gave only these has relayed nothing (`neon-transport.ts`).
+ */
+export const LIVE_THINKING_EVENT = 'tenjin_live_thinking';
+export const isDisplayEvent = (event: StreamEvent) => event.type === LIVE_THINKING_EVENT;
+
 /** A stream that ended without its last event, or broke the contract. Events may have left. */
 export class StreamCut extends Error {
   constructor(
