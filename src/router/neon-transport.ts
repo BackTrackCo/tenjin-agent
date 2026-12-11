@@ -163,18 +163,21 @@ export type NeonCall = z.infer<typeof callSchema>;
  */
 const TIMEOUT_STATUSES = new Set([502, 504, 522, 524]);
 
-/** Where the text of a Neon call that was not passed on is kept, in the Tenjin data folder. */
+/** Where the text of a Neon call that ended the job is kept, in the Tenjin data folder. */
 export const neonPartialFile = (jobId: string, n: number) =>
   `model-jobs/${jobId}.neon-partial-${n}.txt`;
 
 /**
- * WHAT THE CALLER IS TOLD when a streamed reply ended after the seller's payment window closed:
- * the seller served it and could not take the deposit that was to pay for it. The parent agent
- * reads it as the job's end, with the full path of the file that keeps the reply's text, as this
- * machine names it at run time.
+ * WHAT THE CALLER IS TOLD when a reply ended after the seller's payment window closed: the seller
+ * served it and could not take the deposit that was to pay for it. The parent agent reads it as
+ * the job's end, with the full path of the file that keeps the reply's text, as this machine names
+ * it at run time. `read`: the worker was given the reply as it arrived (it asked for a stream).
+ * A call it did not stream, such as a classifier's request, was never passed on.
  */
-export const neonPaymentNotTaken = (path: string) =>
-  `The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so Tenjin did not pass it on. Its text is kept in \`${path}\`.`;
+export const neonPaymentNotTaken = (path: string, read = false) =>
+  read
+    ? `The seller could not take the payment for this reply, because the reply ended after its payment window closed, so the reply may not have been paid for. The worker read the reply as it arrived, then its turn ended in an error and the job ended. Its text is kept in \`${path}\`.`
+    : `The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so Tenjin did not pass it on. Its text is kept in \`${path}\`.`;
 /**
  * What the caller is told when the seller refused a call's voucher with a 402. The seller still
  * holds the signed voucher, so the call stays counted. The parent agent reads it as the job's end.
@@ -1212,8 +1215,9 @@ export class NeonTransport {
       unreadable = error;
     }
     // THE REPLY OUTLASTED THE SELLER'S PAYMENT WINDOW: the seller served it and could not take
-    // the deposit that was to pay for it. It is not passed on as a paid answer: its text is kept
-    // beside the job, the channel is retired, and the job ends saying so plainly. The call is
+    // the deposit that was to pay for it. A worker that asked for a stream has already read it as
+    // it arrived (`relay`), and its turn now ends in an error: its text is kept beside the job,
+    // the channel is retired, and the job ends saying so plainly. The call is
     // not charged where the chain proves the deposit unused and nothing else could pay it.
     // Otherwise the voucher can still be claimed from money that was already in the channel, so
     // the call stays counted until the spend window rolls: its paid row carries no
@@ -1252,13 +1256,14 @@ export class NeonTransport {
         },
         carry,
       );
+      const read = relay !== undefined;
       await this.note(
         job,
-        `call ${n}: the reply ended after the payment window closed and was not passed on. Its text is in ${file}.`,
+        `call ${n}: the reply ended after the payment window closed and ${read ? 'the worker read it as it arrived' : 'was not passed on'}. Its text is in ${file}.`,
       ).catch(() => undefined);
       // The note names the file inside the data folder, where the record itself is kept, so it
       // stays inside the note limit whatever the path. The parent's text names the full path.
-      throw new ModelCallFailed(neonPaymentNotTaken(path), {
+      throw new ModelCallFailed(neonPaymentNotTaken(path, read), {
         cause: 'failed',
         code: 'payment_not_taken',
       });

@@ -1578,6 +1578,45 @@ it('does not pass on a reply that outlasted the payment window, keeps its text, 
   expect((await paidRows(data)).at(-1)).toMatchObject({ settlement: 'not_charged' });
 });
 
+// Review finding: a streamed reply that outlasted the window reaches the worker as it arrives,
+// but the parent still read "Tenjin did not pass it on" as the job's end.
+it('tells the parent that the worker read a streamed reply that outlasted the payment window', async () => {
+  const { ctx, repo, data } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async (_body, _signal, _room, reader) => {
+      const read = await reader!(
+        streamed(
+          frame({
+            choices: [{ index: 0, delta: { content: 'Release notes.' }, finish_reason: 'stop' }],
+          }),
+          'data: [DONE]\n\n',
+        ),
+      );
+      return batchAnswer({
+        text: read.text,
+        costAtomic: undefined,
+        deposit: 'expired',
+        notCharged: true,
+      });
+    },
+    { transmitted: true, signed: SIGNED },
+  );
+  const events: Record<string, unknown>[] = [];
+  const sent = job(repo);
+  const failed = await neon
+    .messages(sent, MESSAGES, signal(), undefined, undefined, (event) => events.push(event))
+    .catch((error: unknown) => error);
+  // The worker was given the text before the window's end was known.
+  expect(JSON.stringify(events)).toContain('Release notes.');
+  const message = (failed as ModelCallFailed).message;
+  expect((failed as ModelCallFailed).detail).toMatchObject({ code: 'payment_not_taken' });
+  expect(message).toContain('The worker read the reply as it arrived');
+  expect(message).not.toContain('did not pass it on');
+  const path = join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`);
+  expect(message).toContain(`Its text is kept in \`${path}\`.`);
+});
+
 // Review finding: a stream that topped up a channel that still held money, and ended after the
 // window, wrote its paid row with the deposit authorization. Reconcile then marked the row not
 // charged, though the voucher can be claimed from the money that was already in the channel.
