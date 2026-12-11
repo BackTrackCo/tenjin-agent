@@ -374,6 +374,23 @@ describe('tenjin install', () => {
     expect(nextLine(result)).toContain('open a new Claude Code session');
   });
 
+  it('--no-router writes router.enabled false, a later install keeps it, and --refresh refuses the flag', async () => {
+    await runRouterInstall({ noRouter: true }, ctx(), deps());
+    expect((await loadRawConfig(data)).router?.enabled).toBe(false);
+    await runRouterInstall({}, ctx(), deps());
+    expect((await loadRawConfig(data)).router?.enabled).toBe(false);
+    await runRouterInstall({ refresh: true }, ctx(), deps());
+    expect((await loadRawConfig(data)).router?.enabled).toBe(false);
+    await expect(
+      runRouterInstall({ refresh: true, noRouter: true }, ctx(), deps()),
+    ).rejects.toMatchObject({ code: 'USAGE' });
+  });
+
+  it('an install without --no-router leaves router.enabled unwritten', async () => {
+    await runRouterInstall({}, ctx(), deps());
+    expect((await loadRawConfig(data)).router?.enabled).toBeUndefined();
+  });
+
   it('creates no wallet with --no-wallet', async () => {
     const createWallet = vi.fn(async () => ADDRESS);
     const result = await runRouterInstall({ noWallet: true }, ctx(), deps({ createWallet }));

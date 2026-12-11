@@ -88,6 +88,22 @@ describe('a hook in a directory where the router is off', () => {
     expect(opened.filter((path) => path === transcript)).toEqual([]);
   });
 
+  // THE MACHINE FILE SWITCHES THE HOOKS OFF TOO, and a config that cannot be
+  // read never turns hook traffic on.
+  it('asks the router on no hook when the machine file says off', async () => {
+    await writeFile(join(dir, 'config.json'), JSON.stringify({ router: { enabled: false } }));
+    expect(await fireAll()).toBe(0);
+    expect(opened.filter((path) => path === transcript)).toEqual([]);
+  });
+
+  it('asks the router on no hook when the config cannot be read', async () => {
+    await writeFile(join(dir, 'config.json'), '{not json');
+    expect(await fireAll()).toBe(0);
+    await setEnabled(true);
+    await writeFile(join(repo, '.tenjin', 'config.json'), '{not json');
+    expect(await fireAll()).toBe(0);
+  });
+
   // The control: the same events with the router on do open it, so the spy
   // above is watching the reader and not nothing.
   it('opens it on every hook when the router is on', async () => {
