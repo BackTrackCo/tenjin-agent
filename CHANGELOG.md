@@ -1,5 +1,15 @@
 # tenjin-cli
 
+## 0.1.0-alpha.38
+
+### Minor Changes
+
+- 2a9746e: `router.enabled false` now stops only Tenjin's offers and their routing fee. Calls your agent makes still work, under the same spend limits. `tenjin install --no-router` sets it at install.
+
+### Patch Changes
+
+- 3935f9e: When `tenjin pay` stops a call because a registry listing differs from the live terms, the warning now names the gap of the listed entry closest to those terms. Before, a listing with a Base entry at a lower price and a Solana entry gave "advertised network solana:…, live eip155:8453", although the Base entry differed only in its amount. Now it gives "live amount 65000 exceeds the advertised 15000".
+
 ## 0.1.0-alpha.37
 
 ### Patch Changes
