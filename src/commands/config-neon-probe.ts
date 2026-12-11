@@ -58,7 +58,8 @@ export async function runNeonProbe(
   const parsed = JSON.parse(await readFile(file, 'utf8')) as unknown;
   const bodies = (Array.isArray(parsed) ? parsed : [parsed]) as Record<string, unknown>[];
   const current = await modelSettings(ctx.dataDir, process.cwd(), 'neon');
-  if (!current) throw new CliError('USAGE', 'This directory could not be opened.');
+  if (!current)
+    throw new CliError('USAGE', 'The working directory no longer exists or cannot be read.');
   const job = {
     id: randomUUID(),
     sessionId: 'probe',

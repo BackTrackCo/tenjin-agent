@@ -423,7 +423,7 @@ export class ModelHandoff {
     const settings = await this.currentConsent(session.cwd, 'neon');
     if (!settings)
       return refuse(
-        'This directory could not be opened. Nothing was sent and nothing was charged.',
+        'The working directory no longer exists or cannot be read. Nothing was sent and nothing was charged.',
       );
     if (!claudeWorkerPermissionMode(session.claudePermissionMode))
       return refuse(
