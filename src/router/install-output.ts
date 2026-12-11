@@ -46,10 +46,13 @@ function handoff(value: unknown): unknown {
     !runtime.fix
       ? {}
       : { runtime }),
+    // A launcher folder off PATH is a fix: the plugin's bin carries no `eververb`.
     ...(record(launcher) &&
     ['written', 'current'].includes(String(launcher.state)) &&
     !launcher.reason &&
-    !launcher.fix
+    !launcher.fix &&
+    launcher.onPath !== false &&
+    (!record(launcher.eververb) || ['written', 'current'].includes(String(launcher.eververb.state)))
       ? {}
       : { launcher }),
     ...(record(mcpServer) &&

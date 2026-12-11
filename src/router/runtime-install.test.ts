@@ -66,6 +66,7 @@ const launcherOk: LauncherResult = {
   paths: ['/h/.local/bin/tenjin'],
   state: 'written',
   onPath: true,
+  eververb: { paths: ['/h/.local/bin/eververb'], state: 'written' },
 };
 
 /** A `setupRuntime` result, `active` for this build on first activation unless `over` says otherwise. */
@@ -173,7 +174,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
         setup({
           node: process.execPath,
           entry,
-          launcher: { paths: [launcher], state: 'written', onPath },
+          launcher: { ...launcherOk, paths: [launcher], onPath },
         });
       const foreignBin = join(root, 'earlier-bin');
       await mkdir(foreignBin);
@@ -207,7 +208,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
       setup({
         node: process.execPath,
         entry,
-        launcher: { paths: [launcher], state: 'written', onPath: false },
+        launcher: { ...launcherOk, paths: [launcher], onPath: false },
       });
     const context = ctx();
     context.flags.json = false;
@@ -254,7 +255,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
         setup({
           node: process.execPath,
           entry,
-          launcher: { paths: ['/foreign/tenjin'], state, onPath: true },
+          launcher: { ...launcherOk, paths: ['/foreign/tenjin'], state },
         });
       const result = await runRouterInstall({}, ctx(), deps(runtime));
       const command = (result.data as { nextSteps: { options: { command: string }[] }[] })
@@ -271,7 +272,12 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
     const rt = setup({
       node: "C:\\Users\\O'Neil\\node.exe",
       entry: "C:\\Users\\O'Neil\\index.js",
-      launcher: { paths: [], state: 'failed', onPath: false },
+      launcher: {
+        paths: [],
+        state: 'failed',
+        onPath: false,
+        eververb: { paths: [], state: 'failed' },
+      },
     });
     expect(continuationCommand(rt, 'win32')).toBe(
       "& 'C:\\Users\\O''Neil\\node.exe' 'C:\\Users\\O''Neil\\index.js'",
@@ -672,9 +678,52 @@ describe('the launcher lines', () => {
     expect(warnings(result.humanLines!)[0]).toContain('(EACCES)');
   });
 
-  it('says nothing for npm’s own link, even off PATH', async () => {
-    const result = await run({ ...launcherOk, state: 'npm', onPath: false, pathLine: 'x' });
-    expect(warnings(result.humanLines!)).toEqual([]);
+  it('says nothing for npm’s own link, and off PATH names only eververb', async () => {
+    const onPath = await run({ ...launcherOk, state: 'npm' });
+    expect(warnings(onPath.humanLines!)).toEqual([]);
+    const off = await run({
+      ...launcherOk,
+      state: 'npm',
+      onPath: false,
+      pathLine: 'fish_add_path ~/.local/bin',
+    });
+    const said = warnings(off.humanLines!);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('will not find `eververb`');
+    expect(said[0]).toContain('fish_add_path ~/.local/bin');
+  });
+
+  it('names an eververb that is not Tenjin’s, beside a tenjin launcher that is fine', async () => {
+    const result = await run({
+      ...launcherOk,
+      eververb: {
+        paths: ['/h/.local/bin/eververb'],
+        state: 'foreign',
+        reason: "/h/.local/bin/eververb is not Tenjin's",
+      },
+    });
+    const said = warnings(result.humanLines!);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/^! \/h\/\.local\/bin\/eververb is not Tenjin's/);
+  });
+
+  it('names an eververb write that failed, once for a folder neither could be written to', async () => {
+    const eververbFailed: LauncherResult['eververb'] = {
+      paths: ['/h/.local/bin/eververb'],
+      state: 'failed',
+      reason: 'EACCES',
+    };
+    const alone = await run({ ...launcherOk, eververb: eververbFailed });
+    expect(warnings(alone.humanLines!)).toHaveLength(1);
+    expect(warnings(alone.humanLines!)[0]).toContain('`eververb` launcher could not be written');
+    const both = await run({
+      ...launcherOk,
+      state: 'failed',
+      reason: 'EACCES',
+      eververb: eververbFailed,
+    });
+    expect(warnings(both.humanLines!)).toHaveLength(1);
+    expect(warnings(both.humanLines!)[0]).toContain('`tenjin` launcher could not be written');
   });
 
   it('a refresh hands the launcher line to update’s parent as a notice', async () => {
@@ -740,6 +789,7 @@ describe('an install run over two hosts', () => {
       );
       expect(await fake.calls()).toContain('plugin install tenjin@tenjin --scope user --json');
       const launcher = join(home, '.local', 'bin', 'tenjin');
+      const eververb = join(home, '.local', 'bin', 'eververb');
       const mcp = join(runtimeRoot, 'claude', 'tenjin', '.mcp.json');
       const paths = [
         join(runtimeRoot, 'state.json'),
@@ -748,6 +798,7 @@ describe('an install run over two hosts', () => {
         join(runtimeRoot, 'claude', 'tenjin', 'hooks', 'hooks.json'),
         mcp,
         launcher,
+        eververb,
       ];
       const before = await Promise.all(paths.map((path) => readFile(path, 'utf8')));
       const steps: string[] = [];
@@ -772,9 +823,14 @@ describe('an install run over two hosts', () => {
       expect(setUp).toHaveBeenCalledTimes(1);
       expect(await Promise.all(paths.map((path) => readFile(path, 'utf8')))).toEqual(before);
       expect(readRuntimeState(runtimeRoot)?.current).toEqual({ cli: pkg.version, node: NODE_V });
-      expect(
-        execFileSync(launcher, ['--version'], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } }),
-      ).toBe(`${pkg.version}\n`);
+      for (const command of [launcher, eververb]) {
+        expect(
+          execFileSync(command, ['--version'], {
+            encoding: 'utf8',
+            env: { PATH: '/usr/bin:/bin' },
+          }),
+        ).toBe(`${pkg.version}\n`);
+      }
       const server = JSON.parse(await readFile(mcp, 'utf8')).mcpServers.router as {
         command: string;
         args: string[];

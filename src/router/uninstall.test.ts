@@ -611,7 +611,7 @@ describe('removeRuntimeAndLaunchers', () => {
     expect(out).toEqual({ data: { runtime: null, launcher: null }, humanLines: [] });
   });
 
-  it('removes the marked launcher and the runtime, then says to remove npm’s copy after', async () => {
+  it('removes the marked launchers and the runtime, then says to remove npm’s copy after', async () => {
     const dataDir = join(home, '.tenjin');
     const runtime = join(dataDir, 'runtime');
     await mkdir(join(runtime, 'versions', '0.1.0'), { recursive: true });
@@ -619,14 +619,34 @@ describe('removeRuntimeAndLaunchers', () => {
     const bin = join(home, '.local', 'bin');
     await mkdir(bin, { recursive: true });
     await writeFile(join(bin, 'tenjin'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
+    await writeFile(join(bin, 'eververb'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
     const out = await removeRuntimeAndLaunchers(dataDir, home, { platform: 'darwin' });
     expect(out.humanLines).toEqual([
       'removed the launcher ~/.local/bin/tenjin',
+      'removed the launcher ~/.local/bin/eververb',
       "removed Tenjin's runtime ~/.tenjin/runtime",
       'To remove the CLI too, run `npm uninstall -g tenjin-cli` now: always after `tenjin uninstall`, never before.',
     ]);
     expect(await stat(runtime).catch(() => null)).toBeNull();
+    expect(await stat(join(bin, 'eververb')).catch(() => null)).toBeNull();
     expect(await readFile(join(dataDir, 'wallet.json'), 'utf8')).toBe('{"keep":true}');
+  });
+
+  it('leaves an eververb it did not write, and names it', async () => {
+    const dataDir = join(home, '.tenjin');
+    await mkdir(join(dataDir, 'runtime'), { recursive: true });
+    const bin = join(home, '.local', 'bin');
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, 'tenjin'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
+    await writeFile(join(bin, 'eververb'), '#!/bin/sh\necho other\n');
+    const out = await removeRuntimeAndLaunchers(dataDir, home, { platform: 'darwin' });
+    expect(out.data).toMatchObject({
+      launcher: { removed: [join(bin, 'tenjin')], left: [join(bin, 'eververb')] },
+    });
+    expect(out.humanLines).toContain(
+      'left ~/.local/bin/eververb: it is not a launcher Tenjin wrote',
+    );
+    expect(await readFile(join(bin, 'eververb'), 'utf8')).toBe('#!/bin/sh\necho other\n');
   });
 
   it('names what a running node.exe holds, to delete once this exits', async () => {

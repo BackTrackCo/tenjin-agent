@@ -90,7 +90,7 @@ const full = () => ({
     cli: 'test',
     nodeVersion: '24.22.1',
   },
-  launcher: { state: 'written', onPath: false, pathLine: 'edit your shell profile' },
+  launcher: { state: 'written', onPath: true, eververb: { state: 'written' } },
   disclosure: ['Relevant task context is sent to Tenjin for routing.'],
   fundingWarning: 'Could not check funds; this does not mean another payment is needed.',
 });
@@ -317,6 +317,23 @@ describe('the default agent install handoff', () => {
       signing: data.wallet.signing,
     });
     expect(projected.mcpServer).toEqual(data.mcpServer);
+  });
+
+  it('keeps the PATH fix when the launcher folder is off PATH', async () => {
+    vi.stubEnv('CLAUDECODE', '1');
+    const launcher = { ...full().launcher, onPath: false, pathLine: 'edit your shell profile' };
+    stubs.install.mockResolvedValueOnce({ data: { ...full(), launcher } });
+    expect(JSON.parse((await run(['install'])).stdout).data.launcher).toEqual(launcher);
+  });
+
+  it('keeps the launchers when the eververb one was not written', async () => {
+    vi.stubEnv('CLAUDECODE', '1');
+    const launcher = {
+      ...full().launcher,
+      eververb: { state: 'foreign', reason: "/home/dev/.local/bin/eververb is not Tenjin's" },
+    };
+    stubs.install.mockResolvedValueOnce({ data: { ...full(), launcher } });
+    expect(JSON.parse((await run(['install'])).stdout).data.launcher).toEqual(launcher);
   });
 
   it('never projects thrown failure details', async () => {

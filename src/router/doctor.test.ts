@@ -844,8 +844,9 @@ describe('the runtime rows', () => {
   const node = () => join(runtime, 'node', NODE, 'bin', 'node');
   const entry = () => join(runtime, 'versions', CLI, 'dist', 'index.js');
   const launcher = () => join(home, '.local', 'bin', 'tenjin');
+  const eververb = () => join(home, '.local', 'bin', 'eververb');
 
-  /** A runtime on disk: its state, Node, entry and launcher. */
+  /** A runtime on disk: its state, Node, entry and launchers. */
   async function setUp(): Promise<void> {
     await mkdir(runtime, { recursive: true });
     await writeFile(
@@ -857,7 +858,7 @@ describe('the runtime rows', () => {
         pending: null,
       }),
     );
-    for (const file of [node(), entry(), launcher()]) {
+    for (const file of [node(), entry(), launcher(), eververb()]) {
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, '');
     }
@@ -1032,6 +1033,16 @@ describe('the runtime rows', () => {
     });
     expect(missing.by['runtime']?.detail).toContain('~/.local/bin/tenjin is missing');
     await writeFile(launcher(), '');
+    await rm(eververb());
+    const second = await run();
+    expect(second.by['runtime']).toMatchObject({
+      status: 'warn',
+      fix: 'Run `tenjin install` to write it.',
+    });
+    expect(second.by['runtime']?.detail).toContain('~/.local/bin/eververb is missing');
+    // Another program's eververb is left by install, so it is no finding here.
+    await writeFile(eververb(), '#!/bin/sh\necho other\n');
+    expect((await run()).by['runtime']).toMatchObject({ status: 'ok' });
     const offPath = {
       env: { ...fake.env, SHELL: '/bin/zsh', CLAUDE_CONFIG_DIR: join(root, 'cfg') },
     };
@@ -1040,13 +1051,23 @@ describe('the runtime rows', () => {
       status: 'warn',
       fix: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`,
     });
-    // npm's copy still answers in a terminal and hands off, so off PATH is no finding.
+    expect(off.by['runtime']?.detail).toContain('does not find `tenjin` there');
+    // npm's copy still answers `tenjin` in a terminal and hands off, but no npm
+    // copy carries `eververb`, so off PATH still costs that one.
     const npmCopy = join(root, 'npm', 'bin', 'tenjin');
     const viaNpm = await run({
       ...offPath,
       pathTenjin: async () => ({ path: npmCopy, marked: false, version: CLI, handsOff: true }),
     });
-    expect(viaNpm.by['runtime']).toMatchObject({ status: 'ok' });
+    expect(viaNpm.by['runtime']).toMatchObject({
+      status: 'warn',
+      fix: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`,
+    });
+    expect(viaNpm.by['runtime']?.detail).toContain('does not find `eververb` there');
+    const onPath = await run({
+      pathTenjin: async () => ({ path: npmCopy, marked: false, version: CLI, handsOff: true }),
+    });
+    expect(onPath.by['runtime']).toMatchObject({ status: 'ok' });
   });
 
   it('shows no runtime row under a non-default data dir', async () => {

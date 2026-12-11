@@ -714,7 +714,7 @@ export interface RefreshOutcome {
  * child is the freshly installed entry (`launch`: npm's, on this Node, or the
  * runtime's new version, on the Node it pins), and what it runs is
  * `install --refresh` — a mode that converges existing surfaces and creates
- * none but the runtime and its launcher, which is the only kind of write an
+ * none but the runtime and its launchers, which is the only kind of write an
  * unattended upgrade may make. It refreshes the invoking profile only: nothing
  * installed is baked per profile.
  *
