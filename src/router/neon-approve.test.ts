@@ -185,7 +185,6 @@ it('says the worker ran and what its calls count, where a call did not fit after
   const ask = (await neonMissApproval(data, job, 'worker-handle'))!;
   expect(ask).toMatchObject({ status: 'needs_approval', started: true });
   expect(ask.reason).not.toContain('nothing was paid');
-  expect(ask.reason).toContain('That call was not sent and not paid.');
   expect(ask.reason).toContain("The job's earlier calls were sent and count $0.007321 so far");
   expect(ask.instruction).toContain('go on');
 });

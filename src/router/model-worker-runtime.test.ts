@@ -12,6 +12,7 @@ import { osCredentialStorePaths } from './model-worker-privacy';
 import type { ModelJob } from './model-job';
 import type { ModelTransport } from './model-transport';
 import { ModelWorkerActivity, type ModelWorkerLiveUpdate } from './model-worker-activity';
+import { LIVE_UPDATE_MS } from './model-worker-live';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -4487,7 +4488,9 @@ it('sends no request after a Neon failure that ended the job', async () => {
 // end of its text masked as a finished row is.
 for (const provider of ['neon', 'deepseek'] as const)
   it(`shows a ${provider} reply on the worker's live row as it streams, masked, from the events the child is given`, async () => {
-    const pause = () => new Promise((resolve) => setTimeout(resolve, 550));
+    // The live row's clock: each pause is past its update window.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const pause = () => vi.advanceTimersByTimeAsync(LIVE_UPDATE_MS);
     const text = `The notes use ${GITHUB_TOKEN} to push. ` + 'Then the steps follow. '.repeat(20);
     const { res, done } = bridgeResponse();
     const live = vi.fn();
@@ -4524,12 +4527,14 @@ for (const provider of ['neon', 'deepseek'] as const)
     });
     const dataDir = await mkdtemp(join(tmpdir(), 'live-row-'));
     try {
-      await runModelWorker(provider === 'neon' ? neonJob : job, {
+      const run = runModelWorker(provider === 'neon' ? neonJob : job, {
         ...options(),
         dataDir,
         transport: { messages } as unknown as ModelTransport,
         activity: { observe: vi.fn(), running: vi.fn(), live },
       });
+      await settle(run);
+      await run;
     } finally {
       await rm(dataDir, { recursive: true, force: true });
     }
@@ -4559,7 +4564,9 @@ for (const provider of ['neon', 'deepseek'] as const)
 // had no activity to change, every update threw inside the live row's guard, and the row stayed
 // as it was until the block ended.
 it('shows a streamed reply on the activity a worker run is handed, before the block ends', async () => {
-  const pause = () => new Promise((resolve) => setTimeout(resolve, 550));
+  // The live row's clock: each pause is past its update window.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const pause = () => vi.advanceTimersByTimeAsync(LIVE_UPDATE_MS);
   const text = `The notes use ${GITHUB_TOKEN} to push. ` + 'Then the steps follow. '.repeat(20);
   const { res, done } = bridgeResponse();
   const dataDir = await mkdtemp(join(tmpdir(), 'live-activity-'));
@@ -4597,13 +4604,15 @@ it('shows a streamed reply on the activity a worker run is handed, before the bl
   });
   const warn = vi.fn();
   try {
-    await runModelWorker(neonJob, {
+    const run = runModelWorker(neonJob, {
       ...options(),
       dataDir,
       warn,
       transport: { messages } as unknown as ModelTransport,
       activity,
     });
+    await settle(run);
+    await run;
   } finally {
     await rm(dataDir, { recursive: true, force: true });
   }
