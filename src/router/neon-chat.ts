@@ -26,8 +26,8 @@ export const NEON_MODEL_MAX_TOKENS = 65_536;
  * could not take its deposit. So such a turn asks for what ends inside the window at 70 tokens a
  * second, below that measure, with 30 s of margin:
  * (330 - 30) x 70 = 21,000. A token count only stands in for time: a turn that still runs past
- * the window ends its turn in an error, and the job with it (see `neonPaymentNotTaken`). The window is a constant
- * here because the output is sized before the seller's 402 names it.
+ * the window ends in an error, and the job ends with it (see `neonPaymentNotTaken`). The window
+ * is a constant here because the output is sized before the seller's 402 names it.
  */
 export const NEON_WINDOW_MAX_TOKENS = 21_000;
 /**
