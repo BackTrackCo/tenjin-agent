@@ -154,8 +154,9 @@ it('pins the native settings flag layer and clears inherited provider credential
     CLAUDE_CODE_AUTO_COMPACT_WINDOW: '838860',
     // In the flag layer, above a wait the person's settings env may set.
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0',
-    // Failure caught in review 2026-12-11: a Neon turn that gave the worker text, then only a ping
-    // each 15 s, was ended by Claude Code 2.1.331 at about 750 s and sent again without a stream.
+    // Failure caught in review 2026-12-11: a Neon turn gives the worker only pings until its reply
+    // ends. Claude Code 2.1.331 ended such a reply at about 750 s and sent it again without a
+    // stream.
     CLAUDE_STREAM_IDLE_TIMEOUT_MS: String(CLAUDE_WORKER_STREAM_IDLE_MS),
     CLAUDE_CODE_USE_BEDROCK: '',
     CLAUDE_CODE_OAUTH_TOKEN: '',

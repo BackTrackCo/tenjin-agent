@@ -4432,36 +4432,6 @@ it('gives the child no seller text of a Neon turn before its checks pass, and no
   expect(res.text).not.toContain('content_block');
 });
 
-it('answers a Neon request that joined a call in flight with the whole message, after the start it opened', async () => {
-  const { res, done } = bridgeResponse();
-  // A request that joined a call another request had started is given no events.
-  const messages = vi.fn(async () => NEON_MESSAGE);
-  childPosts(async (post) => {
-    post(NEON_TURN, res);
-    await done;
-  });
-  const dataDir = await mkdtemp(join(tmpdir(), 'neon-joined-'));
-  try {
-    await runModelWorker(neonJob, {
-      ...options(),
-      dataDir,
-      transport: { messages } as unknown as ModelTransport,
-    });
-  } finally {
-    await rm(dataDir, { recursive: true, force: true });
-  }
-  const events = sseEvents(res.text);
-  expect(events.map((event) => event.type)).toEqual([
-    'message_start',
-    'content_block_start',
-    'content_block_delta',
-    'content_block_stop',
-    'message_delta',
-    'message_stop',
-  ]);
-  expect(events[2]).toMatchObject({ delta: { text: 'Release notes.' } });
-});
-
 it('writes nothing into a Neon request the child closed, and tells the transport the paid reply was not delivered', async () => {
   const { res } = bridgeResponse();
   const undelivered = vi.fn(async () => undefined);

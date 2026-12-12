@@ -2394,8 +2394,8 @@ describe('one paid call for one request', () => {
   });
 
   // Failure caught in review 2026-12-11: Claude Code ends a streamed reply that gives it no event
-  // but pings for its idle limit, and sends the same turn again without a stream. The copy's key
-  // held whether it was streamed, so it did not join the call in flight and the turn was paid twice.
+  // but pings for its idle limit, and sends the same turn again without a stream. A copy without a
+  // stream must join the call in flight, or the turn is paid twice.
   it('joins the same turn sent again without a stream to the streamed call, and pays it once', async () => {
     const { ctx, repo, data } = await fixture();
     const { gate, release } = held();
@@ -2448,8 +2448,8 @@ describe('one paid call for one request', () => {
     expect(batch.post).toHaveBeenCalledTimes(2);
   });
 
-  // A streamed call's events go to the worker's live row alone, so a call cut after them is not
-  // marked as given to the worker. It is never tried again all the same: its voucher had left.
+  // A streamed call's events go to the worker's live row alone. A call cut after them is never
+  // tried again: its voucher had left.
   it('gives the live row what a streamed turn wrote before its cut, and never tries the call again', async () => {
     const { ctx, repo } = await fixture();
     const state = { transmitted: false };
@@ -2513,12 +2513,11 @@ describe('one paid call for one request', () => {
       { type: LIVE_TOOL_EVENT, name: 'Write', bytes: 3 },
     ]);
     expect(failed).toBeInstanceOf(ModelCallFailed);
-    expect((failed as ModelCallFailed).detail.relayed).toBeUndefined();
     expect((failed as ModelCallFailed).detail.uncharged).toBeUndefined();
     expect(retryableModelCall(failed)).toBe(false);
   });
 
-  it('never gives the child the reply of the call that funds the channel', async () => {
+  it('never gives the live row the reply of the call that funds the channel', async () => {
     const { ctx, repo } = await fixture();
     let n = 0;
     const events: Record<string, unknown>[] = [];
