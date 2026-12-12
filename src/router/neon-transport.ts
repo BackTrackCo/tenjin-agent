@@ -693,8 +693,12 @@ export class NeonTransport {
    * it only for a request that asked for a stream, and none for the classifier's requests.
    *
    * ONE PAID CALL FOR ONE REQUEST. A request the same as one in flight for the job (Claude Code
-   * sends the same body again when its own wait for the reply's first byte runs out) joins that
-   * call and is answered with its message, never sent and paid a second time. Only the request
+   * sends the same body again when its own wait for the reply's first byte runs out, and again,
+   * with a stream or without one, when a streamed reply gives it nothing but pings for too long,
+   * see `CLAUDE_WORKER_STREAM_IDLE_MS`) joins that call and is answered with its message, never
+   * sent and paid a second time. Whether the child asked for a stream does not keep two requests
+   * apart: the seller's call is streamed either way, and a request without a stream is answered
+   * with the whole message. Only which model answers does (`isSideRequest`). Only the request
    * that started the call is given its events. A call that fails after events left is marked
    * `relayed`, so it is never tried again.
    */
@@ -709,7 +713,8 @@ export class NeonTransport {
     signal.throwIfAborted();
     this.touched.add(job.id);
     const streamed = stream !== undefined;
-    const key = canonicalHash({ job: job.id, streamed, messages });
+    const side = isSideRequest(messages, streamed);
+    const key = canonicalHash({ job: job.id, side, messages });
     let flight = this.flights.get(key);
     if (flight) flight.waiters++;
     else {

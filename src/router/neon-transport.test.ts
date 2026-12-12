@@ -2393,6 +2393,60 @@ describe('one paid call for one request', () => {
     expect(batch.post).toHaveBeenCalledTimes(2);
   });
 
+  // Failure caught in review 2026-12-11: Claude Code ends a streamed reply that gives it no event
+  // but pings for its idle limit, and sends the same turn again without a stream. The copy's key
+  // held whether it was streamed, so it did not join the call in flight and the turn was paid twice.
+  it('joins the same turn sent again without a stream to the streamed call, and pays it once', async () => {
+    const { ctx, repo, data } = await fixture();
+    const { gate, release } = held();
+    const events: Record<string, unknown>[] = [];
+    const turn = { ...MESSAGES, tools: [{ name: 'Read', input_schema: { type: 'object' } }] };
+    const { transport: neon, batch } = withBatch(ctx, async (_body, _signal, _room, reader) => {
+      await gate;
+      await reader!(
+        streamed(
+          frame({ choices: [{ index: 0, delta: { content: 'Release notes.' } }] }),
+          frame({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }),
+          frame({ choices: [], usage: { prompt_tokens: 40, completion_tokens: 12 } }),
+          'data: [DONE]\n\n',
+        ),
+      );
+      return batchAnswer();
+    });
+    const sent = job(repo);
+    const first = neon.messages(sent, turn, signal(), undefined, undefined, (event) =>
+      events.push(event),
+    );
+    await vi.waitFor(() => expect(batch.post).toHaveBeenCalledOnce());
+    const again = neon.messages(sent, structuredClone(turn), signal());
+    release();
+    const [a, b] = await Promise.all([first, again]);
+    expect(batch.post).toHaveBeenCalledOnce();
+    expect((await readNeonRecord(data, sent.id))!.calls).toHaveLength(1);
+    // The copy is answered with the whole message; the events went to the first request alone.
+    expect(b).toEqual(a);
+    expect(b).toMatchObject({ content: [{ type: 'text', text: 'Release notes.' }] });
+    expect(events.length).toBeGreaterThan(0);
+  });
+
+  it('keeps a request that goes to another model apart from a streamed call of the same body', async () => {
+    const { ctx, repo } = await fixture();
+    const { gate, release } = held();
+    const { transport: neon, batch } = withBatch(ctx, async () => {
+      await gate;
+      return batchAnswer();
+    });
+    const sent = job(repo);
+    // With no tools, the streamed request is the worker's turn and the unstreamed one a side
+    // request (`isSideRequest`): each is its own call.
+    const first = neon.messages(sent, MESSAGES, signal(), undefined, undefined, () => undefined);
+    await vi.waitFor(() => expect(batch.post).toHaveBeenCalledOnce());
+    const side = neon.messages(sent, structuredClone(MESSAGES), signal());
+    release();
+    await Promise.all([first, side]);
+    expect(batch.post).toHaveBeenCalledTimes(2);
+  });
+
   it('gives the child the text of a streamed turn as it arrives, and never tries a call cut after it again', async () => {
     const { ctx, repo } = await fixture();
     const state = { transmitted: false };
