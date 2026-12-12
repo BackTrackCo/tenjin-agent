@@ -280,8 +280,8 @@ export async function readChatStream(
   }
   if (!done && into.finishReason === undefined) throw new NeonStreamCut('lost', partialOf(into));
   const message = { ...into.message };
-  const calls = [...into.toolCalls].sort(([a], [b]) => a - b).map(([, call]) => call);
-  if (calls.length > 0) message.tool_calls = calls;
+  if (into.toolCalls.size > 0)
+    message.tool_calls = [...into.toolCalls].sort(([a], [b]) => a - b).map(([, call]) => call);
   return {
     ...into.head,
     object: 'chat.completion',

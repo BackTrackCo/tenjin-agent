@@ -1209,8 +1209,8 @@ export class NeonTransport {
       unreadable = error;
     }
     // THE REPLY OUTLASTED THE SELLER'S PAYMENT WINDOW: the seller served it and could not take
-    // the deposit that was to pay for it. It is not passed on: its text is kept beside the job,
-    // the channel is retired, and the job ends saying so plainly. The call is
+    // the deposit that was to pay for it. It is not passed on as a paid answer: its text is kept
+    // beside the job, the channel is retired, and the job ends saying so plainly. The call is
     // not charged where the chain proves the deposit unused and nothing else could pay it.
     // Otherwise the voucher can still be claimed from money that was already in the channel, so
     // the call stays counted until the spend window rolls: its paid row carries no

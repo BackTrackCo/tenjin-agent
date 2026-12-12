@@ -8,7 +8,7 @@ import {
   workerMessages,
   workerSearchMessages,
 } from './model-messages';
-import { isDisplayEvent, RelayedCut, sseError, sseFrame, type StreamEvent } from './model-stream';
+import { RelayedCut, sseError, sseFrame, type StreamEvent } from './model-stream';
 import { LiveReply } from './model-worker-live';
 import type { ModelWorkerLiveUpdate } from './model-worker-activity';
 import { WorkerDiagnosticsRecord, type ModelCallTiming } from './model-worker-diagnostics';
@@ -771,14 +771,14 @@ async function runQualifiedWorker(
         }
         // A DeepSeek reply's events go to the child as they arrive, when it asked for a stream.
         // A child that has gone away is no longer written to; the call runs on to its
-        // receipt. A display event goes to the live row alone. A NEON REPLY'S EVENTS GO TO THE
-        // LIVE ROW ALONE: the child gets that reply whole, from the message the call returns once
-        // its payment checks have passed, so no text of the seller's reaches it before then.
+        // receipt. A NEON REPLY'S EVENTS, its display events among them, GO TO THE LIVE ROW
+        // ALONE: the child gets that reply whole, from the message the call returns once its
+        // payment checks have passed, so no text of the seller's reaches it before then.
         const toChild = provider !== 'neon';
         const relayEvent =
           raw.stream === true
             ? (event: StreamEvent) => {
-                if (toChild && !isDisplayEvent(event) && !res.destroyed && !res.writableEnded) {
+                if (toChild && !res.destroyed && !res.writableEnded) {
                   if (!res.headersSent)
                     res.writeHead(200, {
                       'content-type': 'text/event-stream',
