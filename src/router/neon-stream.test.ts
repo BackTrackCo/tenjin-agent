@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { messageOf } from './neon-chat';
-import { isDisplayEvent, LIVE_THINKING_EVENT, LIVE_TOOL_EVENT } from './model-stream';
+import { LIVE_THINKING_EVENT, LIVE_TOOL_EVENT } from './model-stream';
 import { NeonStreamCut, readChatStream } from './neon-stream';
 
 /** A body that yields each piece as one chunk of bytes, then ends. */
@@ -176,12 +176,10 @@ function paced(pieces: string[], relayed: () => number, asked: number[]) {
   });
 }
 
-// Failure caught 2026-12-09: a Neon reply reached the worker's child only once the whole call had
-// ended, so Claude Code's own wait for the first byte ran out at 360 s and it sent the same turn
-// again, a second paid call. The child now reads the text as it arrives, and the tool calls once
-// the reply has ended, with the ids the whole reply gives them, so their thought signatures stay
-// keyed by the ids the child sends back.
-it('relays the text as it arrives and each tool call whole at the end, with the ids of the reply', async () => {
+// Failure caught 2026-12-09: the worker's live row showed nothing of a long Neon reply until the
+// whole call had ended. Each piece now gives the row its event before the next piece is read. The
+// row is all that gets them: the worker gets the reply whole, from the message it makes.
+it('gives the live row each piece as it arrives, and nothing more when the reply ends', async () => {
   const events: Record<string, unknown>[] = [];
   const asked: number[] = [];
   const reply = await readChatStream(
@@ -196,7 +194,6 @@ it('relays the text as it arrives and each tool call whole at the end, with the 
               index: 0,
               type: 'function',
               function: { name: 'Read', arguments: '{"file' },
-              extra_content: { google: { thought_signature: 'sig' } },
             },
           ],
         }),
@@ -210,8 +207,8 @@ it('relays the text as it arrives and each tool call whole at the end, with the 
     ),
     { relay: (event) => events.push(event) },
   );
-  // The thought gave its size alone, as a display event the bridge never gives the child; each
-  // piece of text gave its event before the next piece was read.
+  // The thought gave its size alone; each piece of text gave its event before the next piece was
+  // read.
   expect(asked.slice(0, 4)).toEqual([0, 1, 3, 4]);
   expect(events[0]).toEqual({ type: LIVE_THINKING_EVENT, bytes: 'Plan first.'.length });
   expect(JSON.stringify(events)).not.toContain('Plan first');
@@ -220,41 +217,24 @@ it('relays the text as it arrives and each tool call whole at the end, with the 
     { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Reading ' } },
     { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'it.' } },
   ]);
-  const carry = {};
-  const message = messageOf(reply, carry, 'nanogpt');
-  const use = (message.content as { type: string; id?: string }[]).find(
-    (block) => block.type === 'tool_use',
-  )!;
-  expect(use.id).toMatch(/^call_/);
-  // The tool call's pieces gave its name and their sizes as display events as they arrived; the
-  // child got the call whole once the reply ended.
-  expect(events.slice(4, 6)).toEqual([
+  // The tool call's pieces gave its name and their sizes, and the end of the reply gave nothing.
+  expect(events.slice(4)).toEqual([
     { type: LIVE_TOOL_EVENT, name: 'Read', bytes: '{"file'.length },
     { type: LIVE_TOOL_EVENT, bytes: '_path":"a.md"}'.length },
   ]);
-  expect(events.slice(6)).toEqual([
-    { type: 'content_block_stop', index: 0 },
-    {
-      type: 'content_block_start',
-      index: 1,
-      content_block: { type: 'tool_use', id: use.id, name: 'Read', input: {} },
-    },
-    {
-      type: 'content_block_delta',
-      index: 1,
-      delta: { type: 'input_json_delta', partial_json: '{"file_path":"a.md"}' },
-    },
-    { type: 'content_block_stop', index: 1 },
-  ]);
-  // The child holds the message the whole reply gives, and the signature is kept by its id.
+  const message = messageOf(reply, {}, 'nanogpt');
   expect(message.content).toEqual([
     { type: 'text', text: 'Reading it.' },
-    { type: 'tool_use', id: use.id, name: 'Read', input: { file_path: 'a.md' } },
+    {
+      type: 'tool_use',
+      id: expect.stringMatching(/^call_/),
+      name: 'Read',
+      input: { file_path: 'a.md' },
+    },
   ]);
-  expect(carry).toEqual({ [use.id!]: { extra_content: { google: { thought_signature: 'sig' } } } });
 });
 
-it('leaves a cut reply relayed up to its text, with no tool call, and a bad tool call unrelayed', async () => {
+it('gives the live row a cut reply up to its cut, and reads on when the row throws', async () => {
   const events: Record<string, unknown>[] = [];
   const cut = await readChatStream(
     body(
@@ -265,29 +245,18 @@ it('leaves a cut reply relayed up to its text, with no tool call, and a bad tool
     { relay: (event) => events.push(event) },
   ).catch((error: unknown) => error);
   expect(cut).toMatchObject({ end: 'error', partial: 'Half' });
-  const child = (all: Record<string, unknown>[]) =>
-    all.filter((event) => !isDisplayEvent(event as never));
-  expect(child(events).map((event) => event.type)).toEqual([
+  expect(events.map((event) => event.type)).toEqual([
     'content_block_start',
     'content_block_delta',
+    LIVE_TOOL_EVENT,
   ]);
-  // A tool call whose arguments are not an object makes the reply invalid: no tool is given.
-  const bad: Record<string, unknown>[] = [];
-  await readChatStream(
-    body(
-      chunk({
-        tool_calls: [{ index: 0, id: 'call_1', function: { name: 'Read', arguments: '[1]' } }],
-      }),
-      finish('tool_calls'),
-    ),
-    {
-      relay: (event) => {
-        bad.push(event);
-        throw new Error('a closed socket');
-      },
+  // The row is display only: an error it throws never ends the read.
+  const reply = await readChatStream(body(chunk({ content: 'Whole' }), finish('stop')), {
+    relay: () => {
+      throw new Error('a display error');
     },
-  );
-  expect(child(bad)).toEqual([]);
+  });
+  expect(messageOf(reply, {}, 'nanogpt').content).toEqual([{ type: 'text', text: 'Whole' }]);
 });
 
 // Failure caught in review 2026-12-11: while Neon wrote a tool call, its live row still showed the

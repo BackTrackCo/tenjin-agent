@@ -753,11 +753,11 @@ async function runQualifiedWorker(
           else
             res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(message));
         };
-        // THE WORKER'S LIVE ROW, from the same events the child is given, either provider's: what
-        // the model does and the end of the text it writes, before Claude Code hands on the
-        // block it is in, which it does only once that block ends. Masked as a finished row is,
-        // and throttled (`LiveReply`). Each event is shown after the child has it, and a display
-        // error never reaches the child, the call or its payment. The activity is the session's
+        // THE WORKER'S LIVE ROW, from the provider's events as they arrive: what the model does
+        // and the end of the text it writes, before Claude Code hands on the block it is in,
+        // which it does only once that block ends (and a Neon reply reaches the child only once it
+        // has ended). Masked as a finished row is, and throttled (`LiveReply`). A display error
+        // never reaches the child, the call or its payment. The activity is the session's
         // `ModelWorkerActivity`, so its `live` is called on it, never as a copy of the method.
         const activity = options.activity;
         if (raw.stream === true && activity?.live) {
@@ -769,13 +769,16 @@ async function runQualifiedWorker(
           });
           liveReply = owner;
         }
-        // The provider's events go to the child as they arrive, when it asked for a stream.
+        // A DeepSeek reply's events go to the child as they arrive, when it asked for a stream.
         // A child that has gone away is no longer written to; the call runs on to its
-        // receipt. A display event goes to the live row alone.
+        // receipt. A display event goes to the live row alone. A NEON REPLY'S EVENTS GO TO THE
+        // LIVE ROW ALONE: the child gets that reply whole, from the message the call returns once
+        // its payment checks have passed, so no text of the seller's reaches it before then.
+        const toChild = provider !== 'neon';
         const relayEvent =
           raw.stream === true
             ? (event: StreamEvent) => {
-                if (!isDisplayEvent(event) && !res.destroyed && !res.writableEnded) {
+                if (toChild && !isDisplayEvent(event) && !res.destroyed && !res.writableEnded) {
                   if (!res.headersSent)
                     res.writeHead(200, {
                       'content-type': 'text/event-stream',
@@ -874,12 +877,14 @@ async function runQualifiedWorker(
         // before anything is sent to the seller, so Claude Code's wait for a reply's first byte
         // (360 s, then it sends the same request again) is met before the call that funds the
         // channel, the seller's quote, the deposit read or a long thought could reach it. The
-        // seller's text then follows as it arrives (`readChatStream`), and the stop reason and
-        // the usage close the reply from the message the call returns. The start's input count is
-        // the request's size at 4 bytes a token, what the worker's progress row shows during the
-        // turn; the usage at the end carries the seller's own count, which the child keeps.
-        // A `ping` goes out every 15 s while the reply is open, as the Messages API's own
-        // keep-alive, for any wait the seller fills with no text.
+        // reply's blocks, its stop reason and its usage then come from the message the call
+        // returns, once the reply has ended and its payment checks have passed: the seller's
+        // text never reaches the child before then (the live row shows it as it arrives). The
+        // start's input count is the request's size at 4 bytes a token, what the worker's
+        // progress row shows during the turn; the usage at the end carries the seller's own
+        // count, which the child keeps. A `ping` goes out every 15 s while the reply is open, as
+        // the Messages API's own keep-alive, so the child waits the whole turn: its idle limit is
+        // `CLAUDE_WORKER_STREAM_IDLE_MS`.
         if (provider === 'neon' && raw.stream === true) {
           live.opened = true;
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
@@ -957,14 +962,9 @@ async function runQualifiedWorker(
           // (unless another request of the child got it whole).
           void options.transport.undelivered?.(job, message).catch(() => undefined);
         } else if (live.opened) {
-          // The reply the bridge opened ends from the message the call returned: its blocks where
-          // none were relayed (this request joined a call another request had started), then its
-          // stop reason and its usage.
-          const events = completedMessageEvents(message).filter(
-            (event, index) =>
-              index > 0 &&
-              (!live.started || event.type === 'message_delta' || event.type === 'message_stop'),
-          );
+          // The reply the bridge opened ends from the message the call returned, checked: its
+          // blocks, its stop reason and its usage.
+          const events = completedMessageEvents(message).filter((_, index) => index > 0);
           res.end(events.map(sseFrame).join(''));
         } else if (live.started) {
           // The events were the answer, and the call is settled: the receipt is checked and

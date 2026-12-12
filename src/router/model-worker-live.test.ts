@@ -137,8 +137,8 @@ it('says the model thinks or writes a call, never with their text', () => {
 });
 
 // Failure caught in review 2026-12-11: while Neon wrote a tool call, the row still showed the text
-// before it and its count stopped, because the worker gets the call only once the reply has ended.
-it('names the tool call a Neon reply writes and counts its pieces once, the whole call after them included', () => {
+// before it and its count stopped, because the worker gets the reply only once it has ended.
+it('names the tool call a Neon reply writes and counts its pieces', () => {
   const { live, reports } = reply();
   live.see(start('msg_neon_2'));
   live.see(block(0, { type: 'text', text: '' }));
@@ -148,7 +148,7 @@ it('names the tool call a Neon reply writes and counts its pieces once, the whol
   live.see({ type: LIVE_TOOL_EVENT, name: 'Write', bytes: 0 });
   live.see({ type: LIVE_TOOL_EVENT, bytes: 400 });
   vi.advanceTimersByTime(LIVE_UPDATE_MS);
-  // The text block is still open to the worker, but the row says what the model writes now.
+  // The text block has no stop event, but the row says what the model writes now.
   expect(reports.at(-1)).toMatchObject({
     output: Math.ceil((17 + 400) / 4),
     live: { state: 'tool', name: 'Write' },
@@ -160,16 +160,6 @@ it('names the tool call a Neon reply writes and counts its pieces once, the whol
     output: Math.ceil((17 + 800) / 4),
     live: { state: 'tool', name: 'Write' },
   });
-  // At the reply's end the worker gets the whole call: its input, counted already, is not again.
-  live.see({ type: 'content_block_stop', index: 0 });
-  live.see(block(1, { type: 'tool_use', id: 'call_1', name: 'Write', input: {} }));
-  live.see({
-    type: 'content_block_delta',
-    index: 1,
-    delta: { type: 'input_json_delta', partial_json: 'x'.repeat(800) },
-  });
-  vi.advanceTimersByTime(LIVE_UPDATE_MS);
-  expect(reports.at(-1)!.output).toBe(Math.ceil((17 + 800) / 4));
 });
 
 it('never throws into the relay: a failed report is skipped and logged once', () => {

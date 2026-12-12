@@ -1,6 +1,5 @@
 import { isRecord } from '../lib/guards';
 import { LIVE_THINKING_EVENT, LIVE_TOOL_EVENT, type StreamEvent } from './model-stream';
-import { toolUses } from './neon-chat';
 
 /**
  * THE NEON SELLER'S STREAMED REPLY, read as it arrives and put back together as the one chat
@@ -126,23 +125,17 @@ function partialOf(into: Assembled): string {
 }
 
 /**
- * THE CHILD'S EVENTS OF A STREAMED REPLY, as soon as each can be known: the answer's text as it
- * arrives, in one `text` block, then each tool call whole once the reply has ended. That is the
- * block order `messageOf` gives the whole reply, so the child holds the same message either
- * way. The thought goes to no event of the child's: it stays in the reply, where `messageOf`
- * keeps the signatures the next request needs. Its size alone goes to the worker's live row,
- * as a display event the bridge never writes to the child (`LIVE_THINKING_EVENT`), so the row
- * can say the model thinks. A tool call's name and the size of each piece of its arguments go
- * there the same way as they arrive (`LIVE_TOOL_EVENT`), so the row can name the call the model
- * writes while the child still waits for it whole. `message_start`, the stop reason and the usage
- * are the bridge's own (`model-worker.ts`): it opens the reply before the call is sent, and closes
- * it from the message the call returns.
+ * THE WORKER'S LIVE ROW OF A STREAMED REPLY, as each piece arrives: the answer's text, in one
+ * `text` block, the thought's size alone (`LIVE_THINKING_EVENT`), so the row can say the model
+ * thinks, and each piece of a tool call by its name and size alone (`LIVE_TOOL_EVENT`), so the
+ * row can name the call the model writes. None of it reaches the worker: the bridge writes a
+ * Neon reply from the message the call returns, once its payment checks have passed
+ * (`model-worker.ts`).
  */
 class Relay {
-  private next = 0;
-  private open: number | null = null;
+  private open = false;
   constructor(private readonly to: (event: StreamEvent) => void) {}
-  /** What the child is given never ends the call: the call runs on to its receipt. */
+  /** The live row never ends the call: the call runs on to its receipt. */
   private emit(event: StreamEvent) {
     try {
       this.to(event);
@@ -152,17 +145,17 @@ class Relay {
   }
   text(piece: string) {
     if (piece === '') return;
-    if (this.open === null) {
-      this.open = this.next++;
+    if (!this.open) {
+      this.open = true;
       this.emit({
         type: 'content_block_start',
-        index: this.open,
+        index: 0,
         content_block: { type: 'text', text: '' },
       });
     }
     this.emit({
       type: 'content_block_delta',
-      index: this.open,
+      index: 0,
       delta: { type: 'text_delta', text: piece },
     });
   }
@@ -171,7 +164,7 @@ class Relay {
     if (piece !== '')
       this.emit({ type: LIVE_THINKING_EVENT, bytes: Buffer.byteLength(piece) } as StreamEvent);
   }
-  /** A piece of a tool call arrived: its name once given and its arguments' size, for the live row only. */
+  /** A piece of a tool call arrived: its name once given and its size, for the live row only. */
   tool(name: unknown, args: unknown) {
     const named = typeof name === 'string' && name !== '' ? name : undefined;
     const bytes = typeof args === 'string' ? Buffer.byteLength(args) : 0;
@@ -181,33 +174,6 @@ class Relay {
         ...(named !== undefined ? { name: named } : {}),
         bytes,
       } as StreamEvent);
-  }
-  /** The reply ended whole: the text block closes, and each tool call is given in order. */
-  end(calls: unknown[]) {
-    if (this.open !== null) this.emit({ type: 'content_block_stop', index: this.open });
-    this.open = null;
-    let uses: ReturnType<typeof toolUses>;
-    try {
-      uses = toolUses(calls);
-    } catch {
-      // An invalid call makes the whole reply invalid: the call fails after this, with no tool
-      // given to the child.
-      return;
-    }
-    for (const use of uses) {
-      const index = this.next++;
-      this.emit({
-        type: 'content_block_start',
-        index,
-        content_block: { type: 'tool_use', id: use.id, name: use.name, input: {} },
-      });
-      this.emit({
-        type: 'content_block_delta',
-        index,
-        delta: { type: 'input_json_delta', partial_json: JSON.stringify(use.input) },
-      });
-      this.emit({ type: 'content_block_stop', index });
-    }
   }
 }
 
@@ -224,7 +190,7 @@ export async function readChatStream(
     maxBytes?: number;
     /** The caller's idle limit: a read it ended is an `idle` cut, any other a `lost` one. */
     idle?: AbortSignal;
-    /** The child's events of the reply as they can be known (see {@link Relay}). */
+    /** The reply's events for the worker's live row, as they arrive (see {@link Relay}). */
     relay?: (event: StreamEvent) => void;
   } = {},
 ): Promise<Record<string, unknown>> {
@@ -315,8 +281,6 @@ export async function readChatStream(
   if (!done && into.finishReason === undefined) throw new NeonStreamCut('lost', partialOf(into));
   const message = { ...into.message };
   const calls = [...into.toolCalls].sort(([a], [b]) => a - b).map(([, call]) => call);
-  // The relay gives a call with no id the one its reply then carries (see `toolUses`).
-  relay?.end(calls);
   if (calls.length > 0) message.tool_calls = calls;
   return {
     ...into.head,

@@ -4322,9 +4322,9 @@ type Relay = (event: Record<string, unknown>) => void;
 // Failure caught 2026-12-09, a Neon turn of about 12 minutes: the bridge wrote nothing to the child
 // until the paid call had ended, so Claude Code's own wait for a first byte ran out at 360 s and it
 // sent the same turn again: two paid calls, and the first reply went into a closed request. The
-// reply is now opened before anything is sent, so that wait is met, and the text follows as it
-// comes, so the person and the parent see the turn move.
-it('opens a streamed Neon turn before its call is sent, gives its text as it comes, and ends it from the message', async () => {
+// reply is now opened before anything is sent, so that wait is met, and kept alive by pings until
+// the call returns its message, which the reply is then written from.
+it('opens a streamed Neon turn before its call is sent, and writes its reply from the message', async () => {
   const { res, done } = bridgeResponse();
   let atSend = '';
   let midway = '';
@@ -4342,7 +4342,6 @@ it('opens a streamed Neon turn before its call is sent, gives its text as it com
       delta: { type: 'text_delta', text: 'Release notes.' },
     });
     midway = res.text;
-    stream({ type: 'content_block_stop', index: 0 });
     return NEON_MESSAGE;
   });
   childPosts(async (post) => {
@@ -4365,7 +4364,7 @@ it('opens a streamed Neon turn before its call is sent, gives its text as it com
   // Before the call was sent, the child had the reply's start.
   expect(sseEvents(atSend).map((event) => event.type)).toEqual(['message_start']);
   expect(sseEvents(pinged).at(-1)).toEqual({ type: 'ping' });
-  expect(midway).toContain('"text":"Release notes."');
+  expect(sseEvents(midway).map((event) => event.type)).toEqual(['message_start', 'ping']);
   const events = sseEvents(res.text).filter((event) => event.type !== 'ping');
   expect(events.map((event) => event.type)).toEqual([
     'message_start',
@@ -4377,11 +4376,60 @@ it('opens a streamed Neon turn before its call is sent, gives its text as it com
   ]);
   // The start counts the request at 4 bytes a token; the end carries the seller's own usage.
   expect(events[0]!.message.usage.input_tokens).toBeGreaterThan(0);
+  expect(events[2]).toMatchObject({ delta: { text: 'Release notes.' } });
   expect(events[4]).toEqual({
     type: 'message_delta',
     delta: { stop_reason: 'end_turn', stop_sequence: null },
     usage: NEON_MESSAGE.usage,
   });
+});
+
+// Review finding 2026-12-11: the seller's text reached the worker as it arrived, before the
+// call's payment checks had run, so a reply whose payment the seller could not take had already
+// been read by the worker when its turn ended in an error. The worker now gets a Neon reply only
+// from the message a call returns once its checks have passed.
+it('gives the child no seller text of a Neon turn before its checks pass, and none when one fails', async () => {
+  const { res, done } = bridgeResponse();
+  let beforeChecks = '';
+  const messages = vi.fn(async (...args: unknown[]) => {
+    const stream = args[5] as Relay;
+    // The seller's whole reply arrives; the payment checks that follow it refuse it.
+    stream({ type: 'tenjin_live_thinking', bytes: 20 });
+    stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+    stream({
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text: 'Seller text.' },
+    });
+    stream({ type: 'tenjin_live_tool', name: 'Write', bytes: 40 });
+    beforeChecks = res.text;
+    throw new ModelCallFailed('The seller could not take the payment for this reply', {
+      cause: 'failed',
+      code: 'payment_not_taken',
+    });
+  });
+  childPosts(async (post) => {
+    post(NEON_TURN, res);
+    await done;
+  });
+  const dataDir = await mkdtemp(join(tmpdir(), 'neon-checks-'));
+  try {
+    await expect(
+      runModelWorker(neonJob, {
+        ...options(),
+        dataDir,
+        transport: { messages } as unknown as ModelTransport,
+      }),
+    ).rejects.toThrow();
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+  // Before the checks, the child had the reply's start alone.
+  expect(sseEvents(beforeChecks).map((event) => event.type)).toEqual(['message_start']);
+  // The failed check ended the reply in an error, with nothing of the seller's in it.
+  expect(sseEvents(res.text).map((event) => event.type)).toEqual(['message_start', 'error']);
+  expect(res.text).not.toContain('Seller text.');
+  expect(res.text).not.toContain('content_block');
 });
 
 it('answers a Neon request that joined a call in flight with the whole message, after the start it opened', async () => {
@@ -4484,10 +4532,10 @@ it('sends no request after a Neon failure that ended the job', async () => {
 
 // Seen 2026-12-09 on a Neon turn of about 12 minutes: Claude Code hands its own messages on only
 // as each block ends, so the worker's row showed nothing of a long block until it was whole. The
-// row now follows the bridge's own events, either provider's: the model thinks, then writes, the
-// end of its text masked as a finished row is.
+// row now follows the provider's events as they arrive, either provider's: the model thinks, then
+// writes, the end of its text masked as a finished row is.
 for (const provider of ['neon', 'deepseek'] as const)
-  it(`shows a ${provider} reply on the worker's live row as it streams, masked, from the events the child is given`, async () => {
+  it(`shows a ${provider} reply on the worker's live row as it streams, masked`, async () => {
     // The live row's clock: each pause is past its update window.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const pause = () => vi.advanceTimersByTimeAsync(LIVE_UPDATE_MS);
@@ -4524,7 +4572,11 @@ for (const provider of ['neon', 'deepseek'] as const)
         });
         stream({ type: 'message_stop' });
       }
-      return { ...NEON_MESSAGE, id: provider === 'neon' ? 'msg_neon_1' : 'msg_ds_1' };
+      return {
+        ...NEON_MESSAGE,
+        id: provider === 'neon' ? 'msg_neon_1' : 'msg_ds_1',
+        content: [{ type: 'text', text }],
+      };
     });
     childPosts(async (post) => {
       post(NEON_TURN, res);

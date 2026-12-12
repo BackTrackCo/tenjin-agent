@@ -116,18 +116,18 @@ export const CLAUDE_WORKER_THINKING_ENV = {
 
 /**
  * HOW LONG THE WORKER'S CLAUDE CODE WAITS FOR THE NEXT EVENT OF A STREAMED REPLY, in ms. A Neon
- * turn can give it nothing but the bridge's `ping` from its start to its end: the thought and a
- * tool call being written reach the live row only, and the tool calls reach the worker when the
- * reply ends. Without this, Claude Code ends such a reply and sends the turn again. Its idle limit
- * is the larger of this value and 300 s, and in 2.1.331 to 2.1.337 at most 30 pings in a row
- * re-arm it: at one ping each 15 s, 2.1.331 ended the reply at about 750 s and sent the turn again,
- * without a stream where text had come first. 2.1.340 ended one that sent a ping each second at
- * 600 s (local checks, 2026-12-11). This limit outlasts the longest Neon turn: 65,536 tokens at
- * 70 tokens a second (936 s, the rate `NEON_WINDOW_MAX_TOKENS` uses), the call that funds the
- * channel (12 s) and a deposit read before and after the reply (30 s each), 1,008 s in all, with
- * margin. It stays under 1,800,000 ms, the most Claude Code 2.1.331 lets an idle limit reach. A
- * DeepSeek reply streams its thought as events, so there it acts only on a reply that sends
- * nothing but pings.
+ * turn gives it nothing but the bridge's `ping` from its start to its end: the whole reply
+ * reaches the worker once it has ended and its payment checks have passed, and the live row
+ * alone shows it as it arrives. Without this, Claude Code ends such a reply and sends the turn
+ * again. Its idle limit is the larger of this value and 300 s, and in 2.1.331 to 2.1.337 at most
+ * 30 pings in a row re-arm it: at one ping each 15 s, 2.1.331 ended the reply at about 750 s and
+ * sent the turn again. 2.1.340 ended one that sent a ping each second at 600 s. With this value,
+ * both kept one reply of pings alone (one each 15 s) open for 1,100 s (local checks,
+ * 2026-12-11). It outlasts the longest Neon turn: 65,536 tokens at 70 tokens a second (936 s,
+ * the rate `NEON_WINDOW_MAX_TOKENS` uses), the call that funds the channel (12 s) and a deposit
+ * read before and after the reply (30 s each), 1,008 s in all, with margin. It stays under
+ * 1,800,000 ms, the most Claude Code 2.1.331 lets an idle limit reach. A DeepSeek reply streams
+ * its thought as events, so there it acts only on a reply that sends nothing but pings.
  */
 export const CLAUDE_WORKER_STREAM_IDLE_MS = 1_200_000;
 

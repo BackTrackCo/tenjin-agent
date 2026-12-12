@@ -1578,9 +1578,11 @@ it('does not pass on a reply that outlasted the payment window, keeps its text, 
   expect((await paidRows(data)).at(-1)).toMatchObject({ settlement: 'not_charged' });
 });
 
-// Review finding: a streamed reply that outlasted the window reaches the worker as it arrives,
-// but the parent still read "Tenjin did not pass it on" as the job's end.
-it('tells the parent that the worker read a streamed reply that outlasted the payment window', async () => {
+// Review finding 2026-12-11: a streamed reply that outlasted the window reached the worker as it
+// arrived, so the parent was told a second text, that the worker had read it. The worker now gets
+// a Neon reply only from the message a call returns, so the one text, that Tenjin did not pass it
+// on, is true of a streamed reply too.
+it('tells the parent a streamed reply that outlasted the payment window was not passed on', async () => {
   const { ctx, repo, data } = await fixture();
   const { transport: neon } = withBatch(
     ctx,
@@ -1607,14 +1609,12 @@ it('tells the parent that the worker read a streamed reply that outlasted the pa
   const failed = await neon
     .messages(sent, MESSAGES, signal(), undefined, undefined, (event) => events.push(event))
     .catch((error: unknown) => error);
-  // The worker was given the text before the window's end was known.
+  // The live row was given the text as it arrived; the call returned no message.
   expect(JSON.stringify(events)).toContain('Release notes.');
-  const message = (failed as ModelCallFailed).message;
+  expect(failed).toBeInstanceOf(ModelCallFailed);
   expect((failed as ModelCallFailed).detail).toMatchObject({ code: 'payment_not_taken' });
-  expect(message).toContain('The worker read the reply as it arrived');
-  expect(message).not.toContain('did not pass it on');
   const path = join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`);
-  expect(message).toContain(`Its text is kept in \`${path}\`.`);
+  expect((failed as ModelCallFailed).message).toBe(neonPaymentNotTaken(path));
 });
 
 // Review finding: a stream that topped up a channel that still held money, and ended after the
@@ -2423,7 +2423,8 @@ describe('one paid call for one request', () => {
     const [a, b] = await Promise.all([first, again]);
     expect(batch.post).toHaveBeenCalledOnce();
     expect((await readNeonRecord(data, sent.id))!.calls).toHaveLength(1);
-    // The copy is answered with the whole message; the events went to the first request alone.
+    // The copy is answered with the whole message; the live row's events went to the first
+    // request alone.
     expect(b).toEqual(a);
     expect(b).toMatchObject({ content: [{ type: 'text', text: 'Release notes.' }] });
     expect(events.length).toBeGreaterThan(0);
@@ -2447,7 +2448,9 @@ describe('one paid call for one request', () => {
     expect(batch.post).toHaveBeenCalledTimes(2);
   });
 
-  it('gives the child the text of a streamed turn as it arrives, and never tries a call cut after it again', async () => {
+  // A streamed call's events go to the worker's live row alone, so a call cut after them is not
+  // marked as given to the worker. It is never tried again all the same: its voucher had left.
+  it('gives the live row what a streamed turn wrote before its cut, and never tries the call again', async () => {
     const { ctx, repo } = await fixture();
     const state = { transmitted: false };
     const events: Record<string, unknown>[] = [];
@@ -2456,21 +2459,37 @@ describe('one paid call for one request', () => {
       ctx,
       async (_body, _signal, _room, reader) => {
         state.transmitted = true;
+        const encoder = new TextEncoder();
         const body = new ReadableStream<Uint8Array>({
           start(controller) {
             controller.enqueue(
-              new TextEncoder().encode(
-                frame({ choices: [{ index: 0, delta: { content: 'Half of the notes' } }] }),
+              encoder.encode(
+                frame({ choices: [{ index: 0, delta: { reasoning_content: 'Planning' } }] }) +
+                  frame({ choices: [{ index: 0, delta: { content: 'Half of the notes' } }] }) +
+                  frame({
+                    choices: [
+                      {
+                        index: 0,
+                        delta: {
+                          tool_calls: [
+                            {
+                              index: 0,
+                              id: 'call_1',
+                              function: { name: 'Write', arguments: '{"c' },
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  }),
               ),
             );
           },
           pull(controller) {
-            // The text was given before the stream went on to its cut.
+            // Each piece was given before the stream went on to its cut.
             beforeCut = events.length;
             controller.enqueue(
-              new TextEncoder().encode(
-                'event: error\ndata: {"error":{"code":"upstream_error"}}\n\n',
-              ),
+              encoder.encode('event: error\ndata: {"error":{"code":"upstream_error"}}\n\n'),
             );
           },
         });
@@ -2482,60 +2501,21 @@ describe('one paid call for one request', () => {
     const failed = await neon
       .messages(job(repo), MESSAGES, signal(), undefined, undefined, (event) => events.push(event))
       .catch((error: unknown) => error);
-    expect(beforeCut).toBe(2);
+    expect(beforeCut).toBe(4);
     expect(events).toEqual([
+      { type: LIVE_THINKING_EVENT, bytes: 'Planning'.length },
       { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
       {
         type: 'content_block_delta',
         index: 0,
         delta: { type: 'text_delta', text: 'Half of the notes' },
       },
-    ]);
-    expect(failed).toBeInstanceOf(ModelCallFailed);
-    expect((failed as ModelCallFailed).detail).toMatchObject({ relayed: true });
-    expect(retryableModelCall(failed)).toBe(false);
-  });
-
-  it('counts a call that gave only display events as relayed to no one', async () => {
-    const { ctx, repo } = await fixture();
-    const state = { transmitted: false };
-    const events: Record<string, unknown>[] = [];
-    const { transport: neon } = withBatch(
-      ctx,
-      async (_body, _signal, _room, reader) => {
-        state.transmitted = true;
-        await reader!(
-          streamed(
-            frame({ choices: [{ index: 0, delta: { reasoning_content: 'Planning the notes' } }] }),
-            frame({
-              choices: [
-                {
-                  index: 0,
-                  delta: {
-                    tool_calls: [
-                      { index: 0, id: 'call_1', function: { name: 'Write', arguments: '{"c' } },
-                    ],
-                  },
-                },
-              ],
-            }),
-            'event: error\ndata: {"error":{"code":"upstream_error"}}\n\n',
-          ),
-        );
-        return batchAnswer();
-      },
-      state,
-    );
-    const failed = await neon
-      .messages(job(repo), MESSAGES, signal(), undefined, undefined, (event) => events.push(event))
-      .catch((error: unknown) => error);
-    // The live row heard of the thought and the tool call begun; the child was given nothing.
-    expect(events).toEqual([
-      { type: LIVE_THINKING_EVENT, bytes: 'Planning the notes'.length },
       { type: LIVE_TOOL_EVENT, name: 'Write', bytes: 3 },
     ]);
     expect(failed).toBeInstanceOf(ModelCallFailed);
     expect((failed as ModelCallFailed).detail.relayed).toBeUndefined();
+    expect((failed as ModelCallFailed).detail.uncharged).toBeUndefined();
+    expect(retryableModelCall(failed)).toBe(false);
   });
 
   it('never gives the child the reply of the call that funds the channel', async () => {
