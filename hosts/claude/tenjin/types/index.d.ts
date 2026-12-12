@@ -83,6 +83,11 @@ export type TenjinModelActivity = {
   tokens?: number;
   /** While running, what has settled so far; once ended, the final accounting. */
   spend?: { reservedAtomic: string; actualAtomic: string; uncertain: string[] };
+  /**
+   * While a model call streams, before its block ends: whether the model thinks (never its
+   * reasoning), writes text, or writes a tool call's input, and the end of the text, masked.
+   */
+  live?: { state: 'thinking' | 'writing' | 'tool'; name?: string; text?: string };
 };
 
 /**

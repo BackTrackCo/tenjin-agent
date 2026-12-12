@@ -1,4 +1,5 @@
 import { isRecord } from '../lib/guards';
+import { LIVE_THINKING_EVENT, LIVE_TOOL_EVENT, type StreamEvent } from './model-stream';
 
 /**
  * THE NEON SELLER'S STREAMED REPLY, read as it arrives and put back together as the one chat
@@ -124,6 +125,59 @@ function partialOf(into: Assembled): string {
 }
 
 /**
+ * THE WORKER'S LIVE ROW OF A STREAMED REPLY, as each piece arrives: the answer's text, in one
+ * `text` block, the thought's size alone (`LIVE_THINKING_EVENT`), so the row can say the model
+ * thinks, and each piece of a tool call by its name and size alone (`LIVE_TOOL_EVENT`), so the
+ * row can name the call the model writes. None of it reaches the worker: the bridge writes a
+ * Neon reply from the message the call returns, once its payment checks have passed
+ * (`model-worker.ts`).
+ */
+class Relay {
+  private open = false;
+  constructor(private readonly to: (event: StreamEvent) => void) {}
+  /** The live row never ends the call: the call runs on to its receipt. */
+  private emit(event: StreamEvent) {
+    try {
+      this.to(event);
+    } catch {
+      // Display only.
+    }
+  }
+  text(piece: string) {
+    if (piece === '') return;
+    if (!this.open) {
+      this.open = true;
+      this.emit({
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'text', text: '' },
+      });
+    }
+    this.emit({
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text: piece },
+    });
+  }
+  /** The seller's reasoning arrived: its size, for the live row only. */
+  thinking(piece: string) {
+    if (piece !== '')
+      this.emit({ type: LIVE_THINKING_EVENT, bytes: Buffer.byteLength(piece) } as StreamEvent);
+  }
+  /** A piece of a tool call arrived: its name once given and its size, for the live row only. */
+  tool(name: unknown, args: unknown) {
+    const named = typeof name === 'string' && name !== '' ? name : undefined;
+    const bytes = typeof args === 'string' ? Buffer.byteLength(args) : 0;
+    if (named !== undefined || bytes > 0)
+      this.emit({
+        type: LIVE_TOOL_EVENT,
+        ...(named !== undefined ? { name: named } : {}),
+        bytes,
+      } as StreamEvent);
+  }
+}
+
+/**
  * Reads a streamed reply to its end and returns the chat completion it makes. `onActivity` runs
  * at every chunk of bytes, comments and keep-alives included: the caller's idle limit is re-armed
  * there. A stream that ends with `[DONE]`, or that ends after a chunk named its finish reason, is
@@ -136,6 +190,8 @@ export async function readChatStream(
     maxBytes?: number;
     /** The caller's idle limit: a read it ended is an `idle` cut, any other a `lost` one. */
     idle?: AbortSignal;
+    /** The reply's events for the worker's live row, as they arrive (see {@link Relay}). */
+    relay?: (event: StreamEvent) => void;
   } = {},
 ): Promise<Record<string, unknown>> {
   const into: Assembled = {
@@ -146,6 +202,7 @@ export async function readChatStream(
   };
   if (!body) throw new NeonStreamCut('lost', '');
   const maxBytes = options.maxBytes ?? NEON_STREAM_MAX_BYTES;
+  const relay = options.relay ? new Relay(options.relay) : undefined;
   const decoder = new TextDecoder();
   const reader = body.getReader();
   let buffer = '';
@@ -175,7 +232,23 @@ export async function readChatStream(
     }
     if (isRecord(chunk) && isRecord(chunk.error))
       throw new NeonStreamCut('error', partialOf(into), errorDetail(text));
-    if (isRecord(chunk)) absorb(into, chunk);
+    if (isRecord(chunk)) {
+      absorb(into, chunk);
+      const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
+      const delta = isRecord(choice) && isRecord(choice.delta) ? choice.delta : undefined;
+      if (relay && delta) {
+        // One of the two names, never both counted: a seller may send the same thought in each.
+        const thought = [delta.reasoning_content, delta.reasoning].find(
+          (part) => typeof part === 'string',
+        );
+        if (typeof thought === 'string') relay.thinking(thought);
+        if (typeof delta.content === 'string') relay.text(delta.content);
+        if (Array.isArray(delta.tool_calls))
+          for (const piece of delta.tool_calls)
+            if (isRecord(piece) && isRecord(piece.function))
+              relay.tool(piece.function.name, piece.function.arguments);
+      }
+    }
     return false;
   };
   try {
@@ -207,8 +280,8 @@ export async function readChatStream(
   }
   if (!done && into.finishReason === undefined) throw new NeonStreamCut('lost', partialOf(into));
   const message = { ...into.message };
-  if (into.toolCalls.size > 0)
-    message.tool_calls = [...into.toolCalls].sort(([a], [b]) => a - b).map(([, call]) => call);
+  const calls = [...into.toolCalls].sort(([a], [b]) => a - b).map(([, call]) => call);
+  if (calls.length > 0) message.tool_calls = calls;
   return {
     ...into.head,
     object: 'chat.completion',

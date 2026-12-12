@@ -55,6 +55,7 @@ import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file
 import { appendPaidRecord, reconcilePayments } from './paid';
 import type { StreamRead } from './neon-seller';
 import type { NeonTerms } from './neon-terms';
+import { LIVE_THINKING_EVENT, LIVE_TOOL_EVENT } from './model-stream';
 
 let dir: string;
 afterEach(async () => {
@@ -1577,6 +1578,45 @@ it('does not pass on a reply that outlasted the payment window, keeps its text, 
   expect((await paidRows(data)).at(-1)).toMatchObject({ settlement: 'not_charged' });
 });
 
+// Review finding 2026-12-11: a streamed reply that outlasted the window reached the worker as it
+// arrived, so the parent was told a second text, that the worker had read it. The worker now gets
+// a Neon reply only from the message a call returns, so the one text, that Tenjin did not pass it
+// on, is true of a streamed reply too.
+it('tells the parent a streamed reply that outlasted the payment window was not passed on', async () => {
+  const { ctx, repo, data } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async (_body, _signal, _room, reader) => {
+      const read = await reader!(
+        streamed(
+          frame({
+            choices: [{ index: 0, delta: { content: 'Release notes.' }, finish_reason: 'stop' }],
+          }),
+          'data: [DONE]\n\n',
+        ),
+      );
+      return batchAnswer({
+        text: read.text,
+        costAtomic: undefined,
+        deposit: 'expired',
+        notCharged: true,
+      });
+    },
+    { transmitted: true, signed: SIGNED },
+  );
+  const events: Record<string, unknown>[] = [];
+  const sent = job(repo);
+  const failed = await neon
+    .messages(sent, MESSAGES, signal(), undefined, undefined, (event) => events.push(event))
+    .catch((error: unknown) => error);
+  // The live row was given the text as it arrived; the call returned no message.
+  expect(JSON.stringify(events)).toContain('Release notes.');
+  expect(failed).toBeInstanceOf(ModelCallFailed);
+  expect((failed as ModelCallFailed).detail).toMatchObject({ code: 'payment_not_taken' });
+  const path = join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`);
+  expect((failed as ModelCallFailed).message).toBe(neonPaymentNotTaken(path));
+});
+
 // Review finding: a stream that topped up a channel that still held money, and ended after the
 // window, wrote its paid row with the deposit authorization. Reconcile then marked the row not
 // charged, though the voucher can be claimed from the money that was already in the channel.
@@ -2317,5 +2357,248 @@ describe('a voucher left unknown, after its channel is provably finished', () =>
       jobIds: [id],
     });
     expect((await readNeonRecord(data, id))!.calls[1]).toMatchObject({ settlement: 'unknown' });
+  });
+});
+
+// Failure caught 2026-12-09, a Neon turn of about 12 minutes: Claude Code's own wait for the first
+// byte of a reply ran out at 360 s and it sent the same turn again. The transport queued the copy
+// behind the first call and paid for both; the first reply went into a request the child had
+// closed, and the copy, given only what room was left, was cut and paid as well.
+describe('one paid call for one request', () => {
+  const held = () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    return { gate, release };
+  };
+
+  it('joins a request the same as one in flight, sends and pays it once, and answers both', async () => {
+    const { ctx, repo, data } = await fixture();
+    const { gate, release } = held();
+    const { transport: neon, batch } = withBatch(ctx, async () => {
+      await gate;
+      return batchAnswer();
+    });
+    const sent = job(repo);
+    const first = neon.messages(sent, MESSAGES, signal());
+    await vi.waitFor(() => expect(batch.post).toHaveBeenCalledOnce());
+    const again = neon.messages(sent, structuredClone(MESSAGES), signal());
+    release();
+    const [a, b] = await Promise.all([first, again]);
+    expect(batch.post).toHaveBeenCalledOnce();
+    expect(b).toEqual(a);
+    expect(a).toMatchObject({ content: [{ type: 'text', text: 'Release notes.' }] });
+    expect((await readNeonRecord(data, sent.id))!.calls).toHaveLength(1);
+    // Ended, the call is no longer joined: the same request after it is a new call.
+    await neon.messages(sent, MESSAGES, signal());
+    expect(batch.post).toHaveBeenCalledTimes(2);
+  });
+
+  // Failure caught in review 2026-12-11: Claude Code ends a streamed reply that gives it no event
+  // but pings for its idle limit, and sends the same turn again without a stream. The copy's key
+  // held whether it was streamed, so it did not join the call in flight and the turn was paid twice.
+  it('joins the same turn sent again without a stream to the streamed call, and pays it once', async () => {
+    const { ctx, repo, data } = await fixture();
+    const { gate, release } = held();
+    const events: Record<string, unknown>[] = [];
+    const turn = { ...MESSAGES, tools: [{ name: 'Read', input_schema: { type: 'object' } }] };
+    const { transport: neon, batch } = withBatch(ctx, async (_body, _signal, _room, reader) => {
+      await gate;
+      await reader!(
+        streamed(
+          frame({ choices: [{ index: 0, delta: { content: 'Release notes.' } }] }),
+          frame({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }),
+          frame({ choices: [], usage: { prompt_tokens: 40, completion_tokens: 12 } }),
+          'data: [DONE]\n\n',
+        ),
+      );
+      return batchAnswer();
+    });
+    const sent = job(repo);
+    const first = neon.messages(sent, turn, signal(), undefined, undefined, (event) =>
+      events.push(event),
+    );
+    await vi.waitFor(() => expect(batch.post).toHaveBeenCalledOnce());
+    const again = neon.messages(sent, structuredClone(turn), signal());
+    release();
+    const [a, b] = await Promise.all([first, again]);
+    expect(batch.post).toHaveBeenCalledOnce();
+    expect((await readNeonRecord(data, sent.id))!.calls).toHaveLength(1);
+    // The copy is answered with the whole message; the live row's events went to the first
+    // request alone.
+    expect(b).toEqual(a);
+    expect(b).toMatchObject({ content: [{ type: 'text', text: 'Release notes.' }] });
+    expect(events.length).toBeGreaterThan(0);
+  });
+
+  it('keeps a request that goes to another model apart from a streamed call of the same body', async () => {
+    const { ctx, repo } = await fixture();
+    const { gate, release } = held();
+    const { transport: neon, batch } = withBatch(ctx, async () => {
+      await gate;
+      return batchAnswer();
+    });
+    const sent = job(repo);
+    // With no tools, the streamed request is the worker's turn and the unstreamed one a side
+    // request (`isSideRequest`): each is its own call.
+    const first = neon.messages(sent, MESSAGES, signal(), undefined, undefined, () => undefined);
+    await vi.waitFor(() => expect(batch.post).toHaveBeenCalledOnce());
+    const side = neon.messages(sent, structuredClone(MESSAGES), signal());
+    release();
+    await Promise.all([first, side]);
+    expect(batch.post).toHaveBeenCalledTimes(2);
+  });
+
+  // A streamed call's events go to the worker's live row alone, so a call cut after them is not
+  // marked as given to the worker. It is never tried again all the same: its voucher had left.
+  it('gives the live row what a streamed turn wrote before its cut, and never tries the call again', async () => {
+    const { ctx, repo } = await fixture();
+    const state = { transmitted: false };
+    const events: Record<string, unknown>[] = [];
+    let beforeCut = 0;
+    const { transport: neon } = withBatch(
+      ctx,
+      async (_body, _signal, _room, reader) => {
+        state.transmitted = true;
+        const encoder = new TextEncoder();
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                frame({ choices: [{ index: 0, delta: { reasoning_content: 'Planning' } }] }) +
+                  frame({ choices: [{ index: 0, delta: { content: 'Half of the notes' } }] }) +
+                  frame({
+                    choices: [
+                      {
+                        index: 0,
+                        delta: {
+                          tool_calls: [
+                            {
+                              index: 0,
+                              id: 'call_1',
+                              function: { name: 'Write', arguments: '{"c' },
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  }),
+              ),
+            );
+          },
+          pull(controller) {
+            // Each piece was given before the stream went on to its cut.
+            beforeCut = events.length;
+            controller.enqueue(
+              encoder.encode('event: error\ndata: {"error":{"code":"upstream_error"}}\n\n'),
+            );
+          },
+        });
+        await reader!(new Response(body, { headers: { 'content-type': 'text/event-stream' } }));
+        return batchAnswer();
+      },
+      state,
+    );
+    const failed = await neon
+      .messages(job(repo), MESSAGES, signal(), undefined, undefined, (event) => events.push(event))
+      .catch((error: unknown) => error);
+    expect(beforeCut).toBe(4);
+    expect(events).toEqual([
+      { type: LIVE_THINKING_EVENT, bytes: 'Planning'.length },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'text_delta', text: 'Half of the notes' },
+      },
+      { type: LIVE_TOOL_EVENT, name: 'Write', bytes: 3 },
+    ]);
+    expect(failed).toBeInstanceOf(ModelCallFailed);
+    expect((failed as ModelCallFailed).detail.relayed).toBeUndefined();
+    expect((failed as ModelCallFailed).detail.uncharged).toBeUndefined();
+    expect(retryableModelCall(failed)).toBe(false);
+  });
+
+  it('never gives the child the reply of the call that funds the channel', async () => {
+    const { ctx, repo } = await fixture();
+    let n = 0;
+    const events: Record<string, unknown>[] = [];
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async (_body, _signal, _room, reader) => {
+        const funding = n++ === 0;
+        const read = await reader!(
+          streamed(
+            frame({
+              choices: [
+                {
+                  index: 0,
+                  delta: { content: funding ? 'OK' : 'Release notes.' },
+                  finish_reason: 'stop',
+                },
+              ],
+            }),
+            'data: [DONE]\n\n',
+          ),
+        );
+        return funding
+          ? batchAnswer({
+              text: read.text,
+              depositedAtomic: 1_000_000n,
+              depositRead: { outcome: 'landed', ms: 4_445 },
+              costAtomic: 697n,
+            })
+          : batchAnswer({ text: read.text, depositedAtomic: 0n });
+      },
+      undefined,
+      undefined,
+      (() => {
+        const left = [0n, 999_303n];
+        return { unspent: async () => left.shift() ?? 0n };
+      })(),
+    );
+    await neon.messages(
+      job(repo),
+      { ...MESSAGES, max_tokens: 40_000 },
+      signal(),
+      undefined,
+      undefined,
+      (event) => events.push(event),
+    );
+    expect(batch.post).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(events)).not.toContain('"OK"');
+    expect(events).toContainEqual({
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text: 'Release notes.' },
+    });
+  });
+
+  it('keeps a paid reply no request got whole as undelivered, and one another request got as delivered', async () => {
+    const { ctx, repo, data } = await fixture();
+    const { gate, release } = held();
+    const { transport: neon, batch } = withBatch(ctx, async () => {
+      await gate;
+      return batchAnswer();
+    });
+    const sent = job(repo);
+    const first = neon.messages(sent, MESSAGES, signal());
+    await vi.waitFor(() => expect(batch.post).toHaveBeenCalledOnce());
+    const again = neon.messages(sent, MESSAGES, signal());
+    release();
+    const [closed] = await Promise.all([first, again]);
+    // The first request had closed; the one that joined it got the reply whole.
+    await neon.undelivered(sent, closed);
+    expect((await readNeonRecord(data, sent.id))!.undelivered).toEqual([]);
+    expect(await neon.summary(sent)).not.toHaveProperty('undelivered');
+    // A call whose only request had closed is on record as paid and not delivered.
+    const alone = await neon.messages(sent, { ...MESSAGES, max_tokens: 15_000 }, signal());
+    await neon.undelivered(sent, alone);
+    const record = (await readNeonRecord(data, sent.id))!;
+    expect(record.undelivered).toEqual([2]);
+    expect(record.notSent.at(-1)).toContain('call 2: its reply was paid');
+    expect(await neon.summary(sent)).toMatchObject({
+      reservedAtomic: record.spentAtomic,
+      undelivered: ['call-2'],
+    });
   });
 });

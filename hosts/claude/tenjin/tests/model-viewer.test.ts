@@ -76,6 +76,8 @@ function setup(_$: Engine, on: On, env: Record<string, string> = {}) {
     toolUses: 1,
     tokens: 41_234,
     actualAtomic: '4300',
+    /** What the CLI's live row reports of a model call still streaming, if one is. */
+    live: undefined as Record<string, unknown> | undefined,
     /** By offer id: what another worker's activity has of its own. */
     per: {} as Record<
       string,
@@ -165,6 +167,7 @@ function setup(_$: Engine, on: On, env: Record<string, string> = {}) {
       toolUses: state.per[offer]?.toolUses ?? state.toolUses,
       tokens: state.per[offer]?.tokens ?? state.tokens,
       ...(state.result !== undefined ? { result: state.result } : {}),
+      ...(state.live ? { live: state.live } : {}),
       rows: state.rows ?? [
         {
           id: 'tool-actual',
@@ -622,6 +625,67 @@ test('the live file renders actual activity and settled spend with no MCP read w
   const polls = f.state.inspections;
   await f.clock.advance(2000);
   expect(f.state.inspections).toBe(polls);
+});
+
+test('a block still being written shows on the row and the band before it ends: its last words, a thought by its state alone, a call by its name', async ($, on) => {
+  const f = setup($, on);
+  let release: () => void = () => undefined;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  f.state.work = async () => {
+    await blocked;
+    return { result: 'only parent answer' };
+  };
+  await remember($);
+  const { running } = await startWithViewer($, f);
+  const accept = toolRow('parent_accept', ACCEPT, { offer_id: OFFER });
+  const shown = async (component: 'ToolUse' | 'AbovePrompt', props: unknown) => {
+    const ui = await $.ui.mount({ plugin: 'tenjin', surface: 'terminal', component, props });
+    const lines = await shownLines(ui);
+    await ui.unmount();
+    return lines;
+  };
+  const status = 'DeepSeek V4.1 Flash 1017 · running · 1 tool use · 41.2k tokens · $0.0043 so far';
+  // Each report is a newer sequence, as the CLI's live row makes one.
+  const report = async (live: Record<string, unknown> | undefined, sequence: number) => {
+    f.state.live = live;
+    f.state.sequence = sequence;
+    await f.clock.advance(1000);
+  };
+  await report(
+    {
+      state: 'writing',
+      text: 'The plan has two steps.\nThe second step reads the settings file before it starts the server\n',
+    },
+    3,
+  );
+  const words = 'Writing: …nd step reads the settings file before it starts the server';
+  expect((await shown('ToolUse', accept)).join('')).toMatch(
+    new RegExp('so far  ⎿  ' + words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'),
+  );
+  expect(await shown('AbovePrompt', band())).toEqual([status, words]);
+  // One row for the band: its status line alone.
+  expect(await shown('AbovePrompt', { ...band(), maxRows: 1 })).toEqual([status]);
+  // A thought is a state: no text of it is ever drawn.
+  await report({ state: 'thinking', text: 'PRIVATE_RAW_THINKING' }, 4);
+  expect((await shown('ToolUse', accept)).join('')).toMatch(/so far {2}⎿ {2}Thinking…$/);
+  expect(await shown('AbovePrompt', band())).toEqual([status, 'Thinking…']);
+  await report({ state: 'tool', name: 'Write', text: 'PRIVATE_TOOL_INPUT' }, 5);
+  expect((await shown('ToolUse', accept)).join('')).toMatch(/so far {2}⎿ {2}Write\(…\)$/);
+  // A block with none of its text shown yet: the row says it writes.
+  await report({ state: 'writing' }, 6);
+  expect(await shown('AbovePrompt', band())).toEqual([status, 'Writing…']);
+  // The block ended: the row's step is the worker's latest call again, the band one line.
+  await report(undefined, 7);
+  expect((await shown('ToolUse', accept)).join('')).toMatch(
+    /so far {2}⎿ {2}Read\(src\/example\.ts\)$/,
+  );
+  expect(await shown('AbovePrompt', band())).toEqual([status]);
+  expect(JSON.stringify(f.state.snapshot)).not.toContain('PRIVATE_');
+  release();
+  expect((await running).result).toBe('only parent answer');
+  await f.clock.settle();
 });
 
 test('only the selected owned native viewer receives the bounded activity panel', async ($, on) => {

@@ -1262,4 +1262,7 @@ export type WorkerTransport = Pick<
     run: (transport: WorkerTransport) => Promise<T>,
     mark?: (name: 'workerReturned' | 'refundClosed') => void,
   ): Promise<T>;
+  /** Told of a message `messages` returned that the child's request had closed before getting
+   *  whole, so the paid call is on record as not delivered (the Neon transport). */
+  undelivered?(job: ModelJob, message: Record<string, unknown>): Promise<void>;
 };

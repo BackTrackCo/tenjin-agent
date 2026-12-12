@@ -1394,11 +1394,19 @@ export function registerModelTool(
                         ).catch(() => null)
                       : null;
                   const state = abort.signal.aborted ? 'cancelled' : miss ? 'completed' : 'unknown';
+                  // What the stopped worker already did, so a retry starts from it.
+                  const partial = partialHandback(activity?.snapshot());
                   // The whole answer is what the conversation keeps, so a replay after a reload
-                  // returns the same quote.
+                  // returns the same quote, with what the worker did before the call that did not
+                  // fit.
                   const asked =
                     miss && activeConversation
-                      ? { ...miss, offer_id: job.id, worker_handle: activeConversation.handle }
+                      ? {
+                          ...miss,
+                          offer_id: job.id,
+                          worker_handle: activeConversation.handle,
+                          ...(partial ? { partial } : {}),
+                        }
                       : null;
                   if (activeConversation)
                     await model.conversations
@@ -1420,8 +1428,6 @@ export function registerModelTool(
                       .catch(() => undefined);
                     return answer({ ...asked, spend });
                   }
-                  // What the stopped worker already did, so a retry starts from it.
-                  const partial = partialHandback(activity?.snapshot());
                   const stop = workerStop(error);
                   // Claude Code did not start in its window: nothing ran, no inference was bought,
                   // and the unchanged repeat of the offered call runs native with no second fee.

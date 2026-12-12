@@ -114,6 +114,23 @@ export const CLAUDE_WORKER_THINKING_ENV = {
   CLAUDE_CODE_DISABLE_THINKING: '',
 } as const;
 
+/**
+ * HOW LONG THE WORKER'S CLAUDE CODE WAITS FOR THE NEXT EVENT OF A STREAMED REPLY, in ms. A Neon
+ * turn gives it nothing but the bridge's `ping` from its start to its end: the whole reply
+ * reaches the worker once it has ended and its payment checks have passed, and the live row
+ * alone shows it as it arrives. Without this, Claude Code ends such a reply and sends the turn
+ * again. Its idle limit is the larger of this value and 300 s, and in 2.1.331 to 2.1.337 at most
+ * 30 pings in a row re-arm it: at one ping each 15 s, 2.1.331 ended the reply at about 750 s and
+ * sent the turn again. 2.1.340 ended one that sent a ping each second at 600 s. With this value,
+ * both kept one reply of pings alone (one each 15 s) open for 1,100 s (local checks,
+ * 2026-12-11). It outlasts the longest Neon turn: 65,536 tokens at 70 tokens a second (936 s,
+ * the rate `NEON_WINDOW_MAX_TOKENS` uses), the call that funds the channel (12 s) and a deposit
+ * read before and after the reply (30 s each), 1,008 s in all, with margin. It stays under
+ * 1,800,000 ms, the most Claude Code 2.1.331 lets an idle limit reach. A DeepSeek reply streams
+ * its thought as events, so there it acts only on a reply that sends nothing but pings.
+ */
+export const CLAUDE_WORKER_STREAM_IDLE_MS = 1_200_000;
+
 /** All overrides belong to the disposable worker, including its native auto classifier. */
 export function claudeDeepSeekWorkerEnv(
   parent: NodeJS.ProcessEnv,
@@ -161,6 +178,7 @@ export function claudeDeepSeekWorkerSettingsEnv(
     // starting; with it, a server that connects later announces its tools and tool
     // search loads them, as in a session whose servers are still connecting.
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0',
+    CLAUDE_STREAM_IDLE_TIMEOUT_MS: String(CLAUDE_WORKER_STREAM_IDLE_MS),
     TENJIN_MODEL_WORKER: '1',
     ANTHROPIC_MAX_RETRIES: '0',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
@@ -172,7 +190,15 @@ export function claudeDeepSeekWorkerSettingsEnv(
 export function claudeManagedProviderCompatible(
   resolved: Partial<Pick<ResolvedSettings, 'sources'>>,
 ): boolean {
-  const fixed = claudeDeepSeekWorkerSettingsEnv('', '', MODEL_OUTPUT_TOKENS);
+  const fixed: Record<string, string> = claudeDeepSeekWorkerSettingsEnv(
+    '',
+    '',
+    MODEL_OUTPUT_TOKENS,
+  );
+  // A managed idle limit outranks the worker's own, and a policy that sets one keeps its offers:
+  // a Neon turn that outlasts it is sent again and joins the call in flight, paid once
+  // (`NeonTransport.messages`), and a DeepSeek reply streams its thought as events.
+  delete fixed.CLAUDE_STREAM_IDLE_TIMEOUT_MS;
   return !(resolved.sources ?? []).some(
     ({ source, settings }) =>
       source === 'managed' &&

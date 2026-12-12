@@ -60,6 +60,7 @@ import { channelConfigOf, type WithdrawDeps } from './neon-withdraw';
 import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
 import { neonLimits, neonRoom } from './neon-room';
 import { NeonStreamCut, readChatStream } from './neon-stream';
+import type { StreamEvent } from './model-stream';
 import type { PinnedFetchOptions } from './pinned-fetch';
 
 /**
@@ -167,10 +168,11 @@ export const neonPartialFile = (jobId: string, n: number) =>
   `model-jobs/${jobId}.neon-partial-${n}.txt`;
 
 /**
- * WHAT THE CALLER IS TOLD when a streamed reply ended after the seller's payment window closed:
- * the seller served it and could not take the deposit that was to pay for it. The parent agent
- * reads it as the job's end, with the full path of the file that keeps the reply's text, as this
- * machine names it at run time.
+ * WHAT THE CALLER IS TOLD when a reply ended after the seller's payment window closed: the seller
+ * served it and could not take the deposit that was to pay for it. The parent agent reads it as
+ * the job's end, with the full path of the file that keeps the reply's text, as this machine names
+ * it at run time. The worker never got any of it: a Neon reply reaches it only from the message
+ * a call returns, once the call's checks have passed (`model-worker.ts`).
  */
 export const neonPaymentNotTaken = (path: string) =>
   `The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so Tenjin did not pass it on. Its text is kept in \`${path}\`.`;
@@ -236,6 +238,8 @@ const recordSchema = z.object({
   signatures: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   /** The last few reasons a call was not sent, for finding why a job ended without one. */
   notSent: z.array(z.string().max(300)).max(5).default([]),
+  /** Paid calls whose reply the worker did not get whole: its request had closed (`undelivered`). */
+  undelivered: z.array(z.number().int().positive()).max(CALLS_KEPT).default([]),
 });
 export type NeonRecord = z.infer<typeof recordSchema>;
 
@@ -255,6 +259,7 @@ export const freshNeonRecord = (jobId: string, startedAt: number): NeonRecord =>
   calls: [],
   signatures: {},
   notSent: [],
+  undelivered: [],
 });
 
 export async function readNeonRecord(dataDir: string, jobId: string): Promise<NeonRecord | null> {
@@ -465,6 +470,17 @@ function inOrder<T>(key: string, run: () => Promise<T>): Promise<T> {
   return turn;
 }
 
+/** One call in flight, and the requests waiting on it. */
+type NeonFlight = {
+  result: Promise<Record<string, unknown>>;
+  /** The requests given its message: the one that started it and each that joined it. */
+  waiters: number;
+  /** Of those, the requests that had closed before it came. */
+  lost: number;
+  /** The paid call's number, once it returned. */
+  n?: number;
+};
+
 /** What the transport needs of the batch payer. */
 export type BatchLike = Pick<BatchSeller, 'post' | 'refund'> & {
   /** Renews the call's own spend hold while its stream still sends. */
@@ -549,6 +565,12 @@ const effortOfJob = (job: Pick<ModelJob, 'decision'>): NeonEffort =>
 export class NeonTransport {
   /** The jobs this run's calls touched, whose wall time the run adds when it ends. */
   private touched = new Set<string>();
+  /** The calls in flight, by their request: a request the same as one in flight joins it. */
+  private flights = new Map<string, NeonFlight>();
+  /** Each message handed to a request, by the call it came from (`undelivered`). */
+  private handedFrom = new WeakMap<object, NeonFlight>();
+  /** The number of the paid call each returned message came from. */
+  private numbered = new WeakMap<object, number>();
   /** The last paid reply's raw text, kept for the dev probe's failure summary. */
   lastRaw = '';
   /**
@@ -635,6 +657,10 @@ export class NeonTransport {
       reservedAtomic: record.spentAtomic,
       actualAtomic: record.settledAtomic,
       uncertain: record.calls.filter((c) => c.settlement === 'unknown').map((c) => `call-${c.n}`),
+      // A paid reply the worker did not get whole is named, so the parent sees it was paid.
+      ...(record.undelivered.length > 0
+        ? { undelivered: record.undelivered.map((n) => `call-${n}`) }
+        : {}),
     };
   }
 
@@ -660,7 +686,19 @@ export class NeonTransport {
 
   /**
    * One model call of the job's worker: `messages` is the worker's own Messages body, already
-   * normalized by `workerMessages`. Returns the Anthropic message its child reads.
+   * normalized by `workerMessages`. Returns the Anthropic message its child reads, which is all
+   * the child gets of the reply. `stream` is given the reply's events as they arrive, for the
+   * worker's live row alone (see `readChatStream`); the worker passes it only for a request that
+   * asked for a stream, and none for the classifier's requests.
+   *
+   * ONE PAID CALL FOR ONE REQUEST. A request the same as one in flight for the job (Claude Code
+   * sends the same body again when its own wait for the reply's first byte runs out, and again,
+   * with a stream or without one, when a streamed reply gives it nothing but pings for too long,
+   * see `CLAUDE_WORKER_STREAM_IDLE_MS`) joins that call and is answered with its message, never
+   * sent and paid a second time. Whether the child asked for a stream does not keep two requests
+   * apart: the seller's call is streamed either way, and a request without a stream is answered
+   * with the whole message. Only which model answers does (`isSideRequest`). Only the request
+   * that started the call is given its events.
    */
   async messages(
     job: ModelJob,
@@ -668,14 +706,62 @@ export class NeonTransport {
     signal: AbortSignal,
     beforeSend?: () => Promise<void>,
     _observe?: unknown,
-    stream?: unknown,
+    stream?: (event: StreamEvent) => void,
   ): Promise<Record<string, unknown>> {
     signal.throwIfAborted();
     this.touched.add(job.id);
-    // The worker passes a stream relay only for a request that asked for a stream (`model-worker.ts`:
-    // `relayEvent` is set when `raw.stream === true`), and none for the classifier's requests.
-    return inOrder(job.id, () =>
-      this.send(job, messages, signal, beforeSend, stream !== undefined),
+    const streamed = stream !== undefined;
+    const side = isSideRequest(messages, streamed);
+    const key = canonicalHash({ job: job.id, side, messages });
+    let flight = this.flights.get(key);
+    if (flight) flight.waiters++;
+    else {
+      const started: NeonFlight = { waiters: 1, lost: 0 } as NeonFlight;
+      // Settled, the call is no longer joined, before any request is answered: the same request
+      // after it is a new call.
+      const settle = () => {
+        if (this.flights.get(key) === started) this.flights.delete(key);
+      };
+      started.result = inOrder(job.id, () =>
+        this.send(job, messages, signal, beforeSend, streamed, {}, stream),
+      ).then(
+        (message) => {
+          settle();
+          started.n = this.numbered.get(message);
+          return message;
+        },
+        (error: unknown) => {
+          settle();
+          throw error;
+        },
+      );
+      this.flights.set(key, started);
+      flight = started;
+    }
+    const message = structuredClone(await flight.result);
+    this.handedFrom.set(message, flight);
+    return message;
+  }
+
+  /**
+   * A PAID REPLY THE WORKER'S CHILD DID NOT GET WHOLE: the bridge's request for it had closed
+   * before the reply ended (`model-worker.ts`), so the reply was not written. The call stays paid,
+   * and its record and the parent's `spend` say so. A call that another request got whole (the
+   * child asked the same again and joined it, see `messages`) is not marked.
+   */
+  async undelivered(job: ModelJob, message: Record<string, unknown>): Promise<void> {
+    const flight = this.handedFrom.get(message);
+    if (!flight || flight.n === undefined) return;
+    flight.lost++;
+    if (flight.lost < flight.waiters) return;
+    const n = flight.n;
+    await this.update(job.id, (record) => ({
+      ...record,
+      undelivered: [...new Set([...record.undelivered, n])].slice(-CALLS_KEPT),
+    })).catch(() => undefined);
+    await this.note(
+      job,
+      `call ${n}: its reply was paid, and the worker's request for it had closed before the reply ended, so the worker did not get it whole.`,
     );
   }
 
@@ -779,6 +865,8 @@ export class NeonTransport {
     streamed = false,
     /** A call that funds the channel before a long turn, or the long turn after one. */
     plan: { funding?: bigint; afterFunding?: 'landed' | 'not_landed' } = {},
+    /** The reply's events as they arrive, for the live row; never for a call that funds the channel. */
+    relay?: (event: StreamEvent) => void,
   ): Promise<Record<string, unknown>> {
     const { dataDir, ctx } = this.options;
     const nothingSigned = (
@@ -874,9 +962,15 @@ export class NeonTransport {
                 });
               }
             });
-          return this.send(job, messages, signal, recheck, streamed, {
-            afterFunding: funded ? 'landed' : 'not_landed',
-          });
+          return this.send(
+            job,
+            messages,
+            signal,
+            recheck,
+            streamed,
+            { afterFunding: funded ? 'landed' : 'not_landed' },
+            relay,
+          );
         }
       }
     }
@@ -989,6 +1083,8 @@ export class NeonTransport {
           const reply = await readChatStream(response.body, {
             onActivity: byte,
             idle: idle.signal,
+            // A side request's reply and a funding call's are never the child's turn.
+            ...(relay && !side && plan.funding === undefined ? { relay } : {}),
           });
           const metered = neonMeteredAtomic(reply, priced);
           return {
@@ -1113,8 +1209,8 @@ export class NeonTransport {
       unreadable = error;
     }
     // THE REPLY OUTLASTED THE SELLER'S PAYMENT WINDOW: the seller served it and could not take
-    // the deposit that was to pay for it. It is not passed on as a paid answer: its text is kept
-    // beside the job, the channel is retired, and the job ends saying so plainly. The call is
+    // the deposit that was to pay for it. It is not passed on: its text is kept beside the job,
+    // the channel is retired, and the job ends saying so plainly. The call is
     // not charged where the chain proves the deposit unused and nothing else could pay it.
     // Otherwise the voucher can still be claimed from money that was already in the channel, so
     // the call stays counted until the spend window rolls: its paid row carries no
@@ -1222,6 +1318,7 @@ export class NeonTransport {
       });
     }
     await this.record(job, call, carry);
+    this.numbered.set(message, n);
     return message;
   }
 

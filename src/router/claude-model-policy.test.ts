@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import {
   assertClaudeWorkerMode,
   claudeDeepSeekWorkerEnv,
+  CLAUDE_WORKER_STREAM_IDLE_MS,
   CLAUDE_WORKER_THINKING_ENV,
   claudeDeepSeekWorkerApiKeyHelper,
   claudeDeepSeekWorkerSettingsEnv,
@@ -153,6 +154,9 @@ it('pins the native settings flag layer and clears inherited provider credential
     CLAUDE_CODE_AUTO_COMPACT_WINDOW: '838860',
     // In the flag layer, above a wait the person's settings env may set.
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0',
+    // Failure caught in review 2026-12-11: a Neon turn that gave the worker text, then only a ping
+    // each 15 s, was ended by Claude Code 2.1.331 at about 750 s and sent again without a stream.
+    CLAUDE_STREAM_IDLE_TIMEOUT_MS: String(CLAUDE_WORKER_STREAM_IDLE_MS),
     CLAUDE_CODE_USE_BEDROCK: '',
     CLAUDE_CODE_OAUTH_TOKEN: '',
     DEEPSEEK_API_KEY: '',
@@ -164,6 +168,15 @@ it('pins the native settings flag layer and clears inherited provider credential
     TENJIN_WALLET_PASSPHRASE: '',
   });
   expect(env).not.toHaveProperty('NEON_API_KEY');
+  // Above the longest Neon turn (1,008 s), and no more than Claude Code takes.
+  expect(CLAUDE_WORKER_STREAM_IDLE_MS).toBeGreaterThan(1_008_000);
+  expect(CLAUDE_WORKER_STREAM_IDLE_MS).toBeLessThanOrEqual(1_800_000);
+  // A managed policy that sets its own idle limit keeps its offers: a repeat is paid once.
+  expect(
+    claudeManagedProviderCompatible({
+      sources: [{ source: 'managed', settings: { env: { CLAUDE_STREAM_IDLE_TIMEOUT_MS: '1' } } }],
+    } as never),
+  ).toBe(true);
 });
 
 it('reads the generated worker credential without embedding it in the helper command', async () => {

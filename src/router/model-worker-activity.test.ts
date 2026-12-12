@@ -8,6 +8,7 @@ import {
   activityAnswer,
   ACTIVITY_ANSWER_MAX_BYTES,
   boundActivityAnswer,
+  LIVE_TEXT_BYTES,
   partialHandback,
   type ModelWorkerActivityBinding,
 } from './model-worker-activity';
@@ -679,4 +680,74 @@ it("keeps a stopped job's partial handback small, whatever its rows hold", () =>
   const partial = partialHandback(f.activity.snapshot())!;
   expect(Buffer.byteLength(JSON.stringify(partial))).toBeLessThanOrEqual(8 * 1024);
   expect(partial.rows.length).toBeLessThanOrEqual(12);
+});
+
+it('shows the model call in progress before its block ends, bounded, cleaned and in the answer', () => {
+  const f = fixture();
+  f.activity.running();
+  const reply = {};
+  const changes: number[] = [];
+  f.activity.onChange(() => changes.push(f.activity.snapshot().sequence));
+  f.activity.live(reply, { message: 'msg_1', input: 1000, output: 0, live: { state: 'thinking' } });
+  expect(f.activity.snapshot().live).toEqual({ state: 'thinking' });
+  // The text's end, its controls removed and its lines kept, within the bound.
+  const long = 'start ' + 'é'.repeat(2000) + '\n\u001b[31mthe last line\u0007 it wrote';
+  f.activity.live(reply, {
+    message: 'msg_1',
+    output: 700,
+    live: { state: 'writing', text: long },
+  });
+  const writing = f.activity.snapshot().live!;
+  expect(writing.state).toBe('writing');
+  expect(Buffer.byteLength(writing.text!)).toBeLessThanOrEqual(LIVE_TEXT_BYTES);
+  expect(writing.text!.startsWith('…é')).toBe(true);
+  expect(writing.text!.endsWith('é\nthe last line it wrote')).toBe(true);
+  // The reply's output moves the count during the block: the latest input and all output.
+  expect(f.activity.snapshot().tokens).toBe(1700);
+  const answer = activityAnswer(f.activity.snapshot(), { rows: false });
+  expect(answer.activity.live).toEqual(writing);
+  // A tool call's input is never shown, only its name.
+  f.activity.live(reply, {
+    message: 'msg_1',
+    output: 900,
+    live: { state: 'tool', name: 'Write', text: 'PRIVATE_INPUT' },
+  });
+  expect(f.activity.snapshot().live).toEqual({ state: 'tool', name: 'Write' });
+  // The finished block's own usage (as its start said it) never lowers the reply's count.
+  f.activity.observe(
+    f.event('assistant', {
+      message: {
+        id: 'msg_1',
+        content: [{ type: 'text', text: 'done' }],
+        usage: { input_tokens: 1000, output_tokens: 0 },
+      },
+    }),
+  );
+  expect(f.activity.snapshot().tokens).toBe(1900);
+  // Another request's end does not clear this one's row; this one's end does, its count kept.
+  f.activity.live({}, { output: 0 });
+  expect(f.activity.snapshot().live).toEqual({ state: 'tool', name: 'Write' });
+  f.activity.live(reply, { message: 'msg_1', output: 950 });
+  expect(f.activity.snapshot().live).toBeUndefined();
+  expect(f.activity.snapshot().tokens).toBe(1950);
+  expect(activityAnswer(f.activity.snapshot(), { rows: false }).activity).not.toHaveProperty(
+    'live',
+  );
+  // A report that changes nothing wakes no reader.
+  const before = changes.length;
+  f.activity.live(reply, { message: 'msg_1', output: 950 });
+  expect(changes.length).toBe(before);
+  // An ended job shows no call in progress, and a late report adds none.
+  f.activity.live(reply, { message: 'msg_2', output: 1, live: { state: 'thinking' } });
+  f.activity.finish('completed', { reservedAtomic: '1', actualAtomic: '1', uncertain: [] });
+  expect(f.activity.snapshot().live).toBeUndefined();
+  f.activity.live(reply, { message: 'msg_2', output: 5, live: { state: 'thinking' } });
+  expect(f.activity.snapshot().live).toBeUndefined();
+  // Malformed reports change nothing and never throw.
+  const g = fixture();
+  g.activity.running();
+  g.activity.live({}, { output: -1, live: { state: 'other' as 'thinking' } });
+  g.activity.live({}, null as never);
+  expect(g.activity.snapshot().live).toBeUndefined();
+  expect(g.activity.snapshot().tokens).toBe(0);
 });

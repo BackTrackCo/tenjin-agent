@@ -95,8 +95,17 @@ const messageSchema = z
 /** The worker asked for SSE but the paid proxy returns completed JSON. Encode
  * that completed message for its SDK parser; never pretend tokens arrived live. */
 export function completedMessageSse(raw: unknown): string {
+  return completedMessageEvents(raw)
+    .map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
+    .join('');
+}
+
+/** A completed message as the stream events that carry it, `message_start` to `message_stop`. */
+export function completedMessageEvents(
+  raw: unknown,
+): ({ type: string } & Record<string, unknown>)[] {
   const m = messageSchema.parse(raw);
-  const events: Record<string, unknown>[] = [
+  const events: ({ type: string } & Record<string, unknown>)[] = [
     {
       type: 'message_start',
       message: {
@@ -163,7 +172,7 @@ export function completedMessageSse(raw: unknown): string {
     },
     { type: 'message_stop' },
   );
-  return events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
+  return events;
 }
 
 type Reference = { type: 'tool_reference'; tool_name?: unknown };

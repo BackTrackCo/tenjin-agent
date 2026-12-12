@@ -36,6 +36,18 @@ export function streamIdleMs(decision: Record<string, unknown>): number {
 
 export type StreamEvent = { type: string } & Record<string, unknown>;
 
+/**
+ * DISPLAY EVENTS, for the worker's live row alone (`model-worker-live.ts`), which no provider
+ * sends: the bridge never writes them to the worker. A Neon reply's reasoning arrived, `bytes` of
+ * it, never its text (`LIVE_THINKING_EVENT`). A piece of a tool call arrived, its `name` once the
+ * seller names it and `bytes` of its arguments, never the arguments (`LIVE_TOOL_EVENT`). The
+ * worker gets a Neon reply only whole, once it has ended (`model-worker.ts`).
+ */
+export const LIVE_THINKING_EVENT = 'tenjin_live_thinking';
+export const LIVE_TOOL_EVENT = 'tenjin_live_tool';
+export const isDisplayEvent = (event: StreamEvent) =>
+  event.type === LIVE_THINKING_EVENT || event.type === LIVE_TOOL_EVENT;
+
 /** A stream that ended without its last event, or broke the contract. Events may have left. */
 export class StreamCut extends Error {
   constructor(
