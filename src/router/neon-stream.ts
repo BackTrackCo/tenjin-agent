@@ -1,5 +1,5 @@
 import { isRecord } from '../lib/guards';
-import { LIVE_THINKING_EVENT, type StreamEvent } from './model-stream';
+import { LIVE_THINKING_EVENT, LIVE_TOOL_EVENT, type StreamEvent } from './model-stream';
 import { toolUses } from './neon-chat';
 
 /**
@@ -132,9 +132,11 @@ function partialOf(into: Assembled): string {
  * way. The thought goes to no event of the child's: it stays in the reply, where `messageOf`
  * keeps the signatures the next request needs. Its size alone goes to the worker's live row,
  * as a display event the bridge never writes to the child (`LIVE_THINKING_EVENT`), so the row
- * can say the model thinks. `message_start`, the stop reason and the usage are the
- * bridge's own (`model-worker.ts`): it opens the reply before the call is sent, and closes it from
- * the message the call returns.
+ * can say the model thinks. A tool call's name and the size of each piece of its arguments go
+ * there the same way as they arrive (`LIVE_TOOL_EVENT`), so the row can name the call the model
+ * writes while the child still waits for it whole. `message_start`, the stop reason and the usage
+ * are the bridge's own (`model-worker.ts`): it opens the reply before the call is sent, and closes
+ * it from the message the call returns.
  */
 class Relay {
   private next = 0;
@@ -168,6 +170,17 @@ class Relay {
   thinking(piece: string) {
     if (piece !== '')
       this.emit({ type: LIVE_THINKING_EVENT, bytes: Buffer.byteLength(piece) } as StreamEvent);
+  }
+  /** A piece of a tool call arrived: its name once given and its arguments' size, for the live row only. */
+  tool(name: unknown, args: unknown) {
+    const named = typeof name === 'string' && name !== '' ? name : undefined;
+    const bytes = typeof args === 'string' ? Buffer.byteLength(args) : 0;
+    if (named !== undefined || bytes > 0)
+      this.emit({
+        type: LIVE_TOOL_EVENT,
+        ...(named !== undefined ? { name: named } : {}),
+        bytes,
+      } as StreamEvent);
   }
   /** The reply ended whole: the text block closes, and each tool call is given in order. */
   end(calls: unknown[]) {
@@ -264,6 +277,10 @@ export async function readChatStream(
         );
         if (typeof thought === 'string') relay.thinking(thought);
         if (typeof delta.content === 'string') relay.text(delta.content);
+        if (Array.isArray(delta.tool_calls))
+          for (const piece of delta.tool_calls)
+            if (isRecord(piece) && isRecord(piece.function))
+              relay.tool(piece.function.name, piece.function.arguments);
       }
     }
     return false;

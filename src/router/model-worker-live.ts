@@ -1,4 +1,4 @@
-import { deltaBytes, LIVE_THINKING_EVENT, type StreamEvent } from './model-stream';
+import { deltaBytes, LIVE_THINKING_EVENT, LIVE_TOOL_EVENT, type StreamEvent } from './model-stream';
 import {
   LIVE_TEXT_BYTES,
   type ModelWorkerLive,
@@ -17,9 +17,9 @@ const count = (value: unknown) =>
 
 /**
  * THE LIVE ROW OF ONE STREAMED REPLY, from the events the bridge gives the worker: the provider's
- * own (DeepSeek), or the ones the bridge makes of the seller's chunks (Neon, with its reasoning as
- * a display event). Claude Code hands its own messages on only as each block ends, so without
- * this a long block shows nothing until it is whole.
+ * own (DeepSeek), or the ones the bridge makes of the seller's chunks (Neon, with its reasoning
+ * and the tool calls it writes as display events). Claude Code hands its own messages on only as
+ * each block ends, so without this a long block shows nothing until it is whole.
  *
  * It reports what the model does now (thinking, writing text, writing a tool call's input), the
  * end of the text it writes, and the reply's output so far (the seller's count once one comes,
@@ -35,6 +35,8 @@ export class LiveReply {
   private message: string | undefined;
   private input: number | undefined;
   private bytes = 0;
+  /** Tool-call bytes counted from display events, which the whole call's input then repeats. */
+  private toolBytes = 0;
   private counted: number | undefined;
   private block:
     { state: ModelWorkerLive['state']; name?: string; text: string; cut: boolean } | undefined;
@@ -121,8 +123,13 @@ export class LiveReply {
         return true;
       }
       case 'content_block_delta': {
-        this.bytes += deltaBytes(event);
         const delta = object(event.delta);
+        const bytes = deltaBytes(event);
+        // A Neon tool call reaches the worker whole at the reply's end: what its pieces counted
+        // already is not counted twice.
+        const repeated = delta?.type === 'input_json_delta' ? Math.min(bytes, this.toolBytes) : 0;
+        this.toolBytes -= repeated;
+        this.bytes += bytes - repeated;
         const block = this.block;
         if (
           block?.state === 'writing' &&
@@ -142,6 +149,17 @@ export class LiveReply {
       case LIVE_THINKING_EVENT: {
         this.bytes += count(event.bytes) ?? 0;
         if (!this.block) this.block = { state: 'thinking', text: '', cut: false };
+        return true;
+      }
+      case LIVE_TOOL_EVENT: {
+        const bytes = count(event.bytes) ?? 0;
+        this.bytes += bytes;
+        this.toolBytes += bytes;
+        // The model writes a tool call: any text before it is done, though its block stays open
+        // to the worker until the reply ends.
+        const name = typeof event.name === 'string' && event.name !== '' ? event.name : undefined;
+        if (name !== undefined) this.block = { state: 'tool', name, text: '', cut: false };
+        else if (this.block?.state !== 'tool') this.block = { state: 'tool', text: '', cut: false };
         return true;
       }
       case 'content_block_stop':

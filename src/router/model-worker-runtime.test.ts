@@ -4510,6 +4510,11 @@ for (const provider of ['neon', 'deepseek'] as const)
         delta: { type: 'text_delta', text },
       });
       await pause();
+      if (provider === 'neon') {
+        // The seller writes a tool call: its name and size reach the row, never the child.
+        stream({ type: 'tenjin_live_tool', name: 'Write', bytes: 40 });
+        await pause();
+      }
       stream({ type: 'content_block_stop', index: 0 });
       if (provider === 'deepseek') {
         stream({
@@ -4542,20 +4547,25 @@ for (const provider of ['neon', 'deepseek'] as const)
     const shown = updates.map(([, update]) => update.live);
     // One request owns every update of its reply.
     expect(new Set(updates.map(([owner]) => owner)).size).toBe(1);
-    if (provider === 'neon') expect(shown).toContainEqual({ state: 'thinking' });
+    if (provider === 'neon') {
+      expect(shown).toContainEqual({ state: 'thinking' });
+      expect(shown).toContainEqual({ state: 'tool', name: 'Write' });
+    }
     const writing = shown.find((now) => now?.state === 'writing' && now.text);
     expect(writing?.text).toContain('The notes use [redacted job secret] to push.');
     expect(JSON.stringify(updates)).not.toContain(GITHUB_TOKEN);
     // The reply's end clears the row, and its output stays counted.
     const last = updates.at(-1)![1];
     expect(last.live).toBeUndefined();
-    // The seller's count where it gave one, else the thought and the text at 4 bytes a token.
+    // The seller's count where it gave one, else the thought, the text and the tool call at 4
+    // bytes a token.
     expect(last.output).toBe(
-      provider === 'deepseek' ? 120 : Math.ceil((800 + Buffer.byteLength(text)) / 4),
+      provider === 'deepseek' ? 120 : Math.ceil((800 + Buffer.byteLength(text) + 40) / 4),
     );
     // The child was given its reply, and never a display event.
     expect(res.status).toBe(200);
     expect(res.text).not.toContain('tenjin_live_thinking');
+    expect(res.text).not.toContain('tenjin_live_tool');
     expect(res.text).toContain('Then the steps follow.');
   });
 

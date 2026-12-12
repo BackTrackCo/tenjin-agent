@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { messageOf } from './neon-chat';
-import { LIVE_THINKING_EVENT } from './model-stream';
+import { isDisplayEvent, LIVE_THINKING_EVENT, LIVE_TOOL_EVENT } from './model-stream';
 import { NeonStreamCut, readChatStream } from './neon-stream';
 
 /** A body that yields each piece as one chunk of bytes, then ends. */
@@ -226,7 +226,13 @@ it('relays the text as it arrives and each tool call whole at the end, with the 
     (block) => block.type === 'tool_use',
   )!;
   expect(use.id).toMatch(/^call_/);
-  expect(events.slice(4)).toEqual([
+  // The tool call's pieces gave its name and their sizes as display events as they arrived; the
+  // child got the call whole once the reply ended.
+  expect(events.slice(4, 6)).toEqual([
+    { type: LIVE_TOOL_EVENT, name: 'Read', bytes: '{"file'.length },
+    { type: LIVE_TOOL_EVENT, bytes: '_path":"a.md"}'.length },
+  ]);
+  expect(events.slice(6)).toEqual([
     { type: 'content_block_stop', index: 0 },
     {
       type: 'content_block_start',
@@ -259,7 +265,12 @@ it('leaves a cut reply relayed up to its text, with no tool call, and a bad tool
     { relay: (event) => events.push(event) },
   ).catch((error: unknown) => error);
   expect(cut).toMatchObject({ end: 'error', partial: 'Half' });
-  expect(events.map((event) => event.type)).toEqual(['content_block_start', 'content_block_delta']);
+  const child = (all: Record<string, unknown>[]) =>
+    all.filter((event) => !isDisplayEvent(event as never));
+  expect(child(events).map((event) => event.type)).toEqual([
+    'content_block_start',
+    'content_block_delta',
+  ]);
   // A tool call whose arguments are not an object makes the reply invalid: no tool is given.
   const bad: Record<string, unknown>[] = [];
   await readChatStream(
@@ -276,7 +287,51 @@ it('leaves a cut reply relayed up to its text, with no tool call, and a bad tool
       },
     },
   );
-  expect(bad).toEqual([]);
+  expect(child(bad)).toEqual([]);
+});
+
+// Failure caught in review 2026-12-11: while Neon wrote a tool call, its live row still showed the
+// text before it and its token count stopped, because the child gets the call only once the reply
+// has ended. Each piece now gives the row the call's name and the piece's size, never its text.
+it('gives each piece of a tool call a display event of its name and size, never its arguments', async () => {
+  const events: Record<string, unknown>[] = [];
+  const asked: number[] = [];
+  await readChatStream(
+    paced(
+      [
+        chunk({ content: 'Writing the file.' }),
+        chunk({
+          tool_calls: [
+            {
+              index: 0,
+              id: 'call_1',
+              type: 'function',
+              function: { name: 'Write', arguments: '' },
+            },
+          ],
+        }),
+        chunk({ tool_calls: [{ index: 0, function: { arguments: '{"content":"secret ' } }] }),
+        chunk({ tool_calls: [{ index: 0, function: { arguments: 'body"}' } }] }),
+        chunk({
+          tool_calls: [{ index: 1, id: 'call_2', function: { name: 'Ls', arguments: '{}' } }],
+        }),
+        finish('tool_calls'),
+      ],
+      () => events.length,
+      asked,
+    ),
+    { relay: (event) => events.push(event) },
+  );
+  const display = events.filter((event) => event.type === LIVE_TOOL_EVENT);
+  expect(display).toEqual([
+    { type: LIVE_TOOL_EVENT, name: 'Write', bytes: 0 },
+    { type: LIVE_TOOL_EVENT, bytes: '{"content":"secret '.length },
+    { type: LIVE_TOOL_EVENT, bytes: 'body"}'.length },
+    { type: LIVE_TOOL_EVENT, name: 'Ls', bytes: 2 },
+  ]);
+  expect(JSON.stringify(display)).not.toContain('secret');
+  // Each was given as its piece arrived, before the next piece was read.
+  expect(asked.slice(1, 6)).toEqual([2, 3, 4, 5, 6]);
 });
 
 it('gives a thought sent under both names one display event of its size', async () => {

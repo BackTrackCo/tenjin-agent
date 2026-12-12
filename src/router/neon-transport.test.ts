@@ -55,7 +55,7 @@ import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file
 import { appendPaidRecord, reconcilePayments } from './paid';
 import type { StreamRead } from './neon-seller';
 import type { NeonTerms } from './neon-terms';
-import { LIVE_THINKING_EVENT } from './model-stream';
+import { LIVE_THINKING_EVENT, LIVE_TOOL_EVENT } from './model-stream';
 
 let dir: string;
 afterEach(async () => {
@@ -2453,6 +2453,18 @@ describe('one paid call for one request', () => {
         await reader!(
           streamed(
             frame({ choices: [{ index: 0, delta: { reasoning_content: 'Planning the notes' } }] }),
+            frame({
+              choices: [
+                {
+                  index: 0,
+                  delta: {
+                    tool_calls: [
+                      { index: 0, id: 'call_1', function: { name: 'Write', arguments: '{"c' } },
+                    ],
+                  },
+                },
+              ],
+            }),
             'event: error\ndata: {"error":{"code":"upstream_error"}}\n\n',
           ),
         );
@@ -2463,8 +2475,11 @@ describe('one paid call for one request', () => {
     const failed = await neon
       .messages(job(repo), MESSAGES, signal(), undefined, undefined, (event) => events.push(event))
       .catch((error: unknown) => error);
-    // The live row heard of the thought; the child was given nothing.
-    expect(events).toEqual([{ type: LIVE_THINKING_EVENT, bytes: 'Planning the notes'.length }]);
+    // The live row heard of the thought and the tool call begun; the child was given nothing.
+    expect(events).toEqual([
+      { type: LIVE_THINKING_EVENT, bytes: 'Planning the notes'.length },
+      { type: LIVE_TOOL_EVENT, name: 'Write', bytes: 3 },
+    ]);
     expect(failed).toBeInstanceOf(ModelCallFailed);
     expect((failed as ModelCallFailed).detail.relayed).toBeUndefined();
   });
