@@ -253,11 +253,14 @@ export async function restoreTenjin(
 
 /**
  * Undo: EverVerb's launchers, when its uninstall left them. Only a file that
- * starts `~/.eververb/runtime` is removed: once that folder is gone, it starts
+ * starts `<everDir>/runtime` is removed: once that folder is gone, it starts
  * nothing.
  */
-export async function removeEververbLaunchers(home: string): Promise<void> {
-  const target = join(eververbDir(home), 'runtime');
+export async function removeEververbLaunchers(
+  home: string,
+  everDir: string = eververbDir(home),
+): Promise<void> {
+  const target = join(everDir, 'runtime');
   for (const name of ['eververb', 'eververb.cmd']) {
     const path = join(launcherDir(home), name);
     const text = await readFile(path, 'utf8').catch(() => null);

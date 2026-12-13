@@ -1,7 +1,7 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { z } from 'zod';
 import type { CommandContext } from '../context';
 import { loadRawConfig } from '../lib/config';
@@ -13,7 +13,7 @@ import { readRuntimeState } from '../lib/runtime-layout';
 import { writePrivate } from '../router/store-files';
 import type { CreatedSecret, ProjectCreated } from './eververb-copy';
 import type { Launch, Scopes } from './eververb-install';
-import { hasMoved, MOVE_DIR, MOVED_LINE, movedMarkerPath } from './eververb-moved';
+import { hasMoved, MOVE_DIR, MOVED_LINE, movedMarkerPath, NPM_MOVED_LINE } from './eververb-moved';
 import type { RewrittenFile } from './eververb-remove';
 
 /**
@@ -26,7 +26,13 @@ import type { RewrittenFile } from './eververb-remove';
  *   against its release provenance → run EverVerb's own install for every host
  *   and scope Tenjin had → EverVerb's doctor passes → remove Tenjin (its
  *   runtime and data stay, as the backup) and rename the router's tool names
- *   the person wrote → mark it moved.
+ *   the person wrote → refund again, for a deposit a session made meanwhile →
+ *   mark it moved.
+ *
+ * An install with no runtime of its own (npm's global install) cannot be
+ * replaced from here: its deposits are refunded and its data and keychain
+ * entries copied the same way, and the person is told to install EverVerb
+ * the way they installed Tenjin ({@link NPM_MOVED_LINE}).
  *
  * Any failure undoes what that attempt made, newest first, leaves Tenjin as it
  * was, records why for `tenjin doctor`, and waits a day. Everything an attempt
@@ -36,12 +42,22 @@ import type { RewrittenFile } from './eververb-remove';
  * Bridge code: "Rename the CLI to EverVerb" deletes `src/bridge` whole.
  */
 
-export { MOVED_LINE, hasMoved };
+export { MOVED_LINE, NPM_MOVED_LINE, hasMoved };
 
 export type MoveTrigger = 'background' | 'interactive' | 'manual';
 export type MoveOutcome = 'moved' | 'already' | 'blocked' | 'waiting' | 'failed' | 'busy' | 'off';
 
 const DAY_MS = 24 * 60 * 60_000;
+/**
+ * When another attempt may take over this move's lock from a holder whose pid
+ * still runs. A holder that died is taken over at once, by its pid; age frees
+ * only a lock whose pid was reused. So this sits far above the longest move:
+ * refunds (each capped at a minute), EverVerb's runtime and Node (7 minutes),
+ * an install and a doctor run per host and project (3 minutes each), the
+ * second refund pass, and as long again to undo it all. The runtime lock's
+ * 10 minutes would let a second attempt start while the first still installs.
+ */
+const MOVE_LOCK_STALE_MS = 6 * 60 * 60_000;
 const REASON_LIMIT = 300;
 
 const moveDir = (dataDir: string) => join(dataDir, MOVE_DIR);
@@ -94,6 +110,10 @@ const markerSchema = z.object({
   movedAt: z.number(),
   version: z.string(),
   told: z.boolean().optional(),
+  /** `npm`: only the data moved, and EverVerb is the person's to install. */
+  kind: z.enum(['runtime', 'npm']).optional(),
+  /** Why the refund pass after Tenjin's removal did not finish; the move stands. */
+  refundsLeft: z.string().optional(),
 });
 type Marker = z.infer<typeof markerSchema>;
 
@@ -124,10 +144,26 @@ const ENV_TWINS = [
 ] as const;
 
 /**
+ * Where EverVerb's data goes: EVERVERB_DATA_DIR, else `~/.eververb` for
+ * Tenjin's default folder. Null for a folder of Tenjin's own with nothing
+ * named for EverVerb: no guess is safe there.
+ */
+export function eververbTarget(
+  dataDir: string,
+  env: NodeJS.ProcessEnv,
+  home: string,
+): string | null {
+  const named = env.EVERVERB_DATA_DIR;
+  if (named !== undefined && named.length > 0) return resolve(named);
+  return isDefaultDataDir(dataDir, home) ? join(home, '.eververb') : null;
+}
+
+/**
  * WHY THIS INSTALL DOES NOT MOVE, said so a person can act on it, or null
  * when it may. Asked by every attempt and by `tenjin doctor`. Only a setup
- * whose move is unambiguous moves: the default data folder, with Tenjin's own
- * runtime, and every setting EverVerb reads under another name set for it too.
+ * whose move is unambiguous moves: a known folder for EverVerb's data, and
+ * every setting EverVerb reads under another name set for it too. No line
+ * here ever sends anyone to a command that makes a new wallet.
  */
 export async function moveBlocker(
   dataDir: string,
@@ -136,16 +172,15 @@ export async function moveBlocker(
 ): Promise<{ off: true } | { reason: string } | null> {
   const mode = (await loadRawConfig(dataDir).catch(() => null))?.update?.mode ?? 'auto';
   if (mode === 'off') return { off: true };
-  if (!isDefaultDataDir(dataDir, home)) {
+  const target = eververbTarget(dataDir, env, home);
+  if (target === null) {
     return {
-      reason: `TENJIN_DATA_DIR names a data folder of its own (${tilde(dataDir, home)}), so Tenjin cannot tell where EverVerb's goes. Install EverVerb with \`npx eververb install\` (with EVERVERB_DATA_DIR set for a folder of its own), then remove Tenjin with \`tenjin uninstall --all\`.`,
+      reason: `TENJIN_DATA_DIR names a data folder of its own (${tilde(dataDir, home)}), so Tenjin cannot tell where EverVerb's goes. Set EVERVERB_DATA_DIR to the folder EverVerb should use, then run \`tenjin update\`.`,
     };
   }
-  const target = join(home, '.eververb');
-  const everDir = env.EVERVERB_DATA_DIR;
-  if (everDir !== undefined && everDir.length > 0 && resolve(everDir) !== target) {
+  if (target === resolve(dataDir)) {
     return {
-      reason: `EVERVERB_DATA_DIR names ${everDir}, and Tenjin moves only to ${tilde(target, home)}. Unset it, then run \`tenjin update\`.`,
+      reason: `EVERVERB_DATA_DIR names Tenjin's own data folder. Set it to a folder for EverVerb alone, then run \`tenjin update\`.`,
     };
   }
   for (const [tenjin, eververb] of ENV_TWINS) {
@@ -157,12 +192,6 @@ export async function moveBlocker(
         reason: `${tenjin} is set and EverVerb reads ${eververb} instead. Set ${eververb} to the same value, then run \`tenjin update\`.`,
       };
     }
-  }
-  if (readRuntimeState(runtimeDir(dataDir)) === null) {
-    return {
-      reason:
-        'Tenjin runs without its own runtime here, so it cannot move by itself. Run `npx eververb install`, then `tenjin uninstall --all`.',
-    };
   }
   const journal = await readJournal(dataDir);
   if (existsSync(target) && journal?.created.dir !== true) {
@@ -262,7 +291,8 @@ async function realSteps(
       for (const project of projects) await skills.removeRetiredSkills(home, project);
     },
     uninstallEververb: (launch, scopes) => install.uninstallEververb(launch, scopes, home, {}),
-    removeEververbLaunchers: () => install.removeEververbLaunchers(home),
+    removeEververbLaunchers: () =>
+      install.removeEververbLaunchers(home, eververbTarget(ctx.dataDir, env, home) ?? undefined),
     removeSecrets: (created, to) => copy.removeSecrets(created, to, { env }),
     removeProjectCopies: (created) => copy.removeProjectCopies(created),
     restoreTools: (files) => remove.restoreToolNames(files),
@@ -399,7 +429,7 @@ export async function runEververbMove(
     return await withRuntimeLock(
       moveDir(ctx.dataDir),
       () => attemptMove(ctx, trigger, { env, home, now, steps: deps.steps }),
-      { lockWaitMs: 0 },
+      { lockWaitMs: 0, staleMs: MOVE_LOCK_STALE_MS },
     );
   } catch (err) {
     if (err instanceof LockTimeoutError) return { outcome: 'busy' };
@@ -420,7 +450,10 @@ async function attemptMove(
   const { dataDir } = ctx;
   if (hasMoved(dataDir)) return { outcome: 'already' };
   const steps: MoveSteps = { ...(await realSteps(ctx, o.env, o.home)), ...o.steps };
-  const everDir = join(o.home, '.eververb');
+  // Asked by the blocker check just before: never null here.
+  const everDir = eververbTarget(dataDir, o.env, o.home)!;
+  // No runtime of its own: npm's global install, which only npm replaces.
+  const npm = readRuntimeState(runtimeDir(dataDir)) === null;
   const attemptedAt = o.now();
   const failed = async (reason: string, created: Created = {}) => {
     await writeJournal(dataDir, { v: 1, attemptedAt, outcome: 'failed', reason, created });
@@ -445,6 +478,7 @@ async function attemptMove(
     if (scopes.projects.length === 0 && !scopes.claudeUser && !scopes.codex) {
       return { outcome: 'blocked', reason: 'Tenjin is not set up for any agent here' };
     }
+    if (npm) return await moveData(ctx, steps, everDir, scopes, attemptedAt, o.now);
     version = await steps.latest();
     if (trigger === 'background') {
       const tooNew = await steps.tooNew(version);
@@ -499,8 +533,15 @@ async function attemptMove(
       created.tools!.push(f);
       await save();
     });
+    const refundsLeft = await refundAgain(steps);
     // Nothing above fails any more: the marker goes down, and with it the move is done.
-    await writeMarker(dataDir, { v: 1, movedAt: o.now(), version });
+    await writeMarker(dataDir, {
+      v: 1,
+      movedAt: o.now(),
+      version,
+      kind: 'runtime',
+      ...(refundsLeft ? { refundsLeft } : {}),
+    });
     await rm(journalPath(dataDir), { force: true });
     // Skills only Tenjin knew: removed where they are its own, and never a reason to undo.
     await steps.removeRetiredSkills(scopes.projects).catch(() => undefined);
@@ -516,6 +557,78 @@ async function attemptMove(
       // What could not be undone stays on record, for the next attempt to undo again.
       kept,
     );
+  }
+}
+
+/**
+ * THE SECOND REFUND PASS, once Tenjin is removed: a session that was open
+ * during the move could still open a deposit, and EverVerb would never see
+ * it. One still pending here does not undo the move (EverVerb is set up and
+ * working); it is kept in the marker, and doctor says so.
+ */
+async function refundAgain(steps: MoveSteps): Promise<string | undefined> {
+  try {
+    await steps.refund();
+    return undefined;
+  } catch (err) {
+    return reasonOf(err);
+  }
+}
+
+/**
+ * The move for an install with no runtime of its own: the refunds and the copy
+ * (data folder, project settings, keychain entries read back), then the
+ * marker. Tenjin stays where npm put it; with the marker down its hooks route
+ * nothing, and the person is told to install EverVerb with npm.
+ */
+async function moveData(
+  ctx: CommandContext,
+  steps: MoveSteps,
+  everDir: string,
+  scopes: Scopes,
+  attemptedAt: number,
+  now: () => number,
+): Promise<{ outcome: MoveOutcome; reason?: string }> {
+  const { dataDir } = ctx;
+  const journal: MoveJournal = { v: 1, attemptedAt, outcome: 'running', created: {} };
+  const save = () => writeJournal(dataDir, journal);
+  const created = journal.created;
+  await save();
+  try {
+    await steps.refund();
+    await mkdir(everDir, { mode: 0o700 });
+    created.dir = true;
+    await save();
+    await steps.copyData(dataDir, everDir);
+    created.projects = [];
+    await steps.copyProjects(scopes.projects, async (c) => {
+      created.projects!.push(c);
+      await save();
+    });
+    created.secrets = [];
+    await steps.copySecrets(dataDir, everDir, async (s) => {
+      created.secrets!.push(s);
+      await save();
+    });
+    const refundsLeft = await refundAgain(steps);
+    await writeMarker(dataDir, {
+      v: 1,
+      movedAt: now(),
+      version: 'npm',
+      kind: 'npm',
+      ...(refundsLeft ? { refundsLeft } : {}),
+    });
+    await rm(journalPath(dataDir), { force: true });
+    return { outcome: 'moved' };
+  } catch (err) {
+    const { left: problems, kept } = await undo(created, everDir, steps);
+    const reason = reasonOf(
+      problems.length === 0
+        ? reasonOf(err)
+        : `${reasonOf(err)}. Not undone: ${problems.join('; ')}`,
+    );
+    await writeJournal(dataDir, { v: 1, attemptedAt, outcome: 'failed', reason, created: kept });
+    return { outcome: 'failed', reason };
   }
 }
 
@@ -549,12 +662,31 @@ export async function moveAfterCommand(
   }
 }
 
-/** {@link MOVED_LINE}, once, to a person at a terminal. */
+/** {@link MOVED_LINE} (or {@link NPM_MOVED_LINE}), once, to a person at a terminal. */
 async function tellOnce(ctx: CommandContext, json: boolean): Promise<void> {
   const marker = await readMarker(ctx.dataDir);
   if (marker === null || marker.told === true || json || !ctx.io.isTTY) return;
-  emitNotice(ctx.io, MOVED_LINE, { json });
+  emitNotice(ctx.io, marker.kind === 'npm' ? NPM_MOVED_LINE : MOVED_LINE, { json });
   await writeMarker(ctx.dataDir, { ...marker, told: true });
+}
+
+/** Whether `name` is a file in a PATH folder (with PATHEXT's endings on Windows). */
+function commandOnPath(name: string, env: NodeJS.ProcessEnv): boolean {
+  const exts =
+    process.platform === 'win32'
+      ? ['', ...(env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter((e) => e.length > 0)]
+      : [''];
+  for (const dir of (env.PATH ?? '').split(delimiter)) {
+    if (dir.length === 0) continue;
+    for (const ext of exts) {
+      try {
+        if (statSync(join(dir, `${name}${ext}`)).isFile()) return true;
+      } catch {
+        // Not here.
+      }
+    }
+  }
+  return false;
 }
 
 /** `tenjin doctor`'s line about the move, or null before there is anything to say. */
@@ -563,7 +695,15 @@ export async function moveDoctorLine(
   env: NodeJS.ProcessEnv = process.env,
   home: string = homedir(),
 ): Promise<string | null> {
-  if (hasMoved(dataDir)) return MOVED_LINE;
+  if (hasMoved(dataDir)) {
+    const marker = await readMarker(dataDir);
+    // Until `eververb` is installed, the npm line is what the person still has to do.
+    const line =
+      marker?.kind === 'npm' && !commandOnPath('eververb', env) ? NPM_MOVED_LINE : MOVED_LINE;
+    return marker?.refundsLeft
+      ? `${line} A refund from the move is not confirmed yet: ${marker.refundsLeft}`
+      : line;
+  }
   if (env.TENJIN_NO_UPDATE_CHECK === '1') {
     return 'EverVerb: Tenjin is now EverVerb, and TENJIN_NO_UPDATE_CHECK=1 keeps this install from moving by itself. Run `tenjin update` to move it.';
   }
