@@ -7,7 +7,7 @@
     "type": "git",
     "url": "git+https://github.com/BackTrackCo/eververb-cli.git"
   },
-  "homepage": "https://eververb.com/agents",
+  "homepage": "https://eververb.com",
   "bugs": "https://github.com/BackTrackCo/eververb-cli/issues",
   "keywords": [
     "claude-code",

@@ -1625,7 +1625,7 @@ describe('runUpdate: the runtime branch', () => {
     expect(err).toMatchObject({
       code: 'UPDATE_FAILED',
       message: 'eververb 0.1.0-alpha.7 cannot find its own package, so 0.1.0-alpha.6 stays',
-      fix: "Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
+      fix: "Reinstall from https://eververb.com (no Node or npm needed), then follow the installer's activation instruction.",
     });
     expect(await readState()).toBe(before);
   });

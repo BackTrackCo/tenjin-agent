@@ -903,7 +903,7 @@ describe('the runtime rows', () => {
   }
 
   const FAIL_FIX =
-    "Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.";
+    "Reinstall from https://eververb.com (no Node or npm needed), then follow the installer's activation instruction.";
 
   it('passes an absolute Node and entry that run, between the plugin and router server rows', async () => {
     await setUp();
@@ -980,7 +980,7 @@ describe('the runtime rows', () => {
       runVersion: async () => ({ code: 1, stdout: '', stderr: '', timedOut: false }),
     });
     expect(project.by['runtime']?.fix).toBe(
-      "Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction. For a project-only installation, pass `--project` to the installer from that project folder.",
+      "Reinstall from https://eververb.com (no Node or npm needed), then follow the installer's activation instruction. For a project-only installation, pass `--project` to the installer from that project folder.",
     );
   });
 
@@ -1107,8 +1107,8 @@ describe('the runtime rows', () => {
     });
     const rest = [by['plugin']?.fix, by['router server']?.fix];
     expect(rest).toEqual([
-      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
-      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
+      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com (no Node or npm needed), then follow the installer's activation instruction.",
+      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com (no Node or npm needed), then follow the installer's activation instruction.",
     ]);
   });
 
@@ -1143,12 +1143,12 @@ describe('the runtime rows', () => {
     });
     for (const fix of [by['plugin']?.fix, by['router server']?.fix]) {
       expect(fix).toBe(
-        "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
+        "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com (no Node or npm needed), then follow the installer's activation instruction.",
       );
     }
     const project = await run({ ...over, project: true });
     expect(project.by['runtime']?.fix).toBe(
-      "Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction. For a project-only installation, pass `--project` to the installer from that project folder.",
+      "Reinstall from https://eververb.com (no Node or npm needed), then follow the installer's activation instruction. For a project-only installation, pass `--project` to the installer from that project folder.",
     );
   });
 
@@ -1235,8 +1235,8 @@ describe('the runtime rows', () => {
     ];
     expect(fixes).toEqual([
       "Start a new Claude Code session and run `eververb doctor` again: `/reload-plugins` does not run the plugin's `SessionStart`, so only a new session writes the stamp.",
-      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
-      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
+      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com (no Node or npm needed), then follow the installer's activation instruction.",
+      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com (no Node or npm needed), then follow the installer's activation instruction.",
     ]);
     for (const fix of fixes) expect(fix).not.toMatch(/node.{0,10}PATH|restart Claude Code/i);
   });

@@ -292,7 +292,7 @@ export function renderPluginManifest(
     // The mod's `$.state` contract, which `claude plugin validate` checks.
     ...(o.mod !== undefined ? { types: `./${MOD_TYPES}` } : {}),
     author: { name: 'EverVerb', url: PRODUCTION_ORIGIN },
-    homepage: `${PRODUCTION_ORIGIN}/agents`,
+    homepage: PRODUCTION_ORIGIN,
     repository: 'https://github.com/BackTrackCo/eververb-cli',
     metadata: { [OWNER_MARKER]: version ?? UNBUILT },
   };
@@ -430,7 +430,7 @@ export function renderHostFiles(
  */
 export const LAUNCHER_MARKER = 'eververb-runtime-launcher';
 /** Official recovery instructions: the installer includes Node and needs no working launcher. */
-export const RUNTIME_MISSING_FIX = `Reinstall from ${PRODUCTION_ORIGIN}/agents (no Node or npm needed), then follow the installer's activation instruction.`;
+export const RUNTIME_MISSING_FIX = `Reinstall from ${PRODUCTION_ORIGIN} (no Node or npm needed), then follow the installer's activation instruction.`;
 
 const missingSentence = (entry: string): string =>
   `eververb: EverVerb's runtime is missing (${entry}). ${RUNTIME_MISSING_FIX}`;
@@ -678,7 +678,7 @@ export function renderCodexManifest(): Record<string, unknown> {
     name: PLUGIN_NAME,
     description: DESCRIPTION,
     author: { name: 'EverVerb', url: PRODUCTION_ORIGIN },
-    homepage: `${PRODUCTION_ORIGIN}/agents`,
+    homepage: PRODUCTION_ORIGIN,
     repository: 'https://github.com/BackTrackCo/eververb-cli',
     interface: { displayName: 'EverVerb', developerName: 'EverVerb', category: 'Productivity' },
     mcpServers: './.mcp.json',

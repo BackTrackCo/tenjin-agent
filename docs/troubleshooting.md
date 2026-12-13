@@ -39,7 +39,7 @@ If nobody has the passphrase any more, nothing can open the wallet, and USDC sen
 
 ## The launcher says the runtime is missing
 
-`eververb: EverVerb's runtime is missing (…)` means the files in `~/.eververb/runtime` that the `eververb` command runs are gone. Ask your agent to `Install EverVerb from eververb.com`, or follow the [official installation instructions](https://eververb.com/agents); the installer includes Node and needs no working `eververb` command. For a project-only installation, pass `--project` to the installer from that project folder. Then follow its activation instruction. Your wallet, spend ledger and settings stay where they were.
+`eververb: EverVerb's runtime is missing (…)` means the files in `~/.eververb/runtime` that the `eververb` command runs are gone. Ask your agent to `Install EverVerb from eververb.com`, or follow the [official installation instructions](https://eververb.com); the installer includes Node and needs no working `eververb` command. For a project-only installation, pass `--project` to the installer from that project folder. Then follow its activation instruction. Your wallet, spend ledger and settings stay where they were.
 
 ## `eververb` not found in a terminal
 
