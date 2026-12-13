@@ -18,6 +18,7 @@ import { refundModelRoutingLane } from './model-routing-refund';
 
 const origin = 'https://router.test';
 const route = `${origin}/api/model-router/route`;
+const lane = `${origin}/api/x402-router/route`;
 const network = 'eip155:8453';
 const transaction = `0x${'9'.repeat(64)}` as const;
 /** The route's unpaid 402, as `withModelPayment(MODEL_ROUTE, MODEL_ROUTING_FEE_ATOMIC)` sends it. */
@@ -78,14 +79,20 @@ async function fixture() {
         },
       }),
     amount: (refunded: bigint) => refunded.toString(),
+    lane: () => new Response('not found', { status: 404 }),
   };
   const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
-    // The router takes this refund only on the route itself, and only by POST.
-    expect(input).toBe(route);
     expect(init?.method).toBe('POST');
     expect(init?.redirect).toBe('error');
     const headers = new Headers(init?.headers);
     const signature = headers.get('payment-signature');
+    // The tool lane is only ever asked for its terms, unpaid.
+    if (input === lane) {
+      expect(signature).toBeNull();
+      return answers.lane();
+    }
+    // The router takes this refund only on the route itself, and only by POST.
+    expect(input).toBe(route);
     if (signature === null) return answers.probe();
     refunds.push({ body: init?.body, signature, siwx: headers.get(SIWX_HEADER) });
     const refunded = chain.balance - chain.claimed;
@@ -156,11 +163,51 @@ it('leaves a channel that holds nothing above its claims, and asks the router no
   expect(fetchImpl).not.toHaveBeenCalled();
 });
 
-it('fails, refunding nothing, when the model router is off and gives no terms', async () => {
+it("refunds with the model router off, on the tool lane's terms, sent to the route", async () => {
+  const { dataDir, signer, refunds, answers, deps } = await fixture();
+  // The router's answer to an unpaid route call while MODEL_ROUTER_API is off.
+  answers.probe = () => new Response('{"error":"model_disabled"}', { status: 404 });
+  answers.lane = () =>
+    new Response(null, {
+      status: 402,
+      headers: {
+        'payment-required': encodePaymentRequiredHeader({
+          x402Version: 2,
+          resource: { url: lane },
+          accepts: [{ ...routeTerms, amount: '1000' }],
+        }),
+      },
+    });
+  const [result] = await refundModelRoutingLane(dataDir, origin, signer.address, deps);
+  expect(result).toMatchObject({ state: 'refunded', amountAtomic: '700' });
+  expect(refunds).toHaveLength(1);
+});
+
+it('fails, refunding nothing, when neither lane names terms', async () => {
   const { dataDir, signer, refunds, answers, deps } = await fixture();
   answers.probe = () => new Response('not found', { status: 404 });
   await expect(refundModelRoutingLane(dataDir, origin, signer.address, deps)).rejects.toThrow(
     /no refund terms \(HTTP 404\)/,
+  );
+  expect(refunds).toEqual([]);
+});
+
+it("signs nothing when the tool lane's terms make another channel", async () => {
+  const { dataDir, signer, refunds, answers, deps } = await fixture();
+  answers.probe = () => new Response('not found', { status: 404 });
+  answers.lane = () =>
+    new Response(null, {
+      status: 402,
+      headers: {
+        'payment-required': encodePaymentRequiredHeader({
+          x402Version: 2,
+          resource: { url: lane },
+          accepts: [{ ...routeTerms, payTo: '0x1111111111111111111111111111111111111111' }],
+        }),
+      },
+    });
+  await expect(refundModelRoutingLane(dataDir, origin, signer.address, deps)).rejects.toThrow(
+    /terms the router no longer offers/,
   );
   expect(refunds).toEqual([]);
 });

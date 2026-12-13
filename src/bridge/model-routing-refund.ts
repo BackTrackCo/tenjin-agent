@@ -21,6 +21,7 @@ import { buildSiwxHeader, SIWX_CHAIN_ID, SIWX_HEADER } from '../lib/siwx';
 import { chainCheckedStorage } from '../router/channel-record';
 import { modelChannelDir, modelChannelScope } from '../router/model-channel';
 import { offer, payment, settlement, verifyOffer, type RefundDeps } from '../router/model-refund';
+import { ROUTE_PAID_PATH } from '../router/decision';
 import { RPC_TIMEOUT_MS } from '../router/routing-payer';
 
 /**
@@ -33,10 +34,18 @@ import { RPC_TIMEOUT_MS } from '../router/routing-payer';
  * chain shows the channel holds nothing above its claims.
  *
  * The router takes this refund only on the route itself, `POST
- * /api/model-router/route`, before it reads the request. The SDK sends GET, so
- * this adapts: its probe is answered from the route's own unpaid 402 with the
- * amount the refund is priced at (0), and its signed refund goes out as POST,
- * with a wallet proof (SIWX) as every refund carries.
+ * /api/model-router/route`, before it reads the request, and before it checks
+ * whether the model router is on: a signed refund is taken with the router
+ * off. The SDK sends GET, so this adapts: its probe is answered from the
+ * route's own unpaid 402 with the amount the refund is priced at (0), and its
+ * signed refund goes out as POST, with a wallet proof (SIWX) as every refund
+ * carries.
+ *
+ * With the model router off, the route's unpaid call answers 404 and names no
+ * terms. Both lanes are priced by one builder (`batchSettlementOption`: the
+ * same receiver, token, window and authorizer), so the routing tool lane's
+ * unpaid 402 names them instead. Whichever answers, the channel id they make
+ * with this lane's salt must be the channel's own, or nothing is signed.
  *
  * Bridge code: "Rename the CLI to EverVerb" deletes it.
  */
@@ -224,25 +233,35 @@ export async function refundModelRoutingLane(
   return results;
 }
 
-/** The route's unpaid 402: its batch-settlement terms, as sent and as checked. */
+/**
+ * The route's batch-settlement terms, as sent and as checked: from its own
+ * unpaid 402, or, with the model router off (404), from the tool lane's.
+ */
 async function routeTerms(url: string, fetchImpl: typeof fetch, signal: AbortSignal) {
-  const response = await fetchImpl(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: probeBody(),
-    redirect: 'error',
-    signal,
-  });
-  try {
-    const header = response.headers.get('payment-required');
-    if (response.status !== 402 || header === null) {
-      throw new Error(`the model router gave no refund terms (HTTP ${response.status})`);
-    }
-    const raw = decodePaymentRequiredHeader(header);
-    const option = raw.accepts.find((a) => a.scheme === 'batch-settlement');
-    if (option === undefined) throw new Error('the model router offers no batch-settlement terms');
-    return { raw: { ...raw, accepts: [option] }, quote: offer.parse(option) };
-  } finally {
+  const ask = async (target: string, body: string) => {
+    const response = await fetchImpl(target, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+      redirect: 'error',
+      signal,
+    });
     void response.body?.cancel().catch(() => undefined);
+    return response;
+  };
+  let response = await ask(url, probeBody());
+  if (response.status === 404) {
+    const lane = new URL(ROUTE_PAID_PATH, url).href;
+    response = await ask(lane, JSON.stringify({ schemaVersion: 1, warm: true }));
   }
+  const header = response.headers.get('payment-required');
+  if (response.status !== 402 || header === null) {
+    throw new Error(`the model router gave no refund terms (HTTP ${response.status})`);
+  }
+  const raw = decodePaymentRequiredHeader(header);
+  const option = raw.accepts.find((a) => a.scheme === 'batch-settlement');
+  if (option === undefined) throw new Error('the model router offers no batch-settlement terms');
+  // The refund is the route's, whichever answered.
+  const resource = { ...raw.resource, url };
+  return { raw: { ...raw, resource, accepts: [option] }, quote: offer.parse(option) };
 }
