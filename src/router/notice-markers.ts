@@ -12,7 +12,6 @@ import { PRIVATE, sweep, writePrivate } from './store-files';
  * own process (or a fresh call into `tenjin mcp`) and none of them remembers
  * the last. Under `<dataDir>/router/notices`:
  *
- *   <sha32>              the old once-per-session marker ({@link firstNoticeFor})
  *   <sha32>-<sha8>       told this session this reason ({@link noticeFor})
  *   <sha32>.current      `${at}\n${why}`: the reason told last, or `cleared`
  *
@@ -27,8 +26,8 @@ import { PRIVATE, sweep, writePrivate } from './store-files';
  * told again.
  *
  * Every file's FIRST line is the time it was written, and pruning reads only
- * that line, so old markers, new ones and `.current` all age out the same way:
- * a week after they were last written.
+ * that line, so markers and `.current` age out the same way: a week after
+ * they were last written.
  *
  * Hook-safe: node, `./store-files`, `lib/errno` and the reason strings.
  */
@@ -156,25 +155,6 @@ export async function settleCurrent(
       rm(reasonMarker(dataDir, sessionId, why), { force: true }).catch(() => undefined),
     ),
   );
-}
-
-/**
- * TRUE ONCE PER SESSION: the first caller for a session id creates its marker
- * and gets true; every later one gets false. Each marker holds the time it was
- * made, and those older than a week go on the way past, so the directory does
- * not grow with every session ever run.
- */
-export async function firstNoticeFor(
-  dataDir: string,
-  sessionId: string,
-  now: number,
-): Promise<boolean> {
-  const created = await createExclusive(
-    join(noticesDir(dataDir), sessionHash(sessionId)),
-    String(now),
-  );
-  if (created) await pruneNotices(dataDir, now);
-  return created;
 }
 
 /**

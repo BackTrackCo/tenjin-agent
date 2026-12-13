@@ -88,8 +88,8 @@ const ROLLOUT_RE = /^rollout-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-([A-Za-z0-9_-]{
  * session's own rollout file. Codex sends a null path for a session it does not
  * record, and one not written yet is no history either: the leg then routes on
  * its own input. A call whose `threadId` is not the session's own is a
- * subagent's leg (Codex gives a subagent its root's `session_id`), which the
- * command form never routed either: refused, with nothing read or sent.
+ * subagent's leg (Codex gives a subagent its root's `session_id`): refused,
+ * with nothing read or sent.
  */
 export async function admitCodexHookEvent(
   event: Record<string, unknown>,

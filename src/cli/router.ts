@@ -24,7 +24,7 @@ export function registerRouter(reg: Registration): void {
 
   const hook = leaf(INTEGRATION, 'hook', 'run one harness hook handler (called by your agent host)')
     .description(
-      "The handlers Tenjin's plugins run, and the ones an older setup wrote. `alive` stamps this machine as one the Claude Code plugin has loaded on. `prompt`, `native`, `shortfall`, `agent`, `ask` and `answer` are left from older setups: the plugins route through `tenjin mcp`, which pays the routing fee, so each of these reads one hook event on stdin, routes nothing, and tells the person once per session to ask their agent to set Tenjin up again. You never run these by hand.",
+      "The handlers Tenjin's plugins run. `alive` stamps this machine as one the Claude Code plugin has loaded on. You never run these by hand.",
     )
     .helpCommand(false);
   // Normally answered by the fast path in `index.ts`, before the command tree
@@ -39,28 +39,10 @@ export function registerRouter(reg: Registration): void {
       ]);
       await aliveMain({ dataDir: ctx.dataDir, version: pkg.version });
     });
-  for (const [name, summary] of [
-    ['prompt', 'UserPromptSubmit, from an older setup: tell the person to set Tenjin up again'],
-    ['native', 'PreToolUse on WebSearch|WebFetch, from an older setup: the same'],
-    ['shortfall', 'PostToolUse(Failure) on WebSearch|WebFetch, from an older setup: the same'],
-    ['agent', 'PreToolUse on Agent|Task, from an older setup: the same'],
-    ['ask', 'PreToolUse on AskUserQuestion, from an older setup: the same'],
-    ['answer', 'PostToolUse on AskUserQuestion, from an older setup: the same'],
-  ] as const) {
-    addGlobalFlags(hook.command(name))
-      // Accepted and unused: a Codex plugin copy from an older build passes it.
-      .addOption(harnessOption())
-      .summary(summary)
-      .action(async function (this: Command) {
-        const ctx = buildContext(this);
-        const { runHookCommand } = await import('../router/hook-command');
-        await runHookCommand(io, { dataDir: ctx.dataDir });
-      });
-  }
   // A hook name this binary does not know exits 0 with nothing on stdout, the
   // same "no opinion" every handler gives on a bad event. The alternative is
   // commander's USAGE exit 2, which Claude Code reads as a blocking hook
-  // failure: a settings file written by a newer `tenjin install` (a new hook
+  // failure: a hooks file written by a newer `tenjin install` (a new hook
   // arm, or a source build ahead of the npm release) then fails EVERY call of
   // the tool it matches, on every session, until the binary catches up. Seen
   // 2026-09-23 when #387's `Agent|Task` arm met an alpha.16 binary.

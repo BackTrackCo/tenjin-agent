@@ -11,7 +11,6 @@ import { DEFAULT_RPC_URL, FALLBACK_RPC_URLS } from '../lib/usdc-balance';
 import { readSpendSummary } from '../lib/wallet/spend';
 import { FakeRouter } from './fee-test-utils';
 import { fixture } from './fixture-test-utils';
-import { runHookCommand, STALE_HOOK_LINE } from './hook-command';
 import { createRouterMcpServer } from './mcp';
 import { renderProgress } from './progress';
 import { createRouterObserver } from './router-observer';
@@ -375,20 +374,5 @@ describe('Codex automatic hooks', () => {
       expect(() => expand(leg[0]['input'] as Record<string, unknown>, leg[1])).not.toThrow();
       expect(Object.values(leg[0]['input'] as object)).not.toContain('${agent_id}');
     }
-  });
-});
-
-describe('a Codex plugin copy from an older build', () => {
-  it('tells the user once to set Tenjin up again, in the field Codex shows, and routes nothing', async () => {
-    const run = async () => {
-      let out = '';
-      await runHookCommand({ stdout: { write: (s: string) => ((out += s), true) } } as never, {
-        dataDir: dir,
-        readEvent: async () => JSON.stringify(codexEvent('prompt')),
-      });
-      return out;
-    };
-    expect(JSON.parse(await run())).toEqual({ systemMessage: STALE_HOOK_LINE });
-    expect(await run()).toBe('');
   });
 });

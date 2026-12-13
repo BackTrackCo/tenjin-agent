@@ -35,7 +35,6 @@ import {
   renderCodexManifest,
   renderCodexMarketplace,
   renderCodexMcp,
-  codexHookCommand,
   renderPluginBin,
   type CodexRuntime,
   type ModSources,
@@ -598,7 +597,6 @@ describe('the Codex runtime render', () => {
   });
 
   it('leaves the package render as it was', () => {
-    expect(codexHookCommand('prompt')).toBe('tenjin hook prompt --harness codex');
     expect(Object.keys(renderCodexHostFiles()).some((p) => p.includes('/bin/'))).toBe(false);
   });
 

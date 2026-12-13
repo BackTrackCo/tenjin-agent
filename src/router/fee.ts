@@ -20,9 +20,6 @@ import { agentFixFor, WALLET_REASONS } from './wallet-reasons';
  * THE SERVER QUOTES, THIS CLIENT CAPS. The fee is the server's to set, so no
  * fee amount lives here: only the ceiling a quote must not pass, like
  * EIP-1559's `maxFeePerGas`, and the spend limits that bound it beside that.
- *
- * Hook-safe: `tenjin hook` loads this module, and its chunk graph stays free
- * of the wallet and the x402 SDK (`dist-chunks.test.ts`).
  */
 
 /**

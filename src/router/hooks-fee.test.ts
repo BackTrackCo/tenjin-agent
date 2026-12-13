@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEPOSIT_GATE_TIMEOUT_MS, GATE_TIMEOUT_MS } from './gate';
-import { runHookCommand, runHookKind, STALE_HOOK_LINE } from './hook-command';
+import { runHookKind } from './hook-command';
 import { runPromptHook, type HookDeps } from './hooks';
 import { LEGACY_ROUTING_QUOTE_ATOMIC } from './fee';
 import { recordTermsTold, TERMS_CHANGED_SENTENCE } from './terms-notice';
@@ -30,7 +30,7 @@ import {
  * The hook legs and the routing fee: every routing call goes to the paid
  * route, and inside `tenjin mcp` (which passes its payer as `route`) the stock
  * SDK client pays it. A call it cannot pay is skipped, with no request to any
- * other route; the command form (`tenjin hook`) routes nothing.
+ * other route.
  */
 
 const BASE = 'https://router.test';
@@ -225,28 +225,6 @@ function paidFails(fake: FakeRouter): typeof fetch {
 }
 
 describe('the hook legs and the routing fee', () => {
-  /** THE COMMAND FORM IS A STUB: it cannot pay, so it routes nothing, and
-   *  tells the person once per session to set Tenjin up again. */
-  it('routes nothing in the command form, and tells the person once to set Tenjin up again', async () => {
-    let out = '';
-    const io = { stdout: { write: (s: string) => ((out += s), true) } } as never;
-    const run = (session: string) =>
-      runHookCommand(io, {
-        dataDir: dir,
-        now: () => NOW,
-        readEvent: async () => JSON.stringify(prompt(session)),
-      });
-    await run('sess-1');
-    expect(JSON.parse(out)).toEqual({ systemMessage: STALE_HOOK_LINE });
-    // The person's words: never a command to run.
-    expect(STALE_HOOK_LINE).not.toContain('`');
-    out = '';
-    await run('sess-1');
-    expect(out).toBe('');
-    await run('sess-2');
-    expect(JSON.parse(out)).toEqual({ systemMessage: STALE_HOOK_LINE });
-  });
-
   it('pays the routing fee through the payer: the prompt never deposits, the top-up does', async () => {
     const fake = new FakeRouter();
     const p = payer(fake);

@@ -563,11 +563,6 @@ const codexLauncherSh = (o: CodexRuntime): string => `${o.binDir}/tenjin`;
 /** The `.cmd` launcher's absolute path, for a process Codex spawns directly. */
 const codexLauncherCmd = (o: CodexRuntime): string => `${o.binDir}\\tenjin.cmd`;
 
-/** The command form of a leg: what a plugin copy from an older build still runs. */
-export function codexHookCommand(kind: CodexHookKind): string {
-  return `tenjin hook ${kind} --harness codex`;
-}
-
 /** One Codex routing leg: Codex calls the plugin server's `hook` tool. */
 function codexLeg(kind: CodexHookKind, timeout = ROUTE_HOOK_TIMEOUT_SECONDS) {
   return [

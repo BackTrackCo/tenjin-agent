@@ -799,7 +799,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
           ...opts.hookDeps,
         });
       } catch {
-        // A leg that throws says nothing, as the command form does.
+        // A leg that throws says nothing.
         response = null;
       }
       // Read like a command hook's stdout: a JSON object is the hook's answer,

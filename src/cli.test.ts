@@ -124,7 +124,7 @@ describe('main', () => {
   });
 
   // A hook arm this binary does not know is not a usage error: Claude Code
-  // treats a non-zero hook exit as a block of the matched tool, so a settings
+  // treats a non-zero hook exit as a block of the matched tool, so a hooks
   // file written by a newer `tenjin install` would otherwise break every such
   // call until the binary caught up (#387's `Agent|Task` arm on alpha.16).
   it('an unknown hook arm exits 0 with nothing on stdout', async () => {

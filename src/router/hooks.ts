@@ -83,15 +83,10 @@ import { ownHostsFor } from './own-urls';
  * is ignored is reported once (`untaken.ts`); those are the only other things
  * they touch.
  *
- * NOTHING ELSE IS IN REACH FROM HERE. No wallet module, no signer, no payment
- * SDK, no viem, no MCP server: a dist test asserts the chunk graph, because the
- * hooks run on every prompt and after every native search, and their cost is
- * the product's floor.
  * Every routing call goes to the paid route. These handlers run inside
  * `tenjin mcp`, behind the plugins' `mcp_tool` hook entries: that process
  * passes its payer as {@link HookDeps.route}, and the payer, not this file,
- * signs and pays (`routing-payer.ts`). The `tenjin hook <kind>` command form
- * runs none of them (`hook-command.ts`).
+ * signs and pays (`routing-payer.ts`).
  *
  * EVERY FAILURE IS SILENT. A backend that is down, slow or answering nonsense
  * leaves the prompt and the native result unchanged; the cause goes to
