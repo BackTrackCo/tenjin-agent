@@ -755,15 +755,25 @@ export async function moveAfterCommand(
   }
 }
 
+/** What an npm move adds once it is finished: npm still holds Tenjin's package. */
+const NPM_PACKAGE_LINE = 'You can remove the old package with `npm uninstall -g tenjin-cli`.';
+
 /**
  * {@link MOVED_LINE} (or {@link NPM_MOVED_LINE}), once, to a person at a
  * terminal, with a refund the move could not finish. An npm move says its line
- * when the data is copied, and {@link MOVED_LINE} once it is finished.
+ * when the data is copied, and {@link MOVED_LINE} with {@link NPM_PACKAGE_LINE}
+ * once it is finished.
  */
 async function tellOnce(ctx: CommandContext, json: boolean): Promise<void> {
   const marker = await readMarker(ctx.dataDir);
   if (marker === null || marker.told === true || json || !ctx.io.isTTY) return;
-  emitNotice(ctx.io, marker.kind === 'npm' ? NPM_MOVED_LINE : MOVED_LINE, { json });
+  const line =
+    marker.kind === 'npm'
+      ? NPM_MOVED_LINE
+      : marker.kind === 'done'
+        ? `${MOVED_LINE} ${NPM_PACKAGE_LINE}`
+        : MOVED_LINE;
+  emitNotice(ctx.io, line, { json });
   const refund = refundLine(marker);
   if (refund !== null) emitNotice(ctx.io, refund, { json });
   await writeMarker(ctx.dataDir, { ...marker, told: true });

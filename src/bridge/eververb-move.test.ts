@@ -222,6 +222,8 @@ describe('a move that works', () => {
     await moveAfterCommand(ctx, 'interactive', false, deps);
     await moveAfterCommand(ctx, 'interactive', false, deps);
     expect(stderr().split(MOVED_LINE)).toHaveLength(2);
+    // The runtime it ran from is removed: there is no npm package to name.
+    expect(stderr()).not.toContain('npm uninstall');
 
     const event = { session_id: 's1', hook_event_name: 'UserPromptSubmit' };
     await expect(movedHookResponse(dataDir, event)).resolves.toEqual({
@@ -572,7 +574,11 @@ describe("an install with no runtime of its own (npm's global install)", () => {
     // The wallet stays where it was, as the backup.
     expect([...m.secrets]).toEqual(['0xabc']);
     expect((await readMarker(dataDir))?.kind).toBe('done');
-    expect(stderr()).toContain(MOVED_LINE);
+    expect(
+      stderr().split(
+        `${MOVED_LINE} You can remove the old package with \`npm uninstall -g tenjin-cli\`.`,
+      ),
+    ).toHaveLength(2);
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(MOVED_LINE);
     // Done: nothing runs again.
     m.calls.length = 0;
