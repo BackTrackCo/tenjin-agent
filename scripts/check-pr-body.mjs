@@ -9,7 +9,11 @@ const MAX_TEST_FILES = 2;
 let body = (process.env.PR_BODY ?? '').replace(/\r\n/g, '\n');
 const greptile = body.indexOf('<!-- greptile_comment -->');
 if (greptile >= 0) body = body.slice(0, greptile);
-body = body.replace(/<!--[\s\S]*?-->/g, '').replace(/^.*Generated with \[Claude Code\].*$/gm, '');
+// Blacksmith appends this block to the body; it is not the author's text.
+body = body
+  .replace(/<!-- codesmith:footer -->[\s\S]*?<!-- \/codesmith:footer -->/g, '')
+  .replace(/<!--[\s\S]*?-->/g, '')
+  .replace(/^.*Generated with \[Claude Code\].*$/gm, '');
 
 // Table pipes and rules are not words.
 const words = (text) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;

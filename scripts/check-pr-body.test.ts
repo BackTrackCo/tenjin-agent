@@ -50,13 +50,13 @@ describe('check-pr-body', () => {
     expect(result.summary.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(3);
   });
 
-  it('passes a two-sentence body and ignores the template comments, Greptile and the footer', () => {
+  it('passes a two-sentence body and ignores template comments and bot text', () => {
     const body = fillTemplate(
       'CI flags a PR description that is longer than the template allows. Agents see what to cut before review starts.',
       `- ${filler(100)}`,
     );
     const result = check(
-      `${body}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- greptile_comment -->\n${filler(600)}`,
+      `${body}\n\n<!-- codesmith:footer -->\n---\n<sup>${filler(600)}</sup>\n<!-- /codesmith:footer -->\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- greptile_comment -->\n${filler(600)}`,
     );
 
     expect(result).toEqual({ status: 0, errors: [], summary: '' });
