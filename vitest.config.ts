@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     globals: false,
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'scripts/*.test.ts'],
     // Test keystores default to a cheap scrypt cost; production keeps ox's.
     setupFiles: ['./src/lib/wallet/test-kdf-setup.ts'],
     // The default 5s testTimeout stands globally so a genuine hang (MCP/stdio,

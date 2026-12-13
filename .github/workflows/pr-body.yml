@@ -1,0 +1,32 @@
+name: PR description
+
+# Flags a PR description that outgrew the template (scripts/check-pr-body.mjs).
+# A warning: the job goes red, but it is not a required check. It runs on every
+# PR, and again when the author edits the description.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: pr-body-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  check:
+    name: PR description
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/check-pr-body.mjs
+          sparse-checkout-cone-mode: false
+      # The body is untrusted text: pass it through env, never into the shell.
+      - run: node scripts/check-pr-body.mjs
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}

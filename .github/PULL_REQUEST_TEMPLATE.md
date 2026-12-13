@@ -1,34 +1,35 @@
-<!-- Give the PR a clear title. Use the active voice, simple words, and short
-     sentences (ASD-STE100). Use the same term for the same thing.
-     Remove sections that do not apply. -->
+<!-- Write for a reviewer who has one minute. Use the active voice, simple words and short sentences (ASD-STE100).
+     CI flags a body over 500 words, a Summary over 2 sentences, or a list of test files.
+     Delete any section with nothing real in it. Link the plan or issue; do not restate it.
+     When the PR changes, rewrite this text. Never append review-round history. -->
 
 ## Summary
 
-<!-- Say what this PR does and what changes for users. Use one or two sentences. -->
+<!-- 1–2 sentences: what this PR does and why. -->
 
 ## Pros and cons
 
-<!-- Give the benefits, costs, and risks that matter to the decision. -->
-
-## What I checked
-
-<!-- Say what you tried and what you saw. Name the setup if it matters.
-     Leave CI results in GitHub's Checks tab. -->
+<!-- Only the costs, risks or trade-offs the reviewer must accept. Bullets. Delete if none. -->
 
 ## User and agent changes
 
-<!-- Show what a user or agent sees or does in Tenjin before and after. Quote short messages.
-     Link a screenshot or transcript if it helps. -->
+<!-- One row per behavior that a user or agent sees or does differently. Quote each new or changed message.
+     Put small wording edits in one row and point to the diff. Leave out rows that do not change.
+     Write "None." if nothing changes. -->
 
-| Who | Where and when | Before | After |
-| --- | -------------- | ------ | ----- |
-|     |                |        |       |
+| Who and where | Before | After |
+| ------------- | ------ | ----- |
+|               |        |       |
 
 ## Documentation changes
 
-<!-- Link the page or guide. Show what readers see before and after.
-     Quote the text if the wording matters. -->
+<!-- One row per doc, guide or skill whose meaning changes. Quote the wording only if it matters. Delete if none. -->
 
 | Page or guide | Before | After |
 | ------------- | ------ | ----- |
 |               |        |       |
+
+## What I checked
+
+<!-- Only checks that CI does not run: a manual run, a live call, a screenshot.
+     Never list tsc, lint, prettier or test files. Delete if none. -->
