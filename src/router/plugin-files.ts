@@ -115,10 +115,8 @@ export function cliLaunch(
 
 /**
  * The `alive` leg: the plugin's `SessionStart` entry, so it runs before any
- * other event of a session. It marks the session as one the plugin serves, so
- * a settings-install leg in the same session stays silent, and stamps the
- * machine as one the plugin has loaded on, which the migration waits for. A
- * command, not an `mcp_tool` call: a session's MCP servers may still be
+ * other event of a session. It stamps the machine as one the plugin has loaded
+ * on, which doctor reads. A command, not an `mcp_tool` call: a session's MCP servers may still be
  * connecting when `SessionStart` fires, and a command needs nothing running.
  */
 export const ALIVE_ARGS = ['hook', 'alive'] as const;
@@ -143,11 +141,10 @@ function printed(answer: string, node: string): ExecLaunch {
 
 /**
  * THE HOOK LEGS' TOOL IS DENIED TO THE MODEL. Its event fields are plain
- * arguments, so the model calling it could forge a routing leg. This blocking
- * hook replaces the settings install's `permissions.deny` rule: a plugin cannot
- * carry permission rules, and a blocking hook takes precedence over allow rules
- * in every mode, bypass included, while Claude Code's own `mcp_tool` hook calls
- * still run (lab, Claude Code 2.1.296). The tool stays in the model's list. The
+ * arguments, so the model calling it could forge a routing leg. A blocking hook
+ * does it because a plugin cannot carry permission rules, and a blocking hook
+ * takes precedence over allow rules in every mode, bypass included, while
+ * Claude Code's own `mcp_tool` hook calls still run (lab, Claude Code 2.1.296). The tool stays in the model's list. The
  * tool's transcript check (`admitHookEvent`) stays for a machine with hooks off.
  */
 export function denyHook(o: RenderOptions = {}): ExecLaunch {
@@ -253,11 +250,11 @@ export function renderPluginHooks(
  * run by Node (`node` from PATH, or the runtime's absolute `node.exe` on
  * Windows), which Windows can spawn where it cannot spawn the shim.
  *
- * `--plugin` KEEPS IT FROM BEING SUPPRESSED. Claude Code drops a plugin's MCP
- * server whose command and arguments match a server the user configured, and
- * a settings install's `x402` entry runs `tenjin mcp`; with the same command
- * the plugin's `router` server would not start while the two coexist, its legs
- * would fail, and the old ones stay silent (checked on Claude Code 2.1.296).
+ * `--plugin` MARKS IT AS THE PLUGIN'S. A process list reads the flag to tell
+ * the plugin's server from a `tenjin mcp` started any other way
+ * (`mcp-processes.ts`). It also gives the server a command line of its own:
+ * Claude Code drops a plugin's MCP server whose command and arguments match a
+ * server the user configured (checked on Claude Code 2.1.296).
  */
 export const PLUGIN_MCP_ARGS = ['mcp', '--plugin'] as const;
 

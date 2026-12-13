@@ -3,7 +3,6 @@ import {
   isClaudeCode,
   listMcpProcesses,
   mcpServersState,
-  NEW_SESSION_FIX,
   parsePs,
   readMcpServers,
   readProcessSnapshot,
@@ -240,7 +239,6 @@ describe('mcpServersState', () => {
     expect(RECONNECT_FIX).toBe(
       'Start a new Claude Code session: this one still runs the earlier Tenjin build.',
     );
-    expect(NEW_SESSION_FIX).toBe(RECONNECT_FIX);
   });
 
   it('passes with the count when every server started after the install', () => {

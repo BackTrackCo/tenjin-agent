@@ -59,10 +59,9 @@ export interface PluginRegistration {
   scope: PluginScope;
   /**
    * `installed` (new), `updated` (the version moved), `current` (already this
-   * build), `written` (the folder), `deferred` (left for a newer Claude Code,
-   * with a settings install still routing), or `failed` (nothing registered).
+   * build), `written` (the folder), or `failed` (nothing registered).
    */
-  state: 'installed' | 'updated' | 'current' | 'written' | 'deferred' | 'failed';
+  state: 'installed' | 'updated' | 'current' | 'written' | 'failed';
   /** The marketplace folder or the plugin folder. */
   path?: string;
   version: string;
@@ -427,7 +426,7 @@ export function packageCliEntry(
   return versionFreeEntry(entry) ?? entry;
 }
 
-/** Doctor's and the migration's read: is the plugin installed and enabled? */
+/** Doctor's and install's read: is the plugin installed and enabled? */
 export interface PluginListing {
   /** The row for `tenjin@tenjin` or `tenjin@skills-dir`, when Claude Code lists one. */
   id: string | null;

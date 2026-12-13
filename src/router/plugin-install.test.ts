@@ -7,11 +7,9 @@ import type { CommandContext } from '../context';
 import { testCtx } from '../context-test-utils';
 import { aliveDir, runAliveHook } from './alive';
 import { fakeClaude, listed, type FakeClaude } from './claude-test-utils';
-import { hookToolInput, type HookKind } from './hook-tool';
 import { NEW_SESSION_STEP, RELOAD_STEP, runRouterInstall, withTermsRelay } from './install';
 import { installSandbox, probe400 } from './install-test-utils';
 import { fileURLToPath } from 'node:url';
-import { RECONNECT_FIX } from './mcp-processes';
 import {
   MOD_FILES,
   PLUGIN_DIR,
@@ -27,8 +25,7 @@ import { runRouterUninstall } from './uninstall';
  * THE PLUGIN INSTALL, END TO END THROUGH A FAKE `claude`: what `install`,
  * `install --refresh` (which `tenjin update` runs), `uninstall` and `doctor`
  * ask Claude Code to do, in order, and what they write themselves, which is
- * nothing in Claude Code's config except the folder fallback and the guarded
- * removal of a settings install.
+ * nothing in Claude Code's config except the folder fallback.
  */
 
 let root: string;
@@ -97,57 +94,8 @@ async function exists(path: string): Promise<boolean> {
   return (await stat(path).catch(() => null)) !== null;
 }
 
-/** One settings-install leg, as alpha.26 wrote it. */
-const legacyLeg = (kind: HookKind, timeout = 5) => [
-  { type: 'mcp_tool', server: 'x402', tool: 'hook', input: hookToolInput(kind), timeout },
-];
-
-/** A settings file as an alpha.26 install left it, with the user's own entries beside ours. */
-function legacySettings(): Record<string, unknown> {
-  return {
-    model: 'opus',
-    hooks: {
-      UserPromptSubmit: [{ hooks: legacyLeg('prompt') }],
-      PreToolUse: [
-        { matcher: 'Bash', hooks: [{ type: 'command', command: 'my-bash-guard' }] },
-        {
-          matcher: 'WebSearch|WebFetch',
-          hooks: [...legacyLeg('native'), { type: 'command', command: 'my-fetch-logger' }],
-        },
-        { matcher: 'Agent|Task', hooks: legacyLeg('agent') },
-        { matcher: 'AskUserQuestion', hooks: legacyLeg('ask') },
-        {
-          matcher: 'Read',
-          hooks: [{ type: 'command', command: '~/bin/notify.sh; tenjin hook prompt' }],
-        },
-      ],
-      PostToolUse: [
-        { matcher: 'WebSearch|WebFetch', hooks: legacyLeg('shortfall', 15) },
-        { matcher: 'AskUserQuestion', hooks: legacyLeg('answer') },
-      ],
-      PostToolUseFailure: [{ matcher: 'WebSearch|WebFetch', hooks: legacyLeg('shortfall', 15) }],
-    },
-    permissions: {
-      allow: ['mcp__x402__request', 'Bash(git status)'],
-      deny: ['mcp__x402__hook', 'Bash(rm:*)'],
-    },
-    statusLine: { type: 'command', command: 'tenjin status-line', refreshInterval: 1 },
-  };
-}
-
-async function writeLegacy(mcpCommand = 'tenjin'): Promise<void> {
-  await mkdir(cfg, { recursive: true });
-  await writeFile(join(cfg, 'settings.json'), `${JSON.stringify(legacySettings(), null, 2)}\n`);
-  await writeFile(
-    join(cfg, '.claude.json'),
-    `${JSON.stringify({ mcpServers: { x402: { command: mcpCommand, args: ['mcp'] } } }, null, 2)}\n`,
-  );
-}
-
 const pluginOf = (result: { data: unknown }) =>
   (result.data as { plugin: Record<string, unknown> }).plugin;
-const migrationOf = (result: { data: unknown }) =>
-  (result.data as { migration: Record<string, unknown> }).migration;
 
 describe('tenjin install registers the plugin through Claude Code', () => {
   it('runs the plugin commands in order and writes no settings of its own', async () => {
@@ -506,191 +454,7 @@ describe('the mod in the registered plugin', () => {
   });
 });
 
-describe('the settings install of an earlier release', () => {
-  it('stays until the plugin has loaded, then only its exact shapes are removed', async () => {
-    await writeLegacy();
-    const before = await readFile(join(cfg, 'settings.json'), 'utf8');
-    const first = await runRouterInstall({}, ctx(), deps());
-    expect(migrationOf(first)).toMatchObject({
-      state: 'pending',
-      reason: 'Claude Code does not list the plugin as enabled yet',
-    });
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    const second = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(migrationOf(second)).toMatchObject({
-      state: 'pending',
-      reason: 'the plugin has not loaded in a Claude Code session on this machine yet',
-    });
-    expect(await readFile(join(cfg, 'settings.json'), 'utf8')).toBe(before);
-    expect(await fake.calls()).not.toContain('mcp remove x402 -s user');
-
-    // A session loads the plugin: its SessionStart leg stamps the machine.
-    await runAliveHook({ session_id: 'sess-1' }, { dataDir: data, version: pkg.version });
-    const third = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(migrationOf(third)).toMatchObject({
-      state: 'done',
-      removed: { allowRule: true, denyRule: true, statusLine: 'removed', mcp: 'removed' },
-    });
-    expect(await fake.calls()).toContain('mcp remove x402 -s user');
-    const settings = JSON.parse(await readFile(join(cfg, 'settings.json'), 'utf8')) as Record<
-      string,
-      unknown
-    >;
-    expect(settings).toEqual({
-      model: 'opus',
-      hooks: {
-        PreToolUse: [
-          { matcher: 'Bash', hooks: [{ type: 'command', command: 'my-bash-guard' }] },
-          {
-            matcher: 'WebSearch|WebFetch',
-            hooks: [{ type: 'command', command: 'my-fetch-logger' }],
-          },
-          {
-            matcher: 'Read',
-            hooks: [{ type: 'command', command: '~/bin/notify.sh; tenjin hook prompt' }],
-          },
-        ],
-      },
-      permissions: { allow: ['Bash(git status)'], deny: ['Bash(rm:*)'] },
-    });
-  });
-
-  it('is never removed below the Claude Code floor, even with the stamp', async () => {
-    await writeLegacy();
-    await fake.respond('version', '2.1.200 (Claude Code)\n');
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
-    const result = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(migrationOf(result)).toMatchObject({ state: 'pending' });
-    expect(String(migrationOf(result).reason)).toContain('older than the plugin needs');
-  });
-
-  /**
-   * BELOW THE FLOOR THE SETTINGS INSTALL KEEPS ROUTING. Registering the plugin
-   * there would load its `alive` command leg, which silences the settings
-   * install in every session, while its `mcp_tool` legs need 2.1.287: the
-   * machine would route nothing. So nothing is registered until `claude update`.
-   */
-  it('registers nothing below the floor while a settings install routes, and says so', async () => {
-    await writeLegacy();
-    await fake.respond('version', '2.1.200 (Claude Code)\n');
-    const before = await readFile(join(cfg, 'settings.json'), 'utf8');
-    const funding = vi.fn(async () => undefined);
-    const install = await runRouterInstall(
-      { yes: true },
-      ctx(),
-      deps({ env: env({ CLAUDECODE: '1' }), funding }),
-    );
-    const refresh = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(await fake.calls()).toEqual(['--version', '--version']);
-    for (const result of [install, refresh]) {
-      expect(pluginOf(result)).toMatchObject({ method: 'none', state: 'deferred' });
-      expect(migrationOf(result)).toMatchObject({ state: 'pending' });
-    }
-    expect(await readFile(join(cfg, 'settings.json'), 'utf8')).toBe(before);
-    expect(await exists(join(cfg, 'skills', 'tenjin-router'))).toBe(false);
-    expect(funding).not.toHaveBeenCalled();
-    expect((install.data as { next: string }).next).toBe(
-      'run `claude update`, then run `tenjin install` again; until then the earlier Tenjin setup stays as it is',
-    );
-    expect(install.humanLines![0]).toBe(
-      '! Tenjin keeps its earlier Claude Code setup until Claude Code is updated',
-    );
-    // `tenjin update` prints the refresh's notices, since it shows nothing else of a success.
-    expect((refresh.data as { notices: string[] }).notices).toEqual([
-      'Claude Code 2.1.200 is older than 2.1.287, so the Tenjin plugin was not registered and the earlier settings setup stays as it is. Run `claude update`, then `tenjin install`.',
-    ]);
-  });
-
-  /**
-   * /reload-plugins RECONNECTS PLUGIN SERVERS ONLY, and does not run the
-   * plugin's `SessionStart`. In the session the upgrade ran in, the settings
-   * install's `x402` server still runs the old build, which knows no marker,
-   * so loading the plugin beside it would route every event twice. A settings
-   * upgrade still needs a new session; a fresh install can reload.
-   */
-  it('asks for a new session, never /reload-plugins, while a settings install stays', async () => {
-    await writeLegacy();
-    const stale = {
-      listMcpProcesses: async () => [{ pid: 9044, startedAt: 1 }],
-      installedAt: async () => 2,
-    };
-    const agent = {
-      ...stale,
-      env: env({ CLAUDECODE: '1' }),
-      walletBalance: async () => 1_000_000n,
-    };
-    const install = await runRouterInstall({ yes: true }, ctx(), deps(agent));
-    const next = (install.data as { next: string }).next;
-    expect(next).toBe(withTermsRelay(NEW_SESSION_STEP));
-    const text = [next, ...(install.humanLines ?? [])].join('\n');
-    expect(text).not.toContain('/reload-plugins in this');
-    expect(install.data).toMatchObject({
-      mcpServer: {
-        status: 'warn',
-        fix: RECONNECT_FIX,
-      },
-    });
-    const refresh = await runRouterInstall({ refresh: true }, ctx(), deps(stale));
-    expect((refresh.data as { notices: string[] }).notices).toEqual([
-      'Start a new Claude Code session so the Tenjin plugin loads; the earlier settings setup is removed by the next `tenjin update` or `tenjin install` after that.',
-    ]);
-    // With the settings install gone, the plugin can reload in this conversation.
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
-    await runRouterInstall({ refresh: true }, ctx(), deps());
-    const after = await runRouterInstall({ yes: true }, ctx(), deps(agent));
-    expect((after.data as { next: string }).next).toBe(withTermsRelay(RELOAD_STEP));
-  });
-
-  it('names the Tenjin status line it removes, in install and in the notices update prints', async () => {
-    await writeLegacy();
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
-    const line =
-      'Removed the Tenjin status line (`tenjin status-line`) with the earlier settings setup; the plugin sets none. To keep it, set `tenjin status-line` as your Claude Code status line command.';
-    const refresh = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(migrationOf(refresh)).toMatchObject({
-      state: 'done',
-      removed: { statusLine: 'removed' },
-    });
-    expect((refresh.data as { notices: string[] }).notices).toEqual([line]);
-    await writeLegacy();
-    const install = await runRouterInstall({}, ctx(), deps());
-    expect(install.humanLines).toContain(`  ${line}`);
-  });
-
-  it('is what `tenjin update` moves to the plugin: a refresh registers it', async () => {
-    await writeLegacy();
-    const result = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(await fake.calls()).toContain('plugin install tenjin@tenjin --scope user --json');
-    expect(result.data).toMatchObject({ refresh: true, migration: { state: 'pending' } });
-  });
-
-  it("leaves an x402 server that is not Tenjin's, and the rules beside it", async () => {
-    await mkdir(cfg, { recursive: true });
-    const settings = `${JSON.stringify({ permissions: { allow: ['mcp__x402__request'] } }, null, 2)}\n`;
-    await writeFile(join(cfg, 'settings.json'), settings);
-    await writeFile(
-      join(cfg, '.claude.json'),
-      JSON.stringify({ mcpServers: { x402: { command: 'my-x402', args: [] } } }),
-    );
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
-    const result = await runRouterInstall({ refresh: true }, ctx(), deps()).catch(
-      (e: unknown) => e,
-    );
-    expect(result).not.toBeInstanceOf(Error);
-    expect(await readFile(join(cfg, 'settings.json'), 'utf8')).toBe(settings);
-    expect(await fake.calls()).not.toContain('mcp remove x402 -s user');
-    await runRouterUninstall({ target: { kind: 'user' } }, ctx(), {
-      homeDir: home,
-      cwd: work,
-      env: env(),
-    });
-    expect(await readFile(join(cfg, 'settings.json'), 'utf8')).toBe(settings);
-  });
-
+describe('tenjin install --refresh', () => {
   it('a refresh refuses on a machine with nothing of ours', async () => {
     const out = await runRouterInstall({ refresh: true }, ctx(), deps()).catch((e: unknown) => e);
     expect(out).toBeInstanceOf(CliError);
@@ -703,8 +467,7 @@ describe('tenjin uninstall', () => {
   const user = { target: { kind: 'user' as const } };
   const where = (cwd = work) => ({ homeDir: home, cwd, env: env() });
 
-  it('removes the plugin and its marketplace through Claude Code, and the settings install, keeping the wallet', async () => {
-    await writeLegacy();
+  it('removes the plugin and its marketplace through Claude Code, keeping the wallet', async () => {
     await writeFile(join(data, 'wallet.json'), '{"keep":true}');
     await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
     await fake.respond(
@@ -716,13 +479,11 @@ describe('tenjin uninstall', () => {
       'plugin uninstall tenjin@tenjin --scope user --json',
       'plugin marketplace list --json',
       'plugin marketplace remove tenjin --json',
-      'mcp remove x402 -s user',
     ]);
     expect(result.data).toMatchObject({
       removals: [{ scope: 'user', projectPath: null, state: 'removed' }],
       remaining: [],
       marketplace: 'removed',
-      settings: [{ found: true, removed: { allowRule: true, statusLine: 'removed' } }],
       aliveRemoved: true,
     });
     expect(await readFile(join(data, 'wallet.json'), 'utf8')).toBe('{"keep":true}');
@@ -836,7 +597,6 @@ describe('tenjin doctor', () => {
       detail: `tenjin@tenjin ${pkg.version} enabled, and a session has started it`,
     });
     expect(c['router server']).toMatchObject({ status: 'ok' });
-    expect(c['settings install']).toBeUndefined();
     const after = await snapshot(root);
     // Only the fake's own logs changed.
     const changed = Object.keys(after).filter(
@@ -991,15 +751,6 @@ describe('tenjin doctor', () => {
     expect(c['router server']?.detail).toContain('Failed to connect');
   });
 
-  it('reports a pending settings install, and warns rather than fails while it is still here', async () => {
-    await writeLegacy();
-    const c = await checks();
-    expect(c['plugin']?.status).toBe('warn');
-    expect(c['settings install']).toMatchObject({ status: 'warn' });
-    expect(c['settings install']?.detail).toContain('kept until the plugin loads');
-    expect(c['settings install']?.detail).toContain("not Tenjin's and left alone");
-  });
-
   it('checks the folder and its stamp when there is no claude to ask', async () => {
     await runRouterInstall({}, ctx(), deps({ env: env({ PATH: await emptyPath() }) }));
     const c = await checks({ env: env({ PATH: await emptyPath() }) });
@@ -1019,7 +770,6 @@ describe('tenjin doctor', () => {
   const OUT_OF_SESSION = /terminal|by hand/i;
 
   it('never sends anyone out of the session to fix a check', async () => {
-    await writeLegacy();
     await fake.respond('version', '2.1.100 (Claude Code)\n');
     const c = await checks();
     for (const check of Object.values(c)) {

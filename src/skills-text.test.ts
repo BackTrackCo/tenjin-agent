@@ -56,8 +56,6 @@ describe('the permissions doc matches the product this release ships', () => {
     expect(PERMISSIONS_DOC).toContain(`${PLUGIN_HOOK_TOOL}      deny`);
     expect(PERMISSIONS_DOC).toContain(`claude plugin install ${PLUGIN_ID}`);
     expect(PERMISSIONS_DOC).toContain('`router` MCP server');
-    // The settings install's names appear only where its migration is described.
-    expect(PERMISSIONS_DOC).not.toContain('claude mcp add');
   });
 
   it('states the caps install sets, from the constants install writes', async () => {

@@ -29,8 +29,6 @@ import { buildPaymentRequired, testWalletProvider } from '../lib/read-test-utils
 import type { SpendAuthorization, SpendAuthorizer } from '../lib/wallet';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { FakeRouter, payerDeps } from './fee-test-utils';
-import { runAliveHook, sessionServedByPlugin } from './alive';
-import { runHookCommand, STALE_HOOK_LINE } from './hook-command';
 import { hookToolInput } from './hook-tool';
 import type { OfferSpec } from './decision';
 import {
@@ -714,41 +712,6 @@ describe('the hook tool', () => {
     }
   });
 
-  /**
-   * A MACHINE CARRYING THE PLUGIN AND A SETTINGS INSTALL runs both servers in
-   * a session. The plugin's `alive` leg marks the session first; the settings
-   * install's server, which the plugin did not launch, then says nothing there.
-   * SHIM: goes with the settings install's migration.
-   */
-  it('stays silent in a session the plugin serves, when a settings install started it', async () => {
-    const { homeDir, transcript } = await home('sess-both');
-    await runAliveHook({ session_id: 'sess-both' }, { dataDir: dir, version: 'test' });
-    const fetchImpl = vi.fn(async () => Response.json({}, { status: 400 }));
-    const server = buildRouterMcpServer({
-      dataDir: dir,
-      homeDir,
-      env: {},
-      handlerDeps: { cwd: dir, signer: await testWalletProvider().getSigner() },
-      hookDeps: {
-        baseUrl: 'https://router.test',
-        fetchImpl: fetchImpl as unknown as typeof fetch,
-        warn: () => undefined,
-      },
-    });
-    const client = await connect(server);
-    try {
-      const called = await client.callTool({
-        name: 'hook',
-        arguments: substituted('prompt', promptEvent('sess-both', transcript)),
-      });
-      expect((called.content as { text: string }[])[0]!.text).toBe('');
-      expect(fetchImpl).not.toHaveBeenCalled();
-    } finally {
-      await client.close();
-      await server.close();
-    }
-  });
-
   /** A session's first prompt fires before Claude Code writes its transcript:
    *  the swap still reads it for that session's first search, once written. */
   it('keeps the transcript path of a first prompt for the first search', async () => {
@@ -803,63 +766,6 @@ describe('the hook tool', () => {
       await client.close();
       await server.close();
     }
-  });
-
-  it('marks its own session when the plugin started it, and still routes there', async () => {
-    const { homeDir, transcript } = await home('sess-plugin');
-    const fetchImpl = vi.fn(async () => Response.json({}, { status: 400 }));
-    const server = buildRouterMcpServer({
-      dataDir: dir,
-      homeDir,
-      env: { CLAUDE_PLUGIN_ROOT: '/plugin' },
-      handlerDeps: { cwd: dir, signer: await testWalletProvider().getSigner() },
-      hookDeps: {
-        baseUrl: 'https://router.test',
-        fetchImpl: fetchImpl as unknown as typeof fetch,
-        warn: () => undefined,
-      },
-    });
-    const client = await connect(server);
-    try {
-      await client.callTool({
-        name: 'hook',
-        arguments: substituted('prompt', promptEvent('sess-plugin', transcript)),
-      });
-      expect(fetchImpl).toHaveBeenCalled();
-      expect(await sessionServedByPlugin(dir, { session_id: 'sess-plugin' })).toBe(true);
-    } finally {
-      await client.close();
-      await server.close();
-    }
-  });
-
-  it('the command form of a settings install stays silent there too', async () => {
-    await runAliveHook({ session_id: 'sess-cmd' }, { dataDir: dir, version: 'test' });
-    const written: string[] = [];
-    const io = {
-      stdout: { write: (s: string) => written.push(s) },
-      stderr: { write: () => true },
-      isTTY: false,
-    } as unknown as Parameters<typeof runHookCommand>[0];
-    const run = (session: string) =>
-      runHookCommand(io, {
-        dataDir: dir,
-        env: {},
-        readEvent: async () =>
-          JSON.stringify({
-            hook_event_name: 'UserPromptSubmit',
-            session_id: session,
-            cwd: dir,
-            prompt: 'what is the current price of ETH in USD',
-          }),
-      });
-    await run('sess-cmd');
-    expect(written).toEqual([]);
-    // A session the plugin does not serve hears, once, to set the hooks up again.
-    await run('sess-other');
-    expect(written.map((line) => JSON.parse(line) as unknown)).toEqual([
-      { systemMessage: STALE_HOOK_LINE },
-    ]);
   });
 
   it("tells the user once, in the hook's systemMessage, when the fee cannot be paid", async () => {
@@ -1539,8 +1445,8 @@ describe('the top-up at the start of tenjin mcp', () => {
   });
 });
 
-// Live on alpha.70: a worker's Claude Code listed `mcp__x402__subagent` and
-// `mcp__x402__request`, from the settings install's registration of this same server.
+// Live on alpha.70: a worker's Claude Code listed this server's `subagent` and `request`
+// tools, under a registration the worker's own tool limits did not name.
 it.each(['claude', 'codex'] as const)(
   'a server started inside a %s worker has no tool but the hook legs, under any registration name, and unlocks and fetches nothing',
   async (harness) => {

@@ -25,7 +25,7 @@ import { runHookKind } from './hook-command';
 import { CODEX_ALLOW_HOOK_COMMAND, renderCodexHooks } from './plugin-files';
 import { trustCodexHooks } from '../lib/codex-trust';
 import { runNativeHook, runPromptHook, runShortfallHook } from './hooks';
-import { CODEX_REQUEST_TOOL, requestToolName } from './names';
+import { CODEX_REQUEST_TOOL, REQUEST_TOOL, requestToolName } from './names';
 import { resolveProgressSession, sessionDir } from './progress';
 
 const session = 'session-one';
@@ -347,7 +347,7 @@ describe('Codex routing through the router', () => {
     expect(at(out.response, 'hookSpecificOutput', 'permissionDecision')).toBe('deny');
     const reason = String(at(out.response, 'hookSpecificOutput', 'permissionDecisionReason'));
     expect(reason).toContain(`${CODEX_REQUEST_TOOL}({`);
-    expect(reason).not.toContain('mcp__x402');
+    expect(reason).not.toContain(REQUEST_TOOL);
     expect(bodies[0]).toMatchObject({ harness: 'codex' });
     expect(at(bodies[0], 'packet', 'current', 'text')).toBe(
       'Find recent reports on example search.',

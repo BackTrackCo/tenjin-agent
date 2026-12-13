@@ -169,7 +169,7 @@ const SHORTFALL_HINT = `${OFFER} If WebFetch couldn't get this, call request({qu
 const withHint = (hint: string) => ({ ...EXECUTE, decision: { ...EXECUTE.decision, hint } });
 
 /** The same line as the host sees it: attributed, and naming the real tool. */
-const SEEN = HINT_SOURCE + ': ' + HINT.replace('request({', 'mcp__x402__request({');
+const SEEN = HINT_SOURCE + ': ' + HINT.replace('request({', 'mcp__plugin_tenjin_router__request({');
 /** The one sentence this client adds, to a pre-call redirect only. */
 const ONE_BLOCK =
   'If this does not cover it, make your own call again: you will not be redirected twice in a row for the same search or URL.';
@@ -575,7 +575,7 @@ describe('the shortfall hook', () => {
     // names the URL and the id, and the client adds no provider or price.
     expect(output.additionalContext).toBe(
       `${HINT_SOURCE}: your WebFetch call came back short. Optional: ${OFFER} If WebFetch ` +
-        `couldn't get this, call mcp__x402__request({query: "https://example.test/spec", ` +
+        `couldn't get this, call mcp__plugin_tenjin_router__request({query: "https://example.test/spec", ` +
         `id: "k3f9-abcd"}) and wait for its result.`,
     );
   });
@@ -778,18 +778,14 @@ describe('the shortfall hook', () => {
 });
 
 /**
- * THE TOOL NAME IS THE ONE THE HARNESS EXPOSES: the plugin's tool in a process
- * the plugin launched, the settings install's tool otherwise, and only the
+ * THE TOOL NAME IS THE ONE THE HARNESS EXPOSES: the plugin's tool, and only the
  * call is rewritten.
  */
 describe('the tool name in a hint', () => {
-  it('comes from the plugin and server names, in a process the plugin launched', () => {
+  it('comes from the plugin and server names', () => {
     expect(REQUEST_TOOL).toBe(`mcp__plugin_tenjin_${MCP_SERVER_NAME}__request`);
-    expect(
-      toolNamed('Call request({query: "q"})', 'claude', { CLAUDE_PLUGIN_ROOT: '/plugin' }),
-    ).toBe('Call mcp__plugin_tenjin_router__request({query: "q"})');
-    expect(toolNamed('Call request({query: "q"})', 'claude', {})).toBe(
-      'Call mcp__x402__request({query: "q"})',
+    expect(toolNamed('Call request({query: "q"})')).toBe(
+      'Call mcp__plugin_tenjin_router__request({query: "q"})',
     );
   });
 
@@ -798,10 +794,12 @@ describe('the tool name in a hint', () => {
       'Exa fits this: search. $0.007 via https://exa.test/search . ' +
       'Call request({query: <the research question>, id: "k3f9-abcd"}) alone and wait for its result. ' +
       'Read ordinary pages with WebFetch; use request({query: <the page URL>}) only for a page WebFetch cannot read.';
-    expect(toolNamed(research)).toBe(research.replaceAll('request({', 'mcp__x402__request({'));
+    expect(toolNamed(research)).toBe(
+      research.replaceAll('request({', 'mcp__plugin_tenjin_router__request({'),
+    );
     // Already qualified, or a word that merely ends in "request": untouched.
-    expect(toolNamed('call mcp__x402__request({query: "q"})')).toBe(
-      'call mcp__x402__request({query: "q"})',
+    expect(toolNamed('call mcp__plugin_tenjin_router__request({query: "q"})')).toBe(
+      'call mcp__plugin_tenjin_router__request({query: "q"})',
     );
     expect(toolNamed('a subrequest({a}) and the request tool')).toBe(
       'a subrequest({a}) and the request tool',
@@ -949,7 +947,7 @@ describe('the pre-call hook', () => {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
         permissionDecisionReason:
-          `${HINT_SOURCE}: ${OFFER} Call mcp__x402__request({query: "https://example.test/spec", ` +
+          `${HINT_SOURCE}: ${OFFER} Call mcp__plugin_tenjin_router__request({query: "https://example.test/spec", ` +
           `id: "k3f9-abcd"}) instead; native tools stay allowed for anything else. ${ONE_BLOCK}`,
       },
     });
@@ -2259,7 +2257,7 @@ describe('a subagent', () => {
 
   it('is not denied when automatic spending is disabled', async () => {
     await setConfig({ ...ROUTER_POLICY, maxAutoSpend: '0' });
-    await defineReader('WebFetch, mcp__x402__request');
+    await defineReader('WebFetch, mcp__plugin_tenjin_router__request');
     const { out } = await subagentPreCall();
     expect(out).toMatchObject({ response: null, action: 'execute', withheld: true });
   });
@@ -2298,7 +2296,7 @@ describe('a subagent', () => {
 
   it('is denied, as the main agent is, when it can use and pay for the lookup', async () => {
     await setConfig(ROUTER_POLICY);
-    await defineReader('WebFetch, mcp__x402__request');
+    await defineReader('WebFetch, mcp__plugin_tenjin_router__request');
     const { out } = await subagentPreCall();
     expect(out.response).toEqual({
       hookSpecificOutput: {
@@ -2327,7 +2325,7 @@ describe('a subagent', () => {
 
   it('is offered a lookup when its tools include request', async () => {
     await setConfig(ROUTER_POLICY);
-    await defineReader('WebFetch, mcp__x402__request');
+    await defineReader('WebFetch, mcp__plugin_tenjin_router__request');
     const path = await parentTranscript();
     await subagentTranscript('a1', 'Read this page for me.');
     const { fetchImpl } = router(EXECUTE);
@@ -2840,7 +2838,7 @@ describe('a free lookup noted after a search', () => {
     // An ordinary call after it runs: a fine search says nothing.
     expect((await after('next.js middleware matcher', 'toolu_2')).out).toEqual({ response: null });
     // A subagent's identical search is its own.
-    await defineAgent('general-purpose', 'WebSearch, mcp__x402__request');
+    await defineAgent('general-purpose', 'WebSearch, mcp__plugin_tenjin_router__request');
     expect(await run('toolu_3', { agent_id: 'a1', agent_type: 'general-purpose' })).toMatchObject({
       noted: true,
     });
@@ -2978,7 +2976,7 @@ describe('a discovered service', () => {
     ),
   ) as { decision: { id: string; hint: string; candidate: { url: string } } };
   const { id: ID, hint: LINE } = DISCOVERED.decision;
-  const SEEN_LINE = `${HINT_SOURCE}: ${LINE.replace('request({', 'mcp__x402__request({')}`;
+  const SEEN_LINE = `${HINT_SOURCE}: ${LINE.replace('request({', 'mcp__plugin_tenjin_router__request({')}`;
 
   beforeEach(async () => {
     const fs = await import('node:fs/promises');
@@ -3300,7 +3298,7 @@ describe('a discovered service', () => {
     const line = (out.response as { hookSpecificOutput: { additionalContext: string } })
       .hookSpecificOutput.additionalContext;
     expect(line).toBe(
-      `${HINT_SOURCE}: ${hint.replace('request({', 'mcp__x402__request({')} ` +
+      `${HINT_SOURCE}: ${hint.replace('request({', 'mcp__plugin_tenjin_router__request({')} ` +
         "Note: $0.68 is above this machine's automatic per-call limit ($0.25); " +
         'request will pay nothing and return needs_approval with what it costs.',
     );
@@ -3391,7 +3389,7 @@ describe('a question to the user', () => {
       'utf8',
     ),
   ) as { decision: { id: string; hint: string } };
-  const SEEN_LINE = `${HINT_SOURCE}: ${DISCOVERED.decision.hint.replace('request({', 'mcp__x402__request({')}`;
+  const SEEN_LINE = `${HINT_SOURCE}: ${DISCOVERED.decision.hint.replace('request({', 'mcp__plugin_tenjin_router__request({')}`;
   /** Claude Code's AskUserQuestion input, as the transcript records it. */
   const QUESTIONS = {
     questions: [

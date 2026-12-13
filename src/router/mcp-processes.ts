@@ -282,14 +282,10 @@ export interface McpServersState {
 /**
  * Worded for the session the person is in, never a terminal. Only a new
  * session: `/reload-plugins` reconnects the server but does not run the
- * plugin's `SessionStart`, and while a settings install is still here it would
- * load the plugin beside a pre-upgrade `x402` server, so every event would
- * route twice.
+ * plugin's `SessionStart`.
  */
 export const RECONNECT_FIX =
   'Start a new Claude Code session: this one still runs the earlier Tenjin build.';
-/** The same step while a settings install is still here; kept as its own export for its callers. */
-export const NEW_SESSION_FIX = RECONNECT_FIX;
 
 /**
  * The `mcp server` check from a process list and the install time. Never a
@@ -397,9 +393,8 @@ export async function readProcessSnapshot(
  */
 export async function readMcpServers(
   deps: ProcessDeps = {},
-  opts: { settingsInstallPending?: boolean; version?: string } = {},
+  opts: { version?: string } = {},
 ): Promise<McpServersState> {
   const { snapshot, installed } = await readProcessSnapshot(deps);
-  const fix = opts.settingsInstallPending === true ? NEW_SESSION_FIX : RECONNECT_FIX;
-  return mcpServersState(snapshot?.routers ?? null, installed, opts.version ?? pkg.version, fix);
+  return mcpServersState(snapshot?.routers ?? null, installed, opts.version ?? pkg.version);
 }

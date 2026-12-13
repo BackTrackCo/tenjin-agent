@@ -65,7 +65,6 @@ const full = () => ({
     steps: [{ stdout: 'registration diagnostics' }],
   },
   claudeCode: { binary: '/usr/local/bin/claude', version: '2.1.311', meetsFloor: true },
-  migration: { state: 'absent' },
   spend: { set: [], kept: [], effective: { maxAutoSpend: '1', sessionBudget: '5' } },
   wallet: {
     status: 'created',

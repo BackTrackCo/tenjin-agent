@@ -2,13 +2,7 @@ import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  aliveDir,
-  readAliveStamp,
-  removeAliveState,
-  runAliveHook,
-  sessionServedByPlugin,
-} from './alive';
+import { aliveDir, readAliveStamp, removeAliveState, runAliveHook } from './alive';
 import {
   claudeConfigDir,
   findClaudeBinary,
@@ -18,11 +12,8 @@ import {
   parseClaudeVersion,
   readClaudeCode,
   readClaudeCodeCached,
-  userMcpFile,
-  userSettingsPath,
 } from './claude-cli';
 import { fakeClaude } from './claude-test-utils';
-import { LEGACY_REQUEST_TOOL, REQUEST_TOOL, requestToolName } from './names';
 
 let root: string;
 beforeEach(async () => {
@@ -33,17 +24,12 @@ afterEach(async () => {
 });
 
 describe("Claude Code's config directory", () => {
-  it('is CLAUDE_CONFIG_DIR when set, for settings and the user MCP file alike', () => {
-    const env = { CLAUDE_CONFIG_DIR: '/cfg' };
-    expect(claudeConfigDir(env, '/home/u')).toBe('/cfg');
-    expect(userSettingsPath(env, '/home/u')).toBe('/cfg/settings.json');
-    expect(userMcpFile(env, '/home/u')).toBe('/cfg/.claude.json');
+  it('is CLAUDE_CONFIG_DIR when set', () => {
+    expect(claudeConfigDir({ CLAUDE_CONFIG_DIR: '/cfg' }, '/home/u')).toBe('/cfg');
   });
 
-  it('is ~/.claude otherwise, with ~/.claude.json beside it', () => {
+  it('is ~/.claude otherwise', () => {
     expect(claudeConfigDir({}, '/home/u')).toBe('/home/u/.claude');
-    expect(userSettingsPath({}, '/home/u')).toBe('/home/u/.claude/settings.json');
-    expect(userMcpFile({}, '/home/u')).toBe('/home/u/.claude.json');
   });
 });
 
@@ -121,42 +107,22 @@ describe('reading the plugin commands', () => {
   });
 });
 
-describe('the request tool name a process exposes', () => {
-  it('is the plugin tool when the plugin launched it, else the settings install tool', () => {
-    expect(requestToolName('claude', { CLAUDE_PLUGIN_ROOT: '/p' })).toBe(REQUEST_TOOL);
-    expect(requestToolName('claude', {})).toBe(LEGACY_REQUEST_TOOL);
-    expect(REQUEST_TOOL).toBe('mcp__plugin_tenjin_router__request');
-    expect(LEGACY_REQUEST_TOOL).toBe('mcp__x402__request');
-  });
-});
-
 describe('the alive leg', () => {
-  it('marks the session and stamps the machine, and the marker silences only that session', async () => {
+  it('stamps the machine with the version that loaded', async () => {
     const data = join(root, 'data');
     // No wallet file: nothing definite to say, so it prints nothing (Q4).
     expect(
       await runAliveHook({ session_id: 'sess-1' }, { dataDir: data, version: '9.9.9', env: {} }),
     ).toBeNull();
-    expect(await sessionServedByPlugin(data, { session_id: 'sess-1' })).toBe(true);
-    expect(await sessionServedByPlugin(data, { session_id: 'sess-2' })).toBe(false);
-    expect(await sessionServedByPlugin(data, {})).toBe(false);
     expect(await readAliveStamp(data)).toMatchObject({ version: '9.9.9' });
   });
 
-  it('prunes markers older than a week and never touches a file it did not write', async () => {
+  it('is removed by uninstall, which never touches a file it did not write', async () => {
     const data = join(root, 'data');
     expect(
-      await runAliveHook({ session_id: 'old' }, { dataDir: data, version: '1', env: {} }),
+      await runAliveHook({ session_id: 'sess-1' }, { dataDir: data, version: '1', env: {} }),
     ).toBeNull();
-    const [marker] = (await readdir(aliveDir(data))).filter((n) => /^[0-9a-f]{32}$/.test(n));
-    const longAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
-    await utimes(join(aliveDir(data), marker!), longAgo, longAgo);
     await writeFile(join(aliveDir(data), 'mine.txt'), 'x');
-    expect(
-      await runAliveHook({ session_id: 'new' }, { dataDir: data, version: '1', env: {} }),
-    ).toBeNull();
-    expect(await sessionServedByPlugin(data, { session_id: 'old' })).toBe(false);
-    expect(await sessionServedByPlugin(data, { session_id: 'new' })).toBe(true);
     expect(await removeAliveState(data)).toBe(true);
     expect(await readdir(aliveDir(data))).toEqual(['mine.txt']);
   });

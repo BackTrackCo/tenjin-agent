@@ -213,8 +213,8 @@ describe("the plugin's hooks", () => {
 
 describe("the plugin's server", () => {
   it('runs the CLI entry under node with a command line of its own, so Claude Code does not suppress it', () => {
-    // A settings install registered `tenjin mcp`; Claude Code drops a plugin
-    // server whose command and arguments match a configured one.
+    // Claude Code drops a plugin server whose command and arguments match a
+    // configured one, and `--plugin` marks the process as the plugin's.
     expect(renderPluginMcp()).toEqual({
       mcpServers: {
         router: { command: 'node', args: [PLUGIN_ROOT_ENTRY, 'mcp', '--plugin'] },

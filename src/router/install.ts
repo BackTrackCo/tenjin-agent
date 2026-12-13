@@ -25,7 +25,6 @@ import { removeRetiredSkills } from '../lib/skill-placement';
 import { loadRawConfig } from '../lib/config';
 import type { WalletDeps, WalletOutcome } from '../commands/install-wallet';
 import type { CommandContext, CommandResult } from '../context';
-import { readAliveStamp } from './alive';
 import { SUGGESTED_FUND_USD } from './fee';
 import {
   findClaudeBinary,
@@ -33,15 +32,8 @@ import {
   type ClaudeBinary,
   type ClaudeCodeState,
 } from './claude-cli';
-import { claudeInstallAt, settingsInstallPaths } from './claude-install';
-import {
-  inspectLegacyInstall,
-  removeLegacyInstall,
-  type LegacyInstall,
-  type LegacyRemoval,
-} from './legacy-install';
+import { claudeInstallAt } from './claude-install';
 import { MCP_SERVER_NAME, PLUGIN_ID } from './names';
-import { CLAUDE_CODE_FLOOR } from './claude-cli';
 import { inspectPluginFolder } from './plugin-folder';
 import {
   folderFor,
@@ -98,9 +90,6 @@ import { agentFixFor, REPAIR_CLAUSE, WALLET_REASONS } from './wallet-reasons';
  *
  * An agent relays the spending choice and prepares a funding link; a terminal
  * asks both choices directly. Funding is optional. Activation follows the host-specific step.
- *
- * THE SETTINGS INSTALL OF EARLIER RELEASES is left working until the plugin
- * has proven to load on this machine (see {@link migrateSettingsInstall}).
  */
 
 export { AFTER_CALL_TIMEOUT_SECONDS, ROUTE_HOOK_TIMEOUT_SECONDS } from './plugin-files';
@@ -159,9 +148,9 @@ export function personNext(next: string, fund: QuestionStep | undefined, unasked
 }
 
 /**
- * While a settings install is still here, a reload would load the plugin beside the
- * pre-upgrade `x402` server that session is still running, so every event
- * would route twice.
+ * A new session, where a reload in this conversation will not do: below the
+ * Claude Code floor, `claude update` runs first and only a new session runs
+ * the updated Claude Code.
  */
 export const NEW_SESSION_STEP = 'start a new Claude Code session so Tenjin loads';
 export const RELOAD_STEP =
@@ -169,7 +158,7 @@ export const RELOAD_STEP =
 
 /** Desktop reload cannot attach the plugin's MCP server; terminal reload can. */
 export function loadStep(
-  settingsInstallPresent: boolean,
+  newSession: boolean,
   env: NodeJS.ProcessEnv = {},
   command = 'tenjin',
 ): string {
@@ -185,7 +174,7 @@ export function loadStep(
   }
   if (!underAgentHarness(env))
     return 'open a new Claude Code session so Tenjin loads, then continue your task';
-  return settingsInstallPresent ? NEW_SESSION_STEP : RELOAD_STEP;
+  return newSession ? NEW_SESSION_STEP : RELOAD_STEP;
 }
 
 export interface RouterInstallArgs {
@@ -197,8 +186,7 @@ export interface RouterInstallArgs {
   project?: boolean;
   /**
    * Bring what this machine ALREADY has up to the running build: the plugin,
-   * or a settings install the plugin then replaces, with no spend-limit
-   * write. A refusal when nothing of ours is here; a runtime alone (Codex
+   * with no spend-limit write. A refusal when nothing of ours is here; a runtime alone (Codex
    * kept it after Claude Code's install was removed) is brought up to the
    * running build with nothing for Claude Code created. It may add Tenjin's
    * runtime and its launcher to an install that predates them (never a
@@ -267,81 +255,12 @@ export interface RouterInstallDeps extends WalletDeps, FundingDeps {
 
 export type LimitsChoice = 'approve' | 'own';
 
-/** The settings install's state, as install, update, doctor and uninstall report it. */
-export interface Migration {
-  /**
-   * `none` (no settings install here), `pending` (left in place until the
-   * plugin proves it loads), `done` (removed by this run), or `blocked` (the
-   * settings file could not be read).
-   */
-  state: 'none' | 'pending' | 'done' | 'blocked';
-  settingsPath: string;
-  /** Why it is still pending or blocked. */
-  reason?: string;
-  removed?: LegacyRemoval;
-}
-
-/**
- * THE GUARDED MIGRATION. A working settings install is removed only once the
- * plugin has proven to load on this machine: Claude Code at or above the floor
- * and listing the plugin enabled (when a binary can be asked), and the
- * plugin's `alive` leg having stamped the machine from a real session. Until
- * then both stay, and the `alive` marker keeps the old legs silent in any
- * session the plugin serves. Only `install` and `update` migrate; doctor
- * reports.
- */
-export async function pluginProof(
-  claude: ClaudeCodeState,
-  dataDir: string,
-  env: NodeJS.ProcessEnv,
-  cwd: string,
-): Promise<{ proven: true } | { proven: false; reason: string }> {
-  if (claude.binary !== null && !claude.meetsFloor) {
-    return {
-      proven: false,
-      reason: `Claude Code ${claude.version ?? '(unknown)'} is older than the plugin needs`,
-    };
-  }
-  if (claude.binary !== null) {
-    const listing = await readPluginListing(claude.binary, env, cwd);
-    if (!listing.enabled) {
-      return { proven: false, reason: 'Claude Code does not list the plugin as enabled yet' };
-    }
-  }
-  if ((await readAliveStamp(dataDir)) === null) {
-    return {
-      proven: false,
-      reason: 'the plugin has not loaded in a Claude Code session on this machine yet',
-    };
-  }
-  return { proven: true };
-}
-
-export async function migrateSettingsInstall(
-  legacy: LegacyInstall,
-  claude: ClaudeCodeState,
-  opts: { dataDir: string; env: NodeJS.ProcessEnv; cwd: string; mcpScope: 'user' | 'project' },
-): Promise<Migration> {
-  if (!legacy.present) return { state: 'none', settingsPath: legacy.settingsPath };
-  const proof = await pluginProof(claude, opts.dataDir, opts.env, opts.cwd);
-  if (!proof.proven) {
-    return { state: 'pending', settingsPath: legacy.settingsPath, reason: proof.reason };
-  }
-  const removed = await removeLegacyInstall(legacy, {
-    binary: claude.binary,
-    env: opts.env,
-    cwd: opts.cwd,
-    mcpScope: opts.mcpScope,
-  });
-  return { state: 'done', settingsPath: legacy.settingsPath, removed };
-}
-
 /**
  * Is there a project install here? A refresh, a bare doctor and a bare
  * uninstall are given no scope, and `tenjin update` runs its refresh from
  * home, where nothing proves one. A project install is taken when this
  * directory, not being home, holds one: the plugin enabled in its
- * `settings.local.json`, its plugin folder, or a settings install's entries.
+ * `settings.local.json`, or its plugin folder.
  */
 export async function projectInstallHere(
   cwd: string,
@@ -355,8 +274,8 @@ export async function projectInstallHere(
 /**
  * Does `dir` still hold the project install `install --project` recorded
  * there? Home included: a `--project` install at home is supported, and there
- * its plugin folder and settings file are the user install's own, so only the
- * plugin enabled in `.claude/settings.local.json` proves it.
+ * its plugin folder is the user install's own, so only the plugin enabled in
+ * `.claude/settings.local.json` proves it.
  */
 export async function projectInstallAt(
   dir: string,
@@ -364,13 +283,7 @@ export async function projectInstallAt(
   env: NodeJS.ProcessEnv,
 ): Promise<boolean> {
   const atHome = await samePath(dir, home);
-  return claudeInstallAt(
-    'local',
-    env,
-    home,
-    dir,
-    atHome ? ['enabled'] : ['enabled', 'folder', 'settings-hooks'],
-  );
+  return claudeInstallAt('local', env, home, dir, atHome ? ['enabled'] : ['enabled', 'folder']);
 }
 
 /** How a refresh with no Claude Code install to converge refuses. */
@@ -380,12 +293,10 @@ export const NOTHING_TO_REFRESH = 'Nothing to refresh';
 async function somethingToRefresh(
   claude: ClaudeCodeState,
   scope: PluginScope,
-  legacy: LegacyInstall,
   env: NodeJS.ProcessEnv,
   home: string,
   cwd: string,
 ): Promise<boolean> {
-  if (legacy.present) return true;
   if ((await folderState(scope, env, home, cwd)).state === 'ours') return true;
   if (claude.binary !== null) {
     const listing = await readPluginListing(claude.binary, env, cwd);
@@ -421,8 +332,6 @@ export async function runRouterInstall(
     args.project ?? (args.refresh === true && (await projectInstallHere(cwd, home, env)));
   const scope: PluginScope = project ? 'local' : 'user';
   const claude = await readClaudeCode(env, cwd, deps.findClaude ?? findClaudeBinary);
-  const paths = settingsInstallPaths(project, env, home, cwd);
-  const legacy = await inspectLegacyInstall(paths.settingsPath, paths.mcpFile);
 
   const setUpRuntime = () =>
     (deps.runtime ?? defaultRuntime)({
@@ -434,12 +343,12 @@ export async function runRouterInstall(
       refresh: args.refresh === true,
     });
 
-  if (args.refresh === true && !(await somethingToRefresh(claude, scope, legacy, env, home, cwd))) {
+  if (args.refresh === true && !(await somethingToRefresh(claude, scope, env, home, cwd))) {
     // A RUNTIME WITH NO CLAUDE CODE SURFACE: `tenjin uninstall --harness
     // claude` keeps the runtime and its launcher while Codex still runs them,
     // and `tenjin update` brings that runtime up to its new build through this
     // same refresh. Only the runtime step runs; nothing for Claude Code is
-    // registered, written or migrated.
+    // registered or written.
     if (!project && hasRuntime(ctx.dataDir, home)) {
       const rt = await setUpRuntime();
       requireRuntime(rt);
@@ -453,7 +362,7 @@ export async function runRouterInstall(
       await recordClaudeProjects(ctx.dataDir, config.install?.routerProjects ?? [], env, home);
     throw new CliError(
       'REFUSED',
-      `${NOTHING_TO_REFRESH}: neither the ${PLUGIN_ID} plugin nor a settings install of Tenjin is registered here.`,
+      `${NOTHING_TO_REFRESH}: the ${PLUGIN_ID} plugin is not registered here.`,
       { fix: 'Run `tenjin install` to set this machine up.' },
     );
   }
@@ -480,15 +389,7 @@ export async function runRouterInstall(
           : canPrompt && unasked
             ? await approveLimits(deps)
             : {};
-  // BELOW THE FLOOR, THE SETTINGS INSTALL WINS. The plugin's routing legs
-  // need Claude Code 2.1.287, but its `alive` leg is a command that runs on
-  // any version and would silence the settings install in every session,
-  // leaving the machine unrouted and the person untold. So nothing is
-  // registered until `claude update`, the settings install stays as it is
-  // (its `tenjin hook` commands, where it wrote those, only tell the person
-  // to set Tenjin up again), and no runtime is set up.
-  const deferred = !claude.meetsFloor && legacy.present;
-  const rt = deferred ? null : await setUpRuntime();
+  const rt = await setUpRuntime();
   requireRuntime(rt);
   // CLAUDE CODE'S OWN PROJECT INSTALLS ARE RECORDED, before a refresh can
   // refuse: `tenjin update` refreshes every recorded project after its home
@@ -513,22 +414,20 @@ export async function runRouterInstall(
       : [];
   const removedSkills = await removeRetiredSkills(home, project ? cwd : undefined);
   const launch = runtimeLaunch(rt);
-  const plugin: PluginRegistration = deferred
-    ? deferredRegistration(scope, claude)
-    : await registerPlugin({
-        binary: claude.binary,
-        scope,
-        version: launch?.version ?? pkg.version,
-        env,
-        home,
-        cwd,
-        ...(launch !== null
-          ? { hostsDir: launch.hostsDir, cliEntry: launch.cliEntry, node: launch.node }
-          : {
-              ...(deps.hostsDir !== undefined ? { hostsDir: deps.hostsDir } : {}),
-              ...(deps.cliEntry !== undefined ? { cliEntry: deps.cliEntry } : {}),
-            }),
-      });
+  const plugin: PluginRegistration = await registerPlugin({
+    binary: claude.binary,
+    scope,
+    version: launch?.version ?? pkg.version,
+    env,
+    home,
+    cwd,
+    ...(launch !== null
+      ? { hostsDir: launch.hostsDir, cliEntry: launch.cliEntry, node: launch.node }
+      : {
+          ...(deps.hostsDir !== undefined ? { hostsDir: deps.hostsDir } : {}),
+          ...(deps.cliEntry !== undefined ? { cliEntry: deps.cliEntry } : {}),
+        }),
+  });
   // A registration that failed after this run switched the runtime puts the
   // runtime back, so Claude Code is never left on a folder it was not given.
   // UNLESS ITS `marketplace add` WENT THROUGH: Claude Code's one `tenjin` row
@@ -536,7 +435,7 @@ export async function runRouterInstall(
   // there (nothing at all, on a first activation) would leave it loading an
   // empty folder. The render it holds passed `verifyBuild`, so it stays.
   // Old versions are collected only once the plugin is registered.
-  if (rt !== null && launch !== null) {
+  if (launch !== null) {
     if (plugin.state !== 'failed') {
       await collectRuntime(rt.root, await fallbackFolders(ctx.dataDir, env, home, cwd, project));
     } else if (!marketplaceAdded(plugin, launch.hostsDir)) {
@@ -548,43 +447,28 @@ export async function runRouterInstall(
   if (project && plugin.state !== 'failed') {
     await persistRouterProject(ctx.dataDir, cwd).catch(() => undefined);
   }
-  const migration =
-    legacy.unreadable !== undefined && !legacy.present
-      ? { state: 'blocked' as const, settingsPath: paths.settingsPath, reason: legacy.unreadable }
-      : await migrateSettingsInstall(legacy, claude, {
-          dataDir: ctx.dataDir,
-          env,
-          cwd,
-          mcpScope: paths.mcpScope,
-        });
   // A `tenjin mcp` that started before this install runs the old build until
   // its session reloads it. Named, never killed.
-  const pending = settingsInstallStays(migration);
-  const servers = await readMcpServers(deps, {
-    settingsInstallPending: pending,
-    ...(launch !== null ? { version: launch.version } : {}),
-  });
+  const servers = await readMcpServers(deps, launch !== null ? { version: launch.version } : {});
   const serverLines =
     servers.stale > 0
       ? [paint(ctx.io, 'yellow', `! ${servers.check.detail}. ${servers.check.fix ?? ''}`.trim())]
       : [];
   const claudeCode = claudeCodeData(claude);
-  const notices = refreshNotices(plugin, claude, migration, rt, home);
+  const notices = refreshNotices(rt, home);
   if (args.refresh === true) {
-    // A refresh that could not register the plugin is not a converged install,
-    // unless the settings install it would replace is still here.
-    if (plugin.state === 'failed' && migration.state !== 'pending') {
+    // A refresh that could not register the plugin is not a converged install.
+    if (plugin.state === 'failed') {
       throw new CliError(
         'REFUSED',
         `The ${PLUGIN_ID} plugin could not be registered: ${plugin.reason ?? 'unknown reason'}.`,
-        { fix: registrationFix(plugin), details: { plugin, claudeCode, migration } },
+        { fix: registrationFix(plugin), details: { plugin, claudeCode } },
       );
     }
     return {
       data: {
         plugin,
         claudeCode,
-        migration,
         notices,
         refresh: true,
         spend,
@@ -595,7 +479,7 @@ export async function runRouterInstall(
         launcher: rt?.launcher ?? null,
       },
       humanLines: [
-        ...refreshLines(ctx, plugin, claude, migration, rt, home),
+        ...refreshLines(ctx, plugin, claude, rt, home),
         ...removedKeysLines,
         ...serverLines,
       ],
@@ -627,10 +511,7 @@ export async function runRouterInstall(
     }),
     // The spend question comes first, because its answer picks the install
     // command. Funding instructions ride on the install that follows it.
-    (asksAgent || canPrompt) &&
-    spendAsk === undefined &&
-    plugin.state !== 'failed' &&
-    plugin.state !== 'deferred'
+    (asksAgent || canPrompt) && spendAsk === undefined && plugin.state !== 'failed'
       ? (deps.funding ?? fundStep)(
           wallet,
           effective.rpcUrl,
@@ -650,17 +531,15 @@ export async function runRouterInstall(
     plugin,
     claude,
     wallet,
-    migration,
     asksAgent ? nextSteps.length : 0,
     ctx.io.isTTY,
     command,
     env,
   );
-  const installed = plugin.state !== 'failed' && plugin.state !== 'deferred';
+  const installed = plugin.state !== 'failed';
   const data = {
     plugin,
     claudeCode,
-    migration,
     next: asksAgent && installed ? withTermsRelay(step) : step,
     nextSteps,
     ...(funding?.warning !== undefined ? { fundingWarning: funding.warning } : {}),
@@ -686,7 +565,6 @@ export async function runRouterInstall(
       ...lines(ctx, {
         plugin,
         claude,
-        migration,
         wallet,
         ...(funding?.warning !== undefined ? { fundingWarning: funding.warning } : {}),
         asks: asksAgent ? nextSteps.length : 0,
@@ -1052,14 +930,13 @@ function nextStep(
   plugin: PluginRegistration,
   claude: ClaudeCodeState,
   wallet: WalletOutcome,
-  migration: Migration,
   pendingSteps: number,
   tty: boolean,
   command: string,
   env: NodeJS.ProcessEnv,
 ): string {
   if (plugin.state === 'failed') return registrationFix(plugin);
-  const steps = todaysSteps(plugin, claude, wallet, migration, pendingSteps, command, env);
+  const steps = todaysSteps(claude, pendingSteps, command, env);
   const signing = wallet.signing;
   if (signing?.status === 'blocked' && REPAIRABLE.has(signing.reason)) {
     steps.unshift(repairStep(tty));
@@ -1068,55 +945,16 @@ function nextStep(
 }
 
 function todaysSteps(
-  plugin: PluginRegistration,
   claude: ClaudeCodeState,
-  wallet: WalletOutcome,
-  migration: Migration,
   pendingSteps: number,
   command: string,
   env: NodeJS.ProcessEnv,
 ): string[] {
   const steps: string[] = [];
   if (pendingSteps > 0) steps.push('follow the instructions in nextSteps');
-  if (plugin.state === 'deferred') {
-    steps.unshift('run `claude update`');
-    steps.push(
-      `run \`${command} install\` again; until then the earlier Tenjin setup stays as it is`,
-    );
-    return steps;
-  }
   if (!claude.meetsFloor) steps.unshift('run `claude update`');
-  steps.push(loadStep(settingsInstallStays(migration) || !claude.meetsFloor, env, command));
+  steps.push(loadStep(!claude.meetsFloor, env, command));
   return steps;
-}
-
-/** Is a settings install still on this machine after this run? */
-function settingsInstallStays(migration: Migration): boolean {
-  return migration.state === 'pending' || migration.state === 'blocked';
-}
-
-function deferredRegistration(scope: PluginScope, claude: ClaudeCodeState): PluginRegistration {
-  return {
-    method: 'none',
-    id: null,
-    scope,
-    state: 'deferred',
-    version: pkg.version,
-    steps: [],
-    reason: `Claude Code ${claude.version ?? ''} is older than ${CLAUDE_CODE_FLOOR}, which the plugin needs, so it was not registered and the earlier settings setup stays as it is`,
-  };
-}
-
-/** The status line a migration took out, in words, or nothing. */
-function statusLineNotice(migration: Migration): string | null {
-  const status = migration.removed?.statusLine;
-  if (status === 'removed') {
-    return 'Removed the Tenjin status line (`tenjin status-line`) with the earlier settings setup; the plugin sets none. To keep it, set `tenjin status-line` as your Claude Code status line command.';
-  }
-  if (status === 'restored') {
-    return 'Took the Tenjin footer out of your status line and put your own command back; the plugin sets none.';
-  }
-  return null;
 }
 
 /**
@@ -1124,27 +962,8 @@ function statusLineNotice(migration: Migration): string | null {
  * output and shows only its failures, so anything a person must know about a
  * refresh that succeeded rides here, as sentences the parent prints verbatim.
  */
-function refreshNotices(
-  plugin: PluginRegistration,
-  claude: ClaudeCodeState,
-  migration: Migration,
-  rt: RuntimeSetup | null,
-  home: string,
-): string[] {
-  const out: string[] = [];
-  if (plugin.state === 'deferred') {
-    out.push(
-      `Claude Code ${claude.version ?? ''} is older than ${CLAUDE_CODE_FLOOR}, so the Tenjin plugin was not registered and the earlier settings setup stays as it is. Run \`claude update\`, then \`tenjin install\`.`,
-    );
-  } else if (plugin.state !== 'failed' && settingsInstallStays(migration)) {
-    out.push(
-      'Start a new Claude Code session so the Tenjin plugin loads; the earlier settings setup is removed by the next `tenjin update` or `tenjin install` after that.',
-    );
-  }
-  const status = statusLineNotice(migration);
-  if (status !== null) out.push(status);
-  if (rt !== null) out.push(...runtimeNotices(rt, home));
-  return out;
+function refreshNotices(rt: RuntimeSetup | null, home: string): string[] {
+  return rt !== null ? runtimeNotices(rt, home) : [];
 }
 
 /** The runtime's sentences among a refresh's notices: where it runs from, and what needs the person. */
@@ -1408,32 +1227,8 @@ export function walletLines(ctx: CommandContext, w: WalletOutcome, host = 'Claud
 /** The plugin line: what Claude Code will list, or why nothing is registered. */
 function pluginLines(ctx: CommandContext, plugin: PluginRegistration): string[] {
   const warn = (text: string) => paint(ctx.io, 'yellow', `! ${text}`);
-  if (plugin.state === 'deferred') return [warn(`${plugin.reason ?? ''}`)];
   if (plugin.state === 'failed') {
     return [warn(`The Tenjin plugin was not registered: ${plugin.reason ?? 'unknown reason'}`)];
-  }
-  return [];
-}
-
-/** The settings install's line, when there is one. */
-function migrationLines(ctx: CommandContext, migration: Migration): string[] {
-  const warn = (text: string) => paint(ctx.io, 'yellow', `! ${text}`);
-  if (migration.state === 'pending') {
-    return [
-      `  The settings install in ${migration.settingsPath} stays until the plugin has loaded (${migration.reason ?? ''}); \`tenjin update\` or \`tenjin install\` removes it then.`,
-    ];
-  }
-  if (migration.state === 'blocked') {
-    return [warn(`${migration.settingsPath} could not be read: ${migration.reason ?? ''}`)];
-  }
-  if (migration.state === 'done') {
-    const removed = migration.removed;
-    const status = statusLineNotice(migration);
-    return [
-      `  Removed the earlier settings setup from ${migration.settingsPath}: the plugin carries its hooks, permissions and server`,
-      ...(status !== null ? [`  ${status}`] : []),
-      ...(removed?.warnings ?? []).map((w) => warn(w)),
-    ];
   }
   return [];
 }
@@ -1459,7 +1254,6 @@ function lines(
   s: {
     plugin: PluginRegistration;
     claude: ClaudeCodeState;
-    migration: Migration;
     wallet: WalletOutcome;
     fundingWarning?: string;
     /** How many pending steps the agent is handed. */
@@ -1483,7 +1277,7 @@ function lines(
           ),
         ]
       : [];
-  const installed = s.plugin.state !== 'failed' && s.plugin.state !== 'deferred';
+  const installed = s.plugin.state !== 'failed';
   // A warning is the router answering with a 402 this CLI does not pay.
   const router =
     s.router.status === 'ok'
@@ -1499,9 +1293,7 @@ function lines(
   return [
     s.plugin.state === 'failed'
       ? warn('Tenjin could not finish setting up Claude Code')
-      : s.plugin.state === 'deferred'
-        ? warn('Tenjin keeps its earlier Claude Code setup until Claude Code is updated')
-        : `${ok} Tenjin is set up for Claude Code (plugin ${s.plugin.id ?? PLUGIN_ID})`,
+      : `${ok} Tenjin is set up for Claude Code (plugin ${s.plugin.id ?? PLUGIN_ID})`,
     ...(installed ? CAPABILITY_LINES.map((line) => `  ${line}`) : []),
     ...(s.plugin.scope === 'local' && s.plugin.state !== 'failed'
       ? [`  For this project only; check it with: ${continuationCommand(s.rt)} doctor --project`]
@@ -1512,7 +1304,6 @@ function lines(
     ...(s.fundingWarning !== undefined ? [warn(s.fundingWarning)] : []),
     ...pluginLines(ctx, s.plugin),
     ...claudeLines(ctx, s.claude),
-    ...migrationLines(ctx, s.migration),
     ...router,
   ];
 }
@@ -1522,7 +1313,6 @@ function refreshLines(
   ctx: CommandContext,
   plugin: PluginRegistration,
   claude: ClaudeCodeState,
-  migration: Migration,
   rt: RuntimeSetup | null,
   home: string,
 ): string[] {
@@ -1530,13 +1320,10 @@ function refreshLines(
     ...runtimeLines(ctx, rt, home),
     ...pluginLines(ctx, plugin),
     ...claudeLines(ctx, claude),
-    ...migrationLines(ctx, migration),
   ];
   const head =
     plugin.state === 'failed'
       ? paint(ctx.io, 'yellow', '! Tenjin is updated, but its plugin was not registered')
-      : plugin.state === 'deferred'
-        ? paint(ctx.io, 'yellow', '! Tenjin is updated; its plugin waits for a newer Claude Code')
-        : `${paint(ctx.io, 'green', '✓')} Tenjin is up to date (plugin ${plugin.id ?? PLUGIN_ID})`;
+      : `${paint(ctx.io, 'green', '✓')} Tenjin is up to date (plugin ${plugin.id ?? PLUGIN_ID})`;
   return [head, ...issues];
 }

@@ -24,13 +24,13 @@ export function registerRouter(reg: Registration): void {
 
   const hook = leaf(INTEGRATION, 'hook', 'run one harness hook handler (called by your agent host)')
     .description(
-      "The handlers Tenjin's plugins run, and the ones an older setup wrote. `alive` marks a session the Claude Code plugin serves. `prompt`, `native`, `shortfall`, `agent`, `ask` and `answer` are left from older setups: the plugins route through `tenjin mcp`, which pays the routing fee, so each of these reads one hook event on stdin, routes nothing, and tells the person once per session to ask their agent to set Tenjin up again (nothing in a session the Claude Code plugin serves). You never run these by hand.",
+      "The handlers Tenjin's plugins run, and the ones an older setup wrote. `alive` stamps this machine as one the Claude Code plugin has loaded on. `prompt`, `native`, `shortfall`, `agent`, `ask` and `answer` are left from older setups: the plugins route through `tenjin mcp`, which pays the routing fee, so each of these reads one hook event on stdin, routes nothing, and tells the person once per session to ask their agent to set Tenjin up again. You never run these by hand.",
     )
     .helpCommand(false);
   // Normally answered by the fast path in `index.ts`, before the command tree
   // loads; registered here too so `--help` names it and a flag still lands.
   addGlobalFlags(hook.command('alive'))
-    .summary('SessionStart: mark this session and machine as ones the plugin serves')
+    .summary('SessionStart: stamp this machine as one the plugin has loaded on')
     .action(async function (this: Command) {
       const ctx = buildContext(this);
       const [{ aliveMain }, { default: pkg }] = await Promise.all([
@@ -48,15 +48,13 @@ export function registerRouter(reg: Registration): void {
     ['answer', 'PostToolUse on AskUserQuestion, from an older setup: the same'],
   ] as const) {
     addGlobalFlags(hook.command(name))
+      // Accepted and unused: a Codex plugin copy from an older build passes it.
       .addOption(harnessOption())
       .summary(summary)
       .action(async function (this: Command) {
         const ctx = buildContext(this);
         const { runHookCommand } = await import('../router/hook-command');
-        await runHookCommand(io, {
-          dataDir: ctx.dataDir,
-          harness: this.opts().harness as Harness,
-        });
+        await runHookCommand(io, { dataDir: ctx.dataDir });
       });
   }
   // A hook name this binary does not know exits 0 with nothing on stdout, the
@@ -74,8 +72,8 @@ export function registerRouter(reg: Registration): void {
     .action(() => {});
 
   leaf(INTEGRATION, 'mcp', 'run the local stdio MCP server')
-    // The plugin's `.mcp.json` passes it so Claude Code does not take its server
-    // for a duplicate of a settings install's `tenjin mcp` (see `plugin-files.ts`).
+    // The plugin's `.mcp.json` passes it, so a process list can tell the
+    // plugin's server from one started any other way (see `mcp-processes.ts`).
     .addOption(new Option('--plugin', 'started by the Tenjin Claude Code plugin').hideHelp())
     .addOption(harnessOption().hideHelp())
     .description(

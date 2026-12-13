@@ -1,7 +1,7 @@
 import type { Dir } from 'node:fs';
 import { opendir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { LEGACY_MCP_SERVER_NAME, LEGACY_REQUEST_TOOL, requestToolName } from './names';
+import { requestToolName } from './names';
 
 /**
  * CAN THIS SUBAGENT CALL `request` AT ALL? An offer to an agent whose definition
@@ -82,12 +82,6 @@ export async function requestToolAccess(
 /**
  * What one definition's frontmatter says about the request tool, named as the
  * leg's harness exposes it (`tool`).
- *
- * THE OLD NAME, AFTER THE RENAME. An agent whose `tools:` names only
- * `mcp__x402__request` cannot call the plugin's tool, so it counts as excluded
- * and doctor names the new name to add. One whose `disallowedTools:` names the
- * old tool or server meant to keep paid lookups out, so it stays excluded.
- * SHIM: the old-name branch goes on or after 2026-12-01.
  */
 export function accessOf(definition: string, tool: string = requestToolName()): RequestToolAccess {
   const frontmatter = frontmatterOf(definition);
@@ -95,10 +89,7 @@ export function accessOf(definition: string, tool: string = requestToolName()): 
   // redirect an agent to a tool it cannot call, and `unknown` gets no router call.
   const read = frontmatter === null ? null : readFrontmatter(frontmatter, ANY_AGENT);
   if (read === null || 'unmatched' in read) return 'unknown';
-  if (
-    read.disallowedTools?.some((entry) => namesRequestTool(entry, tool) || namesLegacyTool(entry))
-  )
-    return 'excluded';
+  if (read.disallowedTools?.some((entry) => namesRequestTool(entry, tool))) return 'excluded';
   if (read.tools === undefined) return 'allowed';
   return read.tools.some((entry) => namesRequestTool(entry, tool)) ? 'allowed' : 'excluded';
 }
@@ -113,11 +104,6 @@ function namesRequestTool(entry: string, tool: string): boolean {
   const server = tool.lastIndexOf('__');
   if (entry === tool || (server > 0 && entry === tool.slice(0, server))) return true;
   return entry.endsWith('*') && tool.startsWith(entry.slice(0, -1));
-}
-
-/** The settings install's tool or server, by literal or wildcard. */
-function namesLegacyTool(entry: string): boolean {
-  return namesRequestTool(entry, LEGACY_REQUEST_TOOL) || entry === `mcp__${LEGACY_MCP_SERVER_NAME}`;
 }
 
 /**

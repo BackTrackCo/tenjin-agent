@@ -8,9 +8,7 @@ import {
   type HookDeps,
 } from './hooks';
 import type { Io } from '../lib/output';
-import { sessionServedByPlugin } from './alive';
 import type { HookKind } from './hook-tool';
-import { launchedByPlugin } from './names';
 import { firstNoticeFor, noticeFor, settleCurrent } from './notice-markers';
 import { WALLET_UNLOCKED } from './wallet-reasons';
 
@@ -19,12 +17,11 @@ import { WALLET_UNLOCKED } from './wallet-reasons';
  * THE COMMAND FORM, KEPT AS A STUB. Both plugins route through the `hook`
  * tool of `tenjin mcp` ({@link runHookKind}), the one process that holds the
  * wallet and pays the routing fee every routing call costs. A command entry
- * is a hand-written one, a settings install's or a plugin copy from an older
- * build, which cannot pay, so it routes nothing: it tells the person once per
- * session to ask their agent to set Tenjin up again, in the `systemMessage`
- * the harness shows them (Codex too), and says nothing after that, nor in a
- * Claude Code session the plugin serves. Deleting the commands would leave
- * such a setup failing silently.
+ * is a hand-written one or a plugin copy from an older build, which cannot
+ * pay, so it routes nothing: it tells the person once per session to ask
+ * their agent to set Tenjin up again, in the `systemMessage` the harness shows
+ * them (Codex too), and says nothing after that. Deleting the commands would
+ * leave such a setup failing silently.
  *
  * The harness writes its event on stdin and reads a JSON object (or nothing)
  * from stdout, so these commands bypass the CLI's envelope entirely. They
@@ -42,31 +39,20 @@ export type { HookKind };
 
 /** What a command entry says, once per session. The person is never handed a
  *  command: their agent runs install, which names a Claude Code update first
- *  where the plugin needs one (a settings install below 2.1.287 is kept). */
+ *  where the plugin needs one. */
 export const STALE_HOOK_LINE =
   "Tenjin's hooks in this setup are from an older version and no longer route; your usual tools still work. " +
   'Ask your agent to set Tenjin up again, updating Claude Code or Codex first if Tenjin needs a newer one.';
 
-export interface HookCommandDeps extends Pick<HookDeps, 'dataDir' | 'harness' | 'now'> {
+export interface HookCommandDeps extends Pick<HookDeps, 'dataDir' | 'now'> {
   /** Test seam for the harness event; production reads stdin. */
   readEvent?: () => Promise<string>;
-  /** Test seam for this process's environment. */
-  env?: NodeJS.ProcessEnv;
 }
 
 export async function runHookCommand(io: Io, deps: HookCommandDeps): Promise<void> {
   let response: unknown = null;
   try {
     const event = JSON.parse(await (deps.readEvent ?? readStdin)()) as unknown;
-    // An entry an older settings install wrote stays silent in a session the
-    // plugin serves (see `alive.ts`). SHIM: goes on or after 2026-12-01.
-    if (
-      deps.harness !== 'codex' &&
-      !launchedByPlugin(deps.env) &&
-      (await sessionServedByPlugin(deps.dataDir, event))
-    ) {
-      return;
-    }
     const sessionId = sessionIdOf(event);
     if (sessionId === null) return;
     // The session's once-per-session marker under `router/notices/`, which

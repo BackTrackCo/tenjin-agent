@@ -10,9 +10,8 @@ import { hasRuntime } from '../lib/runtime-layout';
 import { readWalletFacts } from '../lib/wallet-facts';
 import { removeAliveState } from './alive';
 import { findClaudeBinary, jsonList, jsonResult, runClaude, type ClaudeBinary } from './claude-cli';
-import { claudeInstallAt, settingsInstallPaths } from './claude-install';
+import { claudeInstallAt } from './claude-install';
 import { projectInstallAt } from './install';
-import { inspectLegacyInstall, removeLegacyInstall, type LegacyRemoval } from './legacy-install';
 import { MARKETPLACE_NAME, PLUGIN_ID } from './names';
 import { removePluginFolder, type FolderRemoval } from './plugin-folder';
 import {
@@ -203,9 +202,9 @@ export async function runRouterUninstall(
   }
   const others = records.filter((r) => !targets.includes(r));
   if (targets.length === 0) {
-    // NOTHING CLAUDE CODE RECORDS FOR THE TARGET. A folder or settings install
-    // of ours is still one; with other installs left and neither, there is
-    // nothing here to remove. With nothing left anywhere, the run goes on, so
+    // NOTHING CLAUDE CODE RECORDS FOR THE TARGET. A plugin folder of ours is
+    // still one; with other installs left and no folder, there is nothing here
+    // to remove. With nothing left anywhere, the run goes on, so
     // a marketplace or runtime that outlived its plugin is cleared.
     const fallback: InstallRecord =
       target.kind === 'project'
@@ -258,24 +257,13 @@ export async function runRouterUninstall(
   const remaining =
     left.length > 0 ? [] : [...(userKept ? [USER] : []), ...(await liveOthers(others)).map(keyOf)];
 
-  // THE INSTALLS THAT WENT leave their plugin folders and settings installs
-  // too, and are forgotten, so a later `tenjin update` does not go looking for
-  // a project this machine no longer wires. Done before a refusal as well.
+  // THE INSTALLS THAT WENT leave their plugin folders too, and are
+  // forgotten, so a later `tenjin update` does not go looking for a project
+  // this machine no longer wires. Done before a refusal as well.
   const folders: FolderRemoval[] = [];
-  const settings: { path: string; found: boolean; removed: LegacyRemoval | null }[] = [];
   const cleanUp = async (): Promise<void> => {
     for (const r of gone) {
-      const at = r.projectPath ?? home;
-      folders.push(await removePluginFolder(folderFor(r.scope, env, home, at)));
-      const paths = settingsInstallPaths(r.projectPath !== null, env, home, at);
-      const legacy = await inspectLegacyInstall(paths.settingsPath, paths.mcpFile);
-      settings.push({
-        path: paths.settingsPath,
-        found: legacy.present,
-        removed: legacy.present
-          ? await removeLegacyInstall(legacy, { binary, env, cwd: at, mcpScope: paths.mcpScope })
-          : null,
-      });
+      folders.push(await removePluginFolder(folderFor(r.scope, env, home, r.projectPath ?? home)));
     }
     for (const r of removals) {
       if (r.projectPath !== null && !left.includes(r)) {
@@ -373,7 +361,6 @@ export async function runRouterUninstall(
     marketplace,
     ...(remaining.length > 0 ? { marketplaceKeptFor: remaining } : {}),
     folders,
-    settings,
     aliveRemoved,
     kept: kept.data,
   };
@@ -382,7 +369,6 @@ export async function runRouterUninstall(
     ...(marketplace === 'removed' ? [`removed the ${MARKETPLACE_NAME} marketplace`] : []),
     ...(marketplaceWhy !== undefined ? [marketplaceWhy] : []),
     ...folders.flatMap(folderLines),
-    ...settings.flatMap((s) => settingsLines(s.path, s.removed)),
     ...kept.lines,
   ];
   return { data, humanLines: lines };
@@ -424,10 +410,10 @@ async function liveOthers(others: InstallRecord[]): Promise<InstallRecord[]> {
   return live;
 }
 
-/** An install of ours Claude Code does not record: a plugin folder, or a settings install. */
+/** An install of ours Claude Code does not record: a plugin folder. */
 async function leftHere(r: InstallRecord, env: NodeJS.ProcessEnv, home: string): Promise<boolean> {
   if (r.projectPath !== null) return projectInstallAt(r.projectPath, home, env);
-  return claudeInstallAt('user', env, home, home, ['folder', 'settings']);
+  return claudeInstallAt('user', env, home, home, ['folder']);
 }
 
 const keyOf = (r: Pick<InstallRecord, 'projectPath'>): string => r.projectPath ?? USER;
@@ -491,7 +477,6 @@ async function nothingHere(
       marketplace: 'kept',
       marketplaceKeptFor: installed,
       folders: [],
-      settings: [],
       aliveRemoved: false,
       kept: kept.data,
     },
@@ -524,22 +509,6 @@ function folderLines(folder: FolderRemoval): string[] {
     ];
   }
   return folder.reason !== undefined ? [`folder: ${folder.reason}`] : [];
-}
-
-function settingsLines(settingsPath: string, settings: LegacyRemoval | null): string[] {
-  if (settings === null) return [];
-  const lines: string[] = [];
-  const parts = [
-    ...(settings.events.length > 0 ? [`hook entries (${settings.events.join(', ')})`] : []),
-    ...(settings.allowRule || settings.denyRule ? ['the permission rules'] : []),
-    ...(settings.statusLine !== 'kept' ? ['the status line'] : []),
-    ...(settings.mcp === 'removed' ? ['the x402 MCP server'] : []),
-  ];
-  if (parts.length > 0) {
-    lines.push(`removed the settings install's ${parts.join(', ')} from ${settingsPath}`);
-  }
-  lines.push(...settings.warnings.map((w) => `settings: ${w}`));
-  return lines;
 }
 
 /**

@@ -425,9 +425,9 @@ async function update(
 /**
  * The report of an update that happened, on either branch. The refresh child's
  * output is captured, so the warning it would print about a `tenjin mcp` still
- * running the old build is checked again here, with the fix the child's
- * migration state calls for. `version` is the build the runtime now runs: a
- * router launched from the runtime is stale when it runs any other.
+ * running the old build is checked again here. `version` is the build the
+ * runtime now runs: a router launched from the runtime is stale when it runs
+ * any other.
  */
 async function updated(
   deps: UpdateDeps,
@@ -436,10 +436,7 @@ async function updated(
   head: string[],
   version?: string,
 ): Promise<CommandResult> {
-  const servers = await readMcpServers(deps, {
-    settingsInstallPending: refresh.settingsInstallPending,
-    ...(version !== undefined ? { version } : {}),
-  });
+  const servers = await readMcpServers(deps, version !== undefined ? { version } : {});
   return {
     data: { ...data, refresh, mcpServer: servers.check },
     humanLines: [
@@ -692,12 +689,10 @@ export interface RefreshOutcome {
   failed: RefreshFailure[];
   /**
    * What a refresh that succeeded said the person must know (the child's
-   * `data.notices`): a plugin left for a newer Claude Code, a status line the
-   * migration took out. Printed as given, one line each.
+   * `data.notices`): where Tenjin's runtime now runs from, or a launcher that
+   * needs the person. Printed as given, one line each.
    */
   notices: string[];
-  /** A refreshed profile still carries an earlier release's settings install. */
-  settingsInstallPending: boolean;
   /** Project installs (`install --project`) refreshed from their own directory. */
   projects: string[];
   /** Project installs whose refresh did not succeed, each with its reason and fix. */
@@ -737,7 +732,6 @@ async function refreshProfiles(
       profiles: [],
       failed: [{ dataDir, reason, fix }],
       notices: [],
-      settingsInstallPending: false,
       projects: [],
       projectsFailed: [],
     },
@@ -757,13 +751,8 @@ async function refreshProfiles(
   const profiles = [dataDir];
   const failed: RefreshFailure[] = [];
   const notices: string[] = [];
-  let settingsInstallPending = false;
   const heard = (reported: Record<string, unknown> | null): void => {
     for (const notice of noticesOf(reported)) if (!notices.includes(notice)) notices.push(notice);
-    const migration = reported?.migration as { state?: unknown } | undefined;
-    if (migration?.state === 'pending' || migration?.state === 'blocked') {
-      settingsInstallPending = true;
-    }
   };
   const { outcome, tail: homeTail } = await refreshChild(launch, homedir(), dataDir, deps);
   // The child's exit code IS the verdict: `install --refresh` exits non-zero
@@ -804,7 +793,7 @@ async function refreshProfiles(
     heard(envelopeData(tail));
   }
   return {
-    refresh: { profiles, failed, notices, settingsInstallPending, projects, projectsFailed },
+    refresh: { profiles, failed, notices, projects, projectsFailed },
     homeTail,
   };
 }

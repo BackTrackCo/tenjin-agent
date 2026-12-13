@@ -384,7 +384,6 @@ describe('a Codex plugin copy from an older build', () => {
       let out = '';
       await runHookCommand({ stdout: { write: (s: string) => ((out += s), true) } } as never, {
         dataDir: dir,
-        harness: 'codex',
         readEvent: async () => JSON.stringify(codexEvent('prompt')),
       });
       return out;

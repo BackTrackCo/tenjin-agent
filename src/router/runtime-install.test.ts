@@ -14,7 +14,6 @@ import type { CommandContext } from '../context';
 import { testCtx } from '../context-test-utils';
 import { fakeClaude, listed, type FakeClaude } from './claude-test-utils';
 import { runCodexInstall } from './codex-install';
-import { hookToolInput } from './hook-tool';
 import {
   continuationCommand,
   runRouterInstall,
@@ -483,36 +482,6 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
     expect(await fake.calls()).toContain(
       `plugin marketplace add ${join(runtimeRoot, 'claude')} --json --scope local`,
     );
-  });
-
-  it('below the Claude Code floor with a settings install routing, no runtime is set up', async () => {
-    await fake.respond('version', '2.1.200 (Claude Code)\n');
-    await mkdir(cfg, { recursive: true });
-    await writeFile(
-      join(cfg, 'settings.json'),
-      JSON.stringify({
-        hooks: {
-          UserPromptSubmit: [
-            {
-              hooks: [
-                {
-                  type: 'mcp_tool',
-                  server: 'x402',
-                  tool: 'hook',
-                  input: hookToolInput('prompt'),
-                  timeout: 5,
-                },
-              ],
-            },
-          ],
-        },
-      }),
-    );
-    const runtime = vi.fn(async () => setup());
-    const result = await runRouterInstall({}, ctx(), deps(runtime));
-    expect(pluginOf(result)).toMatchObject({ state: 'deferred' });
-    expect(runtime).not.toHaveBeenCalled();
-    expect(runtimeOf(result)).toBeNull();
   });
 });
 

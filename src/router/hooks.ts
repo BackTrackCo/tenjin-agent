@@ -422,12 +422,8 @@ export const HINT_SOURCE = 'Tenjin router (installed by the user)';
 
 const BARE_CALL_RE = /(?<![\w$])request\(\{/g;
 
-export function toolNamed(
-  hint: string,
-  host: Harness = 'claude',
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  return hint.replace(BARE_CALL_RE, `${requestToolName(host, env)}({`);
+export function toolNamed(hint: string, host: Harness = 'claude'): string {
+  return hint.replace(BARE_CALL_RE, `${requestToolName(host)}({`);
 }
 
 /** The server's line as the prompt hint and the redirect both carry it. */

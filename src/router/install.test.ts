@@ -5,7 +5,7 @@ import { loadRawConfig } from '../lib/config';
 import { CliError } from '../lib/errors';
 import { loadStep, NEW_SESSION_STEP, RELOAD_STEP, runRouterInstall } from './install';
 import { installSandbox, probe400 } from './install-test-utils';
-import { NEW_SESSION_FIX, RECONNECT_FIX } from './mcp-processes';
+import { RECONNECT_FIX } from './mcp-processes';
 import { ASK_FOR_REPAIR, REPAIR_CLAUSE, WALLET_REASONS } from './wallet-reasons';
 import type { CommandContext } from '../context';
 import { testCtx } from '../context-test-utils';
@@ -292,12 +292,12 @@ describe('tenjin install', () => {
     expect(receipt(refreshed).join('\n')).toContain(RECONNECT_FIX);
   });
 
-  it('keeps the conversation for a fresh install and requires a new session for a settings upgrade', () => {
+  it('keeps the conversation for a fresh install and requires a new session when one is needed', () => {
     expect(loadStep(false, HARNESS_ENV)).toBe(RELOAD_STEP);
     expect(loadStep(false, HARNESS_ENV)).toContain('/reload-plugins');
     expect(loadStep(false)).not.toContain('this conversation');
     expect(loadStep(true, HARNESS_ENV)).toBe(NEW_SESSION_STEP);
-    for (const text of [NEW_SESSION_STEP, RECONNECT_FIX, NEW_SESSION_FIX]) {
+    for (const text of [NEW_SESSION_STEP, RECONNECT_FIX]) {
       expect(text).not.toContain('/reload-plugins');
     }
   });

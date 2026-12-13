@@ -28,12 +28,11 @@ import {
   type ClaudeBinary,
   type ClaudeCodeState,
 } from './claude-cli';
-import { claudeInstallAt, settingsInstallPaths } from './claude-install';
+import { claudeInstallAt } from './claude-install';
 import { isDefiniteBlock } from './eligibility';
 import { checkEligibility, type Eligibility, type EligibilityInput } from './eligibility-check';
 import { SUGGESTED_FUND_USD, unpaid } from './fee';
-import { NEW_SESSION_STEP, pluginProof, projectInstallHere } from './install';
-import { inspectLegacyInstall, type LegacyInstall } from './legacy-install';
+import { NEW_SESSION_STEP, projectInstallHere } from './install';
 import { routerSettings, type RouterSettings } from './settings';
 import { MARKETPLACE_NAME, MCP_SERVER_NAME, PLUGIN_ID, PLUGIN_SERVER, REQUEST_TOOL } from './names';
 import { LAUNCHER_MARKER, PLUGIN_DIR, RUNTIME_MISSING_FIX } from './plugin-files';
@@ -188,8 +187,6 @@ export async function runRouterDoctor(
   const settings = await resolveContextSettings(ctx);
   const claude = await readClaudeCode(env, cwd, deps.findClaude ?? findClaudeBinary);
   const scope: PluginScope = project ? 'local' : 'user';
-  const paths = settingsInstallPaths(project, env, home, cwd);
-  const legacy = await inspectLegacyInstall(paths.settingsPath, paths.mcpFile);
   // The processes and what the routers saw, read first: before `claude mcp
   // get` (serverCheck) starts a `tenjin mcp` of its own. That router serves no
   // hook, so it never reads as a session, and nothing it does reaches this
@@ -235,7 +232,6 @@ export async function runRouterDoctor(
     home,
     cwd,
     dataDir: ctx.dataDir,
-    legacy,
     installed,
     snapshot,
     live,
@@ -268,9 +264,6 @@ export async function runRouterDoctor(
           }
         : await serverCheck(claude.binary, env, cwd, layout),
     );
-  }
-  if (legacy.present || legacy.unreadable !== undefined) {
-    checks.push(await migrationCheck(legacy, claude, ctx.dataDir, env, cwd));
   }
   checks.push(routingCheck(router));
   checks.push(
@@ -324,7 +317,6 @@ export async function runRouterDoctor(
     dataDir: ctx.dataDir,
     baseUrl: settings.baseUrl,
     scope,
-    settingsPath: paths.settingsPath,
     session: { observed: live },
     eligibility: {
       canSign: e.canSign,
@@ -570,7 +562,6 @@ interface PluginContext {
   home: string;
   cwd: string;
   dataDir: string;
-  legacy: LegacyInstall;
   /** When this build was installed, for {@link pluginStart}. */
   installed: number | null;
   snapshot: ProcessSnapshot | null;
@@ -640,8 +631,7 @@ async function sameDirAsAny(paths: string[], dir: string): Promise<boolean> {
 
 /**
  * The plugin: listed and enabled at this CLI's version and stamped by a
- * session at it, or, with no binary to ask, its folder and the `alive` stamp. A machine that still has a
- * settings install of an earlier release warns rather than fails.
+ * session at it, or, with no binary to ask, its folder and the `alive` stamp.
  */
 async function pluginCheck(
   claude: ClaudeCodeState,
@@ -650,23 +640,13 @@ async function pluginCheck(
   const name = 'plugin';
   const missing = (detail: string): { check: RouterCheck; registered: boolean } => ({
     registered: false,
-    check: c.legacy.present
-      ? {
-          name,
-          status: 'warn',
-          required: false,
-          detail: `${detail}; the settings install of an earlier release is still here`,
-          fix: claude.meetsFloor
-            ? `Run \`tenjin install${c.scope === 'local' ? ' --project' : ''}\` to move this machine to the plugin.`
-            : `Run \`claude update\`, then \`tenjin install${c.scope === 'local' ? ' --project' : ''}\` to move this machine to the plugin.`,
-        }
-      : {
-          name,
-          status: 'fail',
-          required: true,
-          detail,
-          fix: `Run \`tenjin install${c.scope === 'local' ? ' --project' : ''}\`.`,
-        },
+    check: {
+      name,
+      status: 'fail',
+      required: true,
+      detail,
+      fix: `Run \`tenjin install${c.scope === 'local' ? ' --project' : ''}\`.`,
+    },
   });
   if (claude.binary !== null) {
     const listing = await readPluginListing(claude.binary, c.env, c.cwd);
@@ -1222,53 +1202,6 @@ function pathTenjinCheck(found: PathTenjin | null, home: string): RouterCheck | 
     detail: `\`tenjin\` in a terminal runs tenjin-cli ${found.version ?? '(unknown version)'} at ${tilde(found.path, home)}, an older build that does not hand off to Tenjin's runtime`,
     fix: 'Remove it with `npm uninstall -g tenjin-cli` using the Node that installed it, or upgrade it with `npm i -g tenjin-cli@latest`.',
   };
-}
-
-/**
- * A settings install of an earlier release: what is left, and whether the
- * next `tenjin install` or `tenjin update` removes it. Never a failure, and
- * never written here.
- */
-async function migrationCheck(
-  legacy: LegacyInstall,
-  claude: ClaudeCodeState,
-  dataDir: string,
-  env: NodeJS.ProcessEnv,
-  cwd: string,
-): Promise<RouterCheck> {
-  const name = 'settings install';
-  if (legacy.unreadable !== undefined) {
-    return { name, status: 'warn', required: false, detail: legacy.unreadable };
-  }
-  const parts = [
-    ...(legacy.events.length > 0 ? [`hook entries (${legacy.events.join(', ')})`] : []),
-    ...(legacy.allowRule || legacy.denyRule ? ['permission rules'] : []),
-    ...(legacy.statusLine === 'ours' || legacy.statusLine === 'composed' ? ['a status line'] : []),
-    ...(legacy.mcp === 'ok' ? ['the x402 MCP server'] : []),
-  ];
-  const found = `${parts.join(', ')} from an earlier release in ${legacy.settingsPath}`;
-  const lookalikes =
-    legacy.lookalikes.length > 0
-      ? `; not Tenjin's and left alone: ${legacy.lookalikes.join(', ')}`
-      : '';
-  const proof = await pluginProof(claude, dataDir, env, cwd);
-  return proof.proven
-    ? {
-        name,
-        status: 'warn',
-        required: false,
-        detail: `${found}, ready to remove: the plugin has loaded here${lookalikes}`,
-        fix: 'Run `tenjin install --refresh` to remove it.',
-      }
-    : {
-        name,
-        status: 'warn',
-        required: false,
-        detail: `${found}, kept until the plugin loads: ${proof.reason}${lookalikes}`,
-        fix: claude.meetsFloor
-          ? `To load the plugin, ${NEW_SESSION_STEP}; the next \`tenjin install\` or \`tenjin update\` then removes the old entries.`
-          : 'Run `claude update`, then `tenjin install`: until then the old entries stay.',
-      };
 }
 
 /**

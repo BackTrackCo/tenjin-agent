@@ -163,7 +163,6 @@ describe('runUpdate', () => {
         profiles: [dir],
         failed: [],
         notices: [],
-        settingsInstallPending: false,
         projects: [],
         projectsFailed: [],
       },
@@ -1111,22 +1110,18 @@ describe('runUpdate: the post-swap refresh', () => {
   });
 
   /**
-   * A REFRESH THAT SUCCEEDED CAN STILL HAVE SOMETHING TO SAY: a plugin left for
-   * a newer Claude Code, a status line the migration took out. The child puts
+   * A REFRESH THAT SUCCEEDED CAN STILL HAVE SOMETHING TO SAY: where Tenjin's
+   * runtime now runs from, or a launcher that needs the person. The child puts
    * it in `data.notices` and update prints it, since it shows nothing else of a
-   * successful child. Either way the stale-server fix is a new session, since
+   * successful child. The stale-server fix is a new session, since
    * `/reload-plugins` does not run the plugin's `SessionStart`.
    */
-  it("prints the refresh's notices and asks for a new session while a settings install stays", async () => {
+  it("prints the refresh's notices and asks for a new session for a stale server", async () => {
     const { ctx } = makeCtx();
+    const notice =
+      'Tenjin runs from ~/.tenjin/runtime on its own Node 24.24.0, so a Node upgrade or `npm rm -g tenjin-cli` no longer stops it.';
     const child = `${JSON.stringify(
-      buildSuccessEnvelope('install', {
-        refresh: true,
-        migration: { state: 'pending' },
-        notices: [
-          'Removed the Tenjin status line (`tenjin status-line`) with the earlier settings setup; the plugin sets none.',
-        ],
-      }),
+      buildSuccessEnvelope('install', { refresh: true, notices: [notice] }),
       null,
       2,
     )}\n`;
@@ -1141,14 +1136,12 @@ describe('runUpdate: the post-swap refresh', () => {
       }),
     );
     const lines = result.humanLines ?? [];
-    expect(lines).toContain(
-      'Removed the Tenjin status line (`tenjin status-line`) with the earlier settings setup; the plugin sets none.',
-    );
+    expect(lines).toContain(notice);
     const text = lines.join('\n');
     expect(text).toContain('Start a new Claude Code session');
     expect(text).not.toContain('/reload-plugins');
     expect(result.data).toMatchObject({
-      refresh: { settingsInstallPending: true },
+      refresh: { notices: [notice] },
       mcpServer: { fix: expect.stringContaining('Start a new Claude Code session') },
     });
   });

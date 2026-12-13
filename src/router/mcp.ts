@@ -25,7 +25,6 @@ import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
 import type { CommandContext, GlobalFlags } from '../context';
 import { type RouteFor } from './fee';
 import { runHookKind } from './hook-command';
-import { markSessionServed, sessionServedByPlugin } from './alive';
 import { admitCodexHookEvent, admitHookEvent } from './hook-session';
 import { observeClaudeWorkerMode } from './claude-model-policy';
 import {
@@ -766,7 +765,6 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
   // nothing sent.
   if (opts.harness === 'codex') return registerCodexHookTool(server, ctx, opts);
   const env = opts.env ?? process.env;
-  const fromPlugin = launchedByPlugin(env);
   server.registerTool(
     HOOK_TOOL,
     {
@@ -784,14 +782,6 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
       let response: unknown;
       try {
         const raw = eventFromToolInput(args);
-        // A SESSION THE PLUGIN SERVES gets its legs from the plugin alone. The
-        // plugin's server marks it; a server a settings install launched stays
-        // silent there, so a machine carrying both never offers twice.
-        // SHIM: the silent branch goes on or after 2026-12-01.
-        if (fromPlugin) await markSessionServed(ctx.dataDir, raw);
-        else if (await sessionServedByPlugin(ctx.dataDir, raw)) {
-          return { content: [{ type: 'text', text: '' }] };
-        }
         const event = await admitHookEvent(
           raw,
           opts.homeDir !== undefined ? { homeDir: opts.homeDir, env: {} } : {},

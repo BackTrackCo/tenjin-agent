@@ -25,31 +25,18 @@ export const SUBAGENT_TOOL = `${TOOL_PREFIX}__subagent`;
 export const PLUGIN_HOOK_TOOL = `${TOOL_PREFIX}__hook`;
 
 /**
- * The settings-based install's names, for its migration and nothing else.
- * Older releases registered the server as `x402` through `claude mcp add` and
- * wrote seven hook entries and two permission rules into settings.json.
- *
- * SHIM: remove on or after 2026-12-01, the first release cut 30 or more days
- * after the plugin PR 2 ships. Doctor keeps naming an unmigrated machine after.
- */
-export const LEGACY_MCP_SERVER_NAME = 'x402';
-export const LEGACY_REQUEST_TOOL = `mcp__${LEGACY_MCP_SERVER_NAME}__request`;
-export const LEGACY_HOOK_TOOL = `mcp__${LEGACY_MCP_SERVER_NAME}__hook`;
-/**
- * EVERY TENJIN MCP TOOL, under each name Tenjin registers its server by in Claude Code:
- * the plugin's, and the settings install's. A DeepSeek worker's model is offered none of
- * them, so a worker starts no DeepSeek worker and pays for nothing outside its job. A
- * `tenjin mcp` that starts inside a worker also has none of them but `hook`, whatever
- * name it is registered under (`buildRouterMcpServer`).
+ * EVERY TENJIN MCP TOOL, as Claude Code names the plugin's server's tools. A DeepSeek
+ * worker's model is offered none of them, so a worker starts no DeepSeek worker and pays
+ * for nothing outside its job. A `tenjin mcp` that starts inside a worker also has none
+ * of them but `hook`, whatever name it is registered under (`buildRouterMcpServer`).
  */
 export const CLAUDE_TENJIN_TOOLS: readonly string[] = [
-  TOOL_PREFIX,
-  `mcp__${LEGACY_MCP_SERVER_NAME}`,
-].flatMap((server) =>
-  ['subagent', 'subagent_activity', 'request', 'approve', 'hook'].map(
-    (tool) => `${server}__${tool}`,
-  ),
-);
+  'subagent',
+  'subagent_activity',
+  'request',
+  'approve',
+  'hook',
+].map((tool) => `${TOOL_PREFIX}__${tool}`);
 
 /**
  * Is this process one Claude Code launched from the plugin? Claude Code sets
@@ -75,17 +62,9 @@ export const CODEX_HOOK_TOOL = `mcp__${MCP_SERVER_NAME}__hook`;
 
 /**
  * The request tool's name as the host exposes it, so an offer line never names
- * a tool the model does not have. In Claude Code: the plugin's tool for a
- * server the plugin launched, and the `x402` server's tool for one a settings
- * install launched.
- *
- * SHIM: the Claude settings branch goes on or after 2026-12-01 (see
- * {@link LEGACY_MCP_SERVER_NAME}); Claude's name is then always {@link REQUEST_TOOL}.
+ * a tool the model does not have: the plugin's tool in Claude Code, and the
+ * Codex plugin's tool in Codex.
  */
-export function requestToolName(
-  host: Harness = 'claude',
-  env: NodeJS.ProcessEnv = process.env,
-): string {
-  if (host === 'codex') return CODEX_REQUEST_TOOL;
-  return launchedByPlugin(env) ? REQUEST_TOOL : LEGACY_REQUEST_TOOL;
+export function requestToolName(host: Harness = 'claude'): string {
+  return host === 'codex' ? CODEX_REQUEST_TOOL : REQUEST_TOOL;
 }

@@ -107,7 +107,6 @@ vi.mock('./model-worker-agent-prompt', async (original) => {
   };
 });
 import { readNativeAgentPrompt } from './model-worker-agent-prompt';
-import { sessionServedByPlugin } from './alive';
 vi.mock('@anthropic-ai/claude-agent-sdk/core', () => ({
   query: vi.fn(),
   resolveSettings: vi.fn(),
@@ -221,20 +220,6 @@ const options = () => ({
   claudePermissionMode: 'default' as const,
   currentClaudePermissionMode: () => 'default',
   permission: vi.fn(async () => false),
-});
-// Failure caught: with the mod skipping SessionStart in a worker (a native subagent has
-// none), the plugin's `hook alive` no longer marks the worker's session, and an older
-// settings install's legs would speak there.
-it("marks the worker's session as one the plugin serves, as the plugin's SessionStart entry did", async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'worker-alive-'));
-  const sessionId = '22222222-3333-4444-8555-666666666666';
-  sdkResult({ subtype: 'success', result: 'done' }, sessionId);
-  try {
-    await runModelWorker(job, { ...options(), dataDir });
-    expect(await sessionServedByPlugin(dataDir, { session_id: sessionId })).toBe(true);
-  } finally {
-    await rm(dataDir, { recursive: true, force: true });
-  }
 });
 // Failure caught: the first live Neon job ended in 73 ms with "workspace scope changed or is
 // unavailable". The worker recomputed the scope under the DeepSeek consent, which the person
@@ -899,16 +884,12 @@ it('sets no turn cap, so a long job runs on, while retaining its evaluated model
     alwaysThinkingEnabled: true,
     env: { MAX_THINKING_TOKENS: '', CLAUDE_CODE_DISABLE_THINKING: '' },
   });
-  // No subagent tool, native or Tenjin's, and no Tenjin tool under either name Tenjin
-  // registers its server by: the plugin's, and the settings install's `x402`, which once
-  // left `mcp__x402__subagent` in a worker's reach.
+  // No subagent tool, native or Tenjin's, and no Tenjin tool.
   expect(call.options?.disallowedTools).toEqual([
     'Agent',
     'Task',
-    ...['mcp__plugin_tenjin_router', 'mcp__x402'].flatMap((server) =>
-      ['subagent', 'subagent_activity', 'request', 'approve', 'hook'].map(
-        (tool) => `${server}__${tool}`,
-      ),
+    ...['subagent', 'subagent_activity', 'request', 'approve', 'hook'].map(
+      (tool) => `mcp__plugin_tenjin_router__${tool}`,
     ),
     'AskUserQuestion',
   ]);
