@@ -3,7 +3,8 @@ import { join } from 'node:path';
 
 /**
  * STATEFUL FAKE `claude`, `codex`, `security` AND `secret-tool` BINARIES for
- * the move's end-to-end harness (`eververb-move.e2e.test.ts`). Each is a Node
+ * the move's end-to-end harness (`eververb-move.e2e.test.ts`) and the test of
+ * Tenjin's removal, which reads Claude Code's record back. Each is a Node
  * script run by the Node that runs the harness, keeping its state as JSON
  * under `state`: the plugins and marketplaces Claude Code and Codex hold, and
  * a keychain and keyring by service and account. Put `bin` first on PATH and
@@ -28,6 +29,9 @@ const out = (v) => process.stdout.write((typeof v === 'string' ? v : JSON.string
 const installed = read('installed_plugins.json', { version: 2, plugins: {} });
 const markets = read('known_marketplaces.json', {});
 const cmd = args.filter((a) => !a.startsWith('-')).slice(0, 3).join(' ');
+// A test names one command that fails, as a plugin Claude Code holds open would.
+const failing = process.env.FAKE_CLAUDE_FAIL;
+if (failing && cmd.startsWith(failing)) { out({ outcome: 'error', message: failing + ' failed' }); process.exit(1); }
 if (args[0] === '--version') out('2.1.296 (Claude Code)');
 else if (cmd.startsWith('plugin marketplace list')) out(Object.entries(markets).map(([name, m]) => ({ name, source: 'directory', path: m.installLocation })));
 else if (cmd.startsWith('plugin marketplace add')) {

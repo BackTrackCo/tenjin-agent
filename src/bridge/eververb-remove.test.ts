@@ -1,8 +1,14 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { testCtx } from '../context-test-utils';
+import { LAUNCHER_MARKER } from '../router/plugin-files';
+import { e2eFakes } from './eververb-e2e-fakes';
 import {
+  removeTenjin,
   renameInAgent,
   renameInSettings,
   renameToolNames,
@@ -139,5 +145,69 @@ describe('renaming across the user and the projects', () => {
     ]);
     expect(left).toEqual([settings]);
     expect(await readFile(settings, 'utf8')).toBe('changed by the person');
+  });
+});
+
+/**
+ * TENJIN'S REMOVAL, through its own uninstall, against a `claude` that keeps
+ * Claude Code's record as the real one does (`eververb-e2e-fakes.ts`): the
+ * uninstall reads that record back to decide what went. POSIX only, as every
+ * fake `claude` here is.
+ */
+describe.skipIf(process.platform === 'win32')("Tenjin's removal", () => {
+  async function installed() {
+    const fakes = await e2eFakes(join(home, 'fakes'), process.execPath);
+    const dataDir = join(home, '.tenjin');
+    const env = {
+      PATH: fakes.bin,
+      HOME: home,
+      CLAUDE_CONFIG_DIR: join(home, '.claude'),
+      FAKE_STATE: fakes.state,
+    } as NodeJS.ProcessEnv;
+    const claude = (...args: string[]) =>
+      execFileSync(join(fakes.bin, 'claude'), args, { env, cwd: home });
+    claude('plugin', 'marketplace', 'add', resolve(import.meta.dirname, '../../hosts/claude'));
+    claude('plugin', 'install', 'tenjin@tenjin', '--scope', 'user');
+    await mkdir(join(dataDir, 'runtime'), { recursive: true });
+    await writeFile(
+      join(dataDir, 'runtime', 'state.json'),
+      JSON.stringify({ current: { cli: '0.1.0-alpha.39', node: '24.0.0' } }),
+    );
+    await writeFile(join(dataDir, 'wallet.json'), '{"kept":true}');
+    await writeFile(join(dataDir, 'installed-hosts.json'), JSON.stringify({ hosts: ['claude'] }));
+    const bin = join(home, '.local', 'bin');
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, 'tenjin'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
+    const records = async () =>
+      JSON.parse(
+        await readFile(join(home, '.claude', 'plugins', 'installed_plugins.json'), 'utf8'),
+      ) as { plugins: Record<string, unknown> };
+    return { dataDir, env, bin, records, ctx: testCtx(dataDir) };
+  }
+
+  it('uninstalls the plugin and its marketplace and the launcher, and keeps the wallet and runtime', async () => {
+    const { dataDir, env, bin, records, ctx } = await installed();
+    expect(Object.keys((await records()).plugins)).toEqual(['tenjin@tenjin']);
+
+    await removeTenjin(ctx, home, env);
+
+    expect((await records()).plugins).toEqual({});
+    const markets = JSON.parse(
+      await readFile(join(home, '.claude', 'plugins', 'known_marketplaces.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    expect(Object.keys(markets)).toEqual([]);
+    expect(existsSync(join(bin, 'tenjin'))).toBe(false);
+    // The backup: the wallet, and the runtime sessions still open run from.
+    expect(await readFile(join(dataDir, 'wallet.json'), 'utf8')).toBe('{"kept":true}');
+    expect(existsSync(join(dataDir, 'runtime', 'state.json'))).toBe(true);
+  });
+
+  it('fails, keeping the launcher, when Claude Code will not let the plugin go', async () => {
+    const { env, bin, records, ctx } = await installed();
+    await expect(
+      removeTenjin(ctx, home, { ...env, FAKE_CLAUDE_FAIL: 'plugin uninstall' }),
+    ).rejects.toThrow();
+    expect(Object.keys((await records()).plugins)).toEqual(['tenjin@tenjin']);
+    expect(existsSync(join(bin, 'tenjin'))).toBe(true);
   });
 });
