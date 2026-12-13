@@ -38,14 +38,18 @@ export const EVERVERB_SERVICE = 'eververb';
 
 /**
  * What stays in `~/.tenjin` only: Tenjin's runtime (a running session still
- * starts from it), the move's own records, the update-check cache and the
- * hosts record (EverVerb's install writes its own).
+ * starts from it), the move's own records, the update-check cache, the hosts
+ * record (EverVerb's install writes its own), and `alive/`: what Tenjin's
+ * plugin wrote at each session start (`tenjin hook alive`), the per-session
+ * markers and the stamp that says Tenjin's plugin loaded here. Copied, the
+ * stamp would say EverVerb's had loaded before it ever did.
  */
 const KEPT_BEHIND = new Set([
   'runtime',
   'eververb-move',
   'update-check.json',
   'installed-hosts.json',
+  'alive',
 ]);
 /**
  * The model channels' folders under `router/fee/<address>/`: refunded before

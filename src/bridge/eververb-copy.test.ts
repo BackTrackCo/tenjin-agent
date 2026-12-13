@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { KEYCHAIN_SERVICE } from '../lib/os-store';
+import { passphraseBlobPath, passphraseBlobPathFor } from '../lib/paths';
 import { writePassphraseRecord } from '../lib/passphrase-record';
 import { createLocalWallet } from '../lib/wallet/local';
 import { storeAccountFor } from '../router/accounts/ids';
@@ -50,12 +51,15 @@ const ADDR = '0x1111111111111111111111111111111111111111';
 
 describe('what the data copy leaves behind', () => {
   // Each of these is a failure if copied: a runtime EverVerb did not check, a
-  // model channel already refunded, a rate counter, a lock another process holds.
+  // model channel already refunded, a rate counter, a lock another process holds,
+  // the proof that Tenjin's plugin (not EverVerb's) loaded in a session.
   it.each([
     ['runtime/state.json'],
     ['eververb-move/journal.json'],
     ['update-check.json'],
     ['installed-hosts.json'],
+    ['alive/plugin-loaded.json'],
+    ['alive/0123456789abcdef0123456789abcdef'],
     [`router/fee/${ADDR}/model-routing/abc/client/c.json`],
     [`router/fee/${ADDR}/model-inference/abc/client/c.json`],
     ['model-jobs/job-1.pace.json'],
@@ -252,6 +256,32 @@ describe('the keychain entries', () => {
     expect(stores.get(EVERVERB_SERVICE, address.toLowerCase())).toBe(PASS);
     expect(stores.get(EVERVERB_SERVICE, 'wallet')).toBeUndefined();
   });
+
+  it.each([
+    [PASS, true],
+    ['another wallets passphrase', false],
+  ])(
+    "on Windows, copies the oldest wallets' shared DPAPI file under the wallet's own name only when it opens the wallet (%s)",
+    async (inBlob, copied) => {
+      const { address } = await createLocalWallet(from, PASS);
+      await writeFile(passphraseBlobPath(from), `dpapi:${inBlob}`);
+      // The data copy runs first, so EverVerb's folder is there.
+      await mkdir(to, { recursive: true });
+      // DPAPI's unprotect, as the PowerShell call answers it: the blob's secret.
+      const exec = async (file: string, _args: string[], stdin?: string) => {
+        expect(file).toBe('powershell.exe');
+        return { stdout: `${(stdin ?? '').replace(/^dpapi:/, '')}\r\n`, stderr: '' };
+      };
+
+      await copySecrets(from, to, { env: {}, platform: 'win32', exec });
+
+      const own = passphraseBlobPathFor(address.toLowerCase(), to);
+      expect(existsSync(own)).toBe(copied);
+      if (copied) expect(await readFile(own, 'utf8')).toBe(`dpapi:${PASS}`);
+      // The original stays, as the backup.
+      expect(await readFile(passphraseBlobPath(from), 'utf8')).toBe(`dpapi:${inBlob}`);
+    },
+  );
 
   it('never copies a shared entry that does not open this wallet', async () => {
     const stores = memoryStores();
