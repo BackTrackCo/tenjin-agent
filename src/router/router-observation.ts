@@ -81,7 +81,6 @@ const SIGNING_SOURCES = [
   'secret-service',
   'dpapi',
   'file',
-  'legacy',
 ] as const;
 
 const ObservationSchema = z.object({

@@ -497,7 +497,7 @@ export async function runWalletRepair(
 }
 
 /**
- * The saved passphrase (keychain, 0600 file or legacy slot; never the variable
+ * The saved passphrase (keychain or 0600 file; never the variable
  * and never a prompt) when it opens this wallet, else undefined. Reads are
  * bounded like doctor's verify, so a locked keychain cannot hang a headless
  * run; any failure to read reads as "none".

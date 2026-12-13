@@ -1376,8 +1376,6 @@ function signedFrom(source: SigningSource, address: string, dataDir: string): st
       return 'TENJIN_WALLET_KEY in this shell';
     case 'passphrase-env':
       return 'TENJIN_WALLET_PASSPHRASE in this shell';
-    case 'legacy':
-      return 'legacy keychain entry';
   }
 }
 

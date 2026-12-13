@@ -239,7 +239,6 @@ describe('walletRow', () => {
     ['file', `passphrase file ${WALLET_DATA_DIR}/passphrase.${ADDRESS.toLowerCase()}.plain`],
     ['key-env', 'TENJIN_WALLET_KEY in this shell'],
     ['passphrase-env', 'TENJIN_WALLET_PASSPHRASE in this shell'],
-    ['legacy', 'legacy keychain entry'],
   ])('passes a wallet that unlocks from %s', (source, where) => {
     expect(
       walletRowAt(eligibility({ canSign: { status: 'ready', source: source as 'keychain' } })),

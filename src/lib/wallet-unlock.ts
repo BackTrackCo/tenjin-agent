@@ -41,8 +41,8 @@ const UNLOCK_REASONS: ReadonlySet<string> = new Set<UnlockReason>([
  *  credential store, or the 0600 file where there is none. */
 export type DurableStore = 'keychain' | 'secret-service' | 'dpapi' | 'file';
 
-/** Where a passphrase came from, for messages; 'legacy' = the pre-per-wallet shared slot. */
-export type PassphraseLabel = 'env' | DurableStore | 'legacy' | 'prompt';
+/** Where a passphrase came from, for messages. */
+export type PassphraseLabel = 'env' | DurableStore | 'prompt';
 
 const PASSPHRASE_LABELS: ReadonlySet<string> = new Set<PassphraseLabel>([
   'env',
@@ -50,7 +50,6 @@ const PASSPHRASE_LABELS: ReadonlySet<string> = new Set<PassphraseLabel>([
   'secret-service',
   'dpapi',
   'file',
-  'legacy',
   'prompt',
 ]);
 
@@ -60,7 +59,7 @@ const PASSPHRASE_LABELS: ReadonlySet<string> = new Set<PassphraseLabel>([
  * it) because `src/lib/wallet/provider.ts` needs it too, and lib must not
  * import router.
  */
-export type SigningSource = 'key-env' | 'passphrase-env' | DurableStore | 'legacy';
+export type SigningSource = 'key-env' | 'passphrase-env' | DurableStore;
 
 /** The cause a wallet throw site attaches as `CliError.details.unlock`. */
 export interface UnlockDetails {

@@ -216,21 +216,14 @@ function storedEntryText(source: PassphraseSource, account: string, dir: string)
   return `The passphrase from ${passphraseOrigin(source, account, dir)}`;
 }
 
-/** The legacy-slot fix: the entry is someone else's; repair is for a person who knows this one's. */
-function legacyWrongFix(source: PassphraseSource, account: string, dir: string): string {
-  return `That passphrase likely belongs to a wallet created later, and the entry was left untouched. If you know this wallet's passphrase: ${REPAIR_IN_TERMINAL} Otherwise restore ${passphraseOrigin(source, account, dir)} from a backup.`;
-}
-
 /**
  * Can this wallet actually sign, without asking anyone? An env key is proven by
  * deriving it; a file wallet needs its passphrase from the env or a saved
  * store, and the keystore decrypted and checked against the stored address.
  *
  * Nothing here prompts (`isTTY: false` is forced last, so no test seam can turn
- * it back on) and nothing here writes: a legacy-slot hit is used to decrypt but
- * its `migrateLegacy` handle is deliberately never invoked, and the signer cache
- * is left alone so the migration still happens on the first real signing. Both
- * would be side effects of a read-only diagnostic.
+ * it back on) and nothing here writes: the signer cache is left alone, because
+ * filling it would be a side effect of a read-only diagnostic.
  *
  * A wrong TENJIN_WALLET_PASSPHRASE falls through to the saved passphrase, the
  * same way signing does: verified with `warning: ENV_PASSPHRASE_WRONG` when that
@@ -318,18 +311,6 @@ export async function verifyLocalWallet(deps: LocalProviderDeps): Promise<Wallet
   }
   if (opened.kind === 'mismatch') return tamperedVerification(cred.address, opened);
 
-  // The orphaned-slot shape: the only durable passphrase is the pre-per-address
-  // shared slot and it belongs to some later wallet, so this keystore is
-  // unopenable and its address unsignable. Named apart from a plain wrong
-  // passphrase because the remedy is different.
-  if (resolved.migrateLegacy !== undefined) {
-    return {
-      status: 'broken',
-      reason: 'passphrase_wrong',
-      detail: `the keystore cannot be decrypted: the only stored passphrase is ${legacyOrigin(resolved.source)}, which does not open it`,
-      fix: legacyWrongFix(resolved.source, account, deps.dir),
-    };
-  }
   if (resolved.source !== 'env') {
     return {
       status: 'broken',
@@ -391,7 +372,6 @@ function tamperedVerification(
 
 /** What produced a signature, as doctor and install report it. */
 function signingSourceOf(resolved: ResolvedPassphrase): SigningSource {
-  if (resolved.migrateLegacy !== undefined) return 'legacy';
   if (resolved.source === 'env') return 'passphrase-env';
   // isTTY is forced false wherever this is asked, so 'prompt' cannot happen;
   // name it the file rather than invent a source.
@@ -404,11 +384,9 @@ function isDurableStore(value: unknown): value is DurableStore {
   );
 }
 
-/** Where a resolved passphrase came from, the legacy slot named as such. */
+/** Where a resolved passphrase came from. */
 function resolvedOrigin(resolved: ResolvedPassphrase, account: string, dir: string): string {
-  return resolved.migrateLegacy !== undefined
-    ? legacyOrigin(resolved.source)
-    : passphraseOrigin(resolved.source, account, dir);
+  return passphraseOrigin(resolved.source, account, dir);
 }
 
 /**
@@ -423,13 +401,6 @@ function passphraseOrigin(source: PassphraseSource, account: string, dir?: strin
   if (source === 'dpapi') return `the DPAPI-protected passphrase file for ${account}`;
   if (source === 'file') return describeStoreLocation('file', account, dir);
   return `the OS credential store (service tenjin-cli, account ${account})`;
-}
-
-/** The same, for the pre-per-wallet shared slot every backend still reads once. */
-function legacyOrigin(source: PassphraseSource): string {
-  return source === 'dpapi'
-    ? 'the legacy shared DPAPI passphrase file (passphrase.dpapi)'
-    : 'the legacy shared entry (service tenjin-cli, account "wallet")';
 }
 
 /**
@@ -605,7 +576,7 @@ export interface ArchivedWalletInfo extends PreservedWalletInfo {
 /**
  * The verify-and-preserve half of `--replace`: prove the outgoing wallet's
  * passphrase decrypts its keystore (MAC + derived-address check), then ensure a
- * durable per-address copy exists (legacy slot re-keyed, REFUSING on failure).
+ * durable per-address copy exists (REFUSING on failure).
  * Touches no wallet file — the park runs separately, after the replacement is
  * fully prepared, so every failure here leaves the old wallet active and
  * untouched.
@@ -677,18 +648,6 @@ export async function verifyAndPreserveOutgoingWallet(
   // A durable per-address copy must exist BEFORE the active slot changes hands.
   if (resolved.source === 'env') {
     return { address, account, passphraseLocation: 'env' };
-  }
-  if (resolved.migrateLegacy !== undefined) {
-    if (!(await resolved.migrateLegacy())) {
-      throw new CliError(
-        'REFUSED',
-        `Could not archive the existing wallet's passphrase under its own address; --replace refused.`,
-        {
-          fix: `The passphrase currently lives only in the legacy shared slot (service tenjin-cli, account "wallet"), and copying it to account ${account} failed. Retry, or check OS credential store access.`,
-        },
-      );
-    }
-    return { address, account, passphraseLocation: 'store' };
   }
   if (resolved.source === 'prompt') {
     return archivePromptedPassphrase(
@@ -855,9 +814,7 @@ async function loadCredential(deps: LocalProviderDeps): Promise<Credential | nul
 /**
  * Build the viem account for SIGNING. An env credential uses its raw key; a
  * file credential resolves the passphrase for its address, decrypts, then
- * verifies the recovered key derives the stored address (tamper signal). A
- * legacy-served passphrase migrates only AFTER that proof; a decrypt failure
- * with one surfaces the ambiguity and leaves the legacy entry untouched.
+ * verifies the recovered key derives the stored address (tamper signal).
  *
  * A wrong env passphrase falls through. A correct TENJIN_WALLET_PASSPHRASE
  * opens on the first try and no store is read. One that does not open the
@@ -895,24 +852,9 @@ async function accountForSigning(
     resolved.passphrase,
     deps.derivation,
   );
-  if (opened.kind === 'ok') return unlocked(resolved, opened.account, false);
+  if (opened.kind === 'ok') return unlocked(opened.account, false);
   if (opened.kind === 'mismatch') throw tamperedError(cred.address, opened);
 
-  if (resolved.migrateLegacy !== undefined) {
-    // The only durable passphrase came from the legacy shared slot and it does
-    // NOT decrypt this wallet: it almost certainly belongs to whichever wallet
-    // was created last before per-wallet entries existed. Do not migrate, do
-    // not delete — surface the ambiguity and leave the entry for its owner.
-    throw new CliError(
-      'WALLET_INVALID_KEY',
-      'The legacy shared passphrase entry (service tenjin-cli, account "wallet") does not decrypt this wallet.',
-      {
-        fix: `That entry likely belongs to a different wallet created later and was left untouched. If you know this wallet's passphrase: ${REPAIR_IN_TERMINAL}`,
-        cause: opened.cause,
-        details: unlockDetails('passphrase_wrong', 'legacy'),
-      },
-    );
-  }
   if (resolved.source !== 'env') {
     // Name only the escape that applies to where the passphrase came from —
     // resolution never falls through to a prompt after a store hit.
@@ -938,7 +880,7 @@ async function accountForSigning(
       deps.derivation,
     );
     if (fallback.kind === 'ok') {
-      const result = await unlocked(saved, fallback.account, true);
+      const result = unlocked(fallback.account, true);
       warnOnce(id);
       return result;
     }
@@ -960,17 +902,8 @@ async function accountForSigning(
     details: unlockDetails('env_passphrase_wrong', 'env'),
   });
 
-  /** Cache the opened account, after running a proven legacy migration. */
-  async function unlocked(
-    from: ResolvedPassphrase,
-    signer: PrivateKeyAccount,
-    envShadowed: boolean,
-  ): Promise<PrivateKeyAccount> {
-    // Decrypt + address check passed: this wallet provably owns the legacy
-    // passphrase, so re-key it under the wallet's own address (copy, verify,
-    // then remove the legacy slot). Best-effort: on failure the legacy entry
-    // remains the durable copy and the next signing retries the migration.
-    if (from.migrateLegacy !== undefined) await from.migrateLegacy();
+  /** Cache the opened account. */
+  function unlocked(signer: PrivateKeyAccount, envShadowed: boolean): PrivateKeyAccount {
     signerCache.set(id, { account: signer, envShadowed });
     return signer;
   }
@@ -1079,7 +1012,7 @@ export interface RepairOutcome {
  *    never "saved".
  * 4. Only then the sidecar records the store (`by: 'repair'`).
  *
- * Never touches the legacy slot, another account, or wallet.json. The caller
+ * Never touches another account or wallet.json. The caller
  * holds `wallet.create.lock`.
  */
 export async function repairLocalWalletPassphrase(
