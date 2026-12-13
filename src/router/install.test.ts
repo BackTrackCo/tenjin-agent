@@ -119,16 +119,12 @@ async function doctorChecks(over: Record<string, unknown> = {}): Promise<{
 
 describe('tenjin install', () => {
   it('with nobody to answer, writes no limit and the $1 and $5 defaults hold', async () => {
-    await writeFile(join(data, 'config.json'), JSON.stringify({ confirm: 'always' }));
     const result = await runRouterInstall({}, ctx(), deps());
     const config = await loadRawConfig(data);
     expect(config.maxAutoSpend).toBeUndefined();
     expect(config.sessionBudget).toBeUndefined();
-    expect(config.confirm).toBeUndefined();
-    expect(config.bazaarPay).toBeUndefined();
     expect(result.data).toMatchObject({
       spend: {
-        removed: ['confirm'],
         set: [],
         kept: [],
         effective: { maxAutoSpend: '1', sessionBudget: '5' },
@@ -222,13 +218,6 @@ describe('tenjin install', () => {
     } finally {
       vi.unstubAllEnvs();
     }
-  });
-
-  it('turns the pay lane on and auto-approves at or below the per-call cap by default', async () => {
-    await runRouterInstall({}, ctx(), deps());
-    const config = await loadRawConfig(data);
-    expect(config.confirm).toBeUndefined();
-    expect(config.bazaarPay).toBeUndefined();
   });
 
   it('writes nothing into the settings file itself', async () => {
@@ -984,31 +973,6 @@ describe('payment configuration and obsolete skill cutover', () => {
       expect(await loadRawConfig(data)).toMatchObject(config);
     },
   );
-  it.each([false, true, null])(
-    'cleans retired values %s on install and refresh, with reports',
-    async (value) => {
-      const current = {
-        sessionBudget: '0',
-        maxAutoSpend: '0',
-        router: { enabled: false },
-        future: { kept: true },
-      };
-      const legacy = { ...current, bazaarPay: value, confirm: value };
-      await writeFile(join(data, 'config.json'), JSON.stringify(legacy));
-      const result = await runRouterInstall({}, ctx(), deps());
-      expect(await loadRawConfig(data)).toMatchObject(current);
-      expect(await loadRawConfig(data)).not.toHaveProperty('confirm');
-      expect(await loadRawConfig(data)).not.toHaveProperty('bazaarPay');
-      expect(result.data).toMatchObject({ spend: { removed: ['bazaarPay', 'confirm'] } });
-      expect(receipt(result).join('\n')).toContain('Removed retired settings: bazaarPay, confirm');
-      await writeFile(join(data, 'config.json'), JSON.stringify(legacy));
-      const refresh = await runRouterInstall({ refresh: true }, ctx(), deps());
-      expect(refresh.data).toMatchObject({ spend: { removed: ['bazaarPay', 'confirm'], set: [] } });
-      expect(await loadRawConfig(data)).toEqual(current);
-      const again = await runRouterInstall({ refresh: true }, ctx(), deps());
-      expect(again.data).toMatchObject({ spend: { removed: [] } });
-    },
-  );
   it('refresh removes the owned old payment skill while preserving user files', async () => {
     await runRouterInstall({}, ctx(), deps());
     const path = join(home, '.claude', 'skills', 'tenjin-pay');
@@ -1078,11 +1042,7 @@ it('status separates routing deposits in the spend window from the remaining rou
   expect(shown).toContain('Today $0.30 of $5.00 · up to $1.00 a call');
 });
 
-it('status warns about ignored retired keys and reports automatic exposure separately', async () => {
-  await writeFile(
-    join(data, 'config.json'),
-    JSON.stringify({ bazaarPay: false, confirm: 'always' }),
-  );
+it('status reports automatic exposure separately from manual spending', async () => {
   await writeFile(
     join(data, 'spend.json'),
     JSON.stringify({
@@ -1096,14 +1056,12 @@ it('status warns about ignored retired keys and reports automatic exposure separ
   const { runRouterStatus } = await import('./status');
   const result = await runRouterStatus(ctx(), { wallet: async () => null });
   expect(result.data).toMatchObject({
-    warnings: [expect.stringContaining('bazaarPay, confirm')],
     window: {
       committed: { atomic: '9000000' },
       automaticExposure: { atomic: '100000' },
       budget: { atomic: '5000000' },
     },
   });
-  expect(receipt(result).join('\n')).toContain('manual pay always requires consent');
 });
 
 describe('install applies the spend answer an agent relays, in one command', () => {

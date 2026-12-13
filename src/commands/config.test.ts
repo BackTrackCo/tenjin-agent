@@ -305,14 +305,6 @@ describe('runConfigSet — experimental.bazaar', () => {
   });
 });
 
-describe('retired payment setters', () => {
-  it.each(['confirm', 'bazaarPay'])('rejects %s with replacement guidance', async (key) => {
-    const err = await caught(() => runConfigSet({ key, value: 'always' }, makeCtx()));
-    expect(err.code).toBe('USAGE');
-    expect(err.fix).toContain('manual pay always requires consent');
-  });
-});
-
 describe('runConfigSet — allowlistCreators', () => {
   it('comma-splits, trims, and drops empties', async () => {
     const { data } = await runConfigSet({ key: 'allowlistCreators', value: 'a, b ,c,' }, makeCtx());
@@ -703,29 +695,6 @@ describe('daily limit configuration cutover', () => {
       stored === 'none' ? null : BigInt(stored as string),
     );
   });
-  it.each([false, true, null])(
-    'ignores retired values (%s) without read-time writes or blocking config edits',
-    async (value) => {
-      const raw = JSON.stringify({
-        bazaarPay: value,
-        confirm: value,
-        sessionBudget: '0',
-        router: { enabled: false },
-      });
-      await writeFile(join(dir, 'config.json'), raw);
-      const result = await runConfigList(makeCtx());
-      expect(result.data).not.toHaveProperty('confirm');
-      expect(result.data).not.toHaveProperty('bazaarPay');
-      expect(await readFile(join(dir, 'config.json'), 'utf8')).toBe(raw);
-      await runConfigSet({ key: 'sessionBudget', value: 'none' }, makeCtx());
-      expect(await readRawFile()).toMatchObject({
-        bazaarPay: value,
-        confirm: value,
-        sessionBudget: 'none',
-        router: { enabled: false },
-      });
-    },
-  );
   it('does not accept none as a per-call automatic approval threshold', async () => {
     await expect(
       runConfigSet({ key: 'maxAutoSpend', value: 'none' }, makeCtx()),

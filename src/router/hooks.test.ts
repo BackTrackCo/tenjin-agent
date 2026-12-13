@@ -65,7 +65,6 @@ async function offerRecord(sessionId: string, toolUseId: string): Promise<unknow
 const ROUTER_POLICY = {
   maxAutoSpend: '250000',
   sessionBudget: '5000000',
-  confirm: 'above:250000',
   install: { improveAsked: true },
 };
 /** The wallet file's cleartext address, which is all a hook reads of it. */
@@ -366,7 +365,7 @@ describe('the prompt hook', () => {
    * to ask the user instead of using its free tools.
    */
   it.each([
-    ['above maxAutoSpend', { maxAutoSpend: '14999', confirm: 'above:14999' }],
+    ['above maxAutoSpend', { maxAutoSpend: '14999' }],
     ['past the session budget', { sessionBudget: '20000' }],
   ])('says nothing when the lookup is %s', async (_label, over) => {
     const fs = await import('node:fs/promises');
@@ -965,7 +964,7 @@ describe('the pre-call hook', () => {
    * still offer, since `request` can ask the user there.
    */
   it.each([
-    ['above maxAutoSpend', { maxAutoSpend: '14999', confirm: 'above:14999' }],
+    ['above maxAutoSpend', { maxAutoSpend: '14999' }],
     ['past the session budget', { sessionBudget: '20000' }],
   ])('lets the main agent call run when the lookup is %s', async (_label, over) => {
     await setConfig({ ...ROUTER_POLICY, ...over });
@@ -1335,7 +1334,7 @@ describe('a wallet that cannot sign', () => {
     const fs = await import('node:fs/promises');
     await fs.writeFile(
       join(dir, 'config.json'),
-      JSON.stringify({ ...ROUTER_POLICY, maxAutoSpend: '50000', confirm: 'above:50000' }),
+      JSON.stringify({ ...ROUTER_POLICY, maxAutoSpend: '50000' }),
     );
     const terms = { providerPriceAtomic: '53501', endpoint: 'https://example.test/spec' };
     expect(
@@ -2159,7 +2158,7 @@ describe('a subagent', () => {
   /**
    * A SUBAGENT CANNOT REACH THE USER, so an offer it would need approval for
    * is not shown at all. The same evaluation `request` runs decides it: price
-   * cap, allowlist, session budget and confirm. The fixture's provider price is
+   * cap, allowlist and session budget. The fixture's provider price is
    * 15000 atomic, paid to api.munition.io.
    */
   async function subagentOffer(): Promise<{ response: unknown; withheld?: true }> {
@@ -2170,7 +2169,7 @@ describe('a subagent', () => {
   }
 
   it.each([
-    ['above maxAutoSpend', { maxAutoSpend: '14999', confirm: 'above:14999' }],
+    ['above maxAutoSpend', { maxAutoSpend: '14999' }],
     [
       'to a host outside allowlistCreators',
       { allowlistCreators: ['wolframalpha.x402.paysponge.com'] },
@@ -2197,8 +2196,7 @@ describe('a subagent', () => {
   });
 
   it.each([
-    ['retired settings do not suppress offers', { confirm: 'always', bazaarPay: false }],
-    ['at maxAutoSpend', { maxAutoSpend: '15000', confirm: 'above:15000' }],
+    ['at maxAutoSpend', { maxAutoSpend: '15000' }],
     ['to an allowlisted host', { allowlistCreators: ['api.munition.io'] }],
   ])('is offered a lookup that would auto-execute, %s', async (_label, over) => {
     await setConfig({ ...ROUTER_POLICY, ...over });
@@ -2339,7 +2337,7 @@ describe('a subagent', () => {
   });
 
   it('suppresses the main agent offer when policy refuses payment', async () => {
-    await setConfig({ maxAutoSpend: '0', confirm: 'always' });
+    await setConfig({ maxAutoSpend: '0' });
     const { fetchImpl } = router(EXECUTE);
     const out = await runShortfallHook(
       await readableEvent('https://example.test/spec', 'WebFetch'),
@@ -3710,7 +3708,7 @@ describe('an offer the host ignored', () => {
     const fs = await import('node:fs/promises');
     await fs.writeFile(
       join(dir, 'config.json'),
-      JSON.stringify({ ...ROUTER_POLICY, maxAutoSpend: '14999', confirm: 'above:14999' }),
+      JSON.stringify({ ...ROUTER_POLICY, maxAutoSpend: '14999' }),
     );
     await runPromptHook(promptEvent('read https://example.test/spec for me'), {
       dataDir: dir,

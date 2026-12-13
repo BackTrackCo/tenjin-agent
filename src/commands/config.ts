@@ -4,8 +4,6 @@ import { CliError } from '../lib/errors';
 import { PRODUCTION_ORIGIN } from '../lib/production-origin';
 import {
   CONFIG_KEYS,
-  RETIRED_PAYMENT_GUIDANCE,
-  retiredPaymentKeys,
   RawConfigSchema,
   SEND_MAX_UNSET,
   UPDATE_CONFIG_KEYS,
@@ -597,12 +595,10 @@ export interface RouterDefaultsResult {
   set: string[];
   /** Keys the operator had already written, left exactly as they are. */
   kept: string[];
-  removed: string[];
 }
 
-/** Remove/report retired keys in the same locked write. Refresh preserves absent
- * current settings; a fresh install fills only missing automatic limits, with the
- * values the person approved or chose. A key `limits` leaves out stays absent,
+/** Refresh writes nothing; a fresh install fills only missing automatic limits,
+ * with the values the person approved or chose. A key `limits` leaves out stays absent,
  * and the code default ($1 a call, $5 a day) holds for it: that is an install
  * nobody answered. A key in `chosen` is an amount the
  * user named for this install (`--max-auto-spend`, `--session-budget`), so it
@@ -613,13 +609,10 @@ export async function persistRouterDefaults(
   limits: Partial<RouterLimits> = ROUTER_DEFAULTS,
   chosen: readonly (keyof RouterLimits)[] = [],
 ): Promise<RouterDefaultsResult> {
-  const result: RouterDefaultsResult = { set: [], kept: [], removed: [] };
-  if (refresh && retiredPaymentKeys(await loadRawConfig(dir)).length === 0) return result;
+  const result: RouterDefaultsResult = { set: [], kept: [] };
+  if (refresh) return result;
   await persist(dir, (existing) => {
     const next: PartialConfig = { ...existing };
-    result.removed = retiredPaymentKeys(existing);
-    for (const key of result.removed) delete next[key];
-    if (refresh) return next;
     for (const key of Object.keys(ROUTER_DEFAULTS) as (keyof RouterLimits)[]) {
       const value = limits[key];
       if (existing[key] !== undefined && !chosen.includes(key)) result.kept.push(key);
@@ -652,9 +645,6 @@ export async function resolveFromContext(ctx: CommandContext): Promise<Effective
 }
 
 function assertKey(key: string): ScalarConfigKey {
-  if (key === 'bazaarPay' || key === 'confirm') {
-    throw new CliError('USAGE', `Retired config key: ${key}`, { fix: RETIRED_PAYMENT_GUIDANCE });
-  }
   if ((CONFIG_KEYS as string[]).includes(key)) return key as ScalarConfigKey;
   if ((PERSONAL_ROUTER_KEYS as readonly string[]).includes(key)) {
     // Coupled settings: a generic set could skip the checks that keep them

@@ -290,11 +290,9 @@ export type Config = z.infer<typeof ConfigSchema>;
 /**
  * Values as they may appear in config.json — every known key optional; absent =
  * default. `.passthrough()` PRESERVES unknown keys through load + persist: a key
- * a newer CLI wrote survives an older binary's `config set`, and so does a key
- * an earlier release wrote and this one no longer reads (the shelf's `publish`,
- * `hooks`, `loop`, `team`, `publicShelfUrl`, `shelfBypassSecret`, `evalCohort`,
- * and `install.harness`/`install.grantDeclined`). Known keys are still
- * validated; unknown keys ride along untouched and are never read.
+ * a newer CLI wrote survives an older binary's `config set`, and so does any
+ * other key this build does not read. Known keys are still validated; unknown
+ * keys ride along untouched and are never read.
  */
 export const RawConfigSchema = ConfigSchema.partial()
   // Each block is itself partial + passthrough, for the same reason: `config
@@ -437,14 +435,6 @@ export const SETTING_SCOPES = {
   allowlistCreators: 'machine',
 } as const satisfies Record<string, SettingScope>;
 
-export const RETIRED_PAYMENT_KEYS = ['bazaarPay', 'confirm'] as const;
-export const RETIRED_PAYMENT_GUIDANCE =
-  'Retired payment settings no longer control payments. Use router.enabled, maxAutoSpend and sessionBudget for automatic routing; manual pay always requires consent. Run tenjin install to remove retired keys.';
-
-export function retiredPaymentKeys(raw: PartialConfig): string[] {
-  return RETIRED_PAYMENT_KEYS.filter((key) => Object.hasOwn(raw, key));
-}
-
 /**
  * Read and validate config.json WITHOUT applying defaults, so provenance can
  * distinguish "present in file" from "absent". Missing file is fine (returns
@@ -485,8 +475,7 @@ export async function loadRawConfig(dir: string): Promise<PartialConfig> {
  *  nested block is merged per-subkey, so a file that sets one subkey keeps the
  *  defaults of its siblings (a shallow spread would drop them). */
 export async function loadConfig(dir: string): Promise<Config> {
-  const raw = { ...(await loadRawConfig(dir)) };
-  for (const key of retiredPaymentKeys(raw)) delete raw[key];
+  const raw = await loadRawConfig(dir);
   // loadConfig's job is the effective Config object, so an absent key is its
   // default here; the provenance question lives in resolve* below.
   return {

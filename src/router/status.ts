@@ -1,5 +1,4 @@
 import { formatUsdDisplay, toMoney } from '../lib/money';
-import { loadRawConfig, retiredPaymentKeys, RETIRED_PAYMENT_GUIDANCE } from '../lib/config';
 import { paint } from '../lib/output';
 import { spentOf } from '../lib/spend-ledger';
 import { resolveContextSettings } from '../lib/settings';
@@ -358,12 +357,7 @@ export async function runRouterStatus(
     (sum, r) => sum + BigInt(r.amountAtomic),
     0n,
   );
-  const config = await loadRawConfig(ctx.dataDir);
   const power = await onOrPaused(ctx, deps.cwd ?? process.cwd());
-  const retired = retiredPaymentKeys(config);
-  const warnings = retired.length
-    ? [`Ignored retired keys: ${retired.join(', ')}. ${RETIRED_PAYMENT_GUIDANCE}`]
-    : [];
   // THE USER'S OWN ACCOUNTS AND SETTINGS, from local state: their plans pay,
   // so the limits above never count them.
   const identities = await cachedIdentities(ctx.dataDir);
@@ -401,7 +395,6 @@ export async function runRouterStatus(
   const data = {
     enabled: power.enabled,
     baseUrl: settings.baseUrl,
-    warnings,
     wallet:
       wallet === null
         ? null
@@ -482,7 +475,6 @@ export async function runRouterStatus(
       : []),
     ...accountsShown.problems,
     ...settingsShown.problems,
-    ...warnings,
   ];
   return {
     data,

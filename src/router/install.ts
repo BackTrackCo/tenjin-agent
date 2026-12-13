@@ -318,7 +318,7 @@ export async function runRouterInstall(
     });
   }
   assertPluginInstallation(ctx.dataDir, home, env);
-  const config = await loadRawConfig(ctx.dataDir); // Validate before any install writes; retired keys remain readable.
+  const config = await loadRawConfig(ctx.dataDir); // Validate before any install writes.
   const named = namedLimits(args);
   const fundUsd = namedFund(args);
   if (args.noRouter === true && args.refresh === true) {
@@ -406,12 +406,6 @@ export async function runRouterInstall(
   if (args.refresh !== true && (answered || (canPrompt && unasked))) {
     await recordTermsTold(ctx.dataDir);
   }
-  const removedKeysLines =
-    spend.removed.length > 0
-      ? [
-          `Removed retired settings: ${spend.removed.join(', ')}. Automatic router limits remain in effect; manual pay always requires consent.`,
-        ]
-      : [];
   const removedSkills = await removeRetiredSkills(home, project ? cwd : undefined);
   const launch = runtimeLaunch(rt);
   const plugin: PluginRegistration = await registerPlugin({
@@ -478,11 +472,7 @@ export async function runRouterInstall(
         runtime: runtimeData(rt),
         launcher: rt?.launcher ?? null,
       },
-      humanLines: [
-        ...refreshLines(ctx, plugin, claude, rt, home),
-        ...removedKeysLines,
-        ...serverLines,
-      ],
+      humanLines: [...refreshLines(ctx, plugin, claude, rt, home), ...serverLines],
     };
   }
   // The wallet step, which never asks here: a
@@ -575,7 +565,6 @@ export async function runRouterInstall(
         home,
         env,
       }),
-      ...removedKeysLines,
       ...serverLines,
     ],
     humanTail: receiptTail(
