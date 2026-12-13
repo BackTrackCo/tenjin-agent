@@ -1,3 +1,4 @@
+import { hasMoved, movedHookResponse } from '../bridge/eververb-moved';
 import {
   runAnswerHook,
   runAskHook,
@@ -108,6 +109,8 @@ export async function runHookKind(
   event: unknown,
   hookDeps: HookDeps,
 ): Promise<unknown | null> {
+  // MOVED TO EVERVERB (src/bridge): a session open when it moved routes nothing more.
+  if (hasMoved(hookDeps.dataDir)) return movedHookResponse(hookDeps.dataDir, event);
   const notices = new Set<string>();
   const deps: HookDeps = { ...hookDeps, notice: (line) => notices.add(line) };
   const sessionId = sessionIdOf(event);

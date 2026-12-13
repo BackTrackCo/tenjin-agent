@@ -1934,6 +1934,34 @@ describe('runUpdate: the runtime branch', () => {
     }
     const dayOld = new Date(NOW - 25 * HOUR).toISOString();
 
+    // THE MOVE TO EVERVERB (src/bridge) runs first: once Tenjin has moved,
+    // an update would put back the plugin the move just removed.
+    it('once the move to EverVerb is done, updates nothing and records why', async () => {
+      await writeState('0.1.0-alpha.6');
+      await started();
+      const { ctx } = makeCtx();
+      ctx.dataDir = dataDir;
+      const npmCalls: string[] = [];
+      const result = await runUpdate(
+        { check: false, background: true },
+        ctx,
+        await deps({
+          homeDir: home,
+          spawnImpl: forbiddenSpawn,
+          stage: forbiddenStage,
+          ensure: forbiddenEnsure,
+          fetchImpl: async (input) => {
+            npmCalls.push(String(input));
+            throw new Error('no registry read');
+          },
+          move: async () => ({ outcome: 'moved' }),
+        }),
+      );
+      expect(result.data).toEqual({ movedToEververb: true });
+      expect(npmCalls).toEqual([]);
+      expect(await record()).toMatchObject({ outcome: 'skipped', reason: 'moved to EverVerb' });
+    });
+
     it('with no runtime, never reaches npm and records skipped', async () => {
       await started();
       const { ctx } = makeCtx();

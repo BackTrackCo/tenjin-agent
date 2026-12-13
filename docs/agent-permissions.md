@@ -140,6 +140,8 @@ The request permission hook permits calls under your spending policy, including 
 
 Tenjin runs from its own verified runtime, so changing system Node does not stop it. `tenjin update` verifies the new package and Node before switching. Existing sessions keep their loaded version; new sessions use the update. Background updates check at most daily and wait until a release is 24 hours old. `update.mode nudge` reports updates; `off` stops checks.
 
+This is the last Tenjin release. After it, the daily background update or your next command in a terminal moves Tenjin to EverVerb. The move returns open deposits to the wallet (the routing balance carries over), copies the wallet, settings and connected accounts to `~/.eververb`, sets up `eververb` for the same agents and then removes Tenjin. `~/.tenjin` stays as a backup. If a step fails, Tenjin keeps working, `tenjin doctor` shows why, and the move tries again a day later. With `update.mode off`, nothing moves.
+
 `tenjin uninstall` removes the applicable project or user integration and keeps the wallet, spend ledger and config. `--all` removes all installations; the shared runtime is removed only when none remain. For npm installations, uninstall Tenjin before `npm uninstall -g tenjin-cli`.
 
 `tenjin config set router.enabled false` stops Tenjin's offers and their routing fee. Calls your agent makes still work, under the same spend limits. A repository's disabled setting cannot be loosened by a child directory.

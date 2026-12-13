@@ -144,6 +144,8 @@ function resolveManager(manager: Delegable, deps: UpdateDeps): ResolvedManager {
 
 export interface UpdateDeps {
   fetchImpl?: typeof fetch;
+  /** The background run's move to EverVerb (`src/bridge`); tests replace it. */
+  move?: (ctx: CommandContext) => Promise<{ outcome: string }>;
   spawnImpl?: UpdateSpawn;
   /** Where this build's code lives on disk; tests point it at fixture trees. */
   moduleDir?: string;
@@ -207,6 +209,18 @@ export async function runUpdate(
       // The update itself is the result; a record that cannot be written is not.
     }
   };
+  // THE MOVE TO EVERVERB (src/bridge), tried first, once a day like this run:
+  // once Tenjin has moved, it has nothing left to update.
+  const move =
+    deps.move ??
+    (async (c: CommandContext) =>
+      (await import('../bridge/eververb-move')).runEververbMove(c, 'background'));
+  const moved = await move(ctx);
+  if (moved.outcome === 'moved' || moved.outcome === 'already') {
+    record({ outcome: 'skipped', reason: 'moved to EverVerb' });
+    const { MOVED_LINE } = await import('../bridge/eververb-move');
+    return { data: { movedToEververb: true }, humanLines: [MOVED_LINE] };
+  }
   try {
     const result = await update(opts, ctx, deps);
     const d = result.data as Partial<UpdateData> & { skipped?: string };
@@ -491,26 +505,29 @@ async function runtimeHere(
  * is the safe side. A registry that cannot be asked fails the run, as the
  * dist-tags read does, and the next daily run asks again.
  */
-async function tooNewForBackground(
+export async function tooNewForBackground(
   latest: string,
   ctx: CommandContext,
   deps: UpdateDeps,
+  /** The package `latest` is a version of; the move to EverVerb (`src/bridge`) names `eververb`. */
+  name = 'tenjin-cli',
 ): Promise<string | null> {
   const answer = await fetchPublishTime(latest, {
     fetchImpl: deps.fetchImpl,
     timeoutMs: ctx.flags.timeout,
+    name,
   });
   if (answer === null) {
-    throw new CliError('NETWORK_ERROR', `Could not read when tenjin-cli ${latest} was published`, {
+    throw new CliError('NETWORK_ERROR', `Could not read when ${name} ${latest} was published`, {
       fix: 'Check access to registry.npmjs.org and retry',
     });
   }
-  if (answer.publishedAt === null) return `npm names no publish time for tenjin-cli ${latest}`;
+  if (answer.publishedAt === null) return `npm names no publish time for ${name} ${latest}`;
   const age = (deps.now ?? Date.now)() - answer.publishedAt;
   // A time in the future gives a negative age, so it waits too.
   return age >= BACKGROUND_COOLDOWN_MS
     ? null
-    : `tenjin-cli ${latest} was published under 24 hours ago`;
+    : `${name} ${latest} was published under 24 hours ago`;
 }
 
 /**
