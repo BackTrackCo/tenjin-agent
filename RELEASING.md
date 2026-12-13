@@ -67,8 +67,7 @@ shapes installed runtimes read on `latest` (`VERSION_RE` in
 `src/lib/version-order.ts`). Any other version there strands every one of
 them: their daily update throws on it and installs refuse it, and eververb.com
 serves no installer for it. So never hand-edit the version PR to another
-prerelease (`-beta.1`, `-rc.1`); to leave alpha, run `changeset pre exit`,
-which makes the next version a plain `X.Y.Z`. `src/lib/version-order.test.ts`
+prerelease (`-beta.1`, `-rc.1`). `src/lib/version-order.test.ts`
 fails CI on any other version. It checks the version against a frozen copy of
 the shipped grammar, not `VERSION_RE` itself, because widening `VERSION_RE`
 helps only once a build carrying it has reached users; widen the copy only
@@ -118,15 +117,13 @@ To cut a release (two clicks):
    job builds, runs the check suite plus `pnpm audit` plus the packed-artifact
    and installer smokes as a pre-publish gate, then `changeset publish` ships
    `eververb` with provenance and creates the GitHub release, which carries
-   the release notes only. Publishes land on the `latest` dist-tag only because
-   every version published so far is an alpha. In pre mode, the pinned
-   changesets (`getReleaseTag` in `@changesets/cli`) publishes to `latest`
-   while every published version's prerelease id equals `.changeset/pre.json`'s
-   `"tag"`, and to that tag otherwise. So `changeset pre enter beta` would
-   publish to a `beta` tag, and once a plain `X.Y.Z` has shipped, a later
-   `changeset pre enter alpha` publishes to `alpha`, not `latest`. The CLI
-   updater resolves against `latest` alone, so publish tagging and
-   `src/lib/update-check.ts` must change together.
+   the release notes only. Publishes land on the `latest` dist-tag because the
+   repository is not in Changesets pre mode. Do not enter it: `eververb`
+   already has plain versions on npm, so the pinned changesets
+   (`getReleaseTag` in `@changesets/cli`) would publish every pre-mode version
+   to the pre-mode tag, not `latest`. The CLI updater resolves against
+   `latest` alone, so publish tagging and `src/lib/update-check.ts` must change
+   together.
 
 **Installers.** eververb.com builds `install.sh` and `install.ps1` from npm's
 `latest`, with no copy of its own: it requires that version's npm provenance to
@@ -159,11 +156,9 @@ install a release only when its npm provenance names exactly
 `BackTrackCo/eververb-cli`, `.github/workflows/release.yml` and
 `refs/heads/main` (`RELEASE_WORKFLOW` in `src/lib/runtime-provenance.ts`), whether the
 update downloads it into the runtime or has npm install it (an npm mirror the
-user configured is outside that check). Every CLI since that check shipped
-carries the triple, so a release published any other way (a manual
-`npm publish`, a renamed workflow file, another branch) is refused by every
-updater that has the check. 0.1.0-alpha.32 and older check neither provenance
-nor age, and take a new `latest` at their next daily run. Changing the triple
+user configured is outside that check). Every `eververb` build carries the
+triple, so a release published any other way (a manual `npm publish`, a
+renamed workflow file, another branch) is refused by every updater. Changing the triple
 means shipping the new one first and waiting for adoption. Provenance cannot catch a compromised release workflow, so the
 background run also waits until a release is 24 hours old before taking it. A
 manual `eververb update` does not wait.
@@ -186,9 +181,10 @@ npm dist-tag add eververb@<last good version> latest
 
 ## One-time owner setup
 
-Credentials are configured on this repo (`gh variable list` / `gh secret list` to
-verify) and `eververb` is published to npm, so releases run without further
-setup. For a fork or a re-setup, the steps are:
+The App, its variable and secret, and the `npm-publish` environment stay with
+this repository when it is renamed (`gh variable list` / `gh secret list` to
+verify). The npm package `eververb` needs its own Trusted Publisher (step 2)
+before its first release. For a fork or a re-setup, the steps are:
 
 1. **Install the shared `backtrack-release-bot` GitHub App on
    `BackTrackCo/eververb-cli`** (permissions: Contents write, Pull requests write;
