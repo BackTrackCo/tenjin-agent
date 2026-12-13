@@ -1036,7 +1036,7 @@ async function runtimeCheck(i: {
       name,
       status: 'warn',
       required: false,
-      detail: `Claude Code loads EverVerb from ${t(launch.path)}, not EverVerb's runtime: an older eververb build registered it there`,
+      detail: `Claude Code loads EverVerb from ${t(launch.path)}, not EverVerb's runtime`,
       fix: `Run \`eververb install${flag}\`, then start a new Claude Code session.`,
     };
   }
@@ -1202,7 +1202,7 @@ function pathEverVerbCheck(found: PathEverVerb | null, home: string): RouterChec
     name: 'eververb on PATH',
     status: 'warn',
     required: false,
-    detail: `\`eververb\` in a terminal runs eververb ${found.version ?? '(unknown version)'} at ${tilde(found.path, home)}, an older build that does not hand off to EverVerb's runtime`,
+    detail: `\`eververb\` in a terminal runs eververb ${found.version ?? '(unknown version)'} at ${tilde(found.path, home)}, a build that does not hand off to EverVerb's runtime`,
     fix: 'Remove it with `npm uninstall -g eververb` using the Node that installed it, or upgrade it with `npm i -g eververb@latest`.',
   };
 }

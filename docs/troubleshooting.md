@@ -37,25 +37,11 @@ Then quit Claude Code fully and start a new session from that shell: a running C
 
 If nobody has the passphrase any more, nothing can open the wallet, and USDC sent to it stays there. `eververb wallet create --replace` archives the old wallet only when it can open it, so it refuses here rather than strand those funds unannounced. To start over, move `~/.eververb/wallet.json` aside (keep the file, in case the passphrase turns up) and run `eververb wallet create`.
 
-## EverVerb stopped after a Node upgrade (`Executable not found`, `cache-miss`)
+## The launcher says the runtime is missing
 
-The router fails to start in Claude Code or shows `cache-miss`, a terminal says `eververb: command not found`, or `eververb doctor` cannot run at all.
+`eververb: EverVerb's runtime is missing (…)` means the files in `~/.eververb/runtime` that the `eververb` command runs are gone. Ask your agent to `Install EverVerb from eververb.com`, or follow the [official installation instructions](https://eververb.com/agents); the installer includes Node and needs no working `eververb` command. For a project-only installation, pass `--project` to the installer from that project folder. Then follow its activation instruction. Your wallet, spend ledger and settings stay where they were.
 
-An older installation may point into npm's global folder for a removed Node version. EverVerb's current installer gives the plugin its own runtime.
-
-Ask your agent to reinstall it:
-
-```text
-Install EverVerb from eververb.com
-```
-
-Or follow the [official installation instructions](https://eververb.com/agents); the installer includes Node and needs no npm or working `eververb` command. For a project-only installation, pass `--project` to the installer from that project folder. Follow the installer's activation instruction. EverVerb runs from `~/.eververb/runtime` on its own Node, so a Node upgrade or `npm rm -g eververb` no longer stops it. Your wallet, spend ledger and settings stay where they were.
-
-### The launcher says the runtime is missing
-
-`eververb: EverVerb's runtime is missing (…)` means the files in `~/.eververb/runtime` that the `eververb` command runs are gone. Use the same official installer above, keeping `--project` for a project-only installation, then follow its activation instruction.
-
-### `eververb` not found in a terminal
+## `eververb` not found in a terminal
 
 Install puts the `eververb` command in `~/.local/bin`, and says so when that folder is not on your PATH. Add it for zsh:
 
@@ -71,6 +57,6 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
 
 Then open a new terminal. Inside Claude Code, the plugin's own `eververb` is at the end of the Bash tool's PATH, so your assistant finds it when nothing earlier on PATH is named `eververb`.
 
-### Removing EverVerb
+## Removing EverVerb
 
 Run `eververb uninstall --all` to remove the plugin, runtime and launcher; your wallet stays. If you installed with npm, run `npm uninstall -g eververb` afterward. If you already removed the npm copy, `~/.local/bin/eververb uninstall --all` still works.

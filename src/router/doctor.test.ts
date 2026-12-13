@@ -1016,7 +1016,7 @@ describe('the runtime rows', () => {
       name: 'runtime',
       status: 'warn',
       required: false,
-      detail: `Claude Code loads EverVerb from ${join(npm, 'hosts', 'claude')}, not EverVerb's runtime: an older eververb build registered it there`,
+      detail: `Claude Code loads EverVerb from ${join(npm, 'hosts', 'claude')}, not EverVerb's runtime`,
       fix: 'Run `eververb install`, then start a new Claude Code session.',
     });
   });
@@ -1070,7 +1070,7 @@ describe('the runtime rows', () => {
       name: 'eververb on PATH',
       status: 'warn',
       required: false,
-      detail: `\`eververb\` in a terminal runs eververb 0.1.0-alpha.30 at ${old}, an older build that does not hand off to EverVerb's runtime`,
+      detail: `\`eververb\` in a terminal runs eververb 0.1.0-alpha.30 at ${old}, a build that does not hand off to EverVerb's runtime`,
       fix: 'Remove it with `npm uninstall -g eververb` using the Node that installed it, or upgrade it with `npm i -g eververb@latest`.',
     });
     const newer = await run({
