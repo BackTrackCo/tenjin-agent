@@ -55,7 +55,7 @@ describe('check-pr-body', () => {
     const fixes = Array.from({ length: 8 }, (_, i) => `- Fixes wrong balance text in case ${i}.`);
     const body = fillTemplate(
       [
-        'Fixes eight balance messages, e.g. after a refund. See the [guide](https://github.com/o/r/blob/main/docs/guide.md).',
+        'Fixes eight balance messages, e.g. after a refund, and upgrades prettier. See the [guide](https://github.com/o/r/blob/main/docs/guide.md).',
         'Users saw a stale balance.',
         ...fixes,
       ].join('\n'),

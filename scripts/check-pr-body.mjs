@@ -38,10 +38,19 @@ const fileRe =
   /(?:[\w.-]+\/)+[\w.-]+\.(?:[cm]?[jt]sx?|json|ya?ml|sql|md|sh|py|css)\b|`[\w./-]+\.(?:[cm]?[jt]sx?|json|ya?ml|sql|md|sh|py|css)`/g;
 const files = [...new Set(prose.match(fileRe) ?? [])];
 
-// CI already shows these. Only a real-world check belongs in the body.
-const routineRe =
-  /\b(?:vitest|jest|tsc|typecheck|eslint|prettier|pnpm (?:test|lint|typecheck|build)|(?:unit|integration|e2e) tests?|tests? (?:pass(?:es|ed)?|green)|\d+ (?:tests? )?passed|lint(?:ing)? (?:pass(?:es|ed)?|clean)|CI (?:is )?(?:green|pass(?:es|ed)?))\b/gi;
-const routine = [...new Set((prose.match(routineRe) ?? []).map((m) => m.toLowerCase()))];
+// CI already shows these. A result report is flagged anywhere; a bare tool name only under
+// "What I checked", so a PR can still say it changes a tool or a test command.
+const resultRe =
+  /\b(?:(?:unit|integration|e2e) tests? (?:pass(?:es|ed)?|green)|tests? (?:pass(?:es|ed)?|green)|\d+ (?:tests? )?passed|lint(?:ing)? (?:pass(?:es|ed)?|clean)|CI (?:is )?(?:green|pass(?:es|ed)?))\b/gi;
+const toolRe =
+  /\b(?:vitest|jest|tsc|typecheck|eslint|prettier|pnpm (?:test|lint|typecheck|build)|(?:unit|integration|e2e) tests?)\b/gi;
+const routine = [
+  ...new Set(
+    [...(prose.match(resultRe) ?? []), ...(section('What I checked').match(toolRe) ?? [])].map(
+      (m) => m.toLowerCase(),
+    ),
+  ),
+];
 
 const total = words(body);
 const problems = [];
