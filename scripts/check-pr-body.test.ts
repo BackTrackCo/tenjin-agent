@@ -34,29 +34,38 @@ const fillTemplate = (summary: string, pros: string) =>
     .replace('## Pros and cons\n', `## Pros and cons\n\n${pros}\n`);
 
 describe('check-pr-body', () => {
-  it('flags a long body, a long Summary and a list of test files', () => {
+  it('flags a long Summary, file names, routine checks and a runaway body', () => {
     const result = check(
       [
         '## Summary',
-        'This PR adds a check. It also rewrites the template. It touches two repos. It changes the loop.',
+        'This PR adds a check. It also rewrites the template. It touches two repos.',
+        'It edits `lib/x402-router/catalog.ts` and scripts/check-pr-body.mjs.',
         '## What I checked',
-        '- scripts/a.test.ts, scripts/b.test.ts and components/c.test.tsx pass.',
-        filler(600),
+        '- `pnpm test` and typecheck pass. 20 tests passed.',
+        filler(1100),
       ].join('\n\n'),
     );
 
     expect(result.status).toBe(1);
-    expect(result.errors).toHaveLength(3);
-    expect(result.summary.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(3);
+    expect(result.errors).toHaveLength(4);
+    expect(result.summary.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(4);
   });
 
-  it('passes a two-sentence body and ignores template comments and bot text', () => {
+  it('passes a 750-word body with a list of fixes and a real-world check, ignoring bot text', () => {
+    const fixes = Array.from({ length: 8 }, (_, i) => `- Fixes wrong balance text in case ${i}.`);
     const body = fillTemplate(
-      'CI flags a PR description that outgrows the template, e.g. a long Summary. Agents see what to cut before review starts.',
-      `- ${filler(100)}`,
+      [
+        'Fixes eight balance messages, e.g. after a refund. See the [guide](https://github.com/o/r/blob/main/docs/guide.md).',
+        'Users saw a stale balance.',
+        ...fixes,
+      ].join('\n'),
+      `- ${filler(600)}`,
+    ).replace(
+      '## What I checked\n',
+      '## What I checked\n\nInstalled the CLI branch in a temp folder with Node.js 24 and paid one live call.\n',
     );
     const result = check(
-      `${body}\n\n<!-- codesmith:footer -->\n---\n<sup>${filler(600)}</sup>\n<!-- /codesmith:footer -->\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- greptile_comment -->\n${filler(600)}`,
+      `${body}\n\n<!-- codesmith:footer -->\n---\n<sup>${filler(1100)}</sup>\n<!-- /codesmith:footer -->\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- greptile_comment -->\n${filler(1100)}`,
     );
 
     expect(result).toEqual({ status: 0, errors: [], summary: '' });
