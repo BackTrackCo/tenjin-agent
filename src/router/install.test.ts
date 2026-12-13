@@ -957,7 +957,7 @@ describe('the install readout and the status window', () => {
   });
 });
 
-describe('payment configuration and obsolete skill cutover', () => {
+describe('payment configuration across install and refresh', () => {
   it.each(['0', 'none', '1200000'])(
     'preserves explicit daily limit %s and all related opt-outs across install and refresh',
     async (sessionBudget) => {
@@ -973,17 +973,6 @@ describe('payment configuration and obsolete skill cutover', () => {
       expect(await loadRawConfig(data)).toMatchObject(config);
     },
   );
-  it('refresh removes the owned old payment skill while preserving user files', async () => {
-    await runRouterInstall({}, ctx(), deps());
-    const path = join(home, '.claude', 'skills', 'tenjin-pay');
-    await mkdir(path, { recursive: true });
-    await writeFile(join(path, 'SKILL.md'), '---\nname: tenjin-pay\n---\nold');
-    await writeFile(join(path, 'notes.md'), 'mine');
-    const result = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(result.data).toMatchObject({ removedSkills: [path] });
-    await expect(readFile(join(path, 'SKILL.md'))).rejects.toMatchObject({ code: 'ENOENT' });
-    expect(await readFile(join(path, 'notes.md'), 'utf8')).toBe('mine');
-  });
 });
 
 describe('daily limit readouts', () => {

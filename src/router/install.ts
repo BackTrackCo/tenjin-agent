@@ -21,7 +21,6 @@ import type { SpendPolicy } from '../lib/policy';
 import type { RuntimeSetup, setupRuntime } from '../lib/runtime';
 import type { LauncherResult } from '../lib/runtime-launchers';
 import { hasRuntime, runtimeBuild, type RuntimePointer } from '../lib/runtime-layout';
-import { removeRetiredSkills } from '../lib/skill-placement';
 import { loadRawConfig } from '../lib/config';
 import type { WalletDeps, WalletOutcome } from '../commands/install-wallet';
 import type { CommandContext, CommandResult } from '../context';
@@ -406,7 +405,6 @@ export async function runRouterInstall(
   if (args.refresh !== true && (answered || (canPrompt && unasked))) {
     await recordTermsTold(ctx.dataDir);
   }
-  const removedSkills = await removeRetiredSkills(home, project ? cwd : undefined);
   const launch = runtimeLaunch(rt);
   const plugin: PluginRegistration = await registerPlugin({
     binary: claude.binary,
@@ -466,7 +464,6 @@ export async function runRouterInstall(
         notices,
         refresh: true,
         spend,
-        removedSkills,
         scope,
         mcpServer: servers.check,
         runtime: runtimeData(rt),
@@ -544,7 +541,6 @@ export async function runRouterInstall(
       ...(router.fix !== undefined ? { fix: router.fix } : {}),
     },
     disclosure: DISCLOSURE,
-    removedSkills,
     mcpServer: servers.check,
     runtime: runtimeData(rt),
     launcher: rt?.launcher ?? null,
