@@ -11,13 +11,6 @@ export const TENJIN_PRODUCT = `tenjin-cli/${pkg.version}`;
 /** The product name alone, which identifies a copy of us in a handoff. */
 export const TENJIN_PRODUCT_NAME = 'tenjin-cli';
 
-/** The product an earlier build's WebSearch hook led with; a handoff may still carry it. */
-export const WEBSEARCH_HOOK_PRODUCT_NAME = 'tenjin-websearch-hook';
-
-/** Every identity of ours a handoff may carry, which composition drops rather
- *  than duplicate. */
-export const OWN_PRODUCT_NAMES = [TENJIN_PRODUCT_NAME, WEBSEARCH_HOOK_PRODUCT_NAME];
-
 /**
  * The identifying comment. It rides last so a caller's products keep their
  * order, and stripping it recovers the caller's sequence from a composed field.
@@ -91,8 +84,6 @@ function isOwnIdentity(token: string): boolean {
   const lower = token.toLowerCase();
   // Lower both sides, so a constant that gains a capital still matches.
   if (lower === TENJIN_COMMENT.toLowerCase()) return true;
-  return OWN_PRODUCT_NAMES.some((name) => {
-    const own = name.toLowerCase();
-    return lower === own || lower.startsWith(`${own}/`);
-  });
+  const own = TENJIN_PRODUCT_NAME.toLowerCase();
+  return lower === own || lower.startsWith(`${own}/`);
 }
