@@ -52,7 +52,7 @@ describe('check-pr-body', () => {
 
   it('passes a two-sentence body and ignores template comments and bot text', () => {
     const body = fillTemplate(
-      'CI flags a PR description that is longer than the template allows. Agents see what to cut before review starts.',
+      'CI flags a PR description that outgrows the template, e.g. a long Summary. Agents see what to cut before review starts.',
       `- ${filler(100)}`,
     );
     const result = check(

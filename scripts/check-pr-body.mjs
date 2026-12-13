@@ -19,7 +19,8 @@ body = body
 const words = (text) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 const summary = (body.match(/^##\s+Summary\b.*\n([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1] ?? '')
   .replace(/^\s*(?:Closes|Fixes|Refs|Part of)\b.*$/gim, '')
-  .replace(/`[^`]*`/g, 'code');
+  .replace(/`[^`]*`/g, 'code')
+  .replace(/\b(?:e\.g|i\.e|vs|cf)\./gi, 'abbr');
 // A list item counts as a sentence even without a full stop.
 const sentences = summary
   .split(/(?<=[.!?])\s+|\n\s*(?:[-*+]|\d+\.)\s+/)
