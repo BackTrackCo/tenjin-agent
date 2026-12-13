@@ -127,6 +127,9 @@ To cut a release (two clicks):
    `changeset pre enter alpha` publishes to `alpha`, not `latest`. The CLI
    updater resolves against `latest` alone, so publish tagging and
    `src/lib/update-check.ts` must change together.
+   To publish without moving `latest`, give click 2 a `dist-tag` other than
+   `latest` (and other than the prerelease id). No updater sees that release
+   until an owner runs `npm dist-tag add tenjin-cli@<version> latest`.
 
 **Installers.** tenjin.sh builds `install.sh` and `install.ps1` from npm's
 `latest`, with no copy of its own: it requires that version's npm provenance to
