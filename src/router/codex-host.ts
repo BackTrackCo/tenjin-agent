@@ -76,11 +76,9 @@ export interface CodexHookRows {
   allowOff: boolean;
   /**
    * How the routing legs reach the router: `paid` when each is an `mcp_tool`
-   * hook into the plugin's server, which pays the routing fee; `free` when a
-   * plugin copy from an older build still runs them as commands, which cannot
-   * pay it and offer nothing once the router charges it.
+   * hook into the plugin's server, which pays the routing fee; else `unknown`.
    */
-  routing: 'paid' | 'free' | 'unknown';
+  routing: 'paid' | 'unknown';
 }
 
 /** A routing leg Codex calls on the plugin's own server. */
@@ -92,16 +90,7 @@ function isMcpLeg(hook: unknown): boolean {
   );
 }
 
-/** A routing leg an older build wrote as a command: `tenjin hook <kind> --harness codex`,
- *  or the runtime launcher's quoted path in its place. */
-function isCommandLeg(hook: unknown): boolean {
-  return /\btenjin(?:\.cmd)?['"]? hook (prompt|native|shortfall)\b/.test(
-    String(at(hook, 'command') ?? ''),
-  );
-}
-
 function routingOf(ours: unknown[]): CodexHookRows['routing'] {
-  if (ours.some(isCommandLeg)) return 'free';
   return ours.filter(isMcpLeg).length === CODEX_LEGS.length ? 'paid' : 'unknown';
 }
 
@@ -132,12 +121,10 @@ export function codexHookRows(list: unknown): CodexHookRows {
       (at(hook, 'enabled') === true &&
         ['trusted', 'managed'].includes(String(at(hook, 'trustStatus')))),
   );
-  const routing = routingOf(ours);
-  // An older build's copy carries one hook fewer; its legs are a routing warning.
-  const complete = ours.length === CODEX_HOOK_COUNT || routing === 'free';
+  const complete = ours.length === CODEX_HOOK_COUNT;
   return {
     state: complete && ready ? 'trusted' : 'review',
     allowOff: ours.some(optedOut),
-    routing,
+    routing: routingOf(ours),
   };
 }

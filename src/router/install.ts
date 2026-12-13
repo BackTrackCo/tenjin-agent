@@ -287,7 +287,7 @@ export async function projectInstallAt(
 }
 
 /** How a refresh with no Claude Code install to converge refuses. */
-export const NOTHING_TO_REFRESH = 'Nothing to refresh';
+const NOTHING_TO_REFRESH = 'Nothing to refresh';
 
 /** Is any install of ours here for a refresh to bring up to date? */
 async function somethingToRefresh(

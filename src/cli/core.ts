@@ -62,7 +62,6 @@ Learn more:
       await runCommand('install', this, async (ctx) => {
         const o = this.opts();
         const harness = o.harness as Harness | undefined;
-        // A bare `--refresh` refreshes the Codex plugin (`refreshCodexPlugin`).
         if (harness === 'codex' && o.refresh === true) {
           throw new CliError('USAGE', 'The Codex plugin has no refresh; omit --refresh.');
         }
@@ -116,24 +115,16 @@ Learn more:
             if (o.refresh !== true) await recordInstalledHost(ctx.dataDir, host);
             return one;
           });
-        if (o.refresh !== true || harness !== undefined) {
-          const installed = await installAll();
-          const finished =
-            o.refresh === true
-              ? installed
-              : await finishTerminalFunding(installed, ctx, {
-                  yes: o.yes === true,
-                  ...(fundUsd !== undefined ? { amountUsd: fundUsd } : {}),
-                });
-          const note = await otherHostNote(hostArgs, ctx.dataDir);
-          return installOutput(withNote(finished, note), ctx, o.refresh === true);
-        }
-        // `tenjin update` runs this refresh in the new build: a Codex that
-        // already has the plugin gets the new hooks too, whatever Claude Code's
-        // refresh found.
-        const { alongsideCodexRefresh, refreshCodexPlugin } =
-          await import('../router/codex-install');
-        return alongsideCodexRefresh(installAll, () => refreshCodexPlugin(ctx));
+        const installed = await installAll();
+        const finished =
+          o.refresh === true
+            ? installed
+            : await finishTerminalFunding(installed, ctx, {
+                yes: o.yes === true,
+                ...(fundUsd !== undefined ? { amountUsd: fundUsd } : {}),
+              });
+        const note = await otherHostNote(hostArgs, ctx.dataDir);
+        return installOutput(withNote(finished, note), ctx, o.refresh === true);
       });
     });
 

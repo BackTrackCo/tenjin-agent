@@ -4,16 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandContext } from '../context';
-import { CliError } from '../lib/errors';
 import type { RuntimeSetup } from '../lib/runtime';
 import { parseCodexHistory } from './codex-history';
 import { codexRouterEvent, codexResponse } from './codex-event';
 import { at, CODEX_PLUGIN, codexHookRows } from './codex-host';
 import {
-  alongsideCodexRefresh,
-  CODEX_REFRESH_LINES,
+  CODEX_TOO_OLD,
   ownCodexRow,
-  refreshCodexPlugin,
   runCodexDoctor,
   runCodexInstall,
   runCodexUninstall,
@@ -972,6 +969,7 @@ describe('Codex install, uninstall and doctor', () => {
       ),
     ).toMatchObject({ state: 'review' });
     expect(codexHookRows(listed(row('a'), row('b'), row('c')))).toMatchObject({ state: 'review' });
+    expect(codexHookRows(listed(legRow('a'), allowRow()))).toMatchObject({ routing: 'unknown' });
     expect(codexHookRows(null)).toEqual({ state: 'unknown', allowOff: false, routing: 'unknown' });
     // The allow hook off is the documented opt-out, so the plugin still counts as ready.
     expect(
@@ -981,32 +979,8 @@ describe('Codex install, uninstall and doctor', () => {
     ).toEqual({ state: 'trusted', allowOff: true, routing: 'paid' });
   });
 
-  it('tells command legs from an older build apart from the legs that pay the fee', () => {
-    const command = (kind: string) =>
-      row(kind, { handlerType: 'command', command: `tenjin hook ${kind} --harness codex` });
-    expect(
-      codexHookRows(listed(command('prompt'), command('native'), command('shortfall'), allowRow())),
-    ).toMatchObject({ routing: 'free' });
-    const launcher = row('p', {
-      handlerType: 'command',
-      command: `'/h/.tenjin/runtime/codex/tenjin/bin/tenjin' hook prompt --harness codex`,
-    });
-    expect(codexHookRows(listed(launcher, allowRow()))).toMatchObject({ routing: 'free' });
-    expect(codexHookRows(listed(legRow('a'), allowRow()))).toMatchObject({ routing: 'unknown' });
-  });
-
-  it('warns on command legs, fails on a Codex too old for mcp_tool hooks, and never pays', async () => {
-    const command = (kind: string) =>
-      row(kind, { handlerType: 'command', command: `tenjin hook ${kind} --harness codex` });
-    const stale = [command('prompt'), command('native'), command('shortfall'), allowRow()];
+  it('fails on a Codex too old for mcp_tool hooks, and never pays', async () => {
     const { steps, deps } = host();
-    const warned = await runCodexDoctor({}, ctx(), {
-      ...deps,
-      hooks: async () => listed(...stale),
-    });
-    expect(warned.data).toMatchObject({ routing: 'free', ok: true });
-    expect(warned.humanLines?.[0]).toBe('Setup: needs attention.');
-    expect(warned.humanLines?.join('\n')).toContain('! Routing: its routing hooks are commands');
     await expect(
       runCodexDoctor({}, ctx(), {
         ...deps,
@@ -1166,12 +1140,7 @@ describe('turning the Codex plugin hooks on, and the update refresh', () => {
     expect(refused.data).toMatchObject({ next: expect.stringContaining('/hooks') });
   });
 
-  const stale = () =>
-    ownRows({ trustStatus: 'trusted' }).map((r, i) =>
-      i < 3 ? { ...r, handlerType: 'command', command: `tenjin hook prompt --harness codex` } : r,
-    );
-
-  it('installs the plugin from 0.149.0 or an unknown build, and leaves an older copy', async () => {
+  it('installs the plugin from 0.149.0 or an unknown build, and leaves an older Codex as it is', async () => {
     for (const [version, adds] of [
       ['0.148.0', false],
       ['0.149.0', true],
@@ -1191,84 +1160,10 @@ describe('turning the Codex plugin hooks on, and the update refresh', () => {
       ).toBe(adds);
       expect(funding).toHaveBeenCalledTimes(adds ? 1 : 0);
       if (!adds) {
-        expect(out.data).toMatchObject({ next: CODEX_REFRESH_LINES.old });
-        expect(CODEX_REFRESH_LINES.old).toContain('0.149.0');
-        expect(CODEX_REFRESH_LINES.old).not.toMatch(/tenjin |`/);
+        expect(out.data).toMatchObject({ next: CODEX_TOO_OLD });
+        expect(CODEX_TOO_OLD).toContain('0.149.0');
+        expect(CODEX_TOO_OLD).not.toMatch(/tenjin |`/);
       }
     }
-  });
-
-  it('does nothing where Codex is absent or does not have the plugin', async () => {
-    const { steps, deps } = host();
-    expect(await refreshCodexPlugin(ctx(), { ...deps, version: async () => null })).toBeUndefined();
-    expect(await refreshCodexPlugin(ctx(), deps)).toBeUndefined();
-    expect(steps).toEqual([]);
-  });
-
-  it('re-adds an older copy, turns its new hooks on, and says so in one line', async () => {
-    const { steps, deps } = host();
-    let lists = 0;
-    let trustedKeys: readonly string[] = [];
-    const line = await refreshCodexPlugin(ctx(), {
-      ...deps,
-      hooks: async () => ({ data: [{ hooks: lists++ === 0 ? stale() : ownRows() }] }),
-      trust: async (_home, keys) => ((trustedKeys = keys), { ok: true, trusted: [...keys] }),
-    });
-    expect(steps).toEqual([
-      'codex plugin marketplace add /package/dist/hosts/codex',
-      'codex plugin add tenjin@tenjin',
-    ]);
-    expect(trustedKeys).toHaveLength(5);
-    expect(line).toBe(CODEX_REFRESH_LINES.done);
-  });
-
-  it('falls back to the /hooks line, or one failure line, and never throws', async () => {
-    const { deps } = host();
-    const review = await refreshCodexPlugin(ctx(), {
-      ...deps,
-      hooks: async () => ({ data: [{ hooks: stale() }] }),
-      trust: async () => ({ ok: false, trusted: [], failedAt: 'verify' }),
-    });
-    expect(review).toBe(CODEX_REFRESH_LINES.review);
-    expect(review).not.toMatch(/tenjin |`/);
-    const failed = await refreshCodexPlugin(ctx(), {
-      ...deps,
-      hooks: async () => ({ data: [{ hooks: stale() }] }),
-      run: async () => ({ code: 1, stdout: '', stderr: 'boom' }),
-    });
-    expect(failed).toBe(CODEX_REFRESH_LINES.failed);
-    const old = await refreshCodexPlugin(ctx(), {
-      ...deps,
-      version: async () => '0.148.0',
-      hooks: async () => ({ data: [{ hooks: stale() }] }),
-    });
-    expect(old).toBe(CODEX_REFRESH_LINES.old);
-  });
-
-  it("runs the Codex refresh whatever Claude Code's refresh did, and keeps its real failures", async () => {
-    const refused = async () => {
-      throw new CliError('REFUSED', 'Nothing to refresh: no Claude Code install here.');
-    };
-    const broken = async () => {
-      throw new CliError('REFUSED', 'Claude Code could not register the plugin.');
-    };
-    const line = CODEX_REFRESH_LINES.done;
-    expect(await alongsideCodexRefresh(refused, async () => line)).toEqual({
-      data: { notices: [line] },
-      humanLines: [line],
-    });
-    await expect(alongsideCodexRefresh(refused, async () => undefined)).rejects.toThrow(
-      'Nothing to refresh',
-    );
-    let codexRan = false;
-    await expect(
-      alongsideCodexRefresh(broken, async () => ((codexRan = true), line)),
-    ).rejects.toThrow('could not register');
-    expect(codexRan).toBe(true);
-    const ok = await alongsideCodexRefresh(
-      async () => ({ data: {}, humanLines: ['refreshed'] }),
-      async () => line,
-    );
-    expect(ok.humanLines).toEqual(['refreshed', line]);
   });
 });
