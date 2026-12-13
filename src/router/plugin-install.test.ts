@@ -146,7 +146,7 @@ describe('eververb install registers the plugin through Claude Code', () => {
   it('updates the plugin when Claude Code holds an older version of it', async () => {
     await fake.respond(
       'install',
-      `${JSON.stringify({ command: 'install', outcome: 'ok', installedVersion: '0.0.1', availableVersion: pkg.version })}\n`,
+      `${JSON.stringify({ command: 'install', outcome: 'ok', installedVersion: '0.0.0', availableVersion: pkg.version })}\n`,
     );
     const result = await runRouterInstall({}, ctx(), deps());
     expect((await fake.calls()).at(-1)).toBe(
@@ -291,10 +291,10 @@ describe('eververb install registers the plugin through Claude Code', () => {
   });
 
   it('writes no second copy when a refresh cannot update the plugin Claude Code already has', async () => {
-    await fake.respond('list', listed('eververb@eververb-cli', '0.0.1'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.0.0'));
     await fake.respond(
       'install',
-      `${JSON.stringify({ command: 'install', outcome: 'ok', installedVersion: '0.0.1', availableVersion: pkg.version })}\n`,
+      `${JSON.stringify({ command: 'install', outcome: 'ok', installedVersion: '0.0.0', availableVersion: pkg.version })}\n`,
     );
     await fake.respond(
       'update',
@@ -331,7 +331,7 @@ describe('eververb install registers the plugin through Claude Code', () => {
 
   it('still refreshes its own folder when a command fails and only that folder is loaded', async () => {
     await runRouterInstall({}, ctx(), deps({ env: env({ PATH: await emptyPath() }) }));
-    await fake.respond('list', listed('eververb@skills-dir', '0.0.1'));
+    await fake.respond('list', listed('eververb@skills-dir', '0.0.0'));
     await fake.respond(
       'mkt-add',
       '{"command":"marketplace-add","outcome":"failed","message":"denied by policy"}\n',
@@ -656,10 +656,10 @@ describe('eververb doctor', () => {
 
     it('warns, with the Node fix, when a Claude Code started since did not start it', async () => {
       await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
-      await runAliveHook({ session_id: 's' }, { dataDir: data, version: '0.0.1' });
+      await runAliveHook({ session_id: 's' }, { dataDir: data, version: '0.0.0' });
       const c = await checks(processes([INSTALLED + 60_000]));
       expect(c['plugin']).toMatchObject({ status: 'warn', fix: NODE_FIX });
-      expect(c['plugin']?.detail).toContain('(last 0.0.1, at ');
+      expect(c['plugin']?.detail).toContain('(last 0.0.0, at ');
     });
 
     it('passes when a plugin router under Claude Code started since the install', async () => {
@@ -742,7 +742,7 @@ describe('eververb doctor', () => {
   });
 
   it('warns about a plugin registered at another version', async () => {
-    await fake.respond('list', listed('eververb@eververb-cli', '0.0.1'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.0.0'));
     const c = await checks();
     expect(c['plugin']).toMatchObject({
       status: 'warn',

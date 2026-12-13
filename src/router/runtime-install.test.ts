@@ -343,7 +343,7 @@ describe('install registers the plugin from EverVerb’s runtime', () => {
   it('a registration that fails after activation restores the runtime', async () => {
     await fake.respond('mkt-add', 'boom', 1);
     // An enabled copy already in Claude Code: no folder fallback, so the run fails.
-    await fake.respond('list', listed('eververb@eververb-cli', '0.0.1'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.0.0'));
     const restore = vi.fn(async () => undefined);
     const result = await runRouterInstall(
       {},
@@ -360,7 +360,7 @@ describe('install registers the plugin from EverVerb’s runtime', () => {
    * file in it, leaving the row on an empty folder and no router at all.
    */
   it('keeps the activated render when `add` repointed the marketplace and install or update then fails', async () => {
-    await fake.respond('list', listed('eververb@eververb-cli', '0.0.1'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.0.0'));
     await fake.respond('install', '{"outcome":"error","message":"timed out"}\n', 1);
     const restore = vi.fn(async () => undefined);
     const failedInstall = await runRouterInstall(
@@ -374,7 +374,7 @@ describe('install registers the plugin from EverVerb’s runtime', () => {
     );
     await fake.respond(
       'install',
-      `${JSON.stringify({ outcome: 'ok', installedVersion: '0.0.1', availableVersion: pkg.version })}\n`,
+      `${JSON.stringify({ outcome: 'ok', installedVersion: '0.0.0', availableVersion: pkg.version })}\n`,
     );
     await fake.respond('update', '{"outcome":"error","message":"timed out"}\n', 1);
     const failedUpdate = await runRouterInstall(
@@ -551,7 +551,7 @@ describe('install records the project installs Claude Code lists', () => {
 
   it('adds a recorded project missing from routerProjects', async () => {
     await recordInstalls([
-      { projectPath: project, scope: 'local', installPath: '/stale', version: '0.0.1' },
+      { projectPath: project, scope: 'local', installPath: '/stale', version: '0.0.0' },
       { scope: 'user', installPath: '/stale' },
       { scope: 'local', projectPath: join(root, 'gone') },
     ]);
@@ -789,7 +789,7 @@ describe('an install run over two hosts', () => {
     const setUp = await stagedRuntime();
     const runtime = runtimeOncePerRun(setUp);
     await fake.respond('mkt-add', 'Claude registration failed', 1);
-    await fake.respond('list', listed('eververb@eververb-cli', '0.0.1'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.0.0'));
     const first = await runRouterInstall({ yes: true, noWallet: true }, ctx(), deps(runtime));
     expect(pluginOf(first)).toMatchObject({ state: 'failed' });
     expect(readRuntimeState(runtimeRoot)).toBeNull();

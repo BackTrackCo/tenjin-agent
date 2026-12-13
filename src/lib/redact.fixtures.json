@@ -391,7 +391,7 @@
       "id": "totp-uri/pos",
       "label": "positive",
       "input": "Backup factor: otpauth://totp/EverVerb:ops?secret=%%t25%%&issuer=EverVerb",
-      "expect_text": "Backup factor: otpauth://totp/…[redacted 27 chars] 30 chars]",
+      "expect_text": "Backup factor: otpauth://totp/…[redacted 29 chars] 32 chars]",
       "secret": "%%t25%%"
     },
     {
