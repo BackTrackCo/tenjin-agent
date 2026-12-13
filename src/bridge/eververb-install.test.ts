@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { UpdateSpawn } from '../commands/update';
+import type { CliError } from '../lib/errors';
 import { eververbRegistry } from './bridge-test-utils';
 import {
   installEververb,
@@ -84,7 +85,7 @@ describe.skipIf(!POSIX)("EverVerb's runtime", () => {
     expect(fetchImpl.urls.some((u) => u.endsWith('.tgz'))).toBe(false);
   });
 
-  it('is refused when npm holds no attestations for it', async () => {
+  it('is refused when npm holds no attestations for it, in words that name EverVerb', async () => {
     const v = '1.0.0';
     const fetchImpl = eververbRegistry({
       version: v,
@@ -92,9 +93,18 @@ describe.skipIf(!POSIX)("EverVerb's runtime", () => {
       publishedAt: PUBLISHED,
       noAttestations: true,
     });
-    await expect(
-      stageEververb(join(home, '.eververb', 'runtime'), await tenjinRoot(), v, { fetchImpl }),
-    ).rejects.toThrow(/no attestations/);
+    const err = await stageEververb(join(home, '.eververb', 'runtime'), await tenjinRoot(), v, {
+      fetchImpl,
+    }).then(
+      () => {
+        throw new Error('staged');
+      },
+      (e: unknown) => e as CliError,
+    );
+    expect(err.message).toMatch(/^eververb 1\.0\.0 has no valid build provenance from EverVerb's/);
+    expect(err.message).toMatch(/no attestations/);
+    expect(err.fix).toMatch(/EverVerb installs only releases/);
+    expect(`${err.message} ${err.fix}`).not.toMatch(/tenjin-cli|Tenjin/);
   });
 
   it('is refused when the tarball is another package', async () => {

@@ -210,7 +210,7 @@ export async function checkReleaseProvenance(
       'UPDATE_FAILED',
       `${release.name} ${version} has no valid build provenance from ${release.owner}'s release workflow (${problem}), so it was not installed`,
       {
-        fix: 'Nothing to do: the version you have keeps running. Tenjin installs only releases npm shows were built by its own release workflow.',
+        fix: `Nothing to do: the version you have keeps running. ${release.owner} installs only releases npm shows were built by its own release workflow.`,
       },
     );
   }
