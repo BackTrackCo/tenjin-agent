@@ -16,7 +16,7 @@ import { CliError } from './errors';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-cfg-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-cfg-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -61,7 +61,7 @@ describe('loadConfig', () => {
     const legacy = {
       maxAutoSpend: '500000',
       baseUrl: 'https://router.example',
-      publicShelfUrl: 'https://tenjin.sh',
+      publicShelfUrl: 'https://eververb.com',
       shelfBypassSecret: 'door-key',
       evalCohort: true,
       publish: { mode: 'full-auto', defaultPrice: '100000', ackServerWarnings: 'on' },
@@ -70,7 +70,7 @@ describe('loadConfig', () => {
       team: { publicFallback: 'off' },
       install: {
         harness: ['shared'],
-        grantDeclined: ['Bash(tenjin search:*)'],
+        grantDeclined: ['Bash(eververb search:*)'],
         improveAsked: true,
       },
       router: { enabled: false },
@@ -150,7 +150,7 @@ describe('resolveSettings — precedence and provenance', () => {
     const s = resolveSettings({
       config,
       flags: {},
-      env: { TENJIN_BASE_URL: 'https://env.example' },
+      env: { EVERVERB_BASE_URL: 'https://env.example' },
     });
     expect(s.baseUrl).toEqual({ value: 'https://env.example', source: 'env' });
   });
@@ -161,7 +161,7 @@ describe('resolveSettings — precedence and provenance', () => {
     const s = resolveSettings({
       config,
       flags: { baseUrl: 'https://flag.example' },
-      env: { TENJIN_BASE_URL: 'https://env.example' },
+      env: { EVERVERB_BASE_URL: 'https://env.example' },
     });
     expect(s.baseUrl).toEqual({ value: 'https://flag.example', source: 'flag' });
   });

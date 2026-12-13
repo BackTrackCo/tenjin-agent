@@ -2,8 +2,8 @@ import type { On, TurnStepChunk, TurnStepResult } from 'claude-code';
 import { expect, test } from 'claude-code/testing';
 import { DATA, OFFER, SESSION, machine } from './fixtures';
 
-const SUBAGENT = 'mcp__plugin_tenjin_router__subagent';
-const WORKER = 'tenjin-worker-f30fcbad-15d3-4515-86d5-5856048032bf';
+const SUBAGENT = 'mcp__plugin_eververb_router__subagent';
+const WORKER = 'eververb-worker-f30fcbad-15d3-4515-86d5-5856048032bf';
 const ASSIGNMENT = {
   description: 'Read the selected file',
   prompt: 'Read src/example.ts and report the exported names verbatim. Final line: DONE.',
@@ -18,12 +18,12 @@ const offered = JSON.stringify({
   proxyFeePercent: 5,
   capAtomic: '1000000',
   reason: 'source_facts',
-  parentPolicy: 'Locally authored Tenjin routing policy.',
+  parentPolicy: 'Locally authored EverVerb routing policy.',
   consent: {
     version: 2,
     repository: '/repo',
     routerOrigin: 'https://router.example',
-    recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+    recipients: ['EverVerb', 'DeepSeek', 'Exa'],
   },
   instruction: 'Accept by offer_id or retry the original native call unchanged.',
 });
@@ -185,7 +185,7 @@ test("the plugin's own start of the worker's viewer agent runs through, never se
     tool_use_id: 'viewer_start',
     description: 'DeepSeek #1 · Read the selected file',
     prompt: 'Observe only the already owned DeepSeek worker activity.',
-    subagent_type: 'tenjin:deepseek-viewer',
+    subagent_type: 'eververb:deepseek-viewer',
     run_in_background: true,
   });
   expect(asked).toEqual([]);
@@ -206,14 +206,14 @@ test('reserved worker and unstarted-offer addresses never reach a native tool', 
     tool: 'Agent',
     tool_use_id: 'off_owned_agent',
     ...ASSIGNMENT,
-    resume: '  TENJIN-WORKER-malformed  ',
+    resume: '  EVERVERB-WORKER-malformed  ',
   });
-  expect(agent.deny).toContain('Tenjin held this call and started nothing');
+  expect(agent.deny).toContain('EverVerb held this call and started nothing');
   expect(agent.deny).toContain('No continuation started');
   const send = await $.tool.call({
     tool: 'SendMessage',
     tool_use_id: 'off_owned_send',
-    to: `tenjin-offer-${OFFER}`,
+    to: `eververb-offer-${OFFER}`,
     message: 'Continue',
   });
   expect(send.result).toMatchObject({ success: false });
@@ -303,7 +303,7 @@ test('owned continuations never fall through after a transport error or invalid 
       ...ASSIGNMENT,
       resume: WORKER,
     });
-    expect(agent.deny).toContain('Tenjin held this call and started nothing');
+    expect(agent.deny).toContain('EverVerb held this call and started nothing');
   }
   expect(ran).toEqual([]);
 });
@@ -359,8 +359,8 @@ test('the main loop step reaches the engine unrewritten, so auto mode reviews th
   // A keep-native marker from an older offer is now an ordinary call: nothing expands it.
   const marker = {
     description: 'Keep native',
-    prompt: `tenjin-native:${OFFER}`,
-    subagent_type: `tenjin-native-${OFFER}`,
+    prompt: `eververb-native:${OFFER}`,
+    subagent_type: `eververb-native-${OFFER}`,
   };
   const json = JSON.stringify(marker);
   const chunks: TurnStepChunk[] = [

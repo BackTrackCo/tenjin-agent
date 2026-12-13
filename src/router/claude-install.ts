@@ -4,7 +4,7 @@ import { PLUGIN_ID } from './names';
 import { folderState, installedThroughCommands, type PluginScope } from './plugin-registration';
 
 /**
- * Is Tenjin installed for Claude Code here? Read from disk, with no `claude`
+ * Is EverVerb installed for Claude Code here? Read from disk, with no `claude`
  * binary asked. Install, uninstall, doctor and the host record each count
  * different signs of an install, so each caller names the ones it counts.
  */
@@ -14,7 +14,7 @@ import { folderState, installedThroughCommands, type PluginScope } from './plugi
  * file that cannot be read shows nothing.
  *
  * - `record`: Claude Code's own `plugins/installed_plugins.json` lists
- *   `tenjin@tenjin`, in any scope.
+ *   `eververb@eververb-cli`, in any scope.
  * - `enabled`: the project's `.claude/settings.local.json` enables it (a
  *   project only).
  * - `folder`: the plugin folder of ours for the scope.
@@ -35,7 +35,7 @@ export async function claudeInstallAt(
   return counts('folder') && (await folderState(scope, env, home, cwd)).state === 'ours';
 }
 
-/** `tenjin@tenjin` enabled in the project's own `.claude/settings.local.json`. */
+/** `eververb@eververb-cli` enabled in the project's own `.claude/settings.local.json`. */
 async function enabledIn(dir: string): Promise<boolean> {
   const local = await readFile(join(dir, '.claude', 'settings.local.json'), 'utf8')
     .then((raw) => JSON.parse(raw) as { enabledPlugins?: Record<string, unknown> })

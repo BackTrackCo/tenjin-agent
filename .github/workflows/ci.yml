@@ -88,7 +88,7 @@ jobs:
         with:
           node-version: '22.0.0'
       # Claude Code itself, so the smoke runs `claude plugin validate` and the
-      # mod's own tests (`claude plugin test` on hosts/claude/tenjin/tests),
+      # mod's own tests (`claude plugin test` on hosts/claude/eververb/tests),
       # which vitest never collects. No bot bumps a version pinned in `run:`, so
       # raise it by hand when a Claude Code release changes `claude plugin`.
       # Installed under the floor Node so it is on PATH for the smoke, which
@@ -173,7 +173,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec vitest run src/lib/held-lock.test.ts
         env:
-          TENJIN_LOCK_STRESS: '1'
+          EVERVERB_LOCK_STRESS: '1'
 
   windows-worker-qualification:
     name: Windows (native worker qualification)

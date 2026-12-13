@@ -18,7 +18,7 @@ import offer from './fixtures/model-offer.json';
 /**
  * THE REAL WORKER RUNTIME UNDER THE REAL ACCEPT CALL, with only the SDK child,
  * the host lookups and the network stubbed: what the accept call writes to
- * Tenjin's data folder, and who may read it.
+ * EverVerb's data folder, and who may read it.
  */
 vi.mock('./worker-github', async (original) => ({
   ...(await original<typeof import('./worker-github')>()),

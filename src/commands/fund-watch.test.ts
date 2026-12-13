@@ -26,7 +26,7 @@ function statusServer(answers: [number, unknown][]): {
 } {
   let calls = 0;
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
-    expect(String(input)).toBe('https://tenjin.sh/api/fund/status');
+    expect(String(input)).toBe('https://eververb.com/api/fund/status');
     expect(new Headers(init?.headers).get('authorization')).toMatch(/^Bearer .+\..+$/);
     const [status, body] = answers[Math.min(calls, answers.length - 1)]!;
     calls++;
@@ -59,7 +59,7 @@ describe('the fund status a link reports', () => {
       parseStatus({ state: 'paid', updatedAt: '2026-11-08T10:00:00Z', amountUsd: 5.2 }),
     ).toEqual({ state: 'paid', updatedAt: '2026-11-08T10:00:00Z', amountUsd: 5.2 });
     expect(parseStatus({ state: 'landed' })).toBeNull();
-    expect(parseStatus({ url: 'https://tenjin.sh/fund' })).toBeNull();
+    expect(parseStatus({ url: 'https://eververb.com/fund' })).toBeNull();
   });
 
   it('keeps `via` only for a code', () => {
@@ -67,21 +67,21 @@ describe('the fund status a link reports', () => {
     expect(parseStatus({ state: 'paying', via: 'card' })).toEqual({ state: 'paying' });
   });
 
-  it('takes the token from a Tenjin /fund link only', () => {
+  it('takes the token from an EverVerb /fund link only', () => {
     const t = token(1);
-    expect(tokenOf(`https://tenjin.sh/fund?amount=5#${t}`)).toBe(t);
+    expect(tokenOf(`https://eververb.com/fund?amount=5#${t}`)).toBe(t);
     expect(tokenOf(`https://pay.coinbase.com/buy#${t}`)).toBeUndefined();
-    expect(tokenOf('https://tenjin.sh/fund#no-dot')).toBeUndefined();
+    expect(tokenOf('https://eververb.com/fund#no-dot')).toBeUndefined();
     expect(tokenExpiry(t)).toBe(1);
   });
 
   it('remembers the last link for its wallet until the status grace runs out', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'tenjin-link-'));
+    const dir = await mkdtemp(join(tmpdir(), 'eververb-link-'));
     try {
       const link = {
         version: 1 as const,
         address: '0xabc',
-        url: 'https://tenjin.sh/fund#a.b',
+        url: 'https://eververb.com/fund#a.b',
         token: 'a.b',
         issuedAt: 1_000,
         expiresAt: 601_000,

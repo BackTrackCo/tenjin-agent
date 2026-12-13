@@ -1,4 +1,4 @@
-# Contributing to Tenjin
+# Contributing to EverVerb
 
 Before we can merge your contribution, please read the
 [BackTrack PBC Contributor License Agreement](./CONTRIBUTOR_LICENSE_AGREEMENT.md)
@@ -24,14 +24,14 @@ Use the [PR template](./.github/PULL_REQUEST_TEMPLATE.md). For docs, skills, pro
 docs-change paragraph in the [QA guide](./RELEASING.md#release-acceptance-and-weekly-qa).
 
 - Add `experience-change` for changes to user steps, prompts to act, defaults, charges, permissions, or expected agent actions.
-- Add `documentation` for changes to the README or public docs for Tenjin users, agents, or developers.
+- Add `documentation` for changes to the README or public docs for EverVerb users, agents, or developers.
   This includes linked guides, contributor docs, and shipped skills.
 
 A maintainer adds the labels when the author cannot.
 
 ### Human review for user and agent changes
 
-Get approval from the human author and a human reviewer for changes to what Tenjin
+Get approval from the human author and a human reviewer for changes to what EverVerb
 users or agents see, read, or do. Include public docs.
 
 - **Author.** After you open the PR, read its description and compare the

@@ -6,7 +6,7 @@ import { BUILT_IN_SOURCE, TARGET_KINDS, type Target, type TargetKind } from './s
 import { readJsonFile, writePrivate } from './store-files';
 
 /**
- * EVERY ID A SETTING CAN NAME, for `tenjin config` (plan 36). A typed name
+ * EVERY ID A SETTING CAN NAME, for `eververb config` (plan 36). A typed name
  * ("Exa", "images", "web research") resolves against the router's free
  * identities read before anything is written, and readback names saved rules
  * by the labels in it. It never decides anything: the server applies the
@@ -40,8 +40,8 @@ export const KIND_NOUN: Record<TargetKind, string> = {
   source: 'account',
 };
 
-/** Tenjin's own catalog, by the one name a person sees. */
-const BUILT_IN_LABEL = "Tenjin's tools";
+/** EverVerb's own catalog, by the one name a person sees. */
+const BUILT_IN_LABEL = "EverVerb's tools";
 
 /** The router's identities now, kept for offline use, or why not. */
 export async function fetchIdentities(
@@ -210,7 +210,7 @@ export function isListed(target: Target, identities: Identities | undefined): bo
   return entriesOf(identities, target.kind).some(({ id }) => id === target.id);
 }
 
-/** The services Tenjin maps on a connected account, in the identities read:
+/** The services EverVerb maps on a connected account, in the identities read:
  *  `<account>.<key>`, sold by the account. */
 export function accountServices(
   id: string,
@@ -221,7 +221,7 @@ export function accountServices(
   );
 }
 
-/** The jobs Tenjin maps on a connected account, by their task's label
+/** The jobs EverVerb maps on a connected account, by their task's label
  *  ({@link accountServices}). Display only: the server decides what runs
  *  where. */
 export function accountJobs(id: string, identities: Identities | undefined): string[] {

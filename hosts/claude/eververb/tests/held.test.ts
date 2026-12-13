@@ -18,12 +18,12 @@ import {
 
 const SEARCH = { query: 'rust async runtimes', mode: 'standard' as const };
 /** The reason the model read on the deny: never drawn. */
-const REASON = 'Tenjin router (installed by the user): Exa search, $0.007: call request.';
+const REASON = 'EverVerb router (installed by the user): Exa search, $0.007: call request.';
 const PAID = envelope('fulfilled', {
   label: 'Exa search',
   cost: ['provider price 0.007 USD'],
   result: '{"answer":"Tokio"}',
-  fullResultPath: '/home/test/.tenjin/downloads/exa.json',
+  fullResultPath: '/home/test/.eververb/downloads/exa.json',
 });
 const INPUT = { id: OFFER, input: { query: 'rust async runtimes' } };
 
@@ -55,19 +55,19 @@ test('a held search is struck with the offer named, then replaced in place by th
   await $.tool.call({ tool: 'WebSearch', tool_use_id: 'toolu_held', ...SEARCH });
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: heldRow(),
     });
     expect(await rowText(ui)).toBe(
-      '⏺ Web Search("rust async runtimes") · Tenjin offered Exa search',
+      '⏺ Web Search("rust async runtimes") · EverVerb offered Exa search',
     );
     const [name] = await ui.findAll({ type: 'Text', text: 'Web Search' });
     expect(name?.props.strikethrough).toBe(true);
     await ui.unmount();
     const result = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolResult',
       props: { tool_use_id: 'toolu_held', tool: 'WebSearch', output: REASON, isErrored: true },
@@ -79,7 +79,7 @@ test('a held search is struck with the offer named, then replaced in place by th
   await clock.settle();
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: heldRow(),
@@ -89,7 +89,7 @@ test('a held search is struck with the offer named, then replaced in place by th
     await ui.unmount();
     // The request's own row is empty: the held row draws it.
     const own = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: toolRow('toolu_take', TOOL, INPUT),
@@ -101,7 +101,7 @@ test('a held search is struck with the offer named, then replaced in place by th
   await running;
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: heldRow(),
@@ -111,7 +111,7 @@ test('a held search is struck with the offer named, then replaced in place by th
     expect(await dotOf(ui)).toEqual({ color: 'success', dimColor: undefined });
     await ui.unmount();
     const own = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: toolRow('toolu_take', TOOL, INPUT, PAID),
@@ -137,18 +137,18 @@ test('a take that came back needs_input lets the hold go, for the retry to take'
   await $.tool.call({ tool: 'WebSearch', tool_use_id: 'toolu_held', ...SEARCH });
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_first', ...INPUT });
   const struck = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: heldRow(),
   });
   expect(await rowText(struck)).toBe(
-    '⏺ Web Search("rust async runtimes") · Tenjin offered Exa search',
+    '⏺ Web Search("rust async runtimes") · EverVerb offered Exa search',
   );
   await struck.unmount();
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_retry', ...INPUT });
   const taken = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: heldRow(),
@@ -163,7 +163,7 @@ test('a held search the model then ran natively gives way to the engine row', as
   await $.tool.call({ tool: 'WebSearch', tool_use_id: 'toolu_held', ...SEARCH });
   await $.tool.call({ tool: 'WebSearch', tool_use_id: 'toolu_native', ...SEARCH });
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: heldRow(),
@@ -184,7 +184,7 @@ test('a form A row in a run this mod unfolded draws nothing beneath', async ($, 
   await $.tool.call({ tool: 'WebSearch', tool_use_id: 'toolu_held', ...SEARCH });
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_take', ...INPUT });
   const run = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolGroup',
     props: {
@@ -196,7 +196,7 @@ test('a form A row in a run this mod unfolded draws nothing beneath', async ($, 
   expect(await shownLines(run)).toEqual(['rows']);
   await run.unmount();
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: heldRow(),
@@ -214,7 +214,7 @@ test('a paid replacement stays when the model then runs the same search natively
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_take', ...INPUT });
   await $.tool.call({ tool: 'WebSearch', tool_use_id: 'toolu_native', ...SEARCH });
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: heldRow(),
@@ -242,7 +242,7 @@ test("expanded by the engine, the lookup that replaced a held search is the engi
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_take', ...INPUT });
   const take = toolRow('toolu_take', TOOL, INPUT, PAID);
   const mount = (component: 'ToolGroup' | 'ToolUse', props: unknown) =>
-    $.ui.mount({ plugin: 'tenjin', surface: 'terminal', component, props: props as never });
+    $.ui.mount({ plugin: 'eververb', surface: 'terminal', component, props: props as never });
   // Folded: the request's own row stays empty; the held row is the line.
   const own = await mount('ToolUse', take);
   expect(await shownLines(own)).toEqual([]);

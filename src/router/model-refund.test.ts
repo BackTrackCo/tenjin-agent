@@ -75,7 +75,7 @@ function challenge(
       ...(error ? { error } : {}),
     }),
   });
-  if (enabled) headers.set('tenjin-inference-refunds', 'worker-v1');
+  if (enabled) headers.set('eververb-inference-refunds', 'worker-v1');
   return new Response(null, { status: 402, headers });
 }
 
@@ -308,7 +308,7 @@ it('leaves the record byte-identical and writes no note when a recovery could no
   expect(await readdir(dir)).toEqual([file]);
 });
 
-// After a base URL change `tenjin balance` showed nothing of these. A refund request carries
+// After a base URL change `eververb balance` showed nothing of these. A refund request carries
 // a wallet proof, so one for a router the person no longer configured is counted, not sent.
 it('counts a pending refund recorded for an earlier router origin, and sends that router nothing', async () => {
   const { dataDir, record, signer, fetchImpl } = await fixture();
@@ -512,7 +512,7 @@ it('keeps what a waiting refund holds on chain for status, written once', async 
   const written = (await stat(path)).mtimeMs;
   await f.journal.close(f.runId);
   expect((await stat(path)).mtimeMs).toBe(written);
-  // `tenjin status` and `tenjin balance` said only "1 subagent channel refunds pending": no
+  // `eververb status` and `eververb balance` said only "1 subagent channel refunds pending": no
   // amount and no reason, so a refund that could never be signed looked like one in flight.
   const summary = await readModelRefundSummary(f.dataDir, origin, f.signer.address);
   expect(summary.waiting).toEqual([
@@ -540,8 +540,8 @@ it('says a refund that waits to be tried again once, and keeps the last try of a
     waiting: [waiting('waiting to retry'), waiting('deposit not settled'), waiting()],
   });
   expect(lines).toEqual([
-    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Tenjin tries again while a session is open.',
-    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Last try: its deposit is not settled yet. Tenjin tries again while a session is open.',
-    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Tenjin tries again while a session is open.',
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). EverVerb tries again while a session is open.',
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Last try: its deposit is not settled yet. EverVerb tries again while a session is open.',
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). EverVerb tries again while a session is open.',
   ]);
 });

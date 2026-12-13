@@ -28,7 +28,7 @@ import {
 
 /**
  * The hook legs and the routing fee: every routing call goes to the paid
- * route, and inside `tenjin mcp` (which passes its payer as `route`) the stock
+ * route, and inside `eververb mcp` (which passes its payer as `route`) the stock
  * SDK client pays it. A call it cannot pay is skipped, with no request to any
  * other route.
  */
@@ -59,7 +59,7 @@ let dir: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'router-hooks-fee-'));
   await mkdir(join(dir, '.git'));
-  // What `tenjin install` writes, so the fixture's offer clears the spend vet
+  // What `eververb install` writes, so the fixture's offer clears the spend vet
   // and a prompt carries no Help improve routing question.
   await writeFile(
     join(dir, 'config.json'),
@@ -119,7 +119,7 @@ function deps(fetchImpl: typeof fetch, p?: RoutingPayer): HookDeps {
     warn: () => undefined,
     // A key the hooks' file facts call valid, so an offer is gated on the fee
     // alone here; the signer's own gating is `hooks.test.ts`'s.
-    env: { TENJIN_WALLET_KEY: KEY },
+    env: { EVERVERB_WALLET_KEY: KEY },
     ...(p !== undefined ? { route: p.routeFor.bind(p) } : {}),
   };
 }
@@ -253,7 +253,7 @@ describe('the hook legs and the routing fee', () => {
     const first = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
     expect(contextOf(first)).toContain('CoinMarketCap fits this');
     expect(systemMessageOf(first)).toBe(
-      'Tenjin set aside $0.05 for routing. It counts toward your spend limits.',
+      'EverVerb set aside $0.05 for routing. It counts toward your spend limits.',
     );
     // A voucher from that deposit is nothing new.
     const second = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
@@ -330,7 +330,7 @@ describe('the hook legs and the routing fee', () => {
     );
     expect(tool.deposited?.()).toBe(0n);
     const leg = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
-    expect(systemMessageOf(leg)).toContain('Tenjin set aside $0.05 for routing.');
+    expect(systemMessageOf(leg)).toContain('EverVerb set aside $0.05 for routing.');
   });
 
   it("skips, and says nothing, when another session's call holds the channel", async () => {
@@ -364,7 +364,7 @@ describe('the hook legs and the routing fee', () => {
         },
       },
       // Unclassified: the person is pointed at doctor, never at the variable.
-      '`tenjin doctor`',
+      '`eververb doctor`',
       [ASK],
     ],
     [
@@ -374,7 +374,7 @@ describe('the hook legs and the routing fee', () => {
           throw new CliError('WALLET_MISSING', 'no wallet');
         },
       },
-      '`tenjin doctor`',
+      '`eververb doctor`',
       [ASK],
     ],
     [
@@ -400,8 +400,8 @@ describe('the hook legs and the routing fee', () => {
       // Nothing was routed: no offer, and the native tool runs.
       expect(contextOf(first)).toBeUndefined();
       expect(systemMessageOf(first)).toContain(says);
-      expect(systemMessageOf(first)).not.toContain('tenjin fund');
-      expect(systemMessageOf(first)).not.toContain('TENJIN_WALLET_PASSPHRASE');
+      expect(systemMessageOf(first)).not.toContain('eververb fund');
+      expect(systemMessageOf(first)).not.toContain('EVERVERB_WALLET_PASSPHRASE');
       expect(fake.log).toEqual(log);
       // Not again in this session, and no second top-up while it is held off.
       const second = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
@@ -428,7 +428,7 @@ describe('the hook legs and the routing fee', () => {
         throw error();
       },
     });
-    // The prewarm a real `tenjin mcp` starts is not this test's: only calls count.
+    // The prewarm a real `eververb mcp` starts is not this test's: only calls count.
     for (let i = 0; i < 2; i += 1) {
       const answer = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
       expect(contextOf(answer)).toContain('CoinMarketCap fits this');
@@ -446,7 +446,7 @@ describe('the hook legs and the routing fee', () => {
     const first = await runHookKind('prompt', prompt(), deps(fetchImpl));
     expect(contextOf(first)).toBeUndefined();
     expect(systemMessageOf(first)).toContain('the router charges it');
-    expect(systemMessageOf(first)).toContain('`tenjin doctor`');
+    expect(systemMessageOf(first)).toContain('`eververb doctor`');
     const second = await runHookKind('prompt', prompt(), deps(fetchImpl));
     expect(second).toBeNull();
     expect(calls).toEqual([
@@ -472,10 +472,10 @@ describe('the hook legs and the routing fee', () => {
       'the per-call spend limit cannot cover the routing fee or its deposit',
     );
     expect(notice).toContain('Ask your agent to raise it.');
-    expect(notice).not.toContain('tenjin config');
-    expect(notice).not.toContain('tenjin fund');
+    expect(notice).not.toContain('eververb config');
+    expect(notice).not.toContain('eververb fund');
     expect(notice).not.toContain('not answered');
-    expect(notice).not.toContain('tenjin install --yes');
+    expect(notice).not.toContain('eververb install --yes');
     expect(fake.paidRequests()).toBe(0);
   });
 
@@ -491,7 +491,7 @@ describe('the hook legs and the routing fee', () => {
       'POST /api/x402-router/route warm unpaid',
     ]);
     expect(systemMessageOf(answer)).toContain('the routing payment failed');
-    expect(systemMessageOf(answer)).toContain('`tenjin doctor`');
+    expect(systemMessageOf(answer)).toContain('`eververb doctor`');
     // The deposit the server refused is released, not counted.
     expect((await readSpendSummary(dir))?.committedAtomic ?? '0').toBe('0');
   });
@@ -547,7 +547,7 @@ describe('the hook legs and the routing fee', () => {
     expect(ledger?.committedAtomic).not.toBe('0');
   });
 
-  it('lets an inline deposit that settles past the budget finish in tenjin mcp, and says nothing', async () => {
+  it('lets an inline deposit that settles past the budget finish in eververb mcp, and says nothing', async () => {
     await noWarm();
     const fake = new FakeRouter();
     fake.body = OFFER;
@@ -600,7 +600,7 @@ describe('the hook legs and the routing fee', () => {
     }) as typeof fetch;
     const answer = await runHookKind('prompt', prompt('sess-refused'), deps(refuses, payer(fake)));
     expect(systemMessageOf(answer)).toContain('the routing payment failed');
-    expect(systemMessageOf(answer)).toContain('`tenjin doctor`');
+    expect(systemMessageOf(answer)).toContain('`eververb doctor`');
   });
 
   it('keeps a paid voucher call that gets no answer inside the gate budget', async () => {
@@ -680,7 +680,7 @@ describe('wallet notices', () => {
     // The person's fix, with the clause; never the model's.
     expect(systemMessageOf(changed)).toContain(REPAIR_CLAUSE);
     expect(systemMessageOf(changed)).not.toContain(ASK_FOR_REPAIR);
-    expect(systemMessageOf(changed)).not.toContain('TENJIN_WALLET_PASSPHRASE=');
+    expect(systemMessageOf(changed)).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
     const repeat = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
     expect(systemMessageOf(repeat)).toBeUndefined();
   });
@@ -705,7 +705,7 @@ describe('wallet notices', () => {
     const p = payer(fake);
     try {
       const answer = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
-      expect(systemMessageOf(answer) ?? '').not.toContain('tenjin fund');
+      expect(systemMessageOf(answer) ?? '').not.toContain('eververb fund');
       expect(fake.paidRequests()).toBeGreaterThan(0);
     } finally {
       await p.idle();
@@ -721,7 +721,7 @@ describe('wallet notices', () => {
     expect(fake.deposits).toBe(0);
     expect(systemMessageOf(answer)).toContain('balance was too low');
     expect(systemMessageOf(answer)).toContain('Free routing still works.');
-    expect(systemMessageOf(answer)).not.toContain('tenjin fund');
+    expect(systemMessageOf(answer)).not.toContain('eververb fund');
   });
 
   it('says paid routing recovered once, after a paid call that wallet_low held back', async () => {
@@ -732,14 +732,14 @@ describe('wallet notices', () => {
     const low = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
     expect(systemMessageOf(low)).toContain('balance was too low');
     expect(systemMessageOf(low)).toContain('Free routing still works.');
-    expect(systemMessageOf(low)).not.toContain('tenjin fund');
+    expect(systemMessageOf(low)).not.toContain('eververb fund');
     fake.walletAtomic = 10_000_000n;
     // The balance is read only by the next top-up, once the refused one's
     // backoff ends: then the prompt pays, and paid-routing recovery is said once.
     clock += WALLET_LOW_BACKOFF_MS[0]!;
     const paid = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
     expect(systemMessageOf(paid)?.split('\n')).toContain(PAID_ROUTING_RESTORED);
-    expect(systemMessageOf(paid)).toContain('Tenjin set aside $0.05 for routing.');
+    expect(systemMessageOf(paid)).toContain('EverVerb set aside $0.05 for routing.');
   });
 
   it('keeps a low-wallet warning through a free answer and reports paid routing recovery once', async () => {

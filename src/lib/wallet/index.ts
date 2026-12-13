@@ -47,10 +47,10 @@ export interface ResolveWalletProviderOptions {
    */
   passphrase?: Omit<PassphraseOverrides, 'isTTY'>;
   /**
-   * Where a wallet warning goes (today: TENJIN_WALLET_PASSPHRASE is set but
+   * Where a wallet warning goes (today: EVERVERB_WALLET_PASSPHRASE is set but
    * wrong, and a saved passphrase signed instead). Default for CLI commands: a
    * dim stderr notice, `emitNotice(ctx.io, w.message, { json: ctx.flags.json })`.
-   * `tenjin mcp` routes it to the router observer instead.
+   * `eververb mcp` routes it to the router observer instead.
    */
   onWarning?: (w: WalletWarning) => void;
 }
@@ -62,7 +62,7 @@ export interface ResolveWalletProviderOptions {
  * real key on disk.
  *
  * The context's interactivity is threaded into the passphrase resolver: a
- * non-interactive context (io.isTTY:false — every `tenjin mcp` context, and any
+ * non-interactive context (io.isTTY:false — every `eververb mcp` context, and any
  * piped-stdout run) can NEVER trigger a hidden-input passphrase prompt, which
  * under the MCP stdio transport would fight the transport for stdin. It fails with
  * the coded no-passphrase error instead. This mirrors pay's confirm gate, which

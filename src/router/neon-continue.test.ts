@@ -60,13 +60,13 @@ async function fixture(
     droppedDirectories: [],
   };
   const neon = {
-    origin: 'tenjin:neon',
+    origin: 'eververb:neon',
     requireResumeBudget: vi.fn(async () => {}),
     reconcile: vi.fn(async () => {}),
   } as unknown as WorkerTransport;
   const model = new ModelHandoff({
     dataDir: dir,
-    transport: { origin: 'https://tenjin.sh' } as unknown as ModelTransport,
+    transport: { origin: 'https://eververb.com' } as unknown as ModelTransport,
     neonTransport: async () => neon,
   });
   const initial = await model.store.offer({
@@ -80,7 +80,7 @@ async function fixture(
       action: 'model',
       provider: 'neon',
       model: TERMS.model,
-      routerOrigin: 'tenjin:neon',
+      routerOrigin: 'eververb:neon',
       neonTerms: TERMS,
       routingAuthorizedAtomic: '0',
       claudePermissionMode: 'default',

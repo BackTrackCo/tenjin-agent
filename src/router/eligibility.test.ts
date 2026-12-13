@@ -278,7 +278,7 @@ describe('signFromVerification', () => {
       signFromVerification({
         status: 'broken',
         detail: 'd',
-        fix: 'Set TENJIN_WALLET_PASSPHRASE to it',
+        fix: 'Set EVERVERB_WALLET_PASSPHRASE to it',
       }),
     ).toEqual(blockedFor('passphrase_wrong'));
     expect(

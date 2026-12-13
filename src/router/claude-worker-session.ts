@@ -66,7 +66,7 @@ export async function prepareClaudeWorkerSession(
   };
 }
 
-const JOB_TEMP_PREFIX = 'tenjin-job-';
+const JOB_TEMP_PREFIX = 'eververb-job-';
 
 /**
  * A job's own temp folder, private to the user and removed by close. Named as the

@@ -18,7 +18,7 @@ import { ADDRESS_RE } from './ids';
  * what that means is `src/router/eligibility.ts`'s job.
  */
 export interface WalletFacts {
-  /** TENJIN_WALLET_KEY trimmed vs PRIVATE_KEY_RE; whitespace-only = absent. */
+  /** EVERVERB_WALLET_KEY trimmed vs PRIVATE_KEY_RE; whitespace-only = absent. */
   envKey: 'absent' | 'valid' | 'malformed';
   /** unparsable = unreadable, bad JSON, or no valid address. */
   walletFile: 'present' | 'absent' | 'unparsable';
@@ -47,10 +47,10 @@ export async function readWalletFacts(
   dataDir: string,
   env: NodeJS.ProcessEnv,
 ): Promise<WalletFacts> {
-  const key = env.TENJIN_WALLET_KEY?.trim() ?? '';
+  const key = env.EVERVERB_WALLET_KEY?.trim() ?? '';
   const envKey: WalletFacts['envKey'] =
     key.length === 0 ? 'absent' : PRIVATE_KEY_RE.test(key) ? 'valid' : 'malformed';
-  const passphrase = env.TENJIN_WALLET_PASSPHRASE;
+  const passphrase = env.EVERVERB_WALLET_PASSPHRASE;
   const envPassphraseSet = passphrase !== undefined && passphrase.length > 0;
 
   const { walletFile, address } = await readWalletAddress(dataDir);

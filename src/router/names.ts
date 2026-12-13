@@ -9,10 +9,10 @@
  * A module of its own because the hooks need the tool name and must not load
  * `install` to get it: their chunk graph is the product's floor.
  */
-export const PLUGIN_NAME = 'tenjin';
+export const PLUGIN_NAME = 'eververb';
 export const MCP_SERVER_NAME = 'router';
-/** The marketplace `install` adds from the package, so the plugin id is `tenjin@tenjin`. */
-export const MARKETPLACE_NAME = 'tenjin';
+/** The marketplace `install` adds from the package, so the plugin id is `eververb@eververb-cli`. */
+export const MARKETPLACE_NAME = 'eververb-cli';
 export const PLUGIN_ID = `${PLUGIN_NAME}@${MARKETPLACE_NAME}`;
 /** The id Claude Code gives the same plugin loaded from a skills-directory folder. */
 export const SKILLS_DIR_PLUGIN_ID = `${PLUGIN_NAME}@skills-dir`;
@@ -25,12 +25,12 @@ export const SUBAGENT_TOOL = `${TOOL_PREFIX}__subagent`;
 export const PLUGIN_HOOK_TOOL = `${TOOL_PREFIX}__hook`;
 
 /**
- * EVERY TENJIN MCP TOOL, as Claude Code names the plugin's server's tools. A DeepSeek
+ * EVERY EVERVERB MCP TOOL, as Claude Code names the plugin's server's tools. A DeepSeek
  * worker's model is offered none of them, so a worker starts no DeepSeek worker and pays
- * for nothing outside its job. A `tenjin mcp` that starts inside a worker also has none
+ * for nothing outside its job. An `eververb mcp` that starts inside a worker also has none
  * of them but `hook`, whatever name it is registered under (`buildRouterMcpServer`).
  */
-export const CLAUDE_TENJIN_TOOLS: readonly string[] = [
+export const CLAUDE_EVERVERB_TOOLS: readonly string[] = [
   'subagent',
   'subagent_activity',
   'request',

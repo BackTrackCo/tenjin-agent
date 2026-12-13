@@ -14,7 +14,7 @@ export function modelChannelLane(path: ModelPaymentPath): ModelChannelLane {
 export function modelChannelScope(origin: string, lane: ModelChannelLane) {
   const canonicalOrigin = new URL(origin).origin;
   const id = createHash('sha256')
-    .update(JSON.stringify(['tenjin-model-channel', 1, canonicalOrigin, lane]))
+    .update(JSON.stringify(['eververb-model-channel', 1, canonicalOrigin, lane]))
     .digest('hex');
   return { origin: canonicalOrigin, id, salt: `0x${id}` as `0x${string}` };
 }
@@ -32,7 +32,9 @@ export function modelChannelDir(
 export function modelInferenceRunScope(origin: string, runId: string) {
   const canonicalOrigin = new URL(origin).origin;
   const id = createHash('sha256')
-    .update(JSON.stringify(['tenjin-model-channel', 2, canonicalOrigin, 'model-inference', runId]))
+    .update(
+      JSON.stringify(['eververb-model-channel', 2, canonicalOrigin, 'model-inference', runId]),
+    )
     .digest('hex');
   return { origin: canonicalOrigin, id, salt: `0x${id}` as `0x${string}` };
 }
@@ -54,7 +56,7 @@ export function modelInferenceRunDir(
  * THE LEDGER KEYS OF ONE RUN'S DEPOSITS. A run's own channel is refunded when the run
  * ends, so its deposits are counted under the run (`prefix`): a confirmed refund gives
  * back that run's own exposure and no other spend. What the run kept is then counted
- * under `kept`, still a routing deposit to `tenjin status`.
+ * under `kept`, still a routing deposit to `eververb status`.
  */
 export function modelRunDepositKeys(origin: string, runId: string) {
   const { id } = modelInferenceRunScope(origin, runId);

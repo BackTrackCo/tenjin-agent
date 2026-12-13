@@ -175,7 +175,7 @@ describe('held lock, every platform', () => {
     const error = await holdLock(lock, { timeoutMs: 20, retryMs: 5 }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HeldLockTimeoutError);
     expect(error).toMatchObject({ name: 'LockTimeoutError', lockPath: heldPath(lock) });
-    expect((error as Error).message).toContain('Another Tenjin process holds');
+    expect((error as Error).message).toContain('Another EverVerb process holds');
     release();
   });
 
@@ -334,7 +334,7 @@ describe.skipIf(process.platform === 'win32' || loadSqlite() === null)(
     });
 
     // The taker reads the file's inode before it opens it. Read after the open, a file deleted
-    // (by something outside Tenjin) and replaced in between would pass the check for a connection
+    // (by something outside EverVerb) and replaced in between would pass the check for a connection
     // on the deleted file: two holders, one on each file.
     it('does not hold a deleted file when a replacement appears while it opens', async () => {
       const lock = join(tmp, 'sq-replaced');
@@ -348,7 +348,7 @@ describe.skipIf(process.platform === 'win32' || loadSqlite() === null)(
             super(path);
             if (replaced) return;
             replaced = true;
-            // Something outside Tenjin deleting the file, and a taker creating its replacement.
+            // Something outside EverVerb deleting the file, and a taker creating its replacement.
             unlinkSync(path);
             new real.DatabaseSync(path).close();
           }
@@ -582,17 +582,17 @@ it.skipIf(!posix)(
   },
 );
 
-const stress = process.env.TENJIN_LOCK_STRESS === '1';
-describe.skipIf(!stress)('stress (opt in with TENJIN_LOCK_STRESS=1)', () => {
+const stress = process.env.EVERVERB_LOCK_STRESS === '1';
+describe.skipIf(!stress)('stress (opt in with EVERVERB_LOCK_STRESS=1)', () => {
   it('lets no two holders in, with kills, stops and deleted lock files', async () => {
     vi.stubEnv('STRESS_DISCARD', '0.1');
     const result = await runStress(
-      process.env.TENJIN_LOCK_STRESS_MS ?? '20000',
-      process.env.TENJIN_LOCK_STRESS_CHAOS ?? 'both',
-      process.env.TENJIN_LOCK_STRESS_WORKERS ?? '8',
+      process.env.EVERVERB_LOCK_STRESS_MS ?? '20000',
+      process.env.EVERVERB_LOCK_STRESS_CHAOS ?? 'both',
+      process.env.EVERVERB_LOCK_STRESS_WORKERS ?? '8',
       '0',
       '0',
-      process.env.TENJIN_LOCK_STRESS_PRIMITIVE ?? '',
+      process.env.EVERVERB_LOCK_STRESS_PRIMITIVE ?? '',
     );
     vi.unstubAllEnvs();
     console.warn(`lock stress: ${JSON.stringify(result)}`);

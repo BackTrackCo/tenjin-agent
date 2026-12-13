@@ -17,16 +17,16 @@ import { captureIo } from './context-test-utils';
 let sandbox: string;
 const prevEnv: Record<string, string | undefined> = {};
 beforeAll(async () => {
-  sandbox = await mkdtemp(join(tmpdir(), 'tenjin-cli-sandbox-'));
-  for (const key of ['CI', 'HOME', 'TENJIN_DATA_DIR']) prevEnv[key] = process.env[key];
+  sandbox = await mkdtemp(join(tmpdir(), 'eververb-sandbox-'));
+  for (const key of ['CI', 'HOME', 'EVERVERB_DATA_DIR']) prevEnv[key] = process.env[key];
   process.env.CI = '1';
   process.env.HOME = join(sandbox, 'home');
   // The sandbox's OWN default, not a second location: the skills heal stands
-  // down when TENJIN_DATA_DIR points away from the machine default, so pointing
+  // down when EVERVERB_DATA_DIR points away from the machine default, so pointing
   // it somewhere else here would skip the heal and make the cases below pass for
   // the wrong reason. HOME is what bounds this file to the sandbox; this line
   // only makes the data dir explicit at the same place the default resolves to.
-  process.env.TENJIN_DATA_DIR = join(sandbox, 'home', '.tenjin');
+  process.env.EVERVERB_DATA_DIR = join(sandbox, 'home', '.eververb');
 });
 afterAll(async () => {
   for (const [key, value] of Object.entries(prevEnv)) {
@@ -43,14 +43,14 @@ afterAll(async () => {
 // deterministic, offline dispatcher-level outcome instead of a command result.
 describe('main', () => {
   /**
-   * `tenjin config --help` IS HOW AN AGENT FINDS THE SETTINGS OPERATIONS: the
-   * MCP instructions send it to `tenjin config <command> --help` for the
-   * flags and `tenjin config names <word>` for the names. The group's help is
+   * `eververb config --help` IS HOW AN AGENT FINDS THE SETTINGS OPERATIONS: the
+   * MCP instructions send it to `eververb config <command> --help` for the
+   * flags and `eververb config names <word>` for the names. The group's help is
    * written by hand, so a command registered under it and missing from it is
    * one an agent never finds; each operation's own help carries examples, and
    * those that take a name point at where the names are.
    */
-  it('lists every config command in `tenjin config --help`, each with its own help', async () => {
+  it('lists every config command in `eververb config --help`, each with its own help', async () => {
     const cap = captureIo();
     expect(await main(['config', '--help'], cap.io)).toBe(0);
     const help = cap.stdout();
@@ -67,18 +67,18 @@ describe('main', () => {
       expect.arrayContaining(['names', 'block', 'unblock', 'prefer', 'only', 'reset', 'speed']),
     );
     for (const operation of operations) {
-      // A row of its own: "  block / unblock", "  tenjin config names [word]".
+      // A row of its own: "  block / unblock", "  eververb config names [word]".
       expect(help, operation).toMatch(
-        new RegExp(`^  (?:tenjin config )?(?:[^/\\n]+ / )?${operation}\\b`, 'm'),
+        new RegExp(`^  (?:eververb config )?(?:[^/\\n]+ / )?${operation}\\b`, 'm'),
       );
       const leaf = captureIo();
       expect(await main(['config', operation, '--help'], leaf.io)).toBe(0);
-      expect(leaf.stdout(), operation).toContain(`$ tenjin config ${operation}`);
+      expect(leaf.stdout(), operation).toContain(`$ eververb config ${operation}`);
     }
     for (const operation of ['prefer', 'only', 'block', 'unblock', 'reset', 'replacement']) {
       const leaf = captureIo();
       await main(['config', operation, '--help'], leaf.io);
-      expect(leaf.stdout(), operation).toContain('Find names: tenjin config names <word>');
+      expect(leaf.stdout(), operation).toContain('Find names: eververb config names <word>');
     }
   });
 
@@ -89,7 +89,7 @@ describe('main', () => {
     expect(await main(['config', 'blok'], cap.io)).toBe(2);
     expect(JSON.parse(cap.stdout()).error).toMatchObject({
       code: 'USAGE',
-      fix: 'Did you mean: block? See tenjin config --help.',
+      fix: 'Did you mean: block? See eververb config --help.',
     });
   });
 
@@ -125,7 +125,7 @@ describe('main', () => {
 
   // A hook arm this binary does not know is not a usage error: Claude Code
   // treats a non-zero hook exit as a block of the matched tool, so a hooks
-  // file written by a newer `tenjin install` would otherwise break every such
+  // file written by a newer `eververb install` would otherwise break every such
   // call until the binary caught up (#387's `Agent|Task` arm on alpha.16).
   it('an unknown hook arm exits 0 with nothing on stdout', async () => {
     for (const argv of [
@@ -148,9 +148,9 @@ describe('main', () => {
   });
 
   // The already-paid message in the `request` tool sends the agent to a bare
-  // `tenjin payments`; it once exited 2 because only `reconcile` existed. The
+  // `eververb payments`; it once exited 2 because only `reconcile` existed. The
   // list reads the local ledger and nothing else, so it runs here offline.
-  it('a bare `tenjin payments` lists the ledger rather than failing on usage', async () => {
+  it('a bare `eververb payments` lists the ledger rather than failing on usage', async () => {
     const cap = captureIo();
     expect(await main(['payments'], cap.io)).toBe(0);
     const parsed = JSON.parse(cap.stdout());
@@ -158,7 +158,7 @@ describe('main', () => {
   });
 
   /**
-   * The shape `tenjin --help` is expected to hold (clig.dev's "display the most
+   * The shape `eververb --help` is expected to hold (clig.dev's "display the most
    * common flags and commands at the start", gh's grouped root list): five
    * headings, one line per command, the globals listed once, and examples plus
    * pointers at the end. A command that lands outside them falls into
@@ -180,16 +180,16 @@ describe('main', () => {
    * The heading matters as much as the command: `help` is the one command
    * commander files itself, and an ungrouped one is exactly the stray
    * `Commands:` block the case above forbids. Exit 0, because the text was
-   * asked for — a bare `tenjin` is the usage error, and stays one.
+   * asked for — a bare `eververb` is the usage error, and stays one.
    */
-  it('takes `tenjin help <command>` as well as `<command> --help`', async () => {
+  it('takes `eververb help <command>` as well as `<command> --help`', async () => {
     const root = captureIo();
     expect(await main(['--help'], root.io)).toBe(0);
     expect(root.stdout()).toContain('help [command]');
 
     const cap = captureIo();
     expect(await main(['help', 'status'], cap.io)).toBe(0);
-    expect(cap.stdout()).toContain('Usage: tenjin status');
+    expect(cap.stdout()).toContain('Usage: eververb status');
   });
 
   // A pointer in help has to work from wherever the reader is standing, which is
@@ -300,7 +300,7 @@ describe('main', () => {
 // just before the subcommand (git-style). Each case drives a real leaf command to
 // a dispatcher-level USAGE failure (a bad trailing --timeout, rejected before the
 // body runs), which proves the leaf ACCEPTED the trailing flags: the envelope's
-// `command` is the leaf itself, not the 'tenjin' parse-error envelope an unknown
+// `command` is the leaf itself, not the 'eververb' parse-error envelope an unknown
 // option would produce — with no network, filesystem, or command-body behavior.
 
 describe('global flags are position-independent', () => {
@@ -313,7 +313,7 @@ describe('global flags are position-independent', () => {
     expect(code).toBe(2);
     const parsed = JSON.parse(cap.stdout());
     expect(parsed.error.code).toBe('USAGE');
-    // Unknown options would bail as a parse error with command 'tenjin'; routing to
+    // Unknown options would bail as a parse error with command 'eververb'; routing to
     // 'doctor' proves both trailing flags were consumed by the leaf.
     expect(parsed.command).toBe('doctor');
   });
@@ -374,7 +374,7 @@ describe('global flags are position-independent', () => {
       );
       const parsed = JSON.parse(cap.stdout());
       expect(parsed.error.code).toBe('USAGE');
-      // A rejected flag would be a 'tenjin' parse error; the leaf's own name
+      // A rejected flag would be an 'eververb' parse error; the leaf's own name
       // proves `--insecure-storage` was accepted there.
       expect(parsed.command).toBe(`wallet.${verb}`);
     }
@@ -406,7 +406,7 @@ describe('global flags are position-independent', () => {
 // hermetic probe of the mapping, one flag at a time.
 
 describe('the update nudge and `install --refresh`', () => {
-  const cachePath = (): string => join(process.env.TENJIN_DATA_DIR!, 'update-check.json');
+  const cachePath = (): string => join(process.env.EVERVERB_DATA_DIR!, 'update-check.json');
 
   // CI is this file's blanket offline switch and would make every case below
   // pass for the wrong reason, so it is lifted here and the registry is a stub

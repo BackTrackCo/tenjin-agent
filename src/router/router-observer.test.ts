@@ -181,7 +181,7 @@ describe('takeNews', () => {
   });
 
   it('writes unlock-state with its inputs only after the ack, and every later change after that', async () => {
-    const o = observer({ TENJIN_WALLET_PASSPHRASE: SECRET });
+    const o = observer({ EVERVERB_WALLET_PASSPHRASE: SECRET });
     o.observe(READY);
     const news = await o.takeNews('s1');
     expect(await readUnlockRecord(dir, ADDRESS)).toBeNull();
@@ -202,8 +202,8 @@ describe('takeNews', () => {
 describe('the observation file', () => {
   it('is 0600, carries no secret or env value, and is removed by dispose', async () => {
     const o = observer({
-      TENJIN_WALLET_PASSPHRASE: SECRET,
-      TENJIN_WALLET_KEY: `0x${'ab'.repeat(32)}`,
+      EVERVERB_WALLET_PASSPHRASE: SECRET,
+      EVERVERB_WALLET_KEY: `0x${'ab'.repeat(32)}`,
     });
     o.observe(BLOCKED);
     await o.takeNews('s1');

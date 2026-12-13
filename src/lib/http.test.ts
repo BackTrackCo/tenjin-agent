@@ -3,13 +3,13 @@ import {
   fetchFailureToCliError,
   httpRequest,
   isBinaryContentType,
-  setTenjinIdentity,
+  setEverVerbIdentity,
   transportFailure,
   INSTALL_ID_HEADER,
 } from './http';
 import { SIWX_HEADER } from './siwx';
 import { CliError, exitCodeFor } from './errors';
-import { CALLER_USER_AGENT_ENV, TENJIN_PRODUCT, TENJIN_USER_AGENT } from './client-meta';
+import { CALLER_USER_AGENT_ENV, EVERVERB_PRODUCT, EVERVERB_USER_AGENT } from './client-meta';
 import type { FetchJsonFailure } from './http';
 
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
@@ -78,7 +78,7 @@ describe('httpRequest timeouts', () => {
 });
 
 /**
- * The tenjin-cli User-Agent identity (spec: tenjin-notes
+ * The eververb User-Agent identity (spec: tenjin-notes
  * `deprecated/plans/user-agent-telemetry-and-client-attribution.md`). The
  * transport sends it on every request from a single source, merged through
  * the Headers API so it survives regardless of what a caller-supplied header
@@ -94,16 +94,16 @@ describe('User-Agent identity', () => {
     return { fetchImpl, calls };
   }
 
-  it('httpRequest sends the tenjin-cli User-Agent on a plain GET', async () => {
+  it('httpRequest sends the eververb User-Agent on a plain GET', async () => {
     const { fetchImpl, calls } = headerCapture();
-    await httpRequest('https://tenjin.sh/api/search', { timeoutMs: 1000, fetchImpl });
-    expect(calls[0]?.get('user-agent')).toBe(TENJIN_USER_AGENT);
-    expect(calls[0]?.has('x-tenjin-client')).toBe(false);
+    await httpRequest('https://eververb.com/api/search', { timeoutMs: 1000, fetchImpl });
+    expect(calls[0]?.get('user-agent')).toBe(EVERVERB_USER_AGENT);
+    expect(calls[0]?.has('x-eververbent')).toBe(false);
   });
 
   it('httpRequest sends the User-Agent alongside a signed request, untouched by signing', async () => {
     const { fetchImpl, calls } = headerCapture();
-    await httpRequest('https://tenjin.sh/api/posts', {
+    await httpRequest('https://eververb.com/api/posts', {
       method: 'POST',
       timeoutMs: 1000,
       headers: { [SIWX_HEADER]: 'siwx-value' },
@@ -111,15 +111,15 @@ describe('User-Agent identity', () => {
       fetchImpl,
     });
     const sent = calls[0]!;
-    expect(sent.get('user-agent')).toBe(TENJIN_USER_AGENT);
+    expect(sent.get('user-agent')).toBe(EVERVERB_USER_AGENT);
     expect(sent.get(SIWX_HEADER)).toBe('siwx-value');
     expect(sent.get('content-type')).toBe('application/json');
-    expect(sent.has('x-tenjin-client')).toBe(false);
+    expect(sent.has('x-eververbent')).toBe(false);
   });
 
   it('a caller header spelled `User-Agent` in any case cannot erase or duplicate the identity', async () => {
     const { fetchImpl, calls } = headerCapture();
-    await httpRequest('https://tenjin.sh/api/search', {
+    await httpRequest('https://eververb.com/api/search', {
       timeoutMs: 1000,
       // A caller-supplied value under a differently-cased key must not survive
       // alongside, or instead of, the CLI's own identity: exactly one User-Agent
@@ -128,26 +128,30 @@ describe('User-Agent identity', () => {
       fetchImpl,
     });
     const sent = calls[0]!;
-    expect(sent.get('user-agent')).toBe(TENJIN_USER_AGENT);
+    expect(sent.get('user-agent')).toBe(EVERVERB_USER_AGENT);
     expect([...sent.keys()].filter((k) => k === 'user-agent')).toHaveLength(1);
   });
 
   it('a bodyless PATCH asks for JSON, as POST and PUT do', async () => {
     const { fetchImpl, calls } = headerCapture();
-    await httpRequest('https://tenjin.sh/api/x', { method: 'PATCH', timeoutMs: 1000, fetchImpl });
+    await httpRequest('https://eververb.com/api/x', {
+      method: 'PATCH',
+      timeoutMs: 1000,
+      fetchImpl,
+    });
     expect(calls[0]?.get('accept')).toBe('application/json');
   });
 
   it('call-specific accept/content-type still win their own slot without disturbing the User-Agent', async () => {
     const { fetchImpl, calls } = headerCapture();
-    await httpRequest('https://tenjin.sh/api/read/x', {
+    await httpRequest('https://eververb.com/api/read/x', {
       timeoutMs: 1000,
       headers: { Accept: 'application/json' },
       fetchImpl,
     });
     const sent = calls[0]!;
     expect(sent.get('accept')).toBe('application/json');
-    expect(sent.get('user-agent')).toBe(TENJIN_USER_AGENT);
+    expect(sent.get('user-agent')).toBe(EVERVERB_USER_AGENT);
   });
 });
 
@@ -168,7 +172,7 @@ describe('caller User-Agent handoff', () => {
     return { fetchImpl, calls };
   }
 
-  const COMPOSED = `${TENJIN_PRODUCT} codex/1.2.0 (+https://tenjin.sh)`;
+  const COMPOSED = `${EVERVERB_PRODUCT} codex/1.2.0 (+https://eververb.com)`;
 
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -177,14 +181,14 @@ describe('caller User-Agent handoff', () => {
   it('composes the env handoff', async () => {
     vi.stubEnv(CALLER_USER_AGENT_ENV, 'codex/1.2.0');
     const { fetchImpl, calls } = headerCapture();
-    await httpRequest('https://tenjin.sh/api/search', { timeoutMs: 1000, fetchImpl });
+    await httpRequest('https://eververb.com/api/search', { timeoutMs: 1000, fetchImpl });
     expect(calls[0]?.get('user-agent')).toBe(COMPOSED);
   });
 
   it('composes the programmatic handoff, which beats the env', async () => {
     vi.stubEnv(CALLER_USER_AGENT_ENV, 'from-env/9.9');
     const { fetchImpl, calls } = headerCapture();
-    await httpRequest('https://tenjin.sh/api/search', {
+    await httpRequest('https://eververb.com/api/search', {
       timeoutMs: 1000,
       callerUserAgent: 'codex/1.2.0',
       fetchImpl,
@@ -195,14 +199,14 @@ describe('caller User-Agent handoff', () => {
   it('sends the identity alone when the handoff is unusable', async () => {
     vi.stubEnv(CALLER_USER_AGENT_ENV, 'codex/1.2.0 (host=laptop.local)');
     const { fetchImpl, calls } = headerCapture();
-    await httpRequest('https://tenjin.sh/api/search', { timeoutMs: 1000, fetchImpl });
-    expect(calls[0]?.get('user-agent')).toBe(TENJIN_USER_AGENT);
+    await httpRequest('https://eververb.com/api/search', { timeoutMs: 1000, fetchImpl });
+    expect(calls[0]?.get('user-agent')).toBe(EVERVERB_USER_AGENT);
   });
 
   it('survives a call-specific User-Agent header, as exactly one field', async () => {
     vi.stubEnv(CALLER_USER_AGENT_ENV, 'codex/1.2.0');
     const { fetchImpl, calls } = headerCapture();
-    await httpRequest('https://tenjin.sh/api/search', {
+    await httpRequest('https://eververb.com/api/search', {
       timeoutMs: 1000,
       headers: { 'User-Agent': 'something-else/1.0' },
       fetchImpl,
@@ -215,13 +219,13 @@ describe('caller User-Agent handoff', () => {
   it('does not duplicate the identity when a retry re-sends a composed field as the handoff', async () => {
     const { fetchImpl, calls } = headerCapture();
     // The 402 -> pay -> retry shape: the second attempt hands off what the first
-    // attempt already composed, which must not mint a second `tenjin-cli` token.
-    await httpRequest('https://tenjin.sh/api/read/x', {
+    // attempt already composed, which must not mint a second `eververb` token.
+    await httpRequest('https://eververb.com/api/read/x', {
       timeoutMs: 1000,
       callerUserAgent: 'codex/1.2.0',
       fetchImpl,
     });
-    await httpRequest('https://tenjin.sh/api/read/x', {
+    await httpRequest('https://eververb.com/api/read/x', {
       timeoutMs: 1000,
       callerUserAgent: calls[0]?.get('user-agent') ?? '',
       headers: { 'payment-signature': 'sig-value' },
@@ -229,7 +233,7 @@ describe('caller User-Agent handoff', () => {
     });
     const retried = calls[1]!.get('user-agent')!;
     expect(retried).toBe(COMPOSED);
-    expect(retried.match(/tenjin-cli/g)).toHaveLength(1);
+    expect(retried.match(/eververb\//g)).toHaveLength(1);
   });
 
   it('leaves a signed x402 retry byte-for-byte identical apart from the User-Agent', async () => {
@@ -238,16 +242,16 @@ describe('caller User-Agent handoff', () => {
     const signed = {
       'payment-signature': 'sig-value',
       [SIWX_HEADER]: 'siwx-value',
-      'x-tenjin-search-id': 'search-1',
+      'x-eververb-search-id': 'search-1',
       accept: 'application/json',
     };
     const { fetchImpl, calls } = headerCapture();
-    await httpRequest('https://tenjin.sh/api/read/x', {
+    await httpRequest('https://eververb.com/api/read/x', {
       timeoutMs: 1000,
       headers: signed,
       fetchImpl,
     });
-    await httpRequest('https://tenjin.sh/api/read/x', {
+    await httpRequest('https://eververb.com/api/read/x', {
       timeoutMs: 1000,
       headers: signed,
       callerUserAgent: 'codex/1.2.0',
@@ -256,7 +260,7 @@ describe('caller User-Agent handoff', () => {
     const withoutUa = (headers: Headers): Array<[string, string]> =>
       [...headers.entries()].filter(([name]) => name !== 'user-agent');
     expect(withoutUa(calls[1]!)).toEqual(withoutUa(calls[0]!));
-    expect(calls[0]!.get('user-agent')).toBe(TENJIN_USER_AGENT);
+    expect(calls[0]!.get('user-agent')).toBe(EVERVERB_USER_AGENT);
     expect(calls[1]!.get('user-agent')).toBe(COMPOSED);
   });
 });
@@ -312,7 +316,7 @@ describe('httpRequest, signed requests never follow redirects', () => {
     const { fetchImpl, calls } = recordingFetch(() =>
       redirect(302, 'https://evil.example/collect'),
     );
-    const res = await httpRequest('https://tenjin.sh/api/read/x', {
+    const res = await httpRequest('https://eververb.com/api/read/x', {
       timeoutMs: 1000,
       headers: { [SIWX_HEADER]: 'siwx-value' },
       fetchImpl,
@@ -321,13 +325,13 @@ describe('httpRequest, signed requests never follow redirects', () => {
     expect(res).toMatchObject({ ok: false, kind: 'blocked-redirect', status: 302 });
     // The signature left exactly once, to the configured origin, and was not replayed.
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe('https://tenjin.sh/api/read/x');
+    expect(calls[0]?.url).toBe('https://eververb.com/api/read/x');
     expect(calls[0]?.redirect).toBe('manual');
   });
 
   it('refuses a 3xx carrying a payment signature, matching the header case-insensitively', async () => {
     const { fetchImpl, calls } = recordingFetch(() => redirect(301, 'https://evil.example/'));
-    const res = await httpRequest('https://tenjin.sh/api/read/x', {
+    const res = await httpRequest('https://eververb.com/api/read/x', {
       timeoutMs: 1000,
       // Lower-cased on purpose: header names are case-insensitive, and the guard
       // must not be dodgeable by changing how a caller spells the credential.
@@ -341,7 +345,7 @@ describe('httpRequest, signed requests never follow redirects', () => {
 
   it('refuses a 3xx carrying the x402 v1 X-PAYMENT spelling (drift insurance)', async () => {
     const { fetchImpl, calls } = recordingFetch(() => redirect(302, 'https://evil.example/'));
-    const res = await httpRequest('https://tenjin.sh/api/read/x', {
+    const res = await httpRequest('https://eververb.com/api/read/x', {
       timeoutMs: 1000,
       headers: { 'X-PAYMENT': 'pay-value' },
       fetchImpl,
@@ -355,7 +359,7 @@ describe('httpRequest, signed requests never follow redirects', () => {
     const { fetchImpl, calls } = recordingFetch(() =>
       redirect(302, 'https://evil.example/content'),
     );
-    const res = await httpRequest('https://tenjin.sh/api/read/x', {
+    const res = await httpRequest('https://eververb.com/api/read/x', {
       timeoutMs: 1000,
       headers: { accept: 'application/json' },
       blockRedirects: true,
@@ -372,7 +376,7 @@ describe('httpRequest, signed requests never follow redirects', () => {
     const { fetchImpl, calls } = recordingFetch(
       () => new Response(JSON.stringify({ ok: 1 }), { status: 200 }),
     );
-    const res = await httpRequest('https://tenjin.sh/api/search', {
+    const res = await httpRequest('https://eververb.com/api/search', {
       timeoutMs: 1000,
       headers: { accept: 'application/json' },
       fetchImpl,
@@ -388,7 +392,7 @@ describe('httpRequest, signed requests never follow redirects', () => {
     const { fetchImpl } = recordingFetch(
       () => new Response(JSON.stringify({ id: 'ok' }), { status: 200 }),
     );
-    const res = await httpRequest('https://tenjin.sh/api/read/x', {
+    const res = await httpRequest('https://eververb.com/api/read/x', {
       timeoutMs: 1000,
       headers: { [SIWX_HEADER]: 'siwx-value' },
       fetchImpl,
@@ -403,7 +407,7 @@ describe('httpRequest, signed requests never follow redirects', () => {
     [SIWX_HEADER, 'siwx-value'],
     ['payment-signature', 'pay-value'],
     ['x-payment', 'pay-value'],
-    ['tenjin-session-delegation', 'delegation-value'],
+    ['eververb-session-delegation', 'delegation-value'],
   ];
 
   for (const [header, value] of CREDENTIALS) {
@@ -412,7 +416,7 @@ describe('httpRequest, signed requests never follow redirects', () => {
         const { fetchImpl, calls } = recordingFetch(() =>
           redirect(status, 'https://evil.example/collect'),
         );
-        const res = await httpRequest('https://tenjin.sh/api/posts/abc', {
+        const res = await httpRequest('https://eververb.com/api/posts/abc', {
           method: 'POST',
           timeoutMs: 1000,
           headers: { [header]: value },
@@ -425,7 +429,7 @@ describe('httpRequest, signed requests never follow redirects', () => {
         // The signature left exactly once, to the configured origin, and the body
         // went nowhere else.
         expect(calls).toHaveLength(1);
-        expect(calls[0]?.url).toBe('https://tenjin.sh/api/posts/abc');
+        expect(calls[0]?.url).toBe('https://eververb.com/api/posts/abc');
         expect(calls[0]?.redirect).toBe('manual');
       });
     }
@@ -437,7 +441,7 @@ describe('httpRequest, signed requests never follow redirects', () => {
     const { fetchImpl, calls } = recordingFetch(
       () => new Response(JSON.stringify({ id: 'post-1' }), { status: 200 }),
     );
-    const res = await httpRequest('https://tenjin.sh/api/posts/abc', {
+    const res = await httpRequest('https://eververb.com/api/posts/abc', {
       method: 'POST',
       timeoutMs: 1000,
       headers: { [SIWX_HEADER]: 'siwx-value' },
@@ -468,7 +472,7 @@ describe('a caller header the Headers API rejects is a returned failure, not a t
 
   it('httpRequest returns a network failure and dispatches nothing', async () => {
     const { fetchImpl, calls } = unreachedFetch();
-    const res = await httpRequest('https://tenjin.sh/api/search', {
+    const res = await httpRequest('https://eververb.com/api/search', {
       timeoutMs: 1000,
       headers: malformed,
       fetchImpl,
@@ -481,7 +485,7 @@ describe('a caller header the Headers API rejects is a returned failure, not a t
 
   it('httpRequest refuses a signed request it cannot assemble, rather than sending it unpinned', async () => {
     const { fetchImpl, calls } = unreachedFetch();
-    const res = await httpRequest('https://tenjin.sh/api/posts', {
+    const res = await httpRequest('https://eververb.com/api/posts', {
       method: 'POST',
       timeoutMs: 1000,
       headers: { ...malformed, [SIWX_HEADER]: 'siwx-value' },
@@ -578,7 +582,7 @@ describe('the layer a request failed at, before any origin answered', () => {
       coded('Proxy response (403) !== 200 when HTTP Tunneling', 'UND_ERR_ABORTED'),
       { layer: 'proxy', proxyStatus: 403 },
     ],
-    [coded('getaddrinfo EAI_AGAIN tenjin.sh', 'EAI_AGAIN'), { layer: 'dns', code: 'EAI_AGAIN' }],
+    [coded('getaddrinfo EAI_AGAIN eververb.com', 'EAI_AGAIN'), { layer: 'dns', code: 'EAI_AGAIN' }],
     [
       coded('certificate has expired', 'CERT_HAS_EXPIRED'),
       { layer: 'tls', code: 'CERT_HAS_EXPIRED' },
@@ -593,7 +597,7 @@ describe('the layer a request failed at, before any origin answered', () => {
   });
 
   it('rides on the network failure httpRequest returns', async () => {
-    const result = await httpRequest('https://tenjin.sh/api/x402-router', {
+    const result = await httpRequest('https://eververb.com/api/x402-router', {
       method: 'POST',
       timeoutMs: 5_000,
       jsonBody: {},
@@ -611,12 +615,12 @@ describe('the layer a request failed at, before any origin answered', () => {
 
 describe('the install id header', () => {
   const INSTALL = '6f1c2b1e-8d4a-4c3e-9a55-0d2f3b4c5d6e';
-  const TENJIN = 'https://tenjin.test';
+  const EVERVERB = 'https://eververb.test';
 
-  afterEach(() => setTenjinIdentity(undefined));
+  afterEach(() => setEverVerbIdentity(undefined));
 
   function useIdentity(installId: () => Promise<string | undefined>): void {
-    setTenjinIdentity({ origins: async () => [TENJIN], installId });
+    setEverVerbIdentity({ origins: async () => [EVERVERB], installId });
   }
 
   interface Seen {
@@ -653,13 +657,13 @@ describe('the install id header', () => {
   const hop = (status: number, location: string) => (): Response =>
     new Response('', { status, headers: { location } });
 
-  it('rides Tenjin-origin requests, and no provider request', async () => {
+  it('rides EverVerb-origin requests, and no provider request', async () => {
     useIdentity(async () => INSTALL);
     const { fetchImpl, seen } = router({
-      [`${TENJIN}/api/x402-router`]: ok,
+      [`${EVERVERB}/api/x402-router`]: ok,
       'https://api.exa.ai/search': ok,
     });
-    await httpRequest(`${TENJIN}/api/x402-router`, {
+    await httpRequest(`${EVERVERB}/api/x402-router`, {
       method: 'POST',
       timeoutMs: 1000,
       jsonBody: {},
@@ -673,12 +677,12 @@ describe('the install id header', () => {
     expect(seen[1]?.redirect).toBeUndefined();
   });
 
-  it('is not sent to a sibling host or another port of the Tenjin host', async () => {
+  it('is not sent to a sibling host or another port of the EverVerb host', async () => {
     useIdentity(async () => INSTALL);
     const urls = [
-      'https://evil.tenjin.test/x',
-      'https://tenjin.test:8443/x',
-      'http://tenjin.test/x',
+      'https://evil.eververb.test/x',
+      'https://eververb.test:8443/x',
+      'http://eververb.test/x',
     ];
     const { fetchImpl, seen } = router(Object.fromEntries(urls.map((url) => [url, ok])));
     for (const url of urls) await httpRequest(url, { timeoutMs: 1000, fetchImpl });
@@ -688,8 +692,8 @@ describe('the install id header', () => {
 
   it('sends no header when there is no install id', async () => {
     useIdentity(async () => undefined);
-    const { fetchImpl, seen } = router({ [`${TENJIN}/api/search`]: ok });
-    await httpRequest(`${TENJIN}/api/search`, { timeoutMs: 1000, fetchImpl });
+    const { fetchImpl, seen } = router({ [`${EVERVERB}/api/search`]: ok });
+    await httpRequest(`${EVERVERB}/api/search`, { timeoutMs: 1000, fetchImpl });
     expect(seen[0]?.headers).not.toHaveProperty(INSTALL_ID_HEADER);
   });
 
@@ -697,8 +701,8 @@ describe('the install id header', () => {
     useIdentity(async () => {
       throw new Error('EACCES');
     });
-    const { fetchImpl, seen } = router({ [`${TENJIN}/api/search`]: ok });
-    const res = await httpRequest(`${TENJIN}/api/search`, { timeoutMs: 1000, fetchImpl });
+    const { fetchImpl, seen } = router({ [`${EVERVERB}/api/search`]: ok });
+    const res = await httpRequest(`${EVERVERB}/api/search`, { timeoutMs: 1000, fetchImpl });
     expect(res).toMatchObject({ ok: true, status: 200 });
     expect(seen[0]?.headers).not.toHaveProperty(INSTALL_ID_HEADER);
     expect(seen[0]?.redirect).toBeUndefined();
@@ -707,9 +711,9 @@ describe('the install id header', () => {
   it('leaves a pinned request failing closed on any redirect, as before', async () => {
     useIdentity(async () => INSTALL);
     const { fetchImpl, seen } = router({
-      [`${TENJIN}/api/x402-router`]: hop(302, 'https://elsewhere.example/'),
+      [`${EVERVERB}/api/x402-router`]: hop(302, 'https://elsewhere.example/'),
     });
-    const res = await httpRequest(`${TENJIN}/api/x402-router`, {
+    const res = await httpRequest(`${EVERVERB}/api/x402-router`, {
       method: 'POST',
       timeoutMs: 1000,
       jsonBody: {},
@@ -725,8 +729,8 @@ describe('the install id header', () => {
   it('sends no install id, and mints none, on an anonymous request', async () => {
     const installId = vi.fn(async () => INSTALL);
     useIdentity(installId);
-    const { fetchImpl, seen } = router({ [`${TENJIN}/api/x402-router`]: ok });
-    await httpRequest(`${TENJIN}/api/x402-router`, {
+    const { fetchImpl, seen } = router({ [`${EVERVERB}/api/x402-router`]: ok });
+    await httpRequest(`${EVERVERB}/api/x402-router`, {
       method: 'POST',
       timeoutMs: 1000,
       jsonBody: {},
@@ -739,8 +743,8 @@ describe('the install id header', () => {
 
   it("leaves an unpinned request on fetch's own redirect handling", async () => {
     useIdentity(async () => INSTALL);
-    const { fetchImpl, seen } = router({ [`${TENJIN}/api/search`]: ok });
-    await httpRequest(`${TENJIN}/api/search`, { timeoutMs: 1000, fetchImpl });
+    const { fetchImpl, seen } = router({ [`${EVERVERB}/api/search`]: ok });
+    await httpRequest(`${EVERVERB}/api/search`, { timeoutMs: 1000, fetchImpl });
     expect(seen[0]?.headers[INSTALL_ID_HEADER]).toBe(INSTALL);
     expect(seen[0]?.redirect).toBeUndefined();
   });

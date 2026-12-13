@@ -8,7 +8,7 @@ it.each([
   '.ssh/id_ed25519',
   '.kube/config',
   '.gnupg/private-keys-v1.d/key',
-  '.tenjin/config.json',
+  '.eververb/config.json',
   'auth.json',
   'wallet.backup.json',
   'credentials.json',

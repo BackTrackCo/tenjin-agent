@@ -9,22 +9,22 @@ import { pidAlive } from '../lib/lock';
 /**
  * THE FOLDERS A DEEPSEEK JOB LEAVES ON DISK, and how they go.
  *
- * - `tenjin-worker-settings-*` (system temp): the worker's flag settings file, which holds the
+ * - `eververb-worker-settings-*` (system temp): the worker's flag settings file, which holds the
  *   job's bridge token and GitHub token (`claude-worker-process`).
- * - `tenjin-worker-*` (system temp): the job's gh config, caches, run logs and gitconfig
- *   (`worker-github`); `tenjin-worker-cancel-*` is the Windows launcher's stop file.
- * - `/tmp/tenjin-job-*`: the job's commands' output and its scratchpad (`claude-worker-session`).
+ * - `eververb-worker-*` (system temp): the job's gh config, caches, run logs and gitconfig
+ *   (`worker-github`); `eververb-worker-cancel-*` is the Windows launcher's stop file.
+ * - `/tmp/eververb-job-*`: the job's commands' output and its scratchpad (`claude-worker-session`).
  *
  * Each job removes its own once its child has exited ({@link removeJobFolder}), also when its
- * end is an error or a cancel. A crash or a kill of `tenjin mcp` cannot run
+ * end is an error or a cancel. A crash or a kill of `eververb mcp` cannot run
  * that, so each folder carries {@link JOB_FOLDER_MARKER} (the process that made it) and
- * `tenjin mcp` sweeps stale ones at start ({@link sweepJobFolders}).
+ * `eververb mcp` sweeps stale ones at start ({@link sweepJobFolders}).
  */
-export const JOB_FOLDER_MARKER = 'tenjin-owner.json';
+export const JOB_FOLDER_MARKER = 'eververb-owner.json';
 
 /** Folder names a job makes, by the random six characters `mkdtemp` adds. */
 const JOB_FOLDER_NAME =
-  /^(?:tenjin-worker-settings-|tenjin-worker-cancel-|tenjin-worker-|tenjin-job-)[A-Za-z0-9]{6}$/;
+  /^(?:eververb-worker-settings-|eververb-worker-cancel-|eververb-worker-|eververb-job-)[A-Za-z0-9]{6}$/;
 
 /**
  * A folder whose owner looks gone is left this long after the owner's last sign of life (its
@@ -200,7 +200,7 @@ async function readMarker(folder: string): Promise<Marker | undefined> {
  * start time is compared, so a clock step never leads to a delete. A folder with no marker (an older build
  * made it) is stale when it has not changed for {@link JOB_FOLDER_STALE_MS} and no process names it on its
  * command line or in its environment; where the process list cannot be read, it stays.
- * A folder of this process is never removed, so a job of another `tenjin mcp` stays untouched.
+ * A folder of this process is never removed, so a job of another `eververb mcp` stays untouched.
  */
 export async function sweepJobFolders(o: SweepOptions = {}): Promise<string[]> {
   try {

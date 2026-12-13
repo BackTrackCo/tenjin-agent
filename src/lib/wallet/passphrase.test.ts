@@ -107,7 +107,7 @@ function fakeKeychain(initial: Record<string, string> = {}): {
     if (args[0] === 'default-keychain') return { stdout: '"login.keychain-db"\n', stderr: '' };
     if (args[0] === '-i') {
       const m = stdin?.match(
-        /^add-generic-password -s tenjin-cli -a (0x[0-9a-f]{40}) (?:-w '([A-Za-z0-9_-]+)'|-X ([0-9a-f]+))( -U)?\n$/,
+        /^add-generic-password -s eververb -a (0x[0-9a-f]{40}) (?:-w '([A-Za-z0-9_-]+)'|-X ([0-9a-f]+))( -U)?\n$/,
       );
       if (!m) throw new Error(`unexpected security -i payload: ${String(stdin)}`);
       const account = m[1] as string;
@@ -138,7 +138,7 @@ const neverPrompt: PromptFn = async () => {
 
 let tmp: string;
 beforeEach(async () => {
-  tmp = await mkdtemp(join(tmpdir(), 'tenjin-pass-'));
+  tmp = await mkdtemp(join(tmpdir(), 'eververb-pass-'));
 });
 afterEach(async () => {
   vi.useRealTimers();
@@ -162,7 +162,7 @@ describe('resolvePassphrase — env and platform selection', () => {
     const { exec, calls } = recordingExec(() => new Error('exec must not run'));
     const res = await resolvePassphrase(
       {
-        env: { TENJIN_WALLET_PASSPHRASE: 'from-env' },
+        env: { EVERVERB_WALLET_PASSPHRASE: 'from-env' },
         dir: tmp,
         platform: 'darwin',
         isTTY: false,
@@ -194,11 +194,11 @@ describe('resolvePassphrase — env and platform selection', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('skipEnv passes over TENJIN_WALLET_PASSPHRASE to the saved passphrase', async () => {
+  it('skipEnv passes over EVERVERB_WALLET_PASSPHRASE to the saved passphrase', async () => {
     const { exec } = fakeKeychain({ [ACCOUNT]: 'saved-pass' });
     const res = await resolvePassphrase(
       {
-        env: { TENJIN_WALLET_PASSPHRASE: 'from-env' },
+        env: { EVERVERB_WALLET_PASSPHRASE: 'from-env' },
         dir: tmp,
         platform: 'darwin',
         isTTY: false,
@@ -382,7 +382,7 @@ describe('macOS keychain backend', () => {
     expect(add.args).toEqual(['-i']); // secret is NOT in argv
     // Today's exact line for a generated (base64url) secret.
     expect(add.stdin).toBe(
-      `add-generic-password -s tenjin-cli -a ${ACCOUNT} -w '${res.passphrase}'\n`,
+      `add-generic-password -s eververb -a ${ACCOUNT} -w '${res.passphrase}'\n`,
     );
     expect(add.args.some((a) => a.includes(res.passphrase))).toBe(false);
     expect(entries.get(ACCOUNT)).toBe(res.passphrase);
@@ -392,7 +392,7 @@ describe('macOS keychain backend', () => {
     const { exec, entries, calls } = fakeKeychain();
     const res = await resolvePassphraseForCreate(
       {
-        env: { TENJIN_WALLET_PASSPHRASE: 'pass word!' },
+        env: { EVERVERB_WALLET_PASSPHRASE: 'pass word!' },
         dir: tmp,
         platform: 'darwin',
         isTTY: false,
@@ -403,7 +403,7 @@ describe('macOS keychain backend', () => {
     expect(res).toMatchObject({ source: 'keychain', origin: 'env', durable: true });
     const add = calls.find((c) => c.args[0] === '-i');
     expect(add?.stdin).toBe(
-      `add-generic-password -s tenjin-cli -a ${ACCOUNT} -X 7061737320776f726421\n`,
+      `add-generic-password -s eververb -a ${ACCOUNT} -X 7061737320776f726421\n`,
     );
     expect(entries.get(ACCOUNT)).toBe('pass word!');
   });
@@ -559,9 +559,7 @@ describe('storeDurablyDetailed', () => {
     ).resolves.toMatchObject({ outcome: 'stored' });
     const adds = calls.filter((c) => c.args[0] === '-i');
     expect(adds).toHaveLength(1);
-    expect(adds[0]?.stdin).toBe(
-      `add-generic-password -s tenjin-cli -a ${ACCOUNT} -w 'secret' -U\n`,
-    );
+    expect(adds[0]?.stdin).toBe(`add-generic-password -s eververb -a ${ACCOUNT} -w 'secret' -U\n`);
     expect(entries.get(ACCOUNT)).toBe('secret');
   });
 
@@ -650,7 +648,7 @@ describe('deadlines (B3, S9)', () => {
       const { exec, calls } = fakeKeychain({ [ACCOUNT]: 'own' });
       await resolvePassphrase({ env: {}, dir: tmp, platform: 'darwin', isTTY, exec }, ADDRESS);
       await resolvePassphrase(
-        { env: { TENJIN_WALLET_PASSPHRASE: 'x' }, dir: tmp, platform: 'darwin', isTTY, exec },
+        { env: { EVERVERB_WALLET_PASSPHRASE: 'x' }, dir: tmp, platform: 'darwin', isTTY, exec },
         ADDRESS,
         { skipEnv: true },
       );
@@ -973,7 +971,7 @@ describe('resolvePassphraseForCreate (never prompts, Q1)', () => {
     const { exec, entries } = fakeKeychain();
     const res = await resolvePassphraseForCreate(
       {
-        env: { TENJIN_WALLET_PASSPHRASE: 'my-own-pass' },
+        env: { EVERVERB_WALLET_PASSPHRASE: 'my-own-pass' },
         dir: tmp,
         platform: 'darwin',
         isTTY: false,
@@ -1004,7 +1002,7 @@ describe('resolvePassphraseForCreate (never prompts, Q1)', () => {
     const { exec } = recordingExec(() => killedErr('security'));
     const res = await resolvePassphraseForCreate(
       {
-        env: { TENJIN_WALLET_PASSPHRASE: 'my-own-pass' },
+        env: { EVERVERB_WALLET_PASSPHRASE: 'my-own-pass' },
         dir: tmp,
         platform: 'darwin',
         isTTY: false,
@@ -1017,7 +1015,7 @@ describe('resolvePassphraseForCreate (never prompts, Q1)', () => {
       source: 'env',
       origin: 'env',
       durable: false,
-      location: 'TENJIN_WALLET_PASSPHRASE',
+      location: 'EVERVERB_WALLET_PASSPHRASE',
       attempted: 'keychain',
     });
   });
@@ -1051,7 +1049,12 @@ describe('resolvePassphraseForCreate (never prompts, Q1)', () => {
 
       // The same failure for an env secret still creates, not durably.
       const res = await resolvePassphraseForCreate(
-        { env: { TENJIN_WALLET_PASSPHRASE: 'mine' }, dir: tmp, platform: 'freebsd', isTTY: false },
+        {
+          env: { EVERVERB_WALLET_PASSPHRASE: 'mine' },
+          dir: tmp,
+          platform: 'freebsd',
+          isTTY: false,
+        },
         ADDRESS,
       );
       expect(res).toMatchObject({ durable: false, attempted: 'file', source: 'env' });
@@ -1061,7 +1064,7 @@ describe('resolvePassphraseForCreate (never prompts, Q1)', () => {
   it('never saves an env secret ending in a line break to the file, which would read back as another secret', async () => {
     const res = await resolvePassphraseForCreate(
       {
-        env: { TENJIN_WALLET_PASSPHRASE: 'x-secret\n' },
+        env: { EVERVERB_WALLET_PASSPHRASE: 'x-secret\n' },
         dir: tmp,
         platform: 'freebsd',
         isTTY: false,
@@ -1249,7 +1252,7 @@ describe('argv hygiene across every backend', () => {
     const recorded: { call: ExecCall; secret: string }[] = [];
 
     for (const platform of ['darwin', 'linux', 'win32'] as NodeJS.Platform[]) {
-      const dir = await mkdtemp(join(tmpdir(), 'tenjin-pass-x-'));
+      const dir = await mkdtemp(join(tmpdir(), 'eververb-pass-x-'));
       let kept = ''; // stands in for the darwin/linux OS store between store and read
 
       const exec: ExecFn = async (file, args, stdin) => {
@@ -1410,7 +1413,7 @@ describe('defaultExecFor', () => {
   });
 
   it('a missing binary is enoent', async () => {
-    const err = await defaultExecFor()('tenjin-no-such-binary-xyz', []).catch((e) => e);
+    const err = await defaultExecFor()('eververb-no-such-binary-xyz', []).catch((e) => e);
     expect(err).toBeInstanceOf(StoreExecError);
     expect((err as StoreExecError).enoent).toBe(true);
   });
@@ -1419,18 +1422,18 @@ describe('defaultExecFor', () => {
 describe('describeStoreLocation', () => {
   it('names each store the way an operator finds it', async () => {
     expect(describeStoreLocation('keychain', ACCOUNT)).toBe(
-      `your macOS keychain (service tenjin-cli, account ${ACCOUNT})`,
+      `your macOS keychain (service eververb, account ${ACCOUNT})`,
     );
     expect(describeStoreLocation('secret-service', ACCOUNT)).toBe(
-      `your Linux keyring (Secret Service, service tenjin-cli, account ${ACCOUNT})`,
+      `your Linux keyring (Secret Service, service eververb, account ${ACCOUNT})`,
     );
     expect(describeStoreLocation('dpapi', ACCOUNT)).toBe(
       `a DPAPI-encrypted file (passphrase.${ACCOUNT}.dpapi)`,
     );
     expect(describeStoreLocation('file', ACCOUNT, tmp)).toBe(passphraseFilePathFor(ACCOUNT, tmp));
     const { homedir } = await import('node:os');
-    expect(describeStoreLocation('file', ACCOUNT, join(homedir(), '.tenjin'))).toBe(
-      `~/.tenjin/passphrase.${ACCOUNT}.plain`,
+    expect(describeStoreLocation('file', ACCOUNT, join(homedir(), '.eververb'))).toBe(
+      `~/.eververb/passphrase.${ACCOUNT}.plain`,
     );
   });
 });

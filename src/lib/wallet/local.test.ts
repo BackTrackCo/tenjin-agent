@@ -47,8 +47,8 @@ const emptySecretService: ExecFn = async () => {
 let tmp: string;
 let dataDir: string;
 beforeEach(async () => {
-  tmp = await mkdtemp(join(tmpdir(), 'tenjin-local-'));
-  dataDir = join(tmp, '.tenjin');
+  tmp = await mkdtemp(join(tmpdir(), 'eververb-local-'));
+  dataDir = join(tmp, '.eververb');
 });
 afterEach(async () => {
   await rm(tmp, { recursive: true, force: true });
@@ -65,7 +65,7 @@ async function seedDescribableWallet(): Promise<string> {
 function envPass(passphrase: string) {
   return {
     dir: dataDir,
-    env: { TENJIN_WALLET_PASSPHRASE: passphrase },
+    env: { EVERVERB_WALLET_PASSPHRASE: passphrase },
     // A wrong env passphrase falls through to the saved one: an empty keyring
     // here, never the developer's real one.
     passphrase: { platform: 'linux' as NodeJS.Platform, isTTY: false, exec: emptySecretService },
@@ -86,7 +86,7 @@ describe('createLocalProvider.describe', () => {
 
   it('describes an env wallet, deriving the address from the env key', async () => {
     const key = generatePrivateKey();
-    const provider = createLocalProvider({ dir: dataDir, env: { TENJIN_WALLET_KEY: key } });
+    const provider = createLocalProvider({ dir: dataDir, env: { EVERVERB_WALLET_KEY: key } });
     const desc = await provider.describe();
     expect(desc.credentialSource).toBe('env');
     expect(desc.address).toBe(privateKeyToAccount(key).address);
@@ -95,7 +95,7 @@ describe('createLocalProvider.describe', () => {
   it('env key takes precedence over the file wallet', async () => {
     await seedDescribableWallet();
     const envKey = generatePrivateKey();
-    const provider = createLocalProvider({ dir: dataDir, env: { TENJIN_WALLET_KEY: envKey } });
+    const provider = createLocalProvider({ dir: dataDir, env: { EVERVERB_WALLET_KEY: envKey } });
     const desc = await provider.describe();
     expect(desc.credentialSource).toBe('env');
     expect(desc.address).toBe(privateKeyToAccount(envKey).address);
@@ -105,7 +105,7 @@ describe('createLocalProvider.describe', () => {
     const provider = createLocalProvider({ dir: dataDir, env: {} });
     const err = (await provider.describe().catch((e) => e)) as CliError;
     expect(err.code).toBe('WALLET_MISSING');
-    expect(err.fix).toContain('tenjin wallet create');
+    expect(err.fix).toContain('eververb wallet create');
   });
 
   it('WALLET_MISSING names archived wallets instead of hiding recoverable funds', async () => {
@@ -121,7 +121,7 @@ describe('createLocalProvider.describe', () => {
   });
 
   it('throws WALLET_INVALID_KEY for a malformed env key', async () => {
-    const provider = createLocalProvider({ dir: dataDir, env: { TENJIN_WALLET_KEY: 'nope' } });
+    const provider = createLocalProvider({ dir: dataDir, env: { EVERVERB_WALLET_KEY: 'nope' } });
     const err = (await provider.describe().catch((e) => e)) as CliError;
     expect(err.code).toBe('WALLET_INVALID_KEY');
   });
@@ -146,7 +146,7 @@ describe('createLocalProvider.getSigner', () => {
     const provider = createLocalProvider(envPass(KNOWN_PASSPHRASE));
     const signer = await provider.getSigner();
     expect(signer.address).toBe(address);
-    const sig = await signer.signMessage({ message: 'tenjin' });
+    const sig = await signer.signMessage({ message: 'eververb' });
     expect(sig).toMatch(/^0x[0-9a-f]{130}$/i);
   });
 
@@ -156,7 +156,7 @@ describe('createLocalProvider.getSigner', () => {
     const provider = createLocalProvider(envPass('the-wrong-passphrase'));
     const err = (await provider.getSigner().catch((e) => e)) as CliError;
     expect(err.code).toBe('WALLET_INVALID_KEY');
-    expect(err.fix).toContain('TENJIN_WALLET_PASSPHRASE');
+    expect(err.fix).toContain('EVERVERB_WALLET_PASSPHRASE');
   });
 
   it('rejects a tampered record whose stored address differs from the decrypted key', async () => {
@@ -230,7 +230,7 @@ describe('createLocalProvider.getSigner', () => {
     const key = generatePrivateKey();
     const provider = createLocalProvider({
       dir: dataDir,
-      env: { TENJIN_WALLET_KEY: key },
+      env: { EVERVERB_WALLET_KEY: key },
       passphrase: { platform: 'linux', isTTY: false },
     });
     const signer = await provider.getSigner();
@@ -261,7 +261,7 @@ describe('verifyLocalWallet', () => {
     await writeWalletRecord(dataDir, await encryptedRecord(key));
     const v = await verifyLocalWallet(envPass(KNOWN_PASSPHRASE));
     expect(v.status).toBe('verified');
-    expect(v.detail).toContain('TENJIN_WALLET_PASSPHRASE');
+    expect(v.detail).toContain('EVERVERB_WALLET_PASSPHRASE');
   });
 
   it('reports broken, with a fix, when the passphrase does not open it', async () => {
@@ -329,11 +329,11 @@ describe('verifyLocalWallet', () => {
     const key = generatePrivateKey();
     const v = await verifyLocalWallet({
       dir: dataDir,
-      env: { TENJIN_WALLET_KEY: key },
+      env: { EVERVERB_WALLET_KEY: key },
       passphrase: { platform: 'openbsd' },
     });
     expect(v.status).toBe('verified');
-    expect(v.detail).toContain('TENJIN_WALLET_KEY');
+    expect(v.detail).toContain('EVERVERB_WALLET_KEY');
   });
 });
 
@@ -398,7 +398,7 @@ describe('createLocalWallet', () => {
 describe('createLocalProvider.getSigner, non-interactive passphrase gate', () => {
   it('never prompts when isTTY:false; surfaces the coded no-passphrase error instead', async () => {
     // The exact passphrase override resolveWalletProvider now sets for a
-    // non-interactive context (io.isTTY:false — every `tenjin mcp` context). With
+    // non-interactive context (io.isTTY:false — every `eververb mcp` context). With
     // no env/keychain passphrase, the resolver must fail with the coded error
     // rather than start a hidden-stdin prompt that would fight the MCP transport.
     await writeWalletRecord(dataDir, fakeRecord());
@@ -450,7 +450,7 @@ function keychain(
     }
     if (args[0] === '-i') {
       const m = stdin?.match(
-        /^add-generic-password -s tenjin-cli -a (\S+) (?:-w '([^']*)'|-X ([0-9a-f]+))( -U)?\n$/,
+        /^add-generic-password -s eververb -a (\S+) (?:-w '([^']*)'|-X ([0-9a-f]+))( -U)?\n$/,
       );
       if (!m) throw new Error(`unexpected payload: ${String(stdin)}`);
       const account = m[1] as string;
@@ -497,19 +497,19 @@ async function seedWallet(
 
 /** Every person-facing string a wallet error or verdict carries, for the B1/S3 sweeps. */
 function assertPersonFix(fix: string | undefined): void {
-  expect(fix ?? '').not.toContain('set TENJIN_WALLET_PASSPHRASE to');
-  expect(fix ?? '').not.toContain('TENJIN_WALLET_PASSPHRASE=');
+  expect(fix ?? '').not.toContain('set EVERVERB_WALLET_PASSPHRASE to');
+  expect(fix ?? '').not.toContain('EVERVERB_WALLET_PASSPHRASE=');
   expect(fix ?? '').not.toContain('--insecure-storage');
-  if ((fix ?? '').includes('tenjin wallet repair')) expect(fix).toContain(REPAIR_CLAUSE);
+  if ((fix ?? '').includes('eververb wallet repair')) expect(fix).toContain(REPAIR_CLAUSE);
 }
 
-describe('wrong TENJIN_WALLET_PASSPHRASE falls through to the saved passphrase (decision 8)', () => {
+describe('wrong EVERVERB_WALLET_PASSPHRASE falls through to the saved passphrase (decision 8)', () => {
   it('signs with the stored passphrase and warns once per provider, cache hits included', async () => {
     const { account } = await seedWallet();
     const store = keychain({ [account]: KNOWN_PASSPHRASE });
     const deps = {
       dir: dataDir,
-      env: { TENJIN_WALLET_PASSPHRASE: 'the-wrong-one' },
+      env: { EVERVERB_WALLET_PASSPHRASE: 'the-wrong-one' },
       passphrase: { platform: 'darwin' as NodeJS.Platform, isTTY: false, exec: store.exec },
     };
     const warnings: WalletWarning[] = [];
@@ -536,7 +536,7 @@ describe('wrong TENJIN_WALLET_PASSPHRASE falls through to the saved passphrase (
     });
     const provider = createLocalProvider({
       dir: dataDir,
-      env: { TENJIN_WALLET_PASSPHRASE: KNOWN_PASSPHRASE },
+      env: { EVERVERB_WALLET_PASSPHRASE: KNOWN_PASSPHRASE },
       passphrase: { platform: 'darwin', isTTY: false, exec },
     });
     await provider.getSigner();
@@ -564,14 +564,14 @@ describe('wrong TENJIN_WALLET_PASSPHRASE falls through to the saved passphrase (
     const store = keychain({}, { read: killed });
     const err = (await createLocalProvider({
       dir: dataDir,
-      env: { TENJIN_WALLET_PASSPHRASE: 'the-wrong-one' },
+      env: { EVERVERB_WALLET_PASSPHRASE: 'the-wrong-one' },
       passphrase: { platform: 'darwin', isTTY: false, exec: store.exec },
     })
       .getSigner()
       .catch((e) => e)) as CliError;
-    expect(err.message.startsWith('TENJIN_WALLET_PASSPHRASE does not open the wallet, and ')).toBe(
-      true,
-    );
+    expect(
+      err.message.startsWith('EVERVERB_WALLET_PASSPHRASE does not open the wallet, and '),
+    ).toBe(true);
     expect(classifyUnlockError(err).reason).toBe('keychain_locked');
     expect(err.fix).toBe(KEYCHAIN_LOCKED_FIX);
   });
@@ -594,7 +594,7 @@ describe('signing throw sites carry details.unlock', () => {
       source: 'keychain',
     });
     expect(err.fix).toBe(
-      `The OS credential store entry (service tenjin-cli, account ${account}) does not decrypt it. Run \`tenjin wallet repair\` yourself ${REPAIR_CLAUSE}.`,
+      `The OS credential store entry (service eververb, account ${account}) does not decrypt it. Run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE}.`,
     );
   });
 
@@ -607,7 +607,7 @@ describe('signing throw sites carry details.unlock', () => {
       .catch((e) => e);
     expect(classifyUnlockError(tampered).reason).toBe('wallet_corrupt');
 
-    const badKey = await createLocalProvider({ dir: dataDir, env: { TENJIN_WALLET_KEY: 'nope' } })
+    const badKey = await createLocalProvider({ dir: dataDir, env: { EVERVERB_WALLET_KEY: 'nope' } })
       .getSigner()
       .catch((e) => e);
     expect(classifyUnlockError(badKey).reason).toBe('env_key_invalid');
@@ -643,7 +643,7 @@ describe('verifyLocalWallet reasons', () => {
     const store = keychain({ [account]: KNOWN_PASSPHRASE });
     const v = await verifyLocalWallet({
       dir: dataDir,
-      env: { TENJIN_WALLET_PASSPHRASE: 'wrong' },
+      env: { EVERVERB_WALLET_PASSPHRASE: 'wrong' },
       passphrase: darwin(store.exec),
     });
     expect(v).toMatchObject({
@@ -694,7 +694,7 @@ describe('verifyLocalWallet reasons', () => {
       }),
     ).toMatchObject({ status: 'verified', source: 'keychain' });
     expect(
-      await verifyLocalWallet({ dir: dataDir, env: { TENJIN_WALLET_KEY: generatePrivateKey() } }),
+      await verifyLocalWallet({ dir: dataDir, env: { EVERVERB_WALLET_KEY: generatePrivateKey() } }),
     ).toMatchObject({ status: 'verified', source: 'key-env' });
   });
 

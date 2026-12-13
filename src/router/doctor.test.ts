@@ -11,7 +11,7 @@ import { testCtx } from '../context-test-utils';
 import { fakeClaude, listed, type FakeClaude } from './claude-test-utils';
 import {
   doctorLines,
-  findPathTenjin,
+  findPathEverVerb,
   pluginStart,
   readPluginLaunch,
   routingFeeRow,
@@ -31,7 +31,7 @@ import type { RouterObservation } from './router-observation';
 import { KEYCHAIN_LOCKED_FIX, NO_SESSION_CHECKED, WALLET_REASONS } from './wallet-reasons';
 
 /**
- * `tenjin doctor`'s wallet, routing-fee and session rows, decided from one
+ * `eververb doctor`'s wallet, routing-fee and session rows, decided from one
  * eligibility check, and the summary that counts what to act on apart from
  * what could not be checked.
  */
@@ -96,13 +96,13 @@ function observation(over: Partial<RouterObservation> = {}): RouterObservation {
 function expectPersonFix(fix: string | undefined): void {
   if (fix === undefined) return;
   expect(fix).not.toMatch(/^Ask the person/);
-  expect(fix).not.toContain('Set TENJIN_WALLET_PASSPHRASE');
-  expect(fix).not.toContain('TENJIN_WALLET_PASSPHRASE=');
+  expect(fix).not.toContain('Set EVERVERB_WALLET_PASSPHRASE');
+  expect(fix).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
   expect(fix).not.toContain('--insecure-storage');
   for (const r of Object.values(WALLET_REASONS)) {
     if (r.agentFix !== r.fix) expect(fix).not.toBe(r.agentFix);
   }
-  if (fix.includes('tenjin wallet repair')) expect(fix).toContain(REPAIR_CLAUSE);
+  if (fix.includes('eververb wallet repair')) expect(fix).toContain(REPAIR_CLAUSE);
 }
 
 describe('routingFeeRow', () => {
@@ -113,11 +113,11 @@ describe('routingFeeRow', () => {
       required: false,
       detail: 'can cover the standard fee',
     };
-    expect(routingFeeRow({ canPayRouting: routing(READY) }, 'tenjin.sh')).toEqual(ok);
+    expect(routingFeeRow({ canPayRouting: routing(READY) }, 'eververb.com')).toEqual(ok);
     expect(
       routingFeeRow(
         { canPayRouting: routing(READY, { creditAtomic: 250_000n, balanceAtomic: 0n }) },
-        'tenjin.sh',
+        'eververb.com',
       ),
     ).toEqual(ok);
   });
@@ -138,34 +138,34 @@ describe('routingFeeRow', () => {
       'wallet_low',
       routing(READY, { balanceAtomic: 20_000n }),
       'balance too low for the standard fee',
-      'Add funds with `tenjin fund 5`.',
+      'Add funds with `eververb fund 5`.',
     ],
     [
       'no_wallet',
       routing(canSign({ envKey: 'absent', walletFile: 'absent' })),
       'this machine has no wallet',
-      'Run `tenjin wallet create`, then `tenjin fund 5`.',
+      'Run `eververb wallet create`, then `eververb fund 5`.',
     ],
     [
       'limit_below_deposit',
       routing(READY, { depositRefusal: 'limit_below_deposit' }),
       'the per-call spend limit cannot cover the routing fee or its deposit',
-      'Choose an amount that covers the routing fee or its deposit with `tenjin config set maxAutoSpend <usd>`.',
+      'Choose an amount that covers the routing fee or its deposit with `eververb config set maxAutoSpend <usd>`.',
     ],
     [
       'budget_reached',
       routing(READY, { feeRefusal: 'budget_reached' }),
       "today's spend limit is used up",
-      'Room comes back when the daily budget resets, or raise it with `tenjin config set sessionBudget <usd>`.',
+      'Room comes back when the daily budget resets, or raise it with `eververb config set sessionBudget <usd>`.',
     ],
     [
       'not_allowlisted',
       routing(READY, { feeRefusal: 'not_allowlisted' }),
       'allowlistCreators does not include the router',
-      'Add tenjin.sh to allowlistCreators, or clear the allowlist.',
+      'Add eververb.com to allowlistCreators, or clear the allowlist.',
     ],
   ])('names %s in today’s words and fix', (_why, verdict, detail, fix) => {
-    expect(routingFeeRow({ canPayRouting: verdict }, 'tenjin.sh')).toEqual({
+    expect(routingFeeRow({ canPayRouting: verdict }, 'eververb.com')).toEqual({
       name: 'routing fee',
       status: 'warn',
       required: false,
@@ -180,7 +180,7 @@ describe('routingFeeRow', () => {
     'env_passphrase_wrong',
     'wallet_corrupt',
   ])('gives a wallet that cannot sign (%s) the person fix', (reason) => {
-    const row = routingFeeRow({ canPayRouting: routing(blockedSign(reason)) }, 'tenjin.sh');
+    const row = routingFeeRow({ canPayRouting: routing(blockedSign(reason)) }, 'eververb.com');
     expect(row.status).toBe('warn');
     expect(row.detail).toBe(`${WALLET_REASONS[reason as keyof typeof WALLET_REASONS].reason}`);
     expect(row.fix).toBe(WALLET_REASONS[reason as keyof typeof WALLET_REASONS].fix);
@@ -188,8 +188,8 @@ describe('routingFeeRow', () => {
   });
 });
 
-/** A data dir outside home (TENJIN_DATA_DIR), so the file row shows it as is. */
-const WALLET_DATA_DIR = '/srv/tenjin';
+/** A data dir outside home (EVERVERB_DATA_DIR), so the file row shows it as is. */
+const WALLET_DATA_DIR = '/srv/eververb';
 const walletRowAt = (e: Eligibility) => walletRow(e, WALLET_DATA_DIR);
 
 describe('walletRow', () => {
@@ -207,7 +207,7 @@ describe('walletRow', () => {
       status: 'fail',
       required: true,
       detail: 'no wallet on this machine, so nothing can pay',
-      fix: 'Run `tenjin wallet create`, then `tenjin fund 5`.',
+      fix: 'Run `eververb wallet create`, then `eververb fund 5`.',
     });
   });
 
@@ -224,7 +224,7 @@ describe('walletRow', () => {
     });
   });
 
-  it('fails an invalid TENJIN_WALLET_KEY as required', () => {
+  it('fails an invalid EVERVERB_WALLET_KEY as required', () => {
     const row = walletRowAt(
       eligibility({ canSign: canSign({ envKey: 'malformed', walletFile: 'absent' }) }),
     );
@@ -237,8 +237,8 @@ describe('walletRow', () => {
     ['secret-service', 'Linux keyring'],
     ['dpapi', 'DPAPI file'],
     ['file', `passphrase file ${WALLET_DATA_DIR}/passphrase.${ADDRESS.toLowerCase()}.plain`],
-    ['key-env', 'TENJIN_WALLET_KEY in this shell'],
-    ['passphrase-env', 'TENJIN_WALLET_PASSPHRASE in this shell'],
+    ['key-env', 'EVERVERB_WALLET_KEY in this shell'],
+    ['passphrase-env', 'EVERVERB_WALLET_PASSPHRASE in this shell'],
   ])('passes a wallet that unlocks from %s', (source, where) => {
     expect(
       walletRowAt(eligibility({ canSign: { status: 'ready', source: source as 'keychain' } })),
@@ -250,7 +250,7 @@ describe('walletRow', () => {
     });
   });
 
-  it('passes TENJIN_WALLET_KEY alone', () => {
+  it('passes EVERVERB_WALLET_KEY alone', () => {
     const row = walletRowAt(
       eligibility({
         source: 'key-env',
@@ -258,7 +258,7 @@ describe('walletRow', () => {
       }),
     );
     expect(row).toMatchObject({ status: 'ok', required: true });
-    expect(row.detail).toContain('TENJIN_WALLET_KEY in this shell');
+    expect(row.detail).toContain('EVERVERB_WALLET_KEY in this shell');
   });
 
   it('warns when the saved passphrase opened it and the variable is wrong', () => {
@@ -272,8 +272,8 @@ describe('walletRow', () => {
       name: 'wallet',
       status: 'warn',
       required: false,
-      detail: `${ADDRESS} unlocks with the saved passphrase; TENJIN_WALLET_PASSPHRASE is set but wrong`,
-      fix: 'Remove it from this shell and your shell profile: `unset TENJIN_WALLET_PASSPHRASE`.',
+      detail: `${ADDRESS} unlocks with the saved passphrase; EVERVERB_WALLET_PASSPHRASE is set but wrong`,
+      fix: 'Remove it from this shell and your shell profile: `unset EVERVERB_WALLET_PASSPHRASE`.',
     });
   });
 
@@ -322,7 +322,7 @@ describe('walletRow', () => {
 });
 
 describe('sessionRow', () => {
-  const REPAIR_FIX = `Run \`tenjin wallet repair\` yourself to save the passphrase where every Claude Code can read it ${REPAIR_CLAUSE}.`;
+  const REPAIR_FIX = `Run \`eververb wallet repair\` yourself to save the passphrase where every Claude Code can read it ${REPAIR_CLAUSE}.`;
 
   it('with none running and a ready shell, says exactly that, as not checked', () => {
     expect(sessionRow(eligibility(), [])).toEqual({
@@ -355,7 +355,7 @@ describe('sessionRow', () => {
       name: 'claude session',
       status: 'warn',
       required: false,
-      detail: `${NO_SESSION_CHECKED}, and a Claude Code started without TENJIN_WALLET_PASSPHRASE cannot unlock the wallet`,
+      detail: `${NO_SESSION_CHECKED}, and a Claude Code started without EVERVERB_WALLET_PASSPHRASE cannot unlock the wallet`,
       fix: REPAIR_FIX,
     });
     expect(row.fix).toContain(REPAIR_CLAUSE);
@@ -387,7 +387,7 @@ describe('sessionRow', () => {
       eligibility({ source: 'key-env', canSign: { status: 'ready', source: 'key-env' } }),
       [],
     );
-    expect(row.fix).toBe('Start Claude Code from a shell that sets TENJIN_WALLET_KEY.');
+    expect(row.fix).toBe('Start Claude Code from a shell that sets EVERVERB_WALLET_KEY.');
   });
 
   it('passes on what the running session’s router unlocked, and adds nothing about routing', () => {
@@ -607,7 +607,7 @@ describe('runRouterDoctor, with its seams injected', () => {
   beforeEach(async () => {
     ({ root, home, data, work } = await installSandbox('router-doctor-'));
     fake = await fakeClaude(root);
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
+    await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
     vi.stubGlobal('fetch', probe400);
   });
   afterEach(async () => {
@@ -657,7 +657,7 @@ describe('runRouterDoctor, with its seams injected', () => {
     expect(act.map((c) => c.name)).toEqual(['routing fee']);
     expect(by['routing fee']).toMatchObject({
       detail: 'balance too low for the standard fee',
-      fix: 'Add funds with `tenjin fund 5`.',
+      fix: 'Add funds with `eververb fund 5`.',
     });
     expect((out as { humanLines: string[] }).humanLines.at(-1)).toBe(
       `${checks.length} checks, 1 to act on, 1 not checked.`,
@@ -665,7 +665,7 @@ describe('runRouterDoctor, with its seams injected', () => {
   });
 
   it('uses the real session after reload instead of a failing standalone MCP probe', async () => {
-    await fake.respond('mcp-get', 'plugin:tenjin:router:\n  Status: ✘ Failed to connect\n');
+    await fake.respond('mcp-get', 'plugin:eververb:router:\n  Status: ✘ Failed to connect\n');
     const live = observation({ cwd: work });
     const { out, by } = await run({
       eligibility: async () => eligibility(),
@@ -689,7 +689,7 @@ describe('runRouterDoctor, with its seams injected', () => {
   ])(
     'still checks the server when a router cannot prove this install is active: %j',
     async (over) => {
-      await fake.respond('mcp-get', 'plugin:tenjin:router:\n  Status: ✘ Failed to connect\n');
+      await fake.respond('mcp-get', 'plugin:eververb:router:\n  Status: ✘ Failed to connect\n');
       const live = observation({ cwd: work, ...over });
       const { by } = await run({
         eligibility: async () => eligibility(),
@@ -768,7 +768,7 @@ describe('runRouterDoctor, with its seams injected', () => {
     });
   });
 
-  it('S7: a correct TENJIN_WALLET_PASSPHRASE the keychain also holds reads as the keychain', async () => {
+  it('S7: a correct EVERVERB_WALLET_PASSPHRASE the keychain also holds reads as the keychain', async () => {
     const { encryptedRecord, KNOWN_PASSPHRASE } = await import('../lib/wallet/test-support');
     const { writeWalletRecord } = await import('../lib/wallet/store');
     const { generatePrivateKey } = await import('viem/accounts');
@@ -785,7 +785,7 @@ describe('runRouterDoctor, with its seams injected', () => {
       env: {
         ...fake.env,
         CLAUDE_CONFIG_DIR: join(root, 'cfg'),
-        TENJIN_WALLET_PASSPHRASE: KNOWN_PASSPHRASE,
+        EVERVERB_WALLET_PASSPHRASE: KNOWN_PASSPHRASE,
       },
       walletPassphrase: { platform: 'darwin', isTTY: false, exec },
       eligibility: async (input) => {
@@ -830,9 +830,9 @@ describe('the runtime rows', () => {
 
   beforeEach(async () => {
     ({ root, home } = await installSandbox('router-doctor-runtime-', { dataInHome: true }));
-    runtime = join(home, '.tenjin', 'runtime');
+    runtime = join(home, '.eververb', 'runtime');
     fake = await fakeClaude(root);
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
+    await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
     vi.stubGlobal('fetch', probe400);
   });
   afterEach(async () => {
@@ -842,7 +842,7 @@ describe('the runtime rows', () => {
 
   const node = () => join(runtime, 'node', NODE, 'bin', 'node');
   const entry = () => join(runtime, 'versions', CLI, 'dist', 'index.js');
-  const launcher = () => join(home, '.local', 'bin', 'tenjin');
+  const launcher = () => join(home, '.local', 'bin', 'eververb');
 
   /** A runtime on disk: its state, Node, entry and launcher. */
   async function setUp(): Promise<void> {
@@ -869,7 +869,7 @@ describe('the runtime rows', () => {
     entry: entry(),
   });
 
-  function ctx(dataDir = join(home, '.tenjin')): CommandContext {
+  function ctx(dataDir = join(home, '.eververb')): CommandContext {
     return testCtx(dataDir);
   }
 
@@ -891,7 +891,7 @@ describe('the runtime rows', () => {
       eligibility: async () => eligibility(),
       readLaunch: async () => inRuntime(),
       runVersion: async () => ({ code: 0, stdout: `${CLI}\n`, stderr: '', timedOut: false }),
-      pathTenjin: async () => ({ path: launcher(), marked: true, version: null, handsOff: true }),
+      pathEverVerb: async () => ({ path: launcher(), marked: true, version: null, handsOff: true }),
       unpinnedPlatform: async () => null,
       ...over,
     }).catch((e: unknown) => e);
@@ -903,7 +903,7 @@ describe('the runtime rows', () => {
   }
 
   const FAIL_FIX =
-    "Reinstall from https://tenjin.sh/agents (no Node or npm needed), then follow the installer's activation instruction.";
+    "Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.";
 
   it('passes an absolute Node and entry that run, between the plugin and router server rows', async () => {
     await setUp();
@@ -912,12 +912,12 @@ describe('the runtime rows', () => {
       name: 'runtime',
       status: 'ok',
       required: true,
-      detail: `Claude Code starts tenjin ${CLI} on Node ${NODE} from ~/.tenjin/runtime; tenjin on PATH: ~/.local/bin/tenjin`,
+      detail: `Claude Code starts eververb ${CLI} on Node ${NODE} from ~/.eververb/runtime; eververb on PATH: ~/.local/bin/eververb`,
     });
     const names = checks.map((c) => c.name);
     expect(names.indexOf('plugin')).toBe(names.indexOf('runtime') - 1);
     expect(names.indexOf('runtime')).toBeLessThan(names.indexOf('router server'));
-    expect(by['tenjin on PATH']).toBeUndefined();
+    expect(by['eververb on PATH']).toBeUndefined();
   });
 
   it('says how the last background update ended, above the summary, information only', async () => {
@@ -941,7 +941,7 @@ describe('the runtime rows', () => {
   });
 
   it('warns for the PATH layout, with --project in the fix for a project install', async () => {
-    const npm = join(root, 'npm', 'lib', 'node_modules', 'tenjin-cli', 'dist');
+    const npm = join(root, 'npm', 'lib', 'node_modules', 'eververb', 'dist');
     const fromPath: PluginLaunch = {
       path: join(npm, 'hosts', 'claude'),
       source: 'marketplace',
@@ -953,12 +953,12 @@ describe('the runtime rows', () => {
       name: 'runtime',
       status: 'warn',
       required: false,
-      detail: `Claude Code starts Tenjin with the \`node\` on its PATH, from ${npm}, so a Node upgrade or \`npm rm -g tenjin-cli\` stops it`,
-      fix: "Run `tenjin install` to move it to Tenjin's own runtime.",
+      detail: `Claude Code starts EverVerb with the \`node\` on its PATH, from ${npm}, so a Node upgrade or \`npm rm -g eververb\` stops it`,
+      fix: "Run `eververb install` to move it to EverVerb's own runtime.",
     });
     const project = await run({ readLaunch: async () => fromPath, project: true });
     expect(project.by['runtime']?.fix).toBe(
-      "Run `tenjin install --project` to move it to Tenjin's own runtime.",
+      "Run `eververb install --project` to move it to EverVerb's own runtime.",
     );
   });
 
@@ -980,7 +980,7 @@ describe('the runtime rows', () => {
       runVersion: async () => ({ code: 1, stdout: '', stderr: '', timedOut: false }),
     });
     expect(project.by['runtime']?.fix).toBe(
-      "Reinstall from https://tenjin.sh/agents (no Node or npm needed), then follow the installer's activation instruction. For a project-only installation, pass `--project` to the installer from that project folder.",
+      "Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction. For a project-only installation, pass `--project` to the installer from that project folder.",
     );
   });
 
@@ -1003,7 +1003,7 @@ describe('the runtime rows', () => {
 
   it('warns when an older build moved the marketplace out of the runtime', async () => {
     await setUp();
-    const npm = join(root, 'npm', 'lib', 'node_modules', 'tenjin-cli', 'dist');
+    const npm = join(root, 'npm', 'lib', 'node_modules', 'eververb', 'dist');
     const { by } = await run({
       readLaunch: async () => ({
         path: join(npm, 'hosts', 'claude'),
@@ -1016,8 +1016,8 @@ describe('the runtime rows', () => {
       name: 'runtime',
       status: 'warn',
       required: false,
-      detail: `Claude Code loads Tenjin from ${join(npm, 'hosts', 'claude')}, not Tenjin's runtime: an older tenjin-cli build registered it there`,
-      fix: 'Run `tenjin install`, then start a new Claude Code session.',
+      detail: `Claude Code loads EverVerb from ${join(npm, 'hosts', 'claude')}, not EverVerb's runtime: an older eververb build registered it there`,
+      fix: 'Run `eververb install`, then start a new Claude Code session.',
     });
   });
 
@@ -1027,23 +1027,23 @@ describe('the runtime rows', () => {
     const missing = await run();
     expect(missing.by['runtime']).toMatchObject({
       status: 'warn',
-      fix: 'Run `tenjin install` to write it.',
+      fix: 'Run `eververb install` to write it.',
     });
-    expect(missing.by['runtime']?.detail).toContain('~/.local/bin/tenjin is missing');
+    expect(missing.by['runtime']?.detail).toContain('~/.local/bin/eververb is missing');
     await writeFile(launcher(), '');
     const offPath = {
       env: { ...fake.env, SHELL: '/bin/zsh', CLAUDE_CONFIG_DIR: join(root, 'cfg') },
     };
-    const off = await run({ ...offPath, pathTenjin: async () => null });
+    const off = await run({ ...offPath, pathEverVerb: async () => null });
     expect(off.by['runtime']).toMatchObject({
       status: 'warn',
       fix: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`,
     });
     // npm's copy still answers in a terminal and hands off, so off PATH is no finding.
-    const npmCopy = join(root, 'npm', 'bin', 'tenjin');
+    const npmCopy = join(root, 'npm', 'bin', 'eververb');
     const viaNpm = await run({
       ...offPath,
-      pathTenjin: async () => ({ path: npmCopy, marked: false, version: CLI, handsOff: true }),
+      pathEverVerb: async () => ({ path: npmCopy, marked: false, version: CLI, handsOff: true }),
     });
     expect(viaNpm.by['runtime']).toMatchObject({ status: 'ok' });
   });
@@ -1052,43 +1052,43 @@ describe('the runtime rows', () => {
     await setUp();
     const { by } = await run({}, join(root, 'profile'));
     expect(by['runtime']).toBeUndefined();
-    expect(by['tenjin on PATH']).toBeUndefined();
+    expect(by['eververb on PATH']).toBeUndefined();
   });
 
   it('names an older npm copy first on PATH, and nothing for one that hands off', async () => {
     await setUp();
-    const old = join(root, 'npm', 'bin', 'tenjin');
+    const old = join(root, 'npm', 'bin', 'eververb');
     const { by } = await run({
-      pathTenjin: async () => ({
+      pathEverVerb: async () => ({
         path: old,
         marked: false,
         version: '0.1.0-alpha.30',
         handsOff: false,
       }),
     });
-    expect(by['tenjin on PATH']).toEqual({
-      name: 'tenjin on PATH',
+    expect(by['eververb on PATH']).toEqual({
+      name: 'eververb on PATH',
       status: 'warn',
       required: false,
-      detail: `\`tenjin\` in a terminal runs tenjin-cli 0.1.0-alpha.30 at ${old}, an older build that does not hand off to Tenjin's runtime`,
-      fix: 'Remove it with `npm uninstall -g tenjin-cli` using the Node that installed it, or upgrade it with `npm i -g tenjin-cli@latest`.',
+      detail: `\`eververb\` in a terminal runs eververb 0.1.0-alpha.30 at ${old}, an older build that does not hand off to EverVerb's runtime`,
+      fix: 'Remove it with `npm uninstall -g eververb` using the Node that installed it, or upgrade it with `npm i -g eververb@latest`.',
     });
     const newer = await run({
-      pathTenjin: async () => ({ path: old, marked: false, version: CLI, handsOff: true }),
+      pathEverVerb: async () => ({ path: old, marked: false, version: CLI, handsOff: true }),
     });
-    expect(newer.by['tenjin on PATH']).toBeUndefined();
-    const none = await run({ pathTenjin: async () => null });
-    expect(none.by['tenjin on PATH']).toBeUndefined();
+    expect(newer.by['eververb on PATH']).toBeUndefined();
+    const none = await run({ pathEverVerb: async () => null });
+    expect(none.by['eververb on PATH']).toBeUndefined();
   });
 
   /**
-   * `~/.tenjin/runtime` deleted: Claude Code still loads `runtime/claude`, now
+   * `~/.eververb/runtime` deleted: Claude Code still loads `runtime/claude`, now
    * empty. The runtime row fails with the reinstall that rebuilds it, and no
-   * fix sends the person to the `node` on PATH or to `tenjin install`, which
+   * fix sends the person to the `node` on PATH or to `eververb install`, which
    * is the broken launcher now.
    */
   it('fails, with the Node-free official installer, when the runtime folder Claude Code loads is gone', async () => {
-    await fake.respond('mcp-get', 'plugin:tenjin:router:\n  Status: ✘ Failed to connect\n');
+    await fake.respond('mcp-get', 'plugin:eververb:router:\n  Status: ✘ Failed to connect\n');
     const { by } = await run({
       readLaunch: async () => ({
         path: join(runtime, 'claude'),
@@ -1102,13 +1102,13 @@ describe('the runtime rows', () => {
       name: 'runtime',
       status: 'fail',
       required: true,
-      detail: `Claude Code loads Tenjin from ~/.tenjin/runtime/claude, which no longer holds its plugin, so the router cannot start`,
+      detail: `Claude Code loads EverVerb from ~/.eververb/runtime/claude, which no longer holds its plugin, so the router cannot start`,
       fix: FAIL_FIX,
     });
     const rest = [by['plugin']?.fix, by['router server']?.fix];
     expect(rest).toEqual([
-      "Start a new Claude Code session. If Tenjin still does not start: Reinstall from https://tenjin.sh/agents (no Node or npm needed), then follow the installer's activation instruction.",
-      "Start a new Claude Code session. If Tenjin still does not start: Reinstall from https://tenjin.sh/agents (no Node or npm needed), then follow the installer's activation instruction.",
+      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
+      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
     ]);
   });
 
@@ -1119,8 +1119,8 @@ describe('the runtime rows', () => {
    * `node` on Claude Code's PATH.
    */
   it('fails, with the Node-free official installer, when the npm folder Claude Code loads is gone', async () => {
-    await fake.respond('mcp-get', 'plugin:tenjin:router:\n  Status: ✘ Failed to connect\n');
-    const npm = join(root, 'old-prefix', 'lib', 'node_modules', 'tenjin-cli', 'dist');
+    await fake.respond('mcp-get', 'plugin:eververb:router:\n  Status: ✘ Failed to connect\n');
+    const npm = join(root, 'old-prefix', 'lib', 'node_modules', 'eververb', 'dist');
     const gone: PluginLaunch = {
       path: join(npm, 'hosts', 'claude'),
       source: 'marketplace',
@@ -1138,23 +1138,23 @@ describe('the runtime rows', () => {
       name: 'runtime',
       status: 'fail',
       required: true,
-      detail: `Claude Code loads Tenjin from ${join(npm, 'hosts', 'claude')}, which no longer holds its plugin, so the router cannot start`,
+      detail: `Claude Code loads EverVerb from ${join(npm, 'hosts', 'claude')}, which no longer holds its plugin, so the router cannot start`,
       fix: FAIL_FIX,
     });
     for (const fix of [by['plugin']?.fix, by['router server']?.fix]) {
       expect(fix).toBe(
-        "Start a new Claude Code session. If Tenjin still does not start: Reinstall from https://tenjin.sh/agents (no Node or npm needed), then follow the installer's activation instruction.",
+        "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
       );
     }
     const project = await run({ ...over, project: true });
     expect(project.by['runtime']?.fix).toBe(
-      "Reinstall from https://tenjin.sh/agents (no Node or npm needed), then follow the installer's activation instruction. For a project-only installation, pass `--project` to the installer from that project folder.",
+      "Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction. For a project-only installation, pass `--project` to the installer from that project folder.",
     );
   });
 
   it('reports an older npm install on an unsupported platform without recommending another unsupported install', async () => {
-    await fake.respond('mcp-get', 'plugin:tenjin:router:\n  Status: ✘ Failed to connect\n');
-    const npm = join(root, 'npm', 'lib', 'node_modules', 'tenjin-cli', 'dist');
+    await fake.respond('mcp-get', 'plugin:eververb:router:\n  Status: ✘ Failed to connect\n');
+    const npm = join(root, 'npm', 'lib', 'node_modules', 'eververb', 'dist');
     const unpinned = 'linux-x64 with musl, not glibc';
     const { by } = await run({
       readLaunch: async () => ({
@@ -1170,7 +1170,7 @@ describe('the runtime rows', () => {
       name: 'runtime',
       status: 'warn',
       required: false,
-      detail: `This older installation runs from npm's copy at ${npm}; this platform (${unpinned}) does not support Tenjin's private runtime`,
+      detail: `This older installation runs from npm's copy at ${npm}; this platform (${unpinned}) does not support EverVerb's private runtime`,
       fix: 'Use macOS, Windows or glibc Linux 2.28+ on x64/arm64. This installation was left unchanged.',
     });
     for (const fix of [by['plugin']?.fix, by['router server']?.fix]) {
@@ -1180,8 +1180,8 @@ describe('the runtime rows', () => {
   });
 
   it('offers no move to the runtime under a non-default data dir, where install sets none up', async () => {
-    await fake.respond('mcp-get', 'plugin:tenjin:router:\n  Status: ✘ Failed to connect\n');
-    const npm = join(root, 'npm', 'lib', 'node_modules', 'tenjin-cli', 'dist');
+    await fake.respond('mcp-get', 'plugin:eververb:router:\n  Status: ✘ Failed to connect\n');
+    const npm = join(root, 'npm', 'lib', 'node_modules', 'eververb', 'dist');
     const fromPath: PluginLaunch = {
       path: join(npm, 'hosts', 'claude'),
       source: 'marketplace',
@@ -1200,15 +1200,15 @@ describe('the runtime rows', () => {
     // The default data dir on a pinned platform still offers it.
     const home = await run({ readLaunch: async () => fromPath, listProcesses: async () => null });
     expect(home.by['router server']?.fix).toMatch(
-      /Or run `tenjin install` to move Tenjin to its own runtime\.$/,
+      /Or run `eververb install` to move EverVerb to its own runtime\.$/,
     );
   });
 
-  it('names the first tenjin on PATH in the ok row, even one with no package identified', async () => {
+  it('names the first eververb on PATH in the ok row, even one with no package identified', async () => {
     await setUp();
-    const shim = join(root, 'volta', 'bin', 'tenjin');
+    const shim = join(root, 'volta', 'bin', 'eververb');
     const { by } = await run({
-      pathTenjin: async () => ({
+      pathEverVerb: async () => ({
         path: shim,
         marked: false,
         version: null,
@@ -1217,13 +1217,13 @@ describe('the runtime rows', () => {
       }),
     });
     expect(by['runtime']).toMatchObject({ status: 'ok' });
-    expect(by['runtime']?.detail).toMatch(new RegExp(`; tenjin on PATH: ${shim}$`));
-    expect(by['tenjin on PATH']).toBeUndefined();
+    expect(by['runtime']?.detail).toMatch(new RegExp(`; eververb on PATH: ${shim}$`));
+    expect(by['eververb on PATH']).toBeUndefined();
   });
 
   it('on the runtime layout, no fix blames the node on Claude Code’s PATH', async () => {
     await setUp();
-    await fake.respond('mcp-get', 'plugin:tenjin:router:\n  Status: ✘ Failed to connect\n');
+    await fake.respond('mcp-get', 'plugin:eververb:router:\n  Status: ✘ Failed to connect\n');
     const unknown = await run({ listProcesses: async () => null });
     const started = await run({
       listProcesses: async () => ({ routers: [], claude: [{ pid: 9, startedAt: 2_000 }] }),
@@ -1234,69 +1234,69 @@ describe('the runtime rows', () => {
       started.by['router server']?.fix,
     ];
     expect(fixes).toEqual([
-      "Start a new Claude Code session and run `tenjin doctor` again: `/reload-plugins` does not run the plugin's `SessionStart`, so only a new session writes the stamp.",
-      "Start a new Claude Code session. If Tenjin still does not start: Reinstall from https://tenjin.sh/agents (no Node or npm needed), then follow the installer's activation instruction.",
-      "Start a new Claude Code session. If Tenjin still does not start: Reinstall from https://tenjin.sh/agents (no Node or npm needed), then follow the installer's activation instruction.",
+      "Start a new Claude Code session and run `eververb doctor` again: `/reload-plugins` does not run the plugin's `SessionStart`, so only a new session writes the stamp.",
+      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
+      "Start a new Claude Code session. If EverVerb still does not start: Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
     ]);
     for (const fix of fixes) expect(fix).not.toMatch(/node.{0,10}PATH|restart Claude Code/i);
   });
 });
 
-describe('findPathTenjin', () => {
+describe('findPathEverVerb', () => {
   let root: string;
   beforeEach(async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), 'path-tenjin-')));
+    root = await realpath(await mkdtemp(join(tmpdir(), 'path-eververb-')));
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  /** A global tenjin-cli package, as npm lays it out. */
+  /** A global eververb package, as npm lays it out. */
   async function npmPackage(dir: string, extra: Record<string, unknown> = {}): Promise<void> {
     await mkdir(join(dir, 'dist'), { recursive: true });
     await writeFile(join(dir, 'dist', 'index.js'), '');
     await writeFile(
       join(dir, 'package.json'),
-      JSON.stringify({ name: 'tenjin-cli', version: '0.1.0-alpha.30', ...extra }),
+      JSON.stringify({ name: 'eververb', version: '0.1.0-alpha.30', ...extra }),
     );
   }
 
   it("follows npm's POSIX link to its package, and reads whether it hands off", async () => {
-    const pkgDir = join(root, 'lib', 'node_modules', 'tenjin-cli');
+    const pkgDir = join(root, 'lib', 'node_modules', 'eververb');
     await npmPackage(pkgDir);
     await mkdir(join(root, 'bin'));
-    await symlink(join(pkgDir, 'dist', 'index.js'), join(root, 'bin', 'tenjin'));
+    await symlink(join(pkgDir, 'dist', 'index.js'), join(root, 'bin', 'eververb'));
     const env = { PATH: `${join(root, 'empty')}:${join(root, 'bin')}` };
-    expect(await findPathTenjin(env, 'darwin')).toEqual({
-      path: join(root, 'bin', 'tenjin'),
+    expect(await findPathEverVerb(env, 'darwin')).toEqual({
+      path: join(root, 'bin', 'eververb'),
       marked: false,
       version: '0.1.0-alpha.30',
       handsOff: false,
     });
-    await npmPackage(pkgDir, { tenjinRuntime: { node: { version: NODE_PIN } } });
-    expect((await findPathTenjin(env, 'darwin'))?.handsOff).toBe(true);
+    await npmPackage(pkgDir, { eververbRuntime: { node: { version: NODE_PIN } } });
+    expect((await findPathEverVerb(env, 'darwin'))?.handsOff).toBe(true);
   });
 
   it("reads npm's Windows shim from the package beside it", async () => {
     const dir = join(root, 'npm');
-    await npmPackage(join(dir, 'node_modules', 'tenjin-cli'));
-    await writeFile(join(dir, 'tenjin.cmd'), '@"%~dp0\\node_modules\\tenjin-cli\\dist\\index.js"');
-    expect(await findPathTenjin({ Path: dir }, 'win32')).toMatchObject({
-      path: join(dir, 'tenjin.cmd'),
+    await npmPackage(join(dir, 'node_modules', 'eververb'));
+    await writeFile(join(dir, 'eververb.cmd'), '@"%~dp0\\node_modules\\eververb\\dist\\index.js"');
+    expect(await findPathEverVerb({ Path: dir }, 'win32')).toMatchObject({
+      path: join(dir, 'eververb.cmd'),
       version: '0.1.0-alpha.30',
       handsOff: false,
     });
   });
 
-  it('returns the first tenjin on PATH even when no package is behind it, ahead of a launcher', async () => {
+  it('returns the first eververb on PATH even when no package is behind it, ahead of a launcher', async () => {
     await mkdir(join(root, 'volta'));
-    await writeFile(join(root, 'volta', 'tenjin'), '#!/bin/sh\nexec volta-shim "$@"\n');
+    await writeFile(join(root, 'volta', 'eververb'), '#!/bin/sh\nexec volta-shim "$@"\n');
     await mkdir(join(root, 'bin'));
-    await writeFile(join(root, 'bin', 'tenjin'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
+    await writeFile(join(root, 'bin', 'eververb'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
     expect(
-      await findPathTenjin({ PATH: `${join(root, 'volta')}:${join(root, 'bin')}` }, 'linux'),
+      await findPathEverVerb({ PATH: `${join(root, 'volta')}:${join(root, 'bin')}` }, 'linux'),
     ).toEqual({
-      path: join(root, 'volta', 'tenjin'),
+      path: join(root, 'volta', 'eververb'),
       marked: false,
       version: null,
       handsOff: false,
@@ -1306,12 +1306,12 @@ describe('findPathTenjin', () => {
 
   it('takes a launcher as it is, and finds nothing on an empty PATH', async () => {
     await mkdir(join(root, 'bin'));
-    await writeFile(join(root, 'bin', 'tenjin'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
-    expect(await findPathTenjin({ PATH: join(root, 'bin') }, 'linux')).toMatchObject({
+    await writeFile(join(root, 'bin', 'eververb'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
+    expect(await findPathEverVerb({ PATH: join(root, 'bin') }, 'linux')).toMatchObject({
       marked: true,
       handsOff: true,
     });
-    expect(await findPathTenjin({ PATH: '' }, 'linux')).toBeNull();
+    expect(await findPathEverVerb({ PATH: '' }, 'linux')).toBeNull();
   });
 });
 
@@ -1333,7 +1333,7 @@ describe('readPluginLaunch', () => {
     }
     await fake.respond(
       'mkt-list',
-      `${JSON.stringify([{ name: 'tenjin', source: 'directory', path }])}\n`,
+      `${JSON.stringify([{ name: 'eververb-cli', source: 'directory', path }])}\n`,
     );
   }
   const read = () =>
@@ -1357,7 +1357,7 @@ describe('readPluginLaunch', () => {
     const gone = join(root, 'runtime', 'claude');
     await fake.respond(
       'mkt-list',
-      `${JSON.stringify([{ name: 'tenjin', source: 'directory', path: gone }])}\n`,
+      `${JSON.stringify([{ name: 'eververb-cli', source: 'directory', path: gone }])}\n`,
     );
     expect(await read()).toEqual({
       path: gone,
@@ -1370,12 +1370,12 @@ describe('readPluginLaunch', () => {
 
   it('does not call a .mcp.json that is there but unreadable missing', async () => {
     const path = join(root, 'pkg', 'dist', 'hosts', 'claude');
-    await marketplaceAt(path, { 'tenjin/.mcp.json': '{not json' });
+    await marketplaceAt(path, { 'eververb/.mcp.json': '{not json' });
     expect(await read()).toEqual({ path, source: 'marketplace', command: null, entry: null });
   });
 
   it("reads the runtime render's absolute Node and entry", async () => {
-    const launch = { node: '/h/.tenjin/runtime/node/24.14.0/bin/node', entry: '/h/e/index.js' };
+    const launch = { node: '/h/.eververb/runtime/node/24.14.0/bin/node', entry: '/h/e/index.js' };
     await marketplaceAt(join(root, 'runtime', 'claude'), renderHostFiles(pkg.version, { launch }));
     expect(await read()).toMatchObject({ command: launch.node, entry: launch.entry });
   });

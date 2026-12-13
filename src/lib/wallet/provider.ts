@@ -67,11 +67,11 @@ export interface WalletDiagnostics {
  * Structural signer. Every method is async because a remote signer can need
  * network authorization or refuse by policy.
  *
- * `signTransaction` is the only door to a raw signed transaction (`tenjin
+ * `signTransaction` is the only door to a raw signed transaction (`eververb
  * send`). A provider that cannot or will not produce one throws a coded error
  * here rather than sign through another channel.
  */
-export interface TenjinSigner {
+export interface EverVerbSigner {
   address: Address;
   signMessage(args: { message: string }): Promise<Hex>;
   signTypedData(args: TypedDataDefinition): Promise<Hex>;
@@ -86,7 +86,7 @@ export interface TenjinSigner {
  * `reason` is the same {@link UnlockReason} the signing path throws.
  * `unverified` with `keychain_locked` or `unlock_timeout` is unknown; with
  * `passphrase_missing` it is definite. `source` and `warning` on `verified` say
- * what opened the wallet, and that a wrong TENJIN_WALLET_PASSPHRASE was skipped.
+ * what opened the wallet, and that a wrong EVERVERB_WALLET_PASSPHRASE was skipped.
  */
 export type WalletVerification =
   | { status: 'verified'; detail: string; source?: SigningSource; warning?: string }
@@ -96,7 +96,7 @@ export type WalletVerification =
 export interface WalletProvider {
   id: string;
   describe(): Promise<WalletDescription>;
-  getSigner(): Promise<TenjinSigner>;
+  getSigner(): Promise<EverVerbSigner>;
   /** Provider-owned custody warnings; keyless, safe for `show`/`doctor`. */
   diagnostics(): Promise<WalletDiagnostics>;
   /**

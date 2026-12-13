@@ -169,7 +169,7 @@ it('says why when Claude Code never starts the subagent, so the worker starts wi
 it('reads a native prompt once per binary, agent type and root, and again when an agent definition changes', async () => {
   // Failure caught: every accept spending about 11 s starting a Claude Code to read the same
   // prompt, or a held read reaching another agent type, root or a changed definition.
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'tenjin-prompt-cache-')));
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'eververb-prompt-cache-')));
   const [root, other, home, temp] = ['repo', 'other', 'home', 'tmp-job'].map((name) => {
     mkdirSync(join(base, name, '.claude', 'agents'), { recursive: true });
     return join(base, name);

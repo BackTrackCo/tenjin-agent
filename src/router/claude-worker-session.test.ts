@@ -122,7 +122,7 @@ it.each([
     '/repo/native config/.credentials.json',
   ],
   ['a folder that holds protected files', '/repo/native config/projects', '/repo/native config'],
-  ["Tenjin's own data folder", '/repo/native config/history.jsonl', '/repo/private/wallet.json'],
+  ["EverVerb's own data folder", '/repo/native config/history.jsonl', '/repo/private/wallet.json'],
 ])('keeps an opened name closed when it is a link to %s', async (_label, name, target) => {
   vi.stubEnv('CLAUDE_CONFIG_DIR', '/repo/native config');
   links[name] = target;
@@ -348,12 +348,12 @@ it.skipIf(process.platform === 'win32')(
   "names every job's temp folder by each spelling of /tmp, for the sandbox to deny",
   async () => {
     links['/tmp'] = '/private/tmp';
-    links['/tmp/tenjin-job-AbC123'] = '/private/tmp/tenjin-job-AbC123';
+    links['/tmp/eververb-job-AbC123'] = '/private/tmp/eververb-job-AbC123';
     const made = (await prepareClaudeWorkerTemp({}))!;
-    expect(made.directory).toBe('/private/tmp/tenjin-job-AbC123');
+    expect(made.directory).toBe('/private/tmp/eververb-job-AbC123');
     const named = (path: string) =>
       made.others.some((glob) => glob.endsWith('*') && path.startsWith(glob.slice(0, -1)));
-    for (const other of ['/tmp/tenjin-job-Zz9Yy8', '/private/tmp/tenjin-job-Zz9Yy8'])
+    for (const other of ['/tmp/eververb-job-Zz9Yy8', '/private/tmp/eververb-job-Zz9Yy8'])
       expect(named(other), other).toBe(true);
   },
 );

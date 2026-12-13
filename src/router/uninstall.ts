@@ -22,10 +22,10 @@ import {
 } from './plugin-registration';
 
 /**
- * `tenjin uninstall`: take out the install for where you are, and the shared
+ * `eververb uninstall`: take out the install for where you are, and the shared
  * parts once no install is left anywhere.
  *
- * WHICH INSTALL. Claude Code records every `tenjin@tenjin` install, in any
+ * WHICH INSTALL. Claude Code records every `eververb@eververb-cli` install, in any
  * scope or project, in its own `installed_plugins.json`; `install.routerProjects`
  * adds the projects `install --project` wired. A bare run takes the project
  * install whose folder is the cwd or the nearest one above it, else the user
@@ -34,7 +34,7 @@ import {
  * only cwd Claude Code accepts for a local install.
  *
  * ALL OR NOTHING FOR THE SHARED PARTS. The marketplace (and, through `finish`
- * in `hosts.ts`, Tenjin's runtime and its launcher) go only when no install is
+ * in `hosts.ts`, EverVerb's runtime and its launcher) go only when no install is
  * left anywhere and every removal this run asked for succeeded. A removal that
  * fails refuses, naming what was removed and what is left; so does a
  * marketplace Claude Code would not remove, which keeps the runtime its folder
@@ -78,8 +78,8 @@ function within(dir: string, parent: string): boolean {
 }
 
 function uncheckable(): CliError {
-  return new CliError('REFUSED', "Tenjin's plugin could not be checked, so nothing was removed", {
-    fix: `Run \`tenjin uninstall\` from a terminal where \`claude\` runs, or type /plugin uninstall ${PLUGIN_ID} in Claude Code.`,
+  return new CliError('REFUSED', "EverVerb's plugin could not be checked, so nothing was removed", {
+    fix: `Run \`eververb uninstall\` from a terminal where \`claude\` runs, or type /plugin uninstall ${PLUGIN_ID} in Claude Code.`,
   });
 }
 
@@ -258,7 +258,7 @@ export async function runRouterUninstall(
     left.length > 0 ? [] : [...(userKept ? [USER] : []), ...(await liveOthers(others)).map(keyOf)];
 
   // THE INSTALLS THAT WENT leave their plugin folders too, and are
-  // forgotten, so a later `tenjin update` does not go looking for a project
+  // forgotten, so a later `eververb update` does not go looking for a project
   // this machine no longer wires. Done before a refusal as well.
   const folders: FolderRemoval[] = [];
   const cleanUp = async (): Promise<void> => {
@@ -277,7 +277,7 @@ export async function runRouterUninstall(
     await cleanUp();
     throw new CliError(
       'REFUSED',
-      `${left.length} Tenjin install${left.length === 1 ? '' : 's'} could not be removed: ${left.map((r) => `${labelOf(r)}${r.reason !== undefined ? ` (${r.reason})` : ''}`).join(', ')}. Removed: ${named(gone)}. Kept ${sharedParts(ctx.dataDir, home)}.`,
+      `${left.length} EverVerb install${left.length === 1 ? '' : 's'} could not be removed: ${left.map((r) => `${labelOf(r)}${r.reason !== undefined ? ` (${r.reason})` : ''}`).join(', ')}. Removed: ${named(gone)}. Kept ${sharedParts(ctx.dataDir, home)}.`,
       {
         details: { removed: gone.map(keyOf), left: left.map(keyOf), removals },
         fix: retryFix(target, left),
@@ -317,7 +317,7 @@ export async function runRouterUninstall(
     const row = listed.find((m) => m.name === MARKETPLACE_NAME);
     if (row === undefined) marketplace = 'absent';
     else if (!(await ownMarketplace(row))) {
-      marketplaceWhy = `kept the ${MARKETPLACE_NAME} marketplace: it is not one \`tenjin install\` added`;
+      marketplaceWhy = `kept the ${MARKETPLACE_NAME} marketplace: it is not one \`eververb install\` added`;
     } else {
       const removed = await run(
         ['plugin', 'marketplace', 'remove', MARKETPLACE_NAME, '--json'],
@@ -392,10 +392,10 @@ function retryFix(target: UninstallTarget, left: Removal[]): string {
 /** This run's own target as a command: a bare run here finds the same install; from elsewhere it would not. */
 function againCommand(target: UninstallTarget): string {
   return target.kind === 'all'
-    ? 'tenjin uninstall --all'
+    ? 'eververb uninstall --all'
     : target.kind === 'project'
-      ? `tenjin uninstall --project ${shellWord(target.path)}`
-      : 'tenjin uninstall';
+      ? `eververb uninstall --project ${shellWord(target.path)}`
+      : 'eververb uninstall';
 }
 
 /** `path` as one shell word: quoted only when it needs to be. */
@@ -421,7 +421,7 @@ const nameOf = (key: string): string => (key === USER ? 'your user install' : ke
 const labelOf = (r: Pick<InstallRecord, 'projectPath'>): string => nameOf(keyOf(r));
 
 /**
- * Does Claude Code hold any Tenjin install still, in any scope or project?
+ * Does Claude Code hold any EverVerb install still, in any scope or project?
  * Asked by an uninstall Claude Code was not part of (Codex removed last), so
  * the runtime goes only once nothing at all can use it. A record that cannot
  * be read counts as one.
@@ -444,13 +444,13 @@ export async function claudeInstallsLeft(
 /** The line for a runtime kept because another recorded host still runs it; none where there is no runtime. */
 export function runtimeKeptFor(dataDir: string, home: string, users: string[]): string | null {
   if (!hasRuntime(dataDir, home)) return null;
-  return `Kept Tenjin's runtime and its launcher: still used by ${users.join(', ')}.`;
+  return `Kept EverVerb's runtime and its launcher: still used by ${users.join(', ')}.`;
 }
 
 /** The parts every install shares, as the "kept" lines name them: the runtime only where there is one. */
 function sharedParts(dataDir: string, home: string): string {
   return hasRuntime(dataDir, home)
-    ? `the ${MARKETPLACE_NAME} marketplace, Tenjin's runtime and its launcher`
+    ? `the ${MARKETPLACE_NAME} marketplace, EverVerb's runtime and its launcher`
     : `the ${MARKETPLACE_NAME} marketplace`;
 }
 
@@ -481,7 +481,7 @@ async function nothingHere(
       kept: kept.data,
     },
     humanLines: [
-      `No Tenjin install for ${whose}, so nothing was removed. Still installed: ${installed.join(', ')}. Run \`tenjin uninstall --project <path>\` for one of them, or \`tenjin uninstall --all\`.`,
+      `No EverVerb install for ${whose}, so nothing was removed. Still installed: ${installed.join(', ')}. Run \`eververb uninstall --project <path>\` for one of them, or \`eververb uninstall --all\`.`,
     ],
   };
 }
@@ -505,7 +505,7 @@ function folderLines(folder: FolderRemoval): string[] {
     return [
       folder.left.length === 0
         ? `removed the plugin folder ${folder.path}`
-        : `removed the plugin's files from ${folder.path}; kept what is not Tenjin's: ${folder.left.join(', ')}`,
+        : `removed the plugin's files from ${folder.path}; kept what is not EverVerb's: ${folder.left.join(', ')}`,
     ];
   }
   return folder.reason !== undefined ? [`folder: ${folder.reason}`] : [];
@@ -533,12 +533,12 @@ async function keptBlock(
   }
   const lines = [
     wallet !== null
-      ? `Kept ${tilde(dataDir, home)}: your wallet ${wallet} (it may hold funds; move them with \`tenjin wallet send\` before you delete it), the spend ledger and the config.`
+      ? `Kept ${tilde(dataDir, home)}: your wallet ${wallet} (it may hold funds; move them with \`eververb wallet send\` before you delete it), the spend ledger and the config.`
       : `Kept ${tilde(dataDir, home)}: the spend ledger and the config.`,
     ...(store !== null ? [`The wallet passphrase stays in ${store}.`] : []),
     ...(facts.envPassphraseSet
       ? [
-          'TENJIN_WALLET_PASSPHRASE is set in this shell; remove its export line from your shell startup file if you added one.',
+          'EVERVERB_WALLET_PASSPHRASE is set in this shell; remove its export line from your shell startup file if you added one.',
         ]
       : []),
   ];
@@ -557,7 +557,7 @@ export interface RuntimeRemovalDeps {
 
 /**
  * UNINSTALL'S LAST STEP, run by `hosts.uninstallEach` only once no install is
- * left anywhere: the launchers, then Tenjin's runtime. Nothing under a
+ * left anywhere: the launchers, then EverVerb's runtime. Nothing under a
  * non-default data dir, whose installs never had either.
  *
  * NOTHING IS IMPORTED AFTER THE REMOVAL. When this build runs from the
@@ -592,17 +592,17 @@ export async function removeRuntimeAndLaunchers(
   );
   const lines = [
     ...launcher.removed.map((p) => `removed the launcher ${tilde(p, home)}`),
-    ...launcher.left.map((p) => `left ${tilde(p, home)}: it is not a launcher Tenjin wrote`),
+    ...launcher.left.map((p) => `left ${tilde(p, home)}: it is not a launcher EverVerb wrote`),
   ];
   if (runtime.error !== null) {
-    lines.push(`kept Tenjin's runtime ${tilde(root, home)}: ${runtime.error}`);
+    lines.push(`kept EverVerb's runtime ${tilde(root, home)}: ${runtime.error}`);
   } else if (runtime.removed || runtime.left.length > 0) {
     lines.push(
       runtime.left.length === 0
-        ? `removed Tenjin's runtime ${tilde(root, home)}`
-        : `removed Tenjin's runtime ${tilde(root, home)}, except what is still running:`,
+        ? `removed EverVerb's runtime ${tilde(root, home)}`
+        : `removed EverVerb's runtime ${tilde(root, home)}, except what is still running:`,
       ...runtime.left.map((p) => `  delete ${p} after this exits`),
-      'To remove the CLI too, run `npm uninstall -g tenjin-cli` now: always after `tenjin uninstall`, never before.',
+      'To remove the CLI too, run `npm uninstall -g eververb` now: always after `eververb uninstall`, never before.',
     );
   }
   return {

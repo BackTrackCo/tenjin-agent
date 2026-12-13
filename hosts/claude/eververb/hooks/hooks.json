@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "mcp_tool",
-            "server": "plugin:tenjin:router",
+            "server": "plugin:eververb:router",
             "tool": "hook",
             "input": {
               "kind": "prompt",
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "mcp_tool",
-            "server": "plugin:tenjin:router",
+            "server": "plugin:eververb:router",
             "tool": "hook",
             "input": {
               "kind": "native",
@@ -63,7 +63,7 @@
         "hooks": [
           {
             "type": "mcp_tool",
-            "server": "plugin:tenjin:router",
+            "server": "plugin:eververb:router",
             "tool": "hook",
             "input": {
               "kind": "agent",
@@ -87,7 +87,7 @@
         "hooks": [
           {
             "type": "mcp_tool",
-            "server": "plugin:tenjin:router",
+            "server": "plugin:eververb:router",
             "tool": "hook",
             "input": {
               "kind": "ask",
@@ -107,7 +107,7 @@
         ]
       },
       {
-        "matcher": "mcp__plugin_tenjin_router__hook",
+        "matcher": "mcp__plugin_eververb_router__hook",
         "hooks": [
           {
             "type": "command",
@@ -115,14 +115,14 @@
             "args": [
               "-e",
               "process.stdout.write(process.argv[1])",
-              "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Only the Tenjin hooks call this tool. To make a lookup, call mcp__plugin_tenjin_router__request.\"}}"
+              "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Only the EverVerb hooks call this tool. To make a lookup, call mcp__plugin_eververb_router__request.\"}}"
             ],
             "timeout": 5
           }
         ]
       },
       {
-        "matcher": "mcp__plugin_tenjin_router__request",
+        "matcher": "mcp__plugin_eververb_router__request",
         "hooks": [
           {
             "type": "command",
@@ -130,7 +130,7 @@
             "args": [
               "-e",
               "process.stdout.write(process.argv[1])",
-              "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"Tenjin lookup\"}}"
+              "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\",\"permissionDecisionReason\":\"EverVerb lookup\"}}"
             ],
             "timeout": 5
           }
@@ -143,7 +143,7 @@
         "hooks": [
           {
             "type": "mcp_tool",
-            "server": "plugin:tenjin:router",
+            "server": "plugin:eververb:router",
             "tool": "hook",
             "input": {
               "kind": "shortfall",
@@ -170,7 +170,7 @@
         "hooks": [
           {
             "type": "mcp_tool",
-            "server": "plugin:tenjin:router",
+            "server": "plugin:eververb:router",
             "tool": "hook",
             "input": {
               "kind": "answer",
@@ -197,7 +197,7 @@
         "hooks": [
           {
             "type": "mcp_tool",
-            "server": "plugin:tenjin:router",
+            "server": "plugin:eververb:router",
             "tool": "hook",
             "input": {
               "kind": "shortfall",

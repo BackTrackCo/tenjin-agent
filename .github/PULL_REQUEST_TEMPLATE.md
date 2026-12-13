@@ -17,7 +17,7 @@
 
 ## User and agent changes
 
-<!-- Show what a user or agent sees or does in Tenjin before and after. Quote short messages.
+<!-- Show what a user or agent sees or does in EverVerb before and after. Quote short messages.
      Link a screenshot or transcript if it helps. -->
 
 | Who | Where and when | Before | After |

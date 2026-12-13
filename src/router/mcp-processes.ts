@@ -7,11 +7,11 @@ import pkg from '../../package.json';
 import type { RouterCheck } from './reachability';
 
 /**
- * A `tenjin mcp` STARTED BEFORE THIS INSTALL still runs the code it started
+ * An `eververb mcp` STARTED BEFORE THIS INSTALL still runs the code it started
  * with. Claude Code keeps its MCP servers for the life of a session, so after
  * an update the hooks the new install wrote can call a tool the old process
  * does not have ("Tool hook not found"), while every file on disk reads as
- * correct. This finds this user's running `tenjin mcp` processes and compares
+ * correct. This finds this user's running `eververb mcp` processes and compares
  * each start time with the installed package's own `package.json`.
  */
 
@@ -29,12 +29,12 @@ export interface McpProcess {
   kind?: 'plugin' | 'codex' | 'other';
   /**
    * Whether a Claude Code process is among its ancestors (up to 10 levels).
-   * False for a router nothing Claude started: a `tenjin mcp` in a terminal, a
+   * False for a router nothing Claude started: an `eververb mcp` in a terminal, a
    * Codex one, a test harness. Absent (injected) counts as true.
    */
   underClaude?: boolean;
   /**
-   * The CLI version it runs, when it runs from Tenjin's runtime
+   * The CLI version it runs, when it runs from EverVerb's runtime
    * (`runtime/versions/<v>/dist/index.js`). Absent for any other launch.
    */
   version?: string;
@@ -42,7 +42,7 @@ export interface McpProcess {
 
 /**
  * One `ps` read, in the two lists doctor and install need: this user's running
- * `tenjin mcp` routers (zombies and this process left out), and the Claude Code
+ * `eververb mcp` routers (zombies and this process left out), and the Claude Code
  * sessions themselves, so a router's ancestry and a session's start time can
  * be told without a second `ps`.
  */
@@ -54,7 +54,7 @@ export interface ProcessSnapshot {
 /** This user's running routers and Claude Code processes, or null where they cannot be listed. */
 export type ListProcesses = () => Promise<ProcessSnapshot | null>;
 
-/** This user's running `tenjin mcp` processes, or null where they cannot be listed. */
+/** This user's running `eververb mcp` processes, or null where they cannot be listed. */
 export type ListMcpProcesses = () => Promise<McpProcess[] | null>;
 
 /** When the installed package was written, in epoch ms, or null. */
@@ -96,7 +96,7 @@ interface PsRow {
 
 /**
  * The `ps -o pid=,ppid=,stat=,lstart=,args=` lines as a {@link ProcessSnapshot}:
- * the `tenjin mcp` routers, this process left out, and the Claude Code
+ * the `eververb mcp` routers, this process left out, and the Claude Code
  * processes. A zombie (stat starting `Z`) is neither: it has exited, and its
  * pid may already name nothing.
  */
@@ -126,7 +126,7 @@ export function parsePs(stdout: string, selfPid: number): ProcessSnapshot {
   const routers: McpProcess[] = [];
   const claude: McpProcess[] = [];
   for (const row of rows) {
-    const mcp = row.pid !== selfPid ? tenjinMcp(row.args) : null;
+    const mcp = row.pid !== selfPid ? eververbMcp(row.args) : null;
     if (mcp !== null) {
       routers.push({
         pid: row.pid,
@@ -156,7 +156,7 @@ function routerKind(args: string): 'plugin' | 'codex' | 'other' {
 /**
  * `claude`'s own one-shot subcommands. Each starts, answers and exits; none is
  * a session. `claude mcp get` (doctor) and `claude mcp list` even start a
- * `tenjin mcp` of their own, and that router must never pass for one a
+ * `eververb mcp` of their own, and that router must never pass for one a
  * session started.
  */
 const ONE_SHOT = new Set(['mcp', 'plugin', 'config', 'update', 'doctor', 'setup-token']);
@@ -230,12 +230,12 @@ export function isClaudeCode(args: string): boolean {
 const RUNTIME_ENTRY = /[/\\]runtime[/\\]versions[/\\]([^/\\]+)[/\\]dist[/\\]index\.js$/;
 
 /**
- * `tenjin mcp`, however the bin was invoked: `node /path/bin/tenjin mcp`,
- * `tenjin mcp`, the npm folder plugin's `node <plugin root>/../../../index.js
+ * `eververb mcp`, however the bin was invoked: `node /path/bin/eververb mcp`,
+ * `eververb mcp`, the npm folder plugin's `node <plugin root>/../../../index.js
  * mcp`, or the runtime plugin's `<runtime node> <runtime>/versions/<v>/dist/index.js
  * mcp`, which also says the version it runs. Null when it is none of these.
  */
-function tenjinMcp(args: string): { version?: string } | null {
+function eververbMcp(args: string): { version?: string } | null {
   const tokens = args.trim().split(/\s+/);
   let version: string | undefined;
   const bin = tokens.findIndex((t) => {
@@ -245,9 +245,9 @@ function tenjinMcp(args: string): { version?: string } | null {
       return true;
     }
     return (
-      /(^|[/\\])tenjin(\.js|\.cmd)?$/.test(t) ||
-      /[/\\]tenjin-cli[/\\]/.test(t) ||
-      /[/\\]hosts[/\\]claude[/\\]tenjin[/\\]\.\.[/\\]\.\.[/\\]\.\.[/\\]index\.js$/.test(t)
+      /(^|[/\\])eververb(\.js|\.cmd)?$/.test(t) ||
+      /[/\\]eververb[/\\]/.test(t) ||
+      /[/\\]hosts[/\\]claude[/\\]eververb[/\\]\.\.[/\\]\.\.[/\\]\.\.[/\\]index\.js$/.test(t)
     );
   });
   if (bin < 0 || tokens[bin + 1] !== 'mcp') return null;
@@ -285,14 +285,14 @@ export interface McpServersState {
  * plugin's `SessionStart`.
  */
 export const RECONNECT_FIX =
-  'Start a new Claude Code session: this one still runs the earlier Tenjin build.';
+  'Start a new Claude Code session: this one still runs the earlier EverVerb build.';
 
 /**
  * The `mcp server` check from a process list and the install time. Never a
  * failure.
  *
  * STALE MEANS A CLAUDE CODE SESSION IS STILL RUNNING THE OLD BUILD. A router
- * launched from Tenjin's runtime says its version, so it is stale when that is
+ * launched from EverVerb's runtime says its version, so it is stale when that is
  * not `version`, whenever it started: the runtime switches builds without any
  * package being written. Any other router is stale when it started before the
  * install. A Codex
@@ -319,7 +319,7 @@ export function mcpServersState(
   });
   if (procs === null) {
     return unchecked(
-      'could not check for `tenjin mcp` processes started before this install: they cannot be listed on this platform',
+      'could not check for `eververb mcp` processes started before this install: they cannot be listed on this platform',
     );
   }
   if (procs.length === 0) return check('none running (starts with the next session)');
@@ -344,7 +344,7 @@ export function mcpServersState(
       name: 'mcp server',
       status: 'warn',
       required: false,
-      detail: `${stale} running \`tenjin mcp\` ${which} started before this install (${version}), so ${stale === 1 ? 'it runs' : 'they run'} the older build, where the hooks can fail with "Tool hook not found"`,
+      detail: `${stale} running \`eververb mcp\` ${which} started before this install (${version}), so ${stale === 1 ? 'it runs' : 'they run'} the older build, where the hooks can fail with "Tool hook not found"`,
       fix,
     },
   };
@@ -388,7 +388,7 @@ export async function readProcessSnapshot(
 
 /**
  * The check, read from this machine (or the injected sources). `version` is
- * the build the plugin now runs, when that is not this one: `tenjin update`'s
+ * the build the plugin now runs, when that is not this one: `eververb update`'s
  * parent names the version it just moved the runtime to.
  */
 export async function readMcpServers(

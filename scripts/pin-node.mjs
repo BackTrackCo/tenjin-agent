@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Pins the Node that Tenjin's runtime downloads: writes `tenjinRuntime.node`
+// Pins the Node that EverVerb's runtime downloads: writes `eververbRuntime.node`
 // (the version and each release archive's sha256) into package.json. The
 // hashes come only from a SHASUMS256.txt whose signature gpgv verified against
 // Node's release keys, at a pinned commit of nodejs/release-keys; without
@@ -104,6 +104,6 @@ for (const [key, ext] of Object.entries(ARCHIVES)) {
 
 const pkgPath = new URL('../package.json', import.meta.url);
 const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-pkg.tenjinRuntime = { node: { version, sha256 } };
+pkg.eververbRuntime = { node: { version, sha256 } };
 writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 console.log(`pin-node: pinned Node ${version} (signature verified) in package.json`);

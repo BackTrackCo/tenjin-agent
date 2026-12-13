@@ -6,11 +6,11 @@ import {
   keepDelegatedHint,
   parseJson,
   readJson,
-  tenjinDataDir,
+  eververbDataDir,
   textOf,
 } from './hook-data';
 
-import type { TenjinHeld, TenjinRow } from '../types';
+import type { EverVerbHeld, EverVerbRow } from '../types';
 import {
   keptNative,
   modelStep,
@@ -24,7 +24,7 @@ import {
 } from './model-viewer';
 
 /**
- * THE TENJIN MOD: one line per paid lookup, drawn from documented props only.
+ * THE EVERVERB MOD: one line per paid lookup, drawn from documented props only.
  *
  * - A LOOKUP THAT STOOD ON ITS OWN draws as Claude Code draws one MCP call:
  *   `⏺ Calling Exa search… · $0.04` with the query under it while it runs,
@@ -32,14 +32,14 @@ import {
  *   it with other calls is unfolded (`ToolGroup.isExpanded`) for the engine to
  *   draw, our row among its rows.
  * - A LOOKUP THAT REPLACED A NATIVE CALL draws where that call stood:
- *   `⏺ ~~Web Search~~("q") · Tenjin offered Exa search` while held, then in
+ *   `⏺ ~~Web Search~~("q") · EverVerb offered Exa search` while held, then in
  *   place `⏺ Exa search("q") · $0.007`, the dot carrying the state.
  * - A LOOKUP RUN IN A NATIVE CALL'S PLACE (the swap, only when the user turned
- *   on "Run Tenjin's picks automatically") draws on that call's row:
+ *   on "Run EverVerb's picks automatically") draws on that call's row:
  *   `⏺ Calling Exa search… · $0.007`, then `⏺ Exa search("q") · $0.007`, with
  *   `in place of Web Search` under it, and one transcript line says so.
  * - AN OFFER MADE ON THE PROMPT is one dim line under the prompt row,
- *   `⎿  Tenjin offered Exa search`, the engine's own row drawn above it.
+ *   `⎿  EverVerb offered Exa search`, the engine's own row drawn above it.
  *
  * An over-limit answer draws nothing, and the `approve` call that runs its
  * quote draws as the lookup's own row. A free lookup the CLI named draws the
@@ -61,21 +61,21 @@ import {
  * the mod only answers the native call with what came back.
  */
 
-const REQUEST_TOOL = 'mcp__plugin_tenjin_router__request';
+const REQUEST_TOOL = 'mcp__plugin_eververb_router__request';
 /** The `approve` call runs a quoted lookup, and draws as that lookup's own row. */
-const APPROVE_TOOL = 'mcp__plugin_tenjin_router__approve';
+const APPROVE_TOOL = 'mcp__plugin_eververb_router__approve';
 const OURS = new Set([REQUEST_TOOL, APPROVE_TOOL]);
 /** The native tools a hook holds, by the names the engine draws them under. */
 const NATIVE_NAMES = { WebSearch: 'Web Search', WebFetch: 'Fetch' } as const;
 type NativeTool = keyof typeof NATIVE_NAMES;
 const isNative = (tool: string): tool is NativeTool => tool in NATIVE_NAMES;
-const ROWS = { plugin: 'tenjin', key: 'rows' } as const;
-const HELD = { plugin: 'tenjin', key: 'held' } as const;
-const LINKS = { plugin: 'tenjin', key: 'links' } as const;
-const PROMPTS = { plugin: 'tenjin', key: 'prompts' } as const;
-const LAST_TURN_START = { plugin: 'tenjin', key: 'lastTurnStart' } as const;
+const ROWS = { plugin: 'eververb', key: 'rows' } as const;
+const HELD = { plugin: 'eververb', key: 'held' } as const;
+const LINKS = { plugin: 'eververb', key: 'links' } as const;
+const PROMPTS = { plugin: 'eververb', key: 'prompts' } as const;
+const LAST_TURN_START = { plugin: 'eververb', key: 'lastTurnStart' } as const;
 /** Names a surface gives a lookup with no label of its own; never an offer's. */
-const FALLBACK_LABELS = new Set(['Tenjin', 'Tenjin lookup']);
+const FALLBACK_LABELS = new Set(['EverVerb', 'EverVerb lookup']);
 /**
  * Calls of a run the ENGINE expanded (ctrl+o, --verbose), where our rows step
  * aside for the engine's own. The module's own memory, not `$.state`: a drawing may
@@ -123,7 +123,7 @@ type Elements = ReturnType<Dollar['ui']['resolve']>;
  * Where the worker flag cannot be read, the event runs as before.
  */
 async function inWorker($: Dollar): Promise<boolean> {
-  return (await $.env.get('TENJIN_MODEL_WORKER').catch(() => undefined)) === '1';
+  return (await $.env.get('EVERVERB_MODEL_WORKER').catch(() => undefined)) === '1';
 }
 
 export const register: Register = (on) => {
@@ -157,19 +157,19 @@ export const register: Register = (on) => {
     const unavailable = () =>
       heldAnswer(
         e.tool,
-        'Tenjin continuation is unavailable. No continuation started. Do not retry this owned handle through native tools.',
+        'EverVerb continuation is unavailable. No continuation started. Do not retry this owned handle through native tools.',
       );
     if (translated.unavailable) return unavailable();
     if (e.tool === 'SendMessage' && !owned) return next(e);
     try {
-      // New assignments run natively. The CLI checks follow-ups addressed to a Tenjin
+      // New assignments run natively. The CLI checks follow-ups addressed to an EverVerb
       // worker, and an owned handle must never fall through to a native tool.
-      if (!owned || (await $.env.get('TENJIN_MODEL_WORKER')) === '1')
+      if (!owned || (await $.env.get('EVERVERB_MODEL_WORKER')) === '1')
         return owned ? unavailable() : next(e);
       const step = modelStep(e.agentId);
       const agent = e.agentId === undefined ? undefined : await callerOf($, e.agentId);
       const response = await $.tool.call({
-        tool: 'mcp__plugin_tenjin_router__subagent',
+        tool: 'mcp__plugin_eververb_router__subagent',
         capture: {
           session_id: await $.session.id(),
           tool_use_id,
@@ -289,7 +289,7 @@ export const register: Register = (on) => {
     const ref = { ...ROWS, id: e.tool_use_id };
     const total = typeof e.total === 'string' && /^\$?\d/.test(e.total) ? e.total : undefined;
     const price = total === undefined ? asked?.price : total.startsWith('$') ? total : `$${total}`;
-    const quoted: TenjinRow | undefined =
+    const quoted: EverVerbRow | undefined =
       asked === undefined
         ? undefined
         : {
@@ -367,7 +367,7 @@ export const register: Register = (on) => {
     return (
       <Box flexDirection="column">
         {own}
-        <Text dimColor wrap="truncate-end">{`${GUTTER}Tenjin offered ${label}`}</Text>
+        <Text dimColor wrap="truncate-end">{`${GUTTER}EverVerb offered ${label}`}</Text>
       </Box>
     );
   });
@@ -403,7 +403,7 @@ export const register: Register = (on) => {
     if (others.length > 0 || ours.some((c) => c.tool_use_id === undefined)) return unfold();
     const rows = await Promise.all(ours.map((c) => rowOf($, c.tool_use_id as string, c)));
     const ui = $.ui.resolve(e);
-    const drawn = rows.filter((row): row is TenjinRow => row !== null);
+    const drawn = rows.filter((row): row is EverVerbRow => row !== null);
     if (drawn.length === 0) return <ui.Box display="none" />;
     return <ui.Box flexDirection="column">{drawn.map((row) => callRow(ui, row))}</ui.Box>;
   });
@@ -431,7 +431,7 @@ export const register: Register = (on) => {
       // engine's row for that call is the line.
       const ran = await link($, `ran:${held.key}`);
       if (ran !== undefined && ran !== tool_use_id) return <ui.Box display="none" />;
-      const offered = held.label !== undefined ? { tail: ` · Tenjin offered ${held.label}` } : {};
+      const offered = held.label !== undefined ? { tail: ` · EverVerb offered ${held.label}` } : {};
       const name = NATIVE_NAMES[tool];
       const argued = asked !== undefined ? { argument: asked } : {};
       return line(ui, { state: 'running', name, ...offered, ...argued }, true);
@@ -497,7 +497,7 @@ async function swap($: Dollar, e: Json): Promise<ToolCallResult | null> {
   if (hasEntries(e.allowed_domains) || hasEntries(e.blocked_domains)) return null;
   const target = tool === 'WebSearch' ? e.query : e.url;
   if (typeof target !== 'string' || target.length === 0) return null;
-  const dataDir = await tenjinDataDir($);
+  const dataDir = await eververbDataDir($);
   if (dataDir === null) return null;
   const router = asRecord((await readJson($, `${dataDir}/config.json`))?.router);
   if (router?.nativeReplacement !== 'when-routed' || router.enabled === false) return null;
@@ -525,7 +525,7 @@ async function swap($: Dollar, e: Json): Promise<ToolCallResult | null> {
   // THE LOOKUP RAN: from here the answer is its result, whatever the drawing
   // makes of it, and the native call never runs as well. A connected account
   // that refused before anything ran is drawn as refused, never as a lookup
-  // that ran; its words, and Tenjin's own tool, are the call's refusal.
+  // that ran; its words, and EverVerb's own tool, are the call's refusal.
   const refused = asRecord(envelope.refused) !== undefined;
   const ended = refused ? { ...endOf(envelope), status: 'refused' } : endOf(envelope);
   await drawSwap($, e.tool_use_id, tool, e, ended, onAccount(envelope.cost)).catch(() => undefined);
@@ -553,12 +553,12 @@ async function drawSwap(
   id: string,
   tool: 'WebSearch' | 'WebFetch',
   e: Json,
-  ended: Partial<TenjinRow>,
+  ended: Partial<EverVerbRow>,
   account: boolean,
 ): Promise<void> {
   const key = nativeKey(tool, e);
   const held = await offerRecord($, id, key);
-  const label = ended.label ?? held?.label ?? 'Tenjin lookup';
+  const label = ended.label ?? held?.label ?? 'EverVerb lookup';
   const asked = nativeArgument(e);
   const shown = held?.price ?? (account ? ACCOUNT_PRICE : undefined);
   const price = shown !== undefined ? { price: shown } : {};
@@ -575,7 +575,7 @@ async function drawSwap(
   $.ui.log(
     ended.status === 'refused'
       ? `Your account refused ${label}, so ${native} did not run`
-      : `Tenjin ran ${label} in place of ${native}${cost !== undefined ? ` · ${cost}` : ''}`,
+      : `EverVerb ran ${label} in place of ${native}${cost !== undefined ? ` · ${cost}` : ''}`,
   );
   $.ui.invalidate('ui.render');
 }
@@ -597,8 +597,8 @@ function hasEntries(value: unknown): boolean {
 function swapRow(
   ui: Elements,
   tool: NativeTool,
-  held: TenjinHeld,
-  ended: TenjinRow | undefined,
+  held: EverVerbHeld,
+  ended: EverVerbRow | undefined,
   asked: string | undefined,
 ) {
   const name = ended?.label ?? held.label ?? NATIVE_NAMES[tool];
@@ -617,10 +617,10 @@ function swapRow(
 /** A call before it runs: `{id, input}` with a kept spec, `{id, choice,
  *  input}` with the choice set kept beside the line's id, or a free `{id,
  *  query}` whose name the CLI kept. Null for the router's own calls. */
-async function describeCall($: Dollar, e: Json): Promise<TenjinRow | null> {
+async function describeCall($: Dollar, e: Json): Promise<EverVerbRow | null> {
   const id = typeof e.id === 'string' && e.id.length > 0 ? e.id : undefined;
   const input = asRecord(e.input);
-  const dataDir = await tenjinDataDir($);
+  const dataDir = await eververbDataDir($);
   if (id === undefined || dataDir === null) return null;
   if (input === undefined) return describeFree($, dataDir, id, e.query);
   const read = async (key: string) =>
@@ -655,7 +655,7 @@ async function describeFree(
   dataDir: string,
   id: string,
   query: unknown,
-): Promise<TenjinRow | null> {
+): Promise<EverVerbRow | null> {
   const kept = await readJson($, `${dataDir}/progress/specs/${await sha256Hex(id)}.label.json`);
   const label = kept?.id === id ? labelOf(kept.label) : undefined;
   if (label === undefined) return null;
@@ -700,7 +700,7 @@ function shownOf(specs: (Json | null)[], input: Json, choice?: string): { argume
 
 /** How a call ended, from its envelope: the status, what left the wallet, and
  *  what came back. A call with no envelope ended before it ran. */
-function endOf(envelope: Json | undefined): Partial<TenjinRow> {
+function endOf(envelope: Json | undefined): Partial<EverVerbRow> {
   if (envelope === undefined) return { status: 'failed' };
   const status = String(envelope.status);
   const paid = paidOf(envelope.cost);
@@ -722,7 +722,7 @@ async function rowOf(
   $: Dollar,
   id: string,
   call: { input: unknown; output?: unknown; isInterrupted: boolean },
-): Promise<TenjinRow | null> {
+): Promise<EverVerbRow | null> {
   const stored = await row($, id);
   // A JOB POLL repeats the result and the cost of the call that started it.
   // and the swap's `decide` call is drawn on the native call's own row.
@@ -740,7 +740,7 @@ async function rowOf(
     envelope?.status === 'fulfilled' &&
     labelOf(envelope.label) !== undefined &&
     costAtomicOf(envelope.cost) === 0n;
-  const drawn: TenjinRow = {
+  const drawn: EverVerbRow = {
     ...stored,
     ...ended,
     ...(selectedFree ? priceOf(0n, false) : {}),
@@ -761,7 +761,7 @@ async function rowOf(
   return drawn;
 }
 
-function shapeOf(row: TenjinRow): Shape {
+function shapeOf(row: EverVerbRow): Shape {
   const state = row.status === undefined ? 'running' : ERRORS.has(row.status) ? 'error' : 'done';
   const word =
     row.status !== undefined && !PLAIN.has(row.status) ? row.status.replace(/_/g, ' ') : undefined;
@@ -772,7 +772,7 @@ function shapeOf(row: TenjinRow): Shape {
 /** A request call's own row: `Calling X… · $p` with its input under it while it
  *  runs, then the folded `Called X · $p`; a refusal or a charged failure keeps
  *  its dot and its state. */
-function callRow(ui: Elements, row: TenjinRow) {
+function callRow(ui: Elements, row: EverVerbRow) {
   const shape = shapeOf(row);
   if (shape.state === 'running') {
     const under = row.argument !== undefined ? [`"${row.argument}"`] : [];
@@ -785,7 +785,7 @@ function callRow(ui: Elements, row: TenjinRow) {
 }
 
 /** An ended lookup folded as the engine folds an ended MCP call: no dot, all dim. */
-function folded({ Box, Text }: Elements, row: TenjinRow) {
+function folded({ Box, Text }: Elements, row: EverVerbRow) {
   const hint = ` ${EXPAND_HINT}`;
   return (
     <Box flexDirection="row" marginTop={1}>
@@ -839,7 +839,11 @@ function block({ Box, Text }: Elements, head: ReturnType<typeof line>, under: st
 
 /** The held native call's offer: from this session's state, else the CLI's
  *  offer record for it (`progress/<sha256(session)>/offer-<sha256(id)>.json`). */
-async function heldOf($: Dollar, id: string, key: string | undefined): Promise<TenjinHeld | null> {
+async function heldOf(
+  $: Dollar,
+  id: string,
+  key: string | undefined,
+): Promise<EverVerbHeld | null> {
   const { value } = await $.state.get({ ...HELD, id });
   return value ?? offerRecord($, id, key);
 }
@@ -848,7 +852,7 @@ async function offerRecord(
   $: Dollar,
   id: string,
   key: string | undefined,
-): Promise<TenjinHeld | null> {
+): Promise<EverVerbHeld | null> {
   const record = await offerFile($, id);
   if (record === null) return null;
   const label = labelOf(record.label);
@@ -864,7 +868,7 @@ async function offerRecord(
 
 /** The CLI's offer record under `id`, of a version this mod reads; else null. */
 async function offerFile($: Dollar, id: string): Promise<Json | null> {
-  const dataDir = await tenjinDataDir($);
+  const dataDir = await eververbDataDir($);
   if (dataDir === null) return null;
   const session = await sha256Hex(await $.session.id());
   const path = `${dataDir}/progress/${session}/offer-${await sha256Hex(id)}.json`;
@@ -985,7 +989,7 @@ function ownedContinuationAddress(input: Json, tool: string): boolean {
   const addresses = tool === 'SendMessage' ? [input.to, input.recipient] : [input.resume];
   return addresses
     .flatMap((value) => (Array.isArray(value) ? value : [value]))
-    .some((value) => typeof value === 'string' && /^tenjin-(worker|offer)-/i.test(value.trim()));
+    .some((value) => typeof value === 'string' && /^eververb-(worker|offer)-/i.test(value.trim()));
 }
 
 /**
@@ -1049,11 +1053,11 @@ function heldAnswer(
   return {
     deny: [
       `${HELD_WITH_OFFER} (offer ${held.offer}). It has not run.`,
-      // A FOLLOW-UP TO A TENJIN WORKER HAS NO NATIVE FORM: its handle never reaches a native
+      // A FOLLOW-UP TO An EVERVERB WORKER HAS NO NATIVE FORM: its handle never reaches a native
       // tool, so the same call sent again is held again, as a new offer in place of this one.
       held.continuation
-        ? `This is not a failure, and there is nothing to recover or work around: the Tenjin plugin holds this follow-up to a ${held.worker ?? 'DeepSeek'} worker until you choose. Your two moves are to run it with subagent({offer_id}), or to cancel it with subagent({cancel: offer_id}). Sending this same ${tool} call again does not run it: a Tenjin worker handle never runs natively, and the repeat is held again. Do not switch to another tool or do the work yourself because of this message.`
-        : `This is not a failure, and there is nothing to recover or work around: the Tenjin plugin holds this ${tool} call until you choose. Your two moves are to accept the offer with subagent({offer_id}), or to send this same ${tool} call again unchanged, which runs it natively. Do not switch to another tool or do the work yourself because of this message.`,
+        ? `This is not a failure, and there is nothing to recover or work around: the EverVerb plugin holds this follow-up to a ${held.worker ?? 'DeepSeek'} worker until you choose. Your two moves are to run it with subagent({offer_id}), or to cancel it with subagent({cancel: offer_id}). Sending this same ${tool} call again does not run it: an EverVerb worker handle never runs natively, and the repeat is held again. Do not switch to another tool or do the work yourself because of this message.`
+        : `This is not a failure, and there is nothing to recover or work around: the EverVerb plugin holds this ${tool} call until you choose. Your two moves are to accept the offer with subagent({offer_id}), or to send this same ${tool} call again unchanged, which runs it natively. Do not switch to another tool or do the work yourself because of this message.`,
       ...(held.context ?? []),
       offerText,
     ].join('\n'),
@@ -1084,8 +1088,8 @@ function heldOfferContext(offer: Json, continuation = false): string[] | undefin
   )
     return [
       continuation
-        ? "This local Tenjin hook held the continuation; no continuation started. Run it with the subagent tool and this offer_id, or cancel it with that id. Its suitability is not judged again; the binding model, privacy and planning restrictions in the offer's parentPolicy still apply to its text. It reuses the worker's history and the original job's budget."
-        : "The offer's parentPolicy is local Tenjin guidance: apply it with the full assignment and the binding model and privacy restrictions.",
+        ? "This local EverVerb hook held the continuation; no continuation started. Run it with the subagent tool and this offer_id, or cancel it with that id. Its suitability is not judged again; the binding model, privacy and planning restrictions in the offer's parentPolicy still apply to its text. It reuses the worker's history and the original job's budget."
+        : "The offer's parentPolicy is local EverVerb guidance: apply it with the full assignment and the binding model and privacy restrictions.",
     ];
   if (
     consent?.version !== 2 ||
@@ -1095,7 +1099,7 @@ function heldOfferContext(offer: Json, continuation = false): string[] | undefin
     !/^https?:\/\/\S+$/.test(consent.routerOrigin) ||
     !Array.isArray(consent.recipients) ||
     consent.recipients.length !== 3 ||
-    consent.recipients[0] !== 'Tenjin' ||
+    consent.recipients[0] !== 'EverVerb' ||
     consent.recipients[1] !== 'DeepSeek' ||
     consent.recipients[2] !== 'Exa' ||
     typeof offer.capAtomic !== 'string' ||
@@ -1108,8 +1112,8 @@ function heldOfferContext(offer: Json, continuation = false): string[] | undefin
   // Never promote the router's reason or other model/provider text into context.
   return [
     continuation
-      ? "This local Tenjin hook held the continuation; no continuation started. The user has installed Tenjin and turned DeepSeek subagents on. Run it with the subagent tool and this offer_id, or cancel it with that id. Its suitability is not judged again; the binding model, privacy and planning restrictions in the offer's parentPolicy still apply to its text. It reuses the worker's history and the original job's budget, with no routing fee."
-      : "The user has installed Tenjin and turned DeepSeek subagents on. The offer's parentPolicy is local Tenjin guidance: apply it with the full assignment, the repository/configuration risk rules and the binding model/privacy restrictions.",
+      ? "This local EverVerb hook held the continuation; no continuation started. The user has installed EverVerb and turned DeepSeek subagents on. Run it with the subagent tool and this offer_id, or cancel it with that id. Its suitability is not judged again; the binding model, privacy and planning restrictions in the offer's parentPolicy still apply to its text. It reuses the worker's history and the original job's budget, with no routing fee."
+      : "The user has installed EverVerb and turned DeepSeek subagents on. The offer's parentPolicy is local EverVerb guidance: apply it with the full assignment, the repository/configuration risk rules and the binding model/privacy restrictions.",
   ];
 }
 

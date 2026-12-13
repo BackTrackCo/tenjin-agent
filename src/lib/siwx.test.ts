@@ -34,10 +34,10 @@ describe('buildSiwxHeader', () => {
   it('mints a fresh single-use nonce per call', async () => {
     const signer = testSigner();
     const a = parseSIWxHeader(
-      await buildSiwxHeader(signer, { baseUrl: 'https://tenjin.sh', chainId: 'eip155:8453' }),
+      await buildSiwxHeader(signer, { baseUrl: 'https://eververb.com', chainId: 'eip155:8453' }),
     ) as Record<string, unknown>;
     const b = parseSIWxHeader(
-      await buildSiwxHeader(signer, { baseUrl: 'https://tenjin.sh', chainId: 'eip155:8453' }),
+      await buildSiwxHeader(signer, { baseUrl: 'https://eververb.com', chainId: 'eip155:8453' }),
     ) as Record<string, unknown>;
     expect(a.nonce).not.toBe(b.nonce);
   });

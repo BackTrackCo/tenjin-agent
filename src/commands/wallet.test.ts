@@ -84,12 +84,12 @@ const offline = {
 let tmp: string;
 let dataDir: string;
 beforeEach(async () => {
-  tmp = await mkdtemp(join(tmpdir(), 'tenjin-wallet-'));
+  tmp = await mkdtemp(join(tmpdir(), 'eververb-wallet-'));
   // A nested, not-yet-created dir so the atomic writer creates it 0700 itself.
-  dataDir = join(tmp, '.tenjin');
+  dataDir = join(tmp, '.eververb');
   mockedBalance.mockReset();
   // Encrypt via the env passphrase by default: deterministic, no keychain/TTY.
-  vi.stubEnv('TENJIN_WALLET_PASSPHRASE', PASSPHRASE);
+  vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', PASSPHRASE);
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -145,7 +145,7 @@ function fakeKeychain(initial: Record<string, string> = {}): {
     if (args[0] === '-i') {
       writes.push({ args, stdin });
       const m = stdin?.match(
-        /^add-generic-password -s tenjin-cli -a (\S+) (?:-w '([^']*)'|-X ([0-9a-f]+))( -U)?\n$/,
+        /^add-generic-password -s eververb -a (\S+) (?:-w '([^']*)'|-X ([0-9a-f]+))( -U)?\n$/,
       );
       if (!m) throw new Error(`unexpected security -i payload: ${String(stdin)}`);
       if (entries.has(m[1] as string) && m[4] === undefined) throw duplicate();
@@ -259,15 +259,15 @@ describe('runWalletCreate', () => {
   });
 
   it('warns about env shadowing in both data and human lines', async () => {
-    vi.stubEnv('TENJIN_WALLET_KEY', generatePrivateKey());
+    vi.stubEnv('EVERVERB_WALLET_KEY', generatePrivateKey());
     const res = await runWalletCreate(makeCtx(), offline);
     const warnings = (res.data as { warnings: string[] }).warnings;
-    expect(warnings.some((w) => w.includes('TENJIN_WALLET_KEY'))).toBe(true);
-    expect(res.humanLines?.some((l) => l.includes('TENJIN_WALLET_KEY'))).toBe(true);
+    expect(warnings.some((w) => w.includes('EVERVERB_WALLET_KEY'))).toBe(true);
+    expect(res.humanLines?.some((l) => l.includes('EVERVERB_WALLET_KEY'))).toBe(true);
   });
 
   it('auto-generates and stores a per-address keychain passphrase on macOS when env is unset', async () => {
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', ''); // clear the env passphrase
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', ''); // clear the env passphrase
     const { exec, entries, writes } = fakeKeychain();
     const res = await runWalletCreate(makeCtx(), {
       passphrase: { platform: 'darwin', isTTY: false, exec },
@@ -300,7 +300,7 @@ describe('runWalletCreate', () => {
   // The operator's loss scenario from issue #32, now behind the explicit flag:
   // replacing archives the outgoing wallet instead of overwriting its passphrase.
   it('--replace archives the outgoing wallet: entry preserved, keystore parked, still decryptable', async () => {
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', '');
     const { exec, entries } = fakeKeychain();
     const opts = { passphrase: { platform: 'darwin' as NodeJS.Platform, isTTY: false, exec } };
 
@@ -344,7 +344,7 @@ describe('runWalletCreate', () => {
     const created = await runWalletCreate(makeCtx(), offline);
     const address = (created.data as { address: string }).address;
     const account = address.toLowerCase();
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', '');
     const { exec, entries } = fakeKeychain({ [account]: 'not-the-passphrase' });
     const before = await readFile(walletFile(), 'utf8');
 
@@ -376,7 +376,7 @@ describe('runWalletCreate', () => {
     };
     expect(data.replaced).toMatchObject({ address: firstAddress, passphrasePreserved: 'env' });
     expect((await readStored()).address).toBe(data.address);
-    expect(secondRes.humanLines?.some((l) => l.includes('TENJIN_WALLET_PASSPHRASE'))).toBe(true);
+    expect(secondRes.humanLines?.some((l) => l.includes('EVERVERB_WALLET_PASSPHRASE'))).toBe(true);
     // The archived keystore still decrypts with the env passphrase.
     const rec = JSON.parse(
       await readFile(join(dataDir, `wallet.${firstAddress.toLowerCase()}.json.bak`), 'utf8'),
@@ -393,7 +393,7 @@ describe('runWalletCreate', () => {
     const created = await runWalletCreate(makeCtx(), offline); // env passphrase
     const address = (created.data as { address: string }).address;
     const account = address.toLowerCase();
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', '');
     // A store that can READ (the old wallet's entry is there) but cannot WRITE:
     // the archive half succeeds, then preparing the new wallet's passphrase fails.
     const entries = new Map<string, string>([[account, PASSPHRASE]]);
@@ -432,7 +432,7 @@ describe('runWalletCreate', () => {
     const created = await runWalletCreate(makeCtx(), offline); // PASSPHRASE is base64url-safe
     const address = (created.data as { address: string }).address;
     const account = address.toLowerCase();
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', '');
     const { exec, entries } = fakeKeychain(); // both entries missing: resolution prompts
     const prompt = vi.fn(async (_label: string) => PASSPHRASE);
 
@@ -455,11 +455,11 @@ describe('runWalletCreate', () => {
   });
 
   it('--replace names the keychain character gate when a typed passphrase cannot be archived', async () => {
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', 'pässwörd typed');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', 'pässwörd typed');
     const created = await runWalletCreate(makeCtx(), offline);
     const address = (created.data as { address: string }).address;
     const account = address.toLowerCase();
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', '');
     const { exec, entries } = fakeKeychain();
     const prompt = vi.fn(async () => 'pässwörd typed');
 
@@ -486,7 +486,7 @@ describe('runWalletCreate', () => {
   });
 
   it('headless Linux with no keyring saves a generated passphrase to the 0600 file (S4)', async () => {
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', '');
     const exec: ExecFn = async () => {
       throw new StoreExecError('secret-tool', { code: 'ENOENT', enoent: true });
     };
@@ -530,7 +530,7 @@ describe('runWalletCreate', () => {
   // the wallet from any passphrase that decrypts it. The lock forces one full create at
   // a time, so the store's final passphrase must decrypt the written wallet.
   it('two concurrent creates without env: the stored passphrase decrypts the winner wallet', async () => {
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', ''); // clear env; force the OS-store path
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', ''); // clear env; force the OS-store path
 
     // One shared fake "OS store" (a macOS keychain), last-writer-wins across both
     // racers; each racer gets its OWN recording exec so we can see who actually stored.
@@ -583,14 +583,14 @@ describe('runWalletCreate', () => {
 
 describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
   const GENERATED_KEYCHAIN = (a: string) =>
-    `Passphrase saved to your macOS keychain (service tenjin-cli, account ${a}); signing will be transparent on this machine.`;
+    `Passphrase saved to your macOS keychain (service eververb, account ${a}); signing will be transparent on this machine.`;
   const GENERATED_DPAPI = (a: string) =>
     `Passphrase saved to a DPAPI-encrypted per-wallet file (passphrase.${a}.dpapi), readable only by you on this Windows machine; signing will be transparent here.`;
   const GENERATED_KEYRING = (a: string) =>
-    `Passphrase saved to your Linux keyring (Secret Service, service tenjin-cli, account ${a}); signing will be transparent on this machine.`;
+    `Passphrase saved to your Linux keyring (Secret Service, service eververb, account ${a}); signing will be transparent on this machine.`;
 
   it("a generated keychain secret: the data fields, today's note, and the sidecar written before the wallet", async () => {
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', '');
     sidecarWrites.length = 0;
     const { exec } = fakeKeychain();
     const res = await runWalletCreate(makeCtx(), {
@@ -623,12 +623,12 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
     expect(data.passphraseOrigin).toBe('env');
     expect(entries.get(account)).toBe(PASSPHRASE);
     expect(data.passphraseNote).toBe(
-      `Passphrase from TENJIN_WALLET_PASSPHRASE saved to ${describeStoreLocation('keychain', account)}; Claude Code can unlock this wallet without the variable.`,
+      `Passphrase from EVERVERB_WALLET_PASSPHRASE saved to ${describeStoreLocation('keychain', account)}; Claude Code can unlock this wallet without the variable.`,
     );
   });
 
   it('--insecure-storage writes the 0600 file and says who can spend', async () => {
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', '');
     const res = await runWalletCreate(makeCtx(), { ...offline, insecureStorage: true });
     const data = res.data as { address: string; passphraseNote: string; passphraseSource: string };
     const path = describeStoreLocation('file', data.address.toLowerCase(), dataDir);
@@ -648,7 +648,7 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
     expect(data.passphraseSource).toBe('env');
     expect(data.passphraseDurable).toBe(false);
     expect(data.passphraseNote).toBe(
-      'Encrypted with TENJIN_WALLET_PASSPHRASE only: the macOS keychain did not answer, so Claude Code can unlock this wallet only where that variable is set. Once it answers, run `tenjin wallet repair` yourself (it asks for the passphrase in your terminal; never paste it into chat).',
+      'Encrypted with EVERVERB_WALLET_PASSPHRASE only: the macOS keychain did not answer, so Claude Code can unlock this wallet only where that variable is set. Once it answers, run `eververb wallet repair` yourself (it asks for the passphrase in your terminal; never paste it into chat).',
     );
     await expect(stat(passphraseRecordPath(dataDir))).rejects.toMatchObject({ code: 'ENOENT' });
   });
@@ -675,11 +675,11 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
       durable: false,
       source: 'env',
       origin: 'env',
-      location: 'TENJIN_WALLET_PASSPHRASE',
+      location: 'EVERVERB_WALLET_PASSPHRASE',
       attempted: 'file',
     });
     expect(fileFailed).toBe(
-      `Encrypted with TENJIN_WALLET_PASSPHRASE only: Tenjin could not save the passphrase to ${path}, so Claude Code can unlock this wallet only where that variable is set. Check that ${dirname(path)} is writable, then run \`tenjin wallet repair\` yourself (it asks for the passphrase in your terminal; never paste it into chat).`,
+      `Encrypted with EVERVERB_WALLET_PASSPHRASE only: EverVerb could not save the passphrase to ${path}, so Claude Code can unlock this wallet only where that variable is set. Check that ${dirname(path)} is writable, then run \`eververb wallet repair\` yourself (it asks for the passphrase in your terminal; never paste it into chat).`,
     );
     expect(fileFailed).toContain(REPAIR_CLAUSE);
     expect(fileFailed.toLowerCase()).not.toContain('keychain');
@@ -688,7 +688,7 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
       durable: false,
       source: 'env',
       origin: 'env',
-      location: 'TENJIN_WALLET_PASSPHRASE',
+      location: 'EVERVERB_WALLET_PASSPHRASE',
       attempted: 'secret-service',
     });
     expect(osFailed).toContain(REPAIR_CLAUSE);
@@ -700,21 +700,21 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
       durable: false,
       source: 'env',
       origin: 'env',
-      location: 'TENJIN_WALLET_PASSPHRASE',
+      location: 'EVERVERB_WALLET_PASSPHRASE',
       attempted: 'keychain',
       notSaved: 'rejected-characters',
     });
     expect(rejected).toBe(
-      'Encrypted with TENJIN_WALLET_PASSPHRASE only: the macOS keychain writer only stores printable ASCII passphrases, so Claude Code can unlock this wallet only where that variable is set. Keep it set in the environment Claude Code starts from.',
+      'Encrypted with EVERVERB_WALLET_PASSPHRASE only: the macOS keychain writer only stores printable ASCII passphrases, so Claude Code can unlock this wallet only where that variable is set. Keep it set in the environment Claude Code starts from.',
     );
     expect(rejected).not.toContain('did not answer');
-    expect(rejected).not.toContain('tenjin wallet repair');
+    expect(rejected).not.toContain('eververb wallet repair');
     const fileRejected = note({
       passphrase: 'p\n',
       durable: false,
       source: 'env',
       origin: 'env',
-      location: 'TENJIN_WALLET_PASSPHRASE',
+      location: 'EVERVERB_WALLET_PASSPHRASE',
       attempted: 'file',
       notSaved: 'rejected-characters',
     });
@@ -725,7 +725,7 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
       durable: false,
       source: 'env',
       origin: 'env',
-      location: 'TENJIN_WALLET_PASSPHRASE',
+      location: 'EVERVERB_WALLET_PASSPHRASE',
       attempted: 'keychain',
       notSaved: 'conflict',
     });
@@ -735,7 +735,7 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
   });
 
   it('a sidecar write failure aborts the create with no wallet.json', async () => {
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', '');
     await mkdir(passphraseRecordPath(dataDir), { recursive: true }); // a directory: the write fails
     const { exec } = fakeKeychain();
     await expect(
@@ -745,7 +745,7 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
   });
 
   it('Q1: a plain create never calls the prompt, with or without a TTY', async () => {
-    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    vi.stubEnv('EVERVERB_WALLET_PASSPHRASE', '');
     for (const isTTY of [false, true]) {
       await rm(dataDir, { recursive: true, force: true });
       const prompt = vi.fn(async () => 'never');
@@ -773,7 +773,7 @@ describe('runWalletRepair', () => {
     const prompt = vi.fn(async () => 'never');
     const res = await runWalletRepair(terminalCtx(), {
       ...noShellFiles,
-      env: { TENJIN_WALLET_PASSPHRASE: PASSPHRASE },
+      env: { EVERVERB_WALLET_PASSPHRASE: PASSPHRASE },
       passphrase: { platform: 'darwin', isTTY: true, exec, prompt },
     });
     const location = describeStoreLocation('keychain', account);
@@ -792,7 +792,7 @@ describe('runWalletRepair', () => {
       `Wallet: ${address}`,
       'Passphrase verified: it opens this wallet.',
       `Saved to ${location}.`,
-      'TENJIN_WALLET_PASSPHRASE in this shell matches; the saved copy is enough, so you can remove it.',
+      'EVERVERB_WALLET_PASSPHRASE in this shell matches; the saved copy is enough, so you can remove it.',
       REPAIR_DONE_LINE,
     ]);
     expect(prompt).not.toHaveBeenCalled();
@@ -810,14 +810,14 @@ describe('runWalletRepair', () => {
     const address = await strandedWallet();
     const zshrc = [
       ...Array.from({ length: 11 }, (_, i) => `# line ${i + 1}`),
-      'export TENJIN_WALLET_PASSPHRASE=nope',
+      'export EVERVERB_WALLET_PASSPHRASE=nope',
     ].join('\n');
     const prompt = vi.fn(async (_label: string) => PASSPHRASE);
     const { exec } = fakeKeychain();
     const res = await runWalletRepair(terminalCtx(), {
       home: '/home/someone',
       readText: async (path) => (path === join('/home/someone', '.zshrc') ? zshrc : null),
-      env: { TENJIN_WALLET_PASSPHRASE: 'the-wrong-one' },
+      env: { EVERVERB_WALLET_PASSPHRASE: 'the-wrong-one' },
       passphrase: { platform: 'darwin', isTTY: true, exec, prompt },
     });
     expect(prompt).toHaveBeenCalledOnce();
@@ -825,7 +825,7 @@ describe('runWalletRepair', () => {
     const data = res.data as WalletRepairData;
     expect(data.envOverride).toEqual({ state: 'wrong', exports: [{ file: '~/.zshrc', line: 12 }] });
     expect(res.humanLines).toContain(
-      '! TENJIN_WALLET_PASSPHRASE is set in this shell but does not open this wallet. Tenjin now uses the saved passphrase, but remove the variable: `unset TENJIN_WALLET_PASSPHRASE`, and delete the export at ~/.zshrc:12.',
+      '! EVERVERB_WALLET_PASSPHRASE is set in this shell but does not open this wallet. EverVerb now uses the saved passphrase, but remove the variable: `unset EVERVERB_WALLET_PASSPHRASE`, and delete the export at ~/.zshrc:12.',
     );
     expect(res.humanLines?.at(-1)).toBe(REPAIR_DONE_LINE);
     expect(JSON.stringify(res)).not.toContain('nope');
@@ -843,19 +843,19 @@ describe('runWalletRepair', () => {
     expect(err.code).toBe('USAGE');
     expect(err.exitCode).toBe(2);
     expect(err.fix).toBe(REPAIR_IN_TERMINAL);
-    expect(`${err.message} ${err.fix}`).not.toContain('TENJIN_WALLET_PASSPHRASE=');
+    expect(`${err.message} ${err.fix}`).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
   });
 
   it('headless with a wrong variable and a saved passphrase that opens: names the variable, not USAGE', async () => {
     const address = await strandedWallet();
     const account = address.toLowerCase();
-    const bashrc = ['# one', 'export TENJIN_WALLET_PASSPHRASE=the-wrong-one'].join('\n');
+    const bashrc = ['# one', 'export EVERVERB_WALLET_PASSPHRASE=the-wrong-one'].join('\n');
     const prompt = vi.fn(async () => 'never');
     const { exec } = fakeKeychain({ [account]: PASSPHRASE });
     const res = await runWalletRepair(makeCtx(), {
       home: '/home/someone',
       readText: async (path) => (path === join('/home/someone', '.bashrc') ? bashrc : null),
-      env: { TENJIN_WALLET_PASSPHRASE: 'the-wrong-one' },
+      env: { EVERVERB_WALLET_PASSPHRASE: 'the-wrong-one' },
       passphrase: { platform: 'darwin', isTTY: false, exec, prompt },
     });
     expect(prompt).not.toHaveBeenCalled();
@@ -867,7 +867,7 @@ describe('runWalletRepair', () => {
       exports: [{ file: '~/.bashrc', line: 2 }],
     });
     expect(res.humanLines).toContain(
-      '! TENJIN_WALLET_PASSPHRASE is set in this shell but does not open this wallet. Tenjin now uses the saved passphrase, but remove the variable: `unset TENJIN_WALLET_PASSPHRASE`, and delete the export at ~/.bashrc:2.',
+      '! EVERVERB_WALLET_PASSPHRASE is set in this shell but does not open this wallet. EverVerb now uses the saved passphrase, but remove the variable: `unset EVERVERB_WALLET_PASSPHRASE`, and delete the export at ~/.bashrc:2.',
     );
     expect(JSON.stringify(res)).not.toContain('the-wrong-one');
     expect(JSON.stringify(res)).not.toContain(PASSPHRASE);
@@ -878,7 +878,7 @@ describe('runWalletRepair', () => {
     const err = await catchCliError(
       runWalletRepair(makeCtx(), {
         ...noShellFiles,
-        env: { TENJIN_WALLET_PASSPHRASE: 'the-wrong-one' },
+        env: { EVERVERB_WALLET_PASSPHRASE: 'the-wrong-one' },
         passphrase: {
           platform: 'darwin',
           isTTY: false,
@@ -888,7 +888,7 @@ describe('runWalletRepair', () => {
     );
     expect(err.code).toBe('USAGE');
     expect(err.message).toBe(
-      'No passphrase to check: TENJIN_WALLET_PASSPHRASE is set but does not open this wallet, and no saved passphrase does.',
+      'No passphrase to check: EVERVERB_WALLET_PASSPHRASE is set but does not open this wallet, and no saved passphrase does.',
     );
     expect(err.fix).toBe(REPAIR_IN_TERMINAL);
     expect(JSON.stringify({ m: err.message, f: err.fix })).not.toContain('the-wrong-one');
@@ -907,7 +907,7 @@ describe('runWalletRepair', () => {
     const err = await catchCliError(
       runWalletRepair(makeCtx(), {
         ...noShellFiles,
-        env: { TENJIN_WALLET_PASSPHRASE: PASSPHRASE },
+        env: { EVERVERB_WALLET_PASSPHRASE: PASSPHRASE },
         passphrase: { platform: 'darwin', isTTY: false, exec },
       }),
     );
@@ -924,22 +924,22 @@ describe('runWalletRepair', () => {
     };
     const res = await runWalletRepair(makeCtx(), {
       ...noShellFiles,
-      env: { TENJIN_WALLET_PASSPHRASE: PASSPHRASE },
+      env: { EVERVERB_WALLET_PASSPHRASE: PASSPHRASE },
       passphrase: { platform: 'linux', isTTY: false, exec },
     });
     const path = describeStoreLocation('file', address.toLowerCase(), dataDir);
     expect(res.humanLines?.[2]).toBe(NO_KEYRING_LINE(path));
   });
 
-  it('notes a TENJIN_WALLET_KEY that shadows the file', async () => {
+  it('notes an EVERVERB_WALLET_KEY that shadows the file', async () => {
     await strandedWallet();
     const res = await runWalletRepair(makeCtx(), {
       ...noShellFiles,
-      env: { TENJIN_WALLET_PASSPHRASE: PASSPHRASE, TENJIN_WALLET_KEY: generatePrivateKey() },
+      env: { EVERVERB_WALLET_PASSPHRASE: PASSPHRASE, EVERVERB_WALLET_KEY: generatePrivateKey() },
       passphrase: { platform: 'darwin', isTTY: false, exec: fakeKeychain().exec },
     });
     expect(res.humanLines?.[0]).toBe(
-      'TENJIN_WALLET_KEY is set and shadows the wallet file; repair fixes only the file wallet.',
+      'EVERVERB_WALLET_KEY is set and shadows the wallet file; repair fixes only the file wallet.',
     );
   });
 });
@@ -950,13 +950,13 @@ describe('findPassphraseExports', () => {
       findPassphraseExports([
         {
           path: '~/.zshrc',
-          text: 'export TENJIN_WALLET_PASSPHRASE=a\n  # export TENJIN_WALLET_PASSPHRASE=b\nexport OTHER=1\n',
+          text: 'export EVERVERB_WALLET_PASSPHRASE=a\n  # export EVERVERB_WALLET_PASSPHRASE=b\nexport OTHER=1\n',
         },
         {
           path: '~/.config/fish/config.fish',
-          text: 'set -gx PATH x\nset -gx TENJIN_WALLET_PASSPHRASE c',
+          text: 'set -gx PATH x\nset -gx EVERVERB_WALLET_PASSPHRASE c',
         },
-        { path: '~/.profile', text: 'export TENJIN_WALLET_PASSPHRASE_OLD=d' },
+        { path: '~/.profile', text: 'export EVERVERB_WALLET_PASSPHRASE_OLD=d' },
       ]),
     ).toEqual([
       { file: '~/.zshrc', line: 1 },
@@ -976,7 +976,7 @@ describe('runWalletShow', () => {
       policyEnforcement: 'client-only',
       walletPath: walletFile(),
       keyStorage: 'encrypted (keystore v3, scrypt)',
-      passphraseSource: 'TENJIN_WALLET_PASSPHRASE',
+      passphraseSource: 'EVERVERB_WALLET_PASSPHRASE',
     });
   });
 
@@ -1031,7 +1031,7 @@ describe('runWalletShow', () => {
 
   it('reports env credential source and shadow warning when env shadows the file', async () => {
     await runWalletCreate(makeCtx(), offline);
-    vi.stubEnv('TENJIN_WALLET_KEY', generatePrivateKey());
+    vi.stubEnv('EVERVERB_WALLET_KEY', generatePrivateKey());
     const res = await runWalletShow(makeCtx());
     const data = res.data as { credentialSource: string; warnings: string[] };
     expect(data.credentialSource).toBe('env');
@@ -1084,7 +1084,7 @@ describe('runWalletShow', () => {
   it('remote provider ignores a stale local wallet.json + env key (no contamination, no leak)', async () => {
     await runWalletCreate(makeCtx(), offline);
     await chmod(walletFile(), 0o644);
-    vi.stubEnv('TENJIN_WALLET_KEY', generatePrivateKey());
+    vi.stubEnv('EVERVERB_WALLET_KEY', generatePrivateKey());
 
     const remoteAddress = privateKeyToAccount(generatePrivateKey()).address;
     const { provider } = fakeRemoteProvider(remoteAddress);
@@ -1185,7 +1185,7 @@ describe('runWalletBalance', () => {
     const err = await catchCliError(runWalletBalance(makeCtx()));
     expect(err.code).toBe('RPC_ERROR');
     expect(err.exitCode).toBe(1);
-    expect(err.fix).toContain('tenjin config set rpcUrl');
+    expect(err.fix).toContain('eververb config set rpcUrl');
   });
 
   it('reads balance keylessly through a fake remote provider', async () => {
@@ -1207,7 +1207,7 @@ describe('runWalletBalance', () => {
       '  Balance   $0.00  low',
       '  Limits    $1.00 a call · $5.00 a day',
       '',
-      '  Add funds with `tenjin fund`, or ask your agent.',
+      '  Add funds with `eververb fund`, or ask your agent.',
     ]);
     expect(empty.data).toMatchObject({ balance: { atomic: '0' }, low: true });
     mockedBalance.mockResolvedValue(5_000_000n);

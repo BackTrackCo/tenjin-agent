@@ -60,7 +60,7 @@ async function offerRecord(sessionId: string, toolUseId: string): Promise<unknow
   return JSON.parse(await readFile(join(sessionDir(dir, sessionId), `offer-${key}.json`), 'utf8'));
 }
 
-/** What `tenjin install` writes (`ROUTER_DEFAULTS`): 0.25 a call, auto, and
+/** What `eververb install` writes (`ROUTER_DEFAULTS`): 0.25 a call, auto, and
  *  that it asked Help improve routing, so a prompt carries only its offer. */
 const ROUTER_POLICY = {
   maxAutoSpend: '250000',
@@ -101,7 +101,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const BASE = 'https://tenjin.sh';
+const BASE = 'https://eververb.com';
 
 /**
  * A recorded decision answer; `calls` is what the hook sent the router. The
@@ -156,7 +156,7 @@ const HINT =
   '$0.015 via https://api.munition.io/v1/firecrawl/scrape . ' +
   'Call request({query: "https://example.test/spec", id: "k3f9-abcd"}) alone and wait for its result.';
 /**
- * The two native-call lines tenjin's `hintFor` writes (tenjin#886): before the
+ * The two native-call lines eververb's `hintFor` writes (tenjin#886): before the
  * call, main's "instead" redirect; after a free call fell short, the
  * conditional one.
  */
@@ -168,7 +168,8 @@ const SHORTFALL_HINT = `${OFFER} If WebFetch couldn't get this, call request({qu
 const withHint = (hint: string) => ({ ...EXECUTE, decision: { ...EXECUTE.decision, hint } });
 
 /** The same line as the host sees it: attributed, and naming the real tool. */
-const SEEN = HINT_SOURCE + ': ' + HINT.replace('request({', 'mcp__plugin_tenjin_router__request({');
+const SEEN =
+  HINT_SOURCE + ': ' + HINT.replace('request({', 'mcp__plugin_eververb_router__request({');
 /** The one sentence this client adds, to a pre-call redirect only. */
 const ONE_BLOCK =
   'If this does not cover it, make your own call again: you will not be redirected twice in a row for the same search or URL.';
@@ -392,7 +393,7 @@ describe('the prompt hook', () => {
     );
   });
 
-  /** The mod draws `Tenjin offered <label>` under the prompt from this record. */
+  /** The mod draws `EverVerb offered <label>` under the prompt from this record. */
   it('keeps an offer record keyed by the prompt for a shown offer, and none for native', async () => {
     const prompt = 'read https://example.test/spec for me';
     const record = join(
@@ -528,7 +529,7 @@ describe('the shortfall hook', () => {
 
   /**
    * THE OFFER COMES AFTER THE FREE TOOL CAME BACK SHORT, and only then. A deny
-   * stranded every subagent that could not reach `request` (tenjin-agent#377).
+   * stranded every subagent that could not reach `request` (eververb-cli#377).
    */
   it('offers the lookup after a WebFetch that came back short', async () => {
     const { fetchImpl, calls } = router(withHint(SHORTFALL_HINT));
@@ -574,7 +575,7 @@ describe('the shortfall hook', () => {
     // names the URL and the id, and the client adds no provider or price.
     expect(output.additionalContext).toBe(
       `${HINT_SOURCE}: your WebFetch call came back short. Optional: ${OFFER} If WebFetch ` +
-        `couldn't get this, call mcp__plugin_tenjin_router__request({query: "https://example.test/spec", ` +
+        `couldn't get this, call mcp__plugin_eververb_router__request({query: "https://example.test/spec", ` +
         `id: "k3f9-abcd"}) and wait for its result.`,
     );
   });
@@ -782,9 +783,9 @@ describe('the shortfall hook', () => {
  */
 describe('the tool name in a hint', () => {
   it('comes from the plugin and server names', () => {
-    expect(REQUEST_TOOL).toBe(`mcp__plugin_tenjin_${MCP_SERVER_NAME}__request`);
+    expect(REQUEST_TOOL).toBe(`mcp__plugin_eververb_${MCP_SERVER_NAME}__request`);
     expect(toolNamed('Call request({query: "q"})')).toBe(
-      'Call mcp__plugin_tenjin_router__request({query: "q"})',
+      'Call mcp__plugin_eververb_router__request({query: "q"})',
     );
   });
 
@@ -794,11 +795,11 @@ describe('the tool name in a hint', () => {
       'Call request({query: <the research question>, id: "k3f9-abcd"}) alone and wait for its result. ' +
       'Read ordinary pages with WebFetch; use request({query: <the page URL>}) only for a page WebFetch cannot read.';
     expect(toolNamed(research)).toBe(
-      research.replaceAll('request({', 'mcp__plugin_tenjin_router__request({'),
+      research.replaceAll('request({', 'mcp__plugin_eververb_router__request({'),
     );
     // Already qualified, or a word that merely ends in "request": untouched.
-    expect(toolNamed('call mcp__plugin_tenjin_router__request({query: "q"})')).toBe(
-      'call mcp__plugin_tenjin_router__request({query: "q"})',
+    expect(toolNamed('call mcp__plugin_eververb_router__request({query: "q"})')).toBe(
+      'call mcp__plugin_eververb_router__request({query: "q"})',
     );
     expect(toolNamed('a subrequest({a}) and the request tool')).toBe(
       'a subrequest({a}) and the request tool',
@@ -928,7 +929,7 @@ describe('the pre-call hook', () => {
     await fs.writeFile(join(dir, 'config.json'), JSON.stringify(values));
   }
 
-  // What `tenjin install` writes: the fixture's 15000-atomic lookup auto-executes.
+  // What `eververb install` writes: the fixture's 15000-atomic lookup auto-executes.
   beforeEach(async () => {
     await setConfig(ROUTER_POLICY);
   });
@@ -946,7 +947,7 @@ describe('the pre-call hook', () => {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
         permissionDecisionReason:
-          `${HINT_SOURCE}: ${OFFER} Call mcp__plugin_tenjin_router__request({query: "https://example.test/spec", ` +
+          `${HINT_SOURCE}: ${OFFER} Call mcp__plugin_eververb_router__request({query: "https://example.test/spec", ` +
           `id: "k3f9-abcd"}) instead; native tools stay allowed for anything else. ${ONE_BLOCK}`,
       },
     });
@@ -1264,14 +1265,14 @@ describe('offline offer eligibility', () => {
 
   /** Its address takes a curve the hook graph does not load, and the file
    *  beside it is not the wallet that pays: the policy alone decides. */
-  it('reads nothing for a TENJIN_WALLET_KEY wallet, even beside a wallet file', async () => {
+  it('reads nothing for an EVERVERB_WALLET_KEY wallet, even beside a wallet file', async () => {
     rpcAnswer = 0n;
     const { fetchImpl } = router(EXECUTE);
     const out = await runNativeHook(await preCall('https://example.test/spec'), {
       dataDir: dir,
       baseUrl: BASE,
       fetchImpl,
-      env: { TENJIN_WALLET_KEY: `0x${'1'.repeat(64)}` },
+      env: { EVERVERB_WALLET_KEY: `0x${'1'.repeat(64)}` },
     });
     expect(out.response).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
     expect(rpcCalls).toHaveLength(0);
@@ -1407,7 +1408,7 @@ describe('a wallet that cannot sign', () => {
       dataDir: dir,
       baseUrl: BASE,
       fetchImpl: router(EXECUTE).fetchImpl,
-      env: { TENJIN_WALLET_PASSPHRASE: 'set-but-unchecked' },
+      env: { EVERVERB_WALLET_PASSPHRASE: 'set-but-unchecked' },
     });
     expect(withVar.response).toMatchObject({
       hookSpecificOutput: { permissionDecision: 'deny' },
@@ -1480,17 +1481,17 @@ describe('a wallet that cannot sign', () => {
     );
     expect(shortfall).toEqual({
       withheld: 'wallet cannot sign',
-      note: `Note: Tenjin's wallet cannot pay for this (${WALLET_REASONS.passphrase_missing.reason}); ${ASK_FOR_REPAIR}`,
+      note: `Note: EverVerb's wallet cannot pay for this (${WALLET_REASONS.passphrase_missing.reason}); ${ASK_FOR_REPAIR}`,
       signBlocked: true,
     });
-    expect(shortfall!.note).not.toContain('TENJIN_WALLET_PASSPHRASE=');
+    expect(shortfall!.note).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
     expect(shortfall!.note).not.toContain(REPAIR_CLAUSE);
   });
 
   it('words a malformed key from the files alone, for the model', async () => {
     const shortfall = await spendShortfall(
       { providerPriceAtomic: '15000', endpoint: 'https://example.test/spec' },
-      { dataDir: dir, baseUrl: BASE, env: { TENJIN_WALLET_KEY: '0xnotakey' } },
+      { dataDir: dir, baseUrl: BASE, env: { EVERVERB_WALLET_KEY: '0xnotakey' } },
       Date.now() + 3_000,
     );
     expect(shortfall).toMatchObject({ withheld: 'wallet cannot sign', signBlocked: true });
@@ -1622,7 +1623,7 @@ describe('the native hook reads the turn it belongs to', () => {
     expect(out.response).toBeNull();
     expect(calls).toHaveLength(0);
     expect(lines).toEqual([
-      'tenjin hook: the native call carries a credential-shaped value, so it is not routed',
+      'eververb hook: the native call carries a credential-shaped value, so it is not routed',
     ]);
   });
 
@@ -1781,7 +1782,7 @@ describe('what the hook leaves for the status line', () => {
         nextAction: '',
       },
     };
-    expect(hookOutcome(skipped)).toBe('native tools (offer needs newer tenjin)');
+    expect(hookOutcome(skipped)).toBe('native tools (offer needs newer eververb)');
   });
 
   it('names the native search stage the way the demo does', async () => {
@@ -1846,8 +1847,8 @@ describe('the router switch and context, per directory', () => {
     const fs = await import('node:fs/promises');
     const repo = join(dir, 'repo');
     await fs.mkdir(join(repo, '.git'), { recursive: true });
-    await fs.mkdir(join(repo, '.tenjin'), { recursive: true });
-    await fs.writeFile(join(repo, '.tenjin', file), JSON.stringify({ router }));
+    await fs.mkdir(join(repo, '.eververb'), { recursive: true });
+    await fs.writeFile(join(repo, '.eververb', file), JSON.stringify({ router }));
     return repo;
   }
 
@@ -1926,7 +1927,7 @@ describe('the router switch and context, per directory', () => {
   it('stays off, and says why, when a project file cannot be read', async () => {
     const fs = await import('node:fs/promises');
     const cwd = await repoWith({ enabled: false });
-    await fs.writeFile(join(cwd, '.tenjin', 'config.json'), '{ nope');
+    await fs.writeFile(join(cwd, '.eververb', 'config.json'), '{ nope');
     const { fetchImpl, calls } = router(EXECUTE);
     const warned: string[] = [];
     await runPromptHook(
@@ -1934,7 +1935,7 @@ describe('the router switch and context, per directory', () => {
       { dataDir: dir, baseUrl: BASE, fetchImpl, warn: (line) => warned.push(line) },
     );
     expect(calls).toHaveLength(0);
-    expect(warned.join('\n')).toContain(join(cwd, '.tenjin', 'config.json'));
+    expect(warned.join('\n')).toContain(join(cwd, '.eververb', 'config.json'));
   });
 
   it('stays off when the global config cannot be read', async () => {
@@ -2255,7 +2256,7 @@ describe('a subagent', () => {
 
   it('is not denied when automatic spending is disabled', async () => {
     await setConfig({ ...ROUTER_POLICY, maxAutoSpend: '0' });
-    await defineReader('WebFetch, mcp__plugin_tenjin_router__request');
+    await defineReader('WebFetch, mcp__plugin_eververb_router__request');
     const { out } = await subagentPreCall();
     expect(out).toMatchObject({ response: null, action: 'execute', withheld: true });
   });
@@ -2294,7 +2295,7 @@ describe('a subagent', () => {
 
   it('is denied, as the main agent is, when it can use and pay for the lookup', async () => {
     await setConfig(ROUTER_POLICY);
-    await defineReader('WebFetch, mcp__plugin_tenjin_router__request');
+    await defineReader('WebFetch, mcp__plugin_eververb_router__request');
     const { out } = await subagentPreCall();
     expect(out.response).toEqual({
       hookSpecificOutput: {
@@ -2323,7 +2324,7 @@ describe('a subagent', () => {
 
   it('is offered a lookup when its tools include request', async () => {
     await setConfig(ROUTER_POLICY);
-    await defineReader('WebFetch, mcp__plugin_tenjin_router__request');
+    await defineReader('WebFetch, mcp__plugin_eververb_router__request');
     const path = await parentTranscript();
     await subagentTranscript('a1', 'Read this page for me.');
     const { fetchImpl } = router(EXECUTE);
@@ -2836,7 +2837,7 @@ describe('a free lookup noted after a search', () => {
     // An ordinary call after it runs: a fine search says nothing.
     expect((await after('next.js middleware matcher', 'toolu_2')).out).toEqual({ response: null });
     // A subagent's identical search is its own.
-    await defineAgent('general-purpose', 'WebSearch, mcp__plugin_tenjin_router__request');
+    await defineAgent('general-purpose', 'WebSearch, mcp__plugin_eververb_router__request');
     expect(await run('toolu_3', { agent_id: 'a1', agent_type: 'general-purpose' })).toMatchObject({
       noted: true,
     });
@@ -2974,7 +2975,7 @@ describe('a discovered service', () => {
     ),
   ) as { decision: { id: string; hint: string; candidate: { url: string } } };
   const { id: ID, hint: LINE } = DISCOVERED.decision;
-  const SEEN_LINE = `${HINT_SOURCE}: ${LINE.replace('request({', 'mcp__plugin_tenjin_router__request({')}`;
+  const SEEN_LINE = `${HINT_SOURCE}: ${LINE.replace('request({', 'mcp__plugin_eververb_router__request({')}`;
 
   beforeEach(async () => {
     const fs = await import('node:fs/promises');
@@ -3064,9 +3065,9 @@ describe('a discovered service', () => {
         ...DISCOVERED.decision,
         candidate: { ...DISCOVERED.decision.candidate, providerPriceAtomic: '5000' },
         hint:
-          'Tenjin router found pay-per-call services for this step, no API key needed: ' +
+          'EverVerb router found pay-per-call services for this step, no API key needed: ' +
           `${entry(1, 'OneShot', '0.005', ID)} ${entry(2, 'PDL', second, '04d63d65-cdbb-4a30')} ` +
-          'Tenjin reviewed these listings. Use your judgement: pick one.',
+          'EverVerb reviewed these listings. Use your judgement: pick one.',
       },
     });
     const shown = async (body: unknown): Promise<string> => {
@@ -3120,7 +3121,7 @@ describe('a discovered service', () => {
     });
   });
 
-  /** THE TENJIN LIST IS ON BY DEFAULT; the open Bazaar is asked for only
+  /** THE EVERVERB LIST IS ON BY DEFAULT; the open Bazaar is asked for only
    *  with the experiment on. */
   it('asks for the open Bazaar only with the experiment on', async () => {
     const first = router(NATIVE);
@@ -3271,7 +3272,7 @@ describe('a discovered service', () => {
   it('injects a $0.68 offer over a $0.25 cap with the note, menu line intact', async () => {
     const id = DISCOVERED.decision.id;
     const hint =
-      'Tenjin router found a pay-per-call service for this step: VideoGen (text-to-video), ' +
+      'EverVerb router found a pay-per-call service for this step: VideoGen (text-to-video), ' +
       'POST https://video.example.test/v1/generate , about $0.68 per call. ' +
       'Other options: ClipForge ($0.90), Reelsmith ($1.10). ' +
       `To use it, call request({id: "${id}", input: {...}}) alone and wait for its result.`;
@@ -3296,7 +3297,7 @@ describe('a discovered service', () => {
     const line = (out.response as { hookSpecificOutput: { additionalContext: string } })
       .hookSpecificOutput.additionalContext;
     expect(line).toBe(
-      `${HINT_SOURCE}: ${hint.replace('request({', 'mcp__plugin_tenjin_router__request({')} ` +
+      `${HINT_SOURCE}: ${hint.replace('request({', 'mcp__plugin_eververb_router__request({')} ` +
         "Note: $0.68 is above this machine's automatic per-call limit ($0.25); " +
         'request will pay nothing and return needs_approval with what it costs.',
     );
@@ -3387,7 +3388,7 @@ describe('a question to the user', () => {
       'utf8',
     ),
   ) as { decision: { id: string; hint: string } };
-  const SEEN_LINE = `${HINT_SOURCE}: ${DISCOVERED.decision.hint.replace('request({', 'mcp__plugin_tenjin_router__request({')}`;
+  const SEEN_LINE = `${HINT_SOURCE}: ${DISCOVERED.decision.hint.replace('request({', 'mcp__plugin_eververb_router__request({')}`;
   /** Claude Code's AskUserQuestion input, as the transcript records it. */
   const QUESTIONS = {
     questions: [
@@ -3762,7 +3763,7 @@ describe('the hooks and the user settings', () => {
       version: 1,
       hash,
       policy: { block: [BLOCK] },
-      sources: ['tenjin'],
+      sources: ['eververb'],
     });
     expect(body.accepts).toContain('settings');
     expect((body.packet as Record<string, unknown>).settings).toBeUndefined();
@@ -3787,7 +3788,7 @@ describe('the hooks and the user settings', () => {
       hook(stale.fetchImpl, (line) => lines.push(line)),
     );
     expect(out.response).toBeNull();
-    expect(lines.join('\n')).toContain('did not confirm it applied your Tenjin settings');
+    expect(lines.join('\n')).toContain('did not confirm it applied your EverVerb settings');
     // And none from a router that applied no rules at all.
     const { decision } = fixtureOf('wire-hook-execute-settings.json');
     const old = router({ schemaVersion: 1, routerVersion: 'v', decision });
@@ -3811,7 +3812,7 @@ describe('the hooks and the user settings', () => {
     );
     expect(out.response).toBeNull();
     expect(calls).toEqual([]);
-    expect(lines.join('\n')).toContain("your Tenjin settings can't be read");
+    expect(lines.join('\n')).toContain("your EverVerb settings can't be read");
   });
 });
 
@@ -3882,7 +3883,7 @@ describe('an offer led by a connected account', () => {
     expect(calls).toHaveLength(1);
     expect(
       (calls[0] as { body: { settings: { sources: string[] } } }).body.settings.sources,
-    ).toEqual(['tenjin', 'apify', 'fal', 'firecrawl']);
+    ).toEqual(['eververb', 'apify', 'fal', 'firecrawl']);
     expect(out).toMatchObject({ action: 'execute', id: answer.decision.id });
     expect(JSON.stringify(out.response)).toContain('your Apify account');
     const { readKeptSpec } = await import('./specs');

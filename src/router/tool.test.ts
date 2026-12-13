@@ -59,7 +59,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const ROUTER = 'https://tenjin.sh';
+const ROUTER = 'https://eververb.com';
 const PROVIDER = 'https://pro-api.example.test/x402/v3/quotes';
 
 function ctx(): CommandContext {
@@ -320,7 +320,7 @@ describe('routing outcomes that buy nothing', () => {
     expect(calls.map((c) => new URL(c.url).pathname)).toEqual(['/api/x402-router/route']);
     expect(result.envelope).toMatchObject({ status: 'native', cost: ['provider price 0 USD'] });
     expect(String(result.envelope.reason)).toContain('could not pay');
-    expect(String(result.envelope.reason)).toContain('`tenjin doctor`');
+    expect(String(result.envelope.reason)).toContain('`eververb doctor`');
     expect(result.envelope.nextStep).toBe(
       'Tell the user this once, and use your own tools for now.',
     );
@@ -388,7 +388,7 @@ describe('routing outcomes that buy nothing', () => {
       { ...deps(fetchImpl), route },
     );
     expect(first.summary.split('\n').at(-1)).toBe(
-      'Tenjin set aside $0.05 for routing. It counts toward your spend limits.',
+      'EverVerb set aside $0.05 for routing. It counts toward your spend limits.',
     );
     deposited = 0n;
     const next = await runRequestTool(
@@ -2558,7 +2558,7 @@ describe('the fix a failed request hands the model', () => {
       }),
     );
     expect(text(result)).toContain(ASK_FOR_REPAIR);
-    expect(text(result)).not.toContain('TENJIN_WALLET_PASSPHRASE=');
+    expect(text(result)).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
     expect(text(result)).not.toContain(REPAIR_CLAUSE);
   });
 
@@ -2567,14 +2567,14 @@ describe('the fix a failed request hands the model', () => {
       new CliError('REGISTRY_MISMATCH', 'the live terms differ', { fix: 'X-fix' }),
     );
     expect(text(result)).toContain('X-fix');
-    expect(text(result)).not.toContain('Run `tenjin doctor`.');
+    expect(text(result)).not.toContain('Run `eververb doctor`.');
     for (const entry of Object.values(WALLET_REASONS)) {
       expect(text(result)).not.toContain(entry.agentFix);
     }
   });
 
   it('keeps an undetailed WALLET_MISSING fix byte for byte', async () => {
-    const fix = 'Run `tenjin wallet create` to make one, then retry.';
+    const fix = 'Run `eververb wallet create` to make one, then retry.';
     const result = await failsWith(new CliError('WALLET_MISSING', 'no wallet here', { fix }));
     expect(text(result)).toContain(`no wallet here ${fix}`);
     expect(text(result)).not.toContain(ASK_FOR_REPAIR);
@@ -2866,11 +2866,11 @@ describe('the tool list, read for free', () => {
    */
   it.each([
     ['the machine file', (repo: string) => join(repo, '..', 'config.json')],
-    ['a repository file', (repo: string) => join(repo, '.tenjin', 'config.json')],
+    ['a repository file', (repo: string) => join(repo, '.eververb', 'config.json')],
   ])('browses and reads a spec with router.enabled false in %s', async (_, where) => {
     const repo = join(dir, 'repo');
     await mkdir(join(repo, '.git'), { recursive: true });
-    await mkdir(join(repo, '.tenjin'), { recursive: true });
+    await mkdir(join(repo, '.eververb'), { recursive: true });
     await writeFile(where(repo), JSON.stringify({ router: { enabled: false } }));
     const listed = net([{ url: ROUTER, status: 200, body: BROWSE }]);
     const browsed = await runRequestTool(

@@ -314,7 +314,7 @@ export const NO_MODEL_REFUNDS: ModelRefundSummary = {
 
 /**
  * The notes a pass leaves, as a person reads them. `waiting to retry` has no words of its own:
- * the line already says that Tenjin tries again.
+ * the line already says that EverVerb tries again.
  */
 const WAIT_REASONS: Record<string, string> = {
   'no chain reads': 'no chain reads are set up',
@@ -324,18 +324,18 @@ const WAIT_REASONS: Record<string, string> = {
   'no refund receipt': 'the router gave no receipt',
 };
 
-/** What `tenjin balance` and `tenjin status` say of each refund a pass read on chain. */
+/** What `eververb balance` and `eververb status` say of each refund a pass read on chain. */
 export function refundsWaitingLines(summary: ModelRefundSummary): string[] {
   return summary.waiting.map(({ run, held, readAt, reason }) => {
     const why =
       reason === undefined || reason === 'waiting to retry'
         ? ''
         : ` Last try: ${reason.startsWith('failed:') ? 'the refund could not be signed or sent' : (WAIT_REASONS[reason] ?? reason)}.`;
-    return `subagent refund ${run} waiting: up to $${formatUsdDisplay(held.atomic)} is still in its channel (read ${readAt.slice(0, 10)}).${why} Tenjin tries again while a session is open.`;
+    return `subagent refund ${run} waiting: up to $${formatUsdDisplay(held.atomic)} is still in its channel (read ${readAt.slice(0, 10)}).${why} EverVerb tries again while a session is open.`;
   });
 }
 
-/** What `tenjin balance` and `tenjin status` say of refunds left at another router. */
+/** What `eververb balance` and `eververb status` say of refunds left at another router. */
 export function refundsElsewhereLines(summary: ModelRefundSummary): string[] {
   return summary.pendingElsewhere.map(
     ({ origin, pending }) =>
@@ -558,7 +558,7 @@ export class ModelRefundJournal {
       saved.channelId,
     );
     if (balance === totalClaimed) return this.finish(path, saved, balance);
-    // What the channel still holds above its claims, as this read found it: `tenjin status`
+    // What the channel still holds above its claims, as this read found it: `eververb status`
     // shows it while the refund waits. Written only when it changed.
     const held = balance > totalClaimed ? balance - totalClaimed : 0n;
     if (saved.held?.atomic !== held.toString()) {

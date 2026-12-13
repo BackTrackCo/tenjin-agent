@@ -6,8 +6,8 @@ import type { MockClock, Mounted } from 'claude-code/testing';
 export const SURFACES = ['terminal', 'desktop'] as const;
 
 export const NOW = Date.parse('2026-10-04T00:53:43.000Z');
-export const DATA = '/home/test/.tenjin';
-export const TOOL = 'mcp__plugin_tenjin_router__request';
+export const DATA = '/home/test/.eververb';
+export const TOOL = 'mcp__plugin_eververb_router__request';
 export const OFFER = 'b920ff14-5aed-4a50-8c25-240e871602f3';
 export const SESSION = 'sess-test';
 

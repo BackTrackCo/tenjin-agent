@@ -13,7 +13,7 @@ import {
 } from './fixtures';
 
 const PROMPT = 'find the fastest rust async runtime';
-const LINE = '  ⎿  Tenjin offered Exa search';
+const LINE = '  ⎿  EverVerb offered Exa search';
 
 /** The engine beneath the mod: the prompt's events, and the `> ` row it draws. */
 function enginePrompt(on: On): void {
@@ -36,7 +36,7 @@ async function promptRow($: Parameters<TestBody>[0], text: string, isExpanded = 
   const lines: string[][] = [];
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'UserMessage',
       props: { text, origin: { kind: 'composer' }, isExpanded },
@@ -58,7 +58,7 @@ test('a prompt-time offer is one dim line under the prompt, in the normal and th
     }
   }
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'UserMessage',
     props: { text: PROMPT, origin: { kind: 'composer' }, isExpanded: false },
@@ -71,7 +71,7 @@ test('a prompt-time offer is one dim line under the prompt, in the normal and th
 test('a held native call draws no line under the prompt: its own row names the offer', async ($, on) => {
   enginePrompt(on);
   const { files } = machine(on);
-  on('tool.call', { tool: 'WebSearch' }, () => ({ deny: 'Tenjin router: call request.' }));
+  on('tool.call', { tool: 'WebSearch' }, () => ({ deny: 'EverVerb router: call request.' }));
   await send($, PROMPT);
   await keepOffer(files, SESSION, 'toolu_held');
   await $.tool.call({
@@ -89,8 +89,8 @@ test('a free offer, an unlabelled one or a fallback name draws nothing', async (
   const cases: [string, Record<string, unknown>][] = [
     ['free docs for tokio', { priceAtomic: '0' }],
     ['no label for tokio', { label: undefined }],
-    ['the fallback for tokio', { label: 'Tenjin lookup' }],
-    ['the plain fallback for tokio', { label: 'Tenjin' }],
+    ['the fallback for tokio', { label: 'EverVerb lookup' }],
+    ['the plain fallback for tokio', { label: 'EverVerb' }],
   ];
   for (const [text, record] of cases) {
     await send($, text, () => keepPromptOffer(files, text, record));

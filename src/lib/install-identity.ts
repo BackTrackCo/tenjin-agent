@@ -3,14 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { writeFileAtomicExclusive } from './atomic-json';
 import { loadRawConfig, resolveSettings } from './config';
 import { hasCode } from './errno';
-import { setTenjinIdentity, type TenjinIdentity } from './http';
+import { setEverVerbIdentity, type EverVerbIdentity } from './http';
 import { installIdPath } from './paths';
 import { PRODUCTION_ORIGIN } from './production-origin';
 import { UUID_RE } from './ids';
 
 /**
- * The install id the transport attaches to Tenjin-bound requests (see
- * `TenjinIdentity` in lib/http), and the rule for which origins are Tenjin's.
+ * The install id the transport attaches to EverVerb-bound requests (see
+ * `EverVerbIdentity` in lib/http), and the rule for which origins are EverVerb's.
  *
  * Nothing here may fail a request: every read that goes wrong is an absent
  * header. There is no opt-out for alpha; the id is random, anonymous, and not a
@@ -58,11 +58,11 @@ function tryOrigin(url: string): string | undefined {
 }
 
 /**
- * The origins that get the header: Tenjin's own deployment and the router base
- * URL this run is pointed at, overrides included (a local dev server is Tenjin
+ * The origins that get the header: EverVerb's own deployment and the router base
+ * URL this run is pointed at, overrides included (a local dev server is EverVerb
  * too).
  */
-export function tenjinOrigins(s: { baseUrl: string }): string[] {
+export function eververbOrigins(s: { baseUrl: string }): string[] {
   const origins = new Set([PRODUCTION_ORIGIN]);
   const baseOrigin = tryOrigin(s.baseUrl);
   if (baseOrigin !== undefined) origins.add(baseOrigin);
@@ -73,7 +73,7 @@ export function tenjinOrigins(s: { baseUrl: string }): string[] {
 export function identityFor(
   dir: string,
   origins: () => Promise<readonly string[]>,
-): TenjinIdentity {
+): EverVerbIdentity {
   let install: Promise<string | undefined> | undefined;
   return {
     origins,
@@ -97,12 +97,12 @@ export function noteBaseUrlFlag(flag: string | undefined): void {
  */
 export function enableCliIdentity(dir: string, env: NodeJS.ProcessEnv = process.env): void {
   let origins: Promise<readonly string[]> | undefined;
-  setTenjinIdentity(
+  setEverVerbIdentity(
     identityFor(dir, () => {
       origins ??= (async () => {
         const config = await loadRawConfig(dir);
         const s = resolveSettings({ config, flags: { baseUrl: baseUrlFlag }, env });
-        return tenjinOrigins({ baseUrl: s.baseUrl.value });
+        return eververbOrigins({ baseUrl: s.baseUrl.value });
       })();
       return origins;
     }),

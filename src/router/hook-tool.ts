@@ -1,6 +1,6 @@
 /**
  * THE HOOK EVENT, CARRIED BY AN `mcp_tool` ENTRY. Claude Code calls the `hook`
- * tool of the session's own `tenjin mcp` for each routing leg, with the event's
+ * tool of the session's own `eververb mcp` for each routing leg, with the event's
  * fields substituted into the entry's `input` (`${session_id}` and so on): a
  * string field arrives as written, an object one (`tool_input`,
  * `tool_response`) as its JSON text, a boolean as `true` or `false`, and a
@@ -12,7 +12,7 @@
 export const HOOK_KINDS = ['prompt', 'native', 'shortfall', 'agent', 'ask', 'answer'] as const;
 export type HookKind = (typeof HOOK_KINDS)[number];
 
-/** The tool `tenjin mcp` registers for the hook entries. */
+/** The tool `eververb mcp` registers for the hook entries. */
 export const HOOK_TOOL = 'hook';
 
 /** The event fields each leg reads, as Claude Code names them. */

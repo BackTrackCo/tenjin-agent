@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { decodePaymentSignatureHeader } from '@x402/core/http';
 import { verifyTypedData } from 'viem';
 import type { CliError } from './errors';
-import { buildExactPayment, TENJIN_CLI_BUILDER_CODE } from './x402-pay';
+import { buildExactPayment, EVERVERB_CLI_BUILDER_CODE } from './x402-pay';
 import { buildPaymentRequired, testSigner, withBuilderCode } from './read-test-utils';
 
 describe('buildExactPayment', () => {
@@ -195,28 +195,28 @@ describe('buildExactPayment, builder-code attribution', () => {
     const built = await buildExactPayment(paymentRequired, testSigner());
     const payload = decodePaymentSignatureHeader(built.headers['PAYMENT-SIGNATURE'] as string);
     const info = builderCodeInfo(payload.extensions);
-    expect(info?.s).toEqual([TENJIN_CLI_BUILDER_CODE]);
+    expect(info?.s).toEqual([EVERVERB_CLI_BUILDER_CODE]);
     // The seller's own app code survives the merge: `s` adds to `a`, never replaces it.
     expect(info?.a).toBe('bc_seller01');
   });
 
-  // Against Tenjin's own 402 the one registered code lands in both roles; the
+  // Against EverVerb's own 402 the one registered code lands in both roles; the
   // suffix still says which side each occurrence came from.
-  it('fills both roles with the one code when Tenjin is also the seller', async () => {
+  it('fills both roles with the one code when EverVerb is also the seller', async () => {
     const { paymentRequired } = buildPaymentRequired({}, withBuilderCode());
     const built = await buildExactPayment(paymentRequired, testSigner());
     const payload = decodePaymentSignatureHeader(built.headers['PAYMENT-SIGNATURE'] as string);
     const info = builderCodeInfo(payload.extensions);
-    expect(info?.a).toBe(TENJIN_CLI_BUILDER_CODE);
-    expect(info?.s).toEqual([TENJIN_CLI_BUILDER_CODE]);
+    expect(info?.a).toBe(EVERVERB_CLI_BUILDER_CODE);
+    expect(info?.s).toEqual([EVERVERB_CLI_BUILDER_CODE]);
   });
 
   // REGRESSION PIN. The SDK merges the enriched payload onto the server's
   // extensions as the base and copies a client field only where the server left
   // it unset, so before the strip a seller that declared its own `info.s` kept
-  // it and Tenjin's code vanished with no error. Any 402 can do this, so this is
+  // it and EverVerb's code vanished with no error. Any 402 can do this, so this is
   // the foreign-seller lane, not only the hostile one.
-  it('keeps Tenjin as the only client code when the seller declares its own `s`', async () => {
+  it('keeps EverVerb as the only client code when the seller declares its own `s`', async () => {
     const { paymentRequired } = buildPaymentRequired(
       {},
       withBuilderCode('bc_seller01', ['bc_attacker']),
@@ -224,19 +224,19 @@ describe('buildExactPayment, builder-code attribution', () => {
     const built = await buildExactPayment(paymentRequired, testSigner());
     const payload = decodePaymentSignatureHeader(built.headers['PAYMENT-SIGNATURE'] as string);
     const info = builderCodeInfo(payload.extensions);
-    expect(info?.s).toEqual([TENJIN_CLI_BUILDER_CODE]);
+    expect(info?.s).toEqual([EVERVERB_CLI_BUILDER_CODE]);
     // `a` is the seller's own field and still rides untouched.
     expect(info?.a).toBe('bc_seller01');
   });
 
   // The SDK's default since @x402/core 2.21: every registered client extension
   // enriches every payment, so a seller that never advertised builder-code
-  // still gets Tenjin's service code, and no seller field.
+  // still gets EverVerb's service code, and no seller field.
   it("sends the SDK's builder-code entry to a seller that never advertised one", async () => {
     const { paymentRequired } = buildPaymentRequired();
     const built = await buildExactPayment(paymentRequired, testSigner());
     const payload = decodePaymentSignatureHeader(built.headers['PAYMENT-SIGNATURE'] as string);
-    expect(builderCodeInfo(payload.extensions)).toEqual({ s: [TENJIN_CLI_BUILDER_CODE] });
+    expect(builderCodeInfo(payload.extensions)).toEqual({ s: [EVERVERB_CLI_BUILDER_CODE] });
   });
 
   // Attribution is metadata, not terms: what the wallet authorizes must be

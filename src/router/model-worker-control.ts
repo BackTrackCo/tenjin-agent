@@ -241,17 +241,17 @@ export const WORKER_ENDS = {
   parent_cancel: 'The parent cancelled it with subagent({cancel}).',
   agent_stopped: "The person stopped the worker's agent.",
   host_aborted: 'The host ended the call that was running it.',
-  session_ended: 'Its session or its Tenjin process ended.',
+  session_ended: 'Its session or its EverVerb process ended.',
   turn_limit: "It reached the job's turn limit.",
   budget: 'It reached its spending limit.',
   output_limit: "It reached the model's output limit.",
   context_limit: "It reached the model's context limit.",
   not_started: 'Its Claude Code did not start.',
   model_call_failed:
-    'Its model call through Tenjin returned no result; that call stays reserved until its receipt is read.',
+    'Its model call through EverVerb returned no result; that call stays reserved until its receipt is read.',
   model_call_timeout:
-    'Its model call through Tenjin timed out; that call stays reserved until its receipt is read.',
-  payment_refused: 'Tenjin refused to pay for its next model call, and sent nothing for it.',
+    'Its model call through EverVerb timed out; that call stays reserved until its receipt is read.',
+  payment_refused: 'EverVerb refused to pay for its next model call, and sent nothing for it.',
   provider: 'DeepSeek could not take its next request, and nothing was charged for that call.',
   refused: 'DeepSeek refused to answer this request, and nothing was charged for that call.',
   worker_error: 'The worker or the provider failed.',
@@ -382,18 +382,18 @@ export class WorkerRepeatReminder {
 
 /**
  * WORKER_ENDS in the words of the job's provider. The Neon worker's model calls go to
- * the provider of its row and are paid by this machine, not sent through Tenjin: "through
- * Tenjin" and DeepSeek's name would say what did not happen.
+ * the provider of its row and are paid by this machine, not sent through EverVerb: "through
+ * EverVerb" and DeepSeek's name would say what did not happen.
  */
 export function workerEndText(code: WorkerEnd, provider: 'deepseek' | 'neon'): string {
   const text: string = WORKER_ENDS[code];
   if (provider !== 'neon') return text;
   return (
     text
-      .replace('through Tenjin', 'to its provider')
+      .replace('through EverVerb', 'to its provider')
       .replace(
-        'Tenjin refused to pay for its next model call, and sent nothing for it.',
-        'Tenjin did not pay for its next model call, and sent nothing for it.',
+        'EverVerb refused to pay for its next model call, and sent nothing for it.',
+        'EverVerb did not pay for its next model call, and sent nothing for it.',
       )
       .replace('DeepSeek could not take', 'The provider could not take')
       .replace('DeepSeek refused', 'The model refused')

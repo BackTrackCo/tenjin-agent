@@ -1,14 +1,14 @@
 import type { AgentInfo, On, ToolCallResult, TurnStepChunk, TurnStepResult } from 'claude-code';
 import { expect, mock, test, type TestBody } from 'claude-code/testing';
 import { raisedByThisPlugin } from '../hooks/model-viewer';
-import type { TenjinModelViewerState } from '../types';
+import type { EverVerbModelViewerState } from '../types';
 import { DATA, NOW, OFFER, SESSION, SURFACES, sha256Hex, shownLines, toolRow } from './fixtures';
 
-const ACCEPT = 'mcp__plugin_tenjin_router__subagent';
-const TYPE = 'tenjin:deepseek-viewer';
+const ACCEPT = 'mcp__plugin_eververb_router__subagent';
+const TYPE = 'eververb:deepseek-viewer';
 const SECOND_OFFER = 'b446d2eb-1bf8-4cf0-aa19-bc5df4aa668f';
 const THIRD_OFFER = 'c2a1d7e0-52c3-4f0e-9d38-6f6a1b0c7d21';
-const WORKER = 'tenjin-worker-f30fcbad-15d3-4515-86d5-5856048032bf';
+const WORKER = 'eververb-worker-f30fcbad-15d3-4515-86d5-5856048032bf';
 const INPUT = {
   prompt: 'Read src/example.ts. Preserve exactly this final line: DONE.',
   description: 'Read selected source',
@@ -71,7 +71,7 @@ function setup(_$: Engine, on: On, env: Record<string, string> = {}) {
     /** Set: the CLI's answer to a held call, in place of an offer. */
     captureAnswer: undefined as string | undefined,
     accepted: 0,
-    snapshot: undefined as TenjinModelViewerState | undefined,
+    snapshot: undefined as EverVerbModelViewerState | undefined,
     liveFile: true,
     toolUses: 1,
     tokens: 41_234,
@@ -110,13 +110,13 @@ function setup(_$: Engine, on: On, env: Record<string, string> = {}) {
     store.set(e.key, structuredClone(e.value));
     return { value: undefined };
   });
-  on('state.set', { plugin: 'tenjin', key: 'modelViewers' }, async (_$, e, next) => {
+  on('state.set', { plugin: 'eververb', key: 'modelViewers' }, async (_$, e, next) => {
     const result = await next(e);
     if ('value' in result && result.value?.isSet)
-      state.snapshot = structuredClone(e.value as TenjinModelViewerState);
+      state.snapshot = structuredClone(e.value as EverVerbModelViewerState);
     return result;
   });
-  on('state.get', { plugin: 'tenjin', key: 'modelViewers' }, (_$, e, next) => {
+  on('state.get', { plugin: 'eververb', key: 'modelViewers' }, (_$, e, next) => {
     if (state.stateFails) return { deny: 'Controlled private-state refusal' };
     return next(e);
   });
@@ -141,7 +141,7 @@ function setup(_$: Engine, on: On, env: Record<string, string> = {}) {
       description: e.description,
       type: actual.subagent_type ?? e.subagentType,
       status: 'running',
-      spawnedBy: 'tenjin',
+      spawnedBy: 'eververb',
       ...(e.parentAgentId ? { parentId: e.parentAgentId } : {}),
     });
     state.viewerSpawned?.(id);
@@ -275,7 +275,7 @@ function setup(_$: Engine, on: On, env: Record<string, string> = {}) {
     const said = (value: unknown, isError = false) => ({
       value: { isError, content: [{ type: 'text' as const, text: JSON.stringify(value) }] },
     });
-    if (state.readsRefused) return said('This read is the Tenjin plugin’s own', true);
+    if (state.readsRefused) return said('This read is the EverVerb plugin’s own', true);
     // A job that ended carries its own status and time, from the job's record.
     if (!state.liveView)
       return said(
@@ -314,7 +314,7 @@ function setup(_$: Engine, on: On, env: Record<string, string> = {}) {
       state.finishFollow();
     }
   });
-  on('ui.render', { component: 'AbovePrompt', plugin: 'tenjin' }, ($, e) =>
+  on('ui.render', { component: 'AbovePrompt', plugin: 'eververb' }, ($, e) =>
     $.ui.resolve(e).Text({ children: ['native band'] }),
   );
   // Older test engines delegate an untagged band; newer ones give this fixture its own row.
@@ -596,7 +596,7 @@ test('the live file renders actual activity and settled spend with no MCP read w
   expect(JSON.stringify(f.state.snapshot)).not.toContain('PRIVATE_');
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'AbovePrompt',
       props: band(),
@@ -640,7 +640,7 @@ test('only the selected owned native viewer receives the bounded activity panel'
   const polls = f.state.inspections;
   for (const surface of SURFACES) {
     const owned = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'AbovePrompt',
       props: band(),
@@ -657,7 +657,7 @@ test('only the selected owned native viewer receives the bounded activity panel'
       { ...band(), bodyColumns: 0 },
     ]) {
       const other = await $.ui.mount({
-        plugin: 'tenjin',
+        plugin: 'eververb',
         surface,
         component: 'AbovePrompt',
         props,
@@ -666,7 +666,7 @@ test('only the selected owned native viewer receives the bounded activity panel'
       await other.unmount();
     }
     const narrow = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'AbovePrompt',
       props: { ...band(), maxRows: 6, bodyColumns: 22, scroll: { offset: 0, bodyRows: 6 } },
@@ -678,7 +678,7 @@ test('only the selected owned native viewer receives the bounded activity panel'
   }
   f.state.parentSessionId = 'foreign-parent';
   const foreign = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'AbovePrompt',
     props: band(),
@@ -758,7 +758,7 @@ test('confirmed aliases preserve the full follow-up and original Explore profile
   expect(JSON.stringify([...f.store.values()])).not.toContain(INPUT.prompt);
   f.state.cwd = '/another-repository';
   expect((await translate($, 'Agent', { resume: 'native-viewer-1', prompt: task })).deny).toContain(
-    'Tenjin held this call and started nothing',
+    'EverVerb held this call and started nothing',
   );
   expect(f.state.nativeCalls).toEqual([]);
 });
@@ -935,7 +935,7 @@ test('unbound viewer IDs refuse while ordinary native resumes remain unchanged',
     id: 'unbound-viewer',
     description: 'Actual viewer without retained alias',
     type: TYPE,
-    spawnedBy: 'tenjin',
+    spawnedBy: 'eververb',
     status: 'running',
   });
   // An ordinary call is never held, so it never reaches the CLI.
@@ -943,7 +943,7 @@ test('unbound viewer IDs refuse while ordinary native resumes remain unchanged',
   expect(f.state.captures).toEqual([]);
   expect(
     (await translate($, 'Agent', { resume: 'unbound-viewer', prompt: 'Continue' })).deny,
-  ).toContain('Tenjin held this call and started nothing');
+  ).toContain('EverVerb held this call and started nothing');
   expect(f.state.captures).toEqual([]);
   // Only the ordinary resume ran natively; the viewer's id never did.
   expect(f.state.nativeCalls).toMatchObject([{ resume: 'ordinary-native' }]);
@@ -1147,9 +1147,9 @@ test('a one-call follow-up to a finished worker has its own viewer row, which th
   f.state.liveFile = true;
   const { sent, nativeId } = await sendFollowUp($, f);
   expect((await sent).result).toMatchObject({ success: true });
-  // The agent-list entry exists, as the tenjin viewer of the follow-up's job.
+  // The agent-list entry exists, as the eververb viewer of the follow-up's job.
   expect(f.state.agents).toHaveLength(1);
-  expect(f.state.agents[0]).toMatchObject({ type: TYPE, spawnedBy: 'tenjin' });
+  expect(f.state.agents[0]).toMatchObject({ type: TYPE, spawnedBy: 'eververb' });
   // The turn ends before the list marks the agent stopped; stopping it from the list then
   // ends the follow-up, with the plugin's own reason.
   await complete($, nativeId);
@@ -1367,7 +1367,7 @@ for (const terminal of ['completed', 'cancelled'] as const) {
       await f.clock.settle();
       expect(f.state.snapshot?.records[0]?.active).toBe(false);
       const ui = await $.ui.mount({
-        plugin: 'tenjin',
+        plugin: 'eververb',
         surface: 'terminal',
         component: 'AbovePrompt',
         props: band(),
@@ -1473,7 +1473,7 @@ test('failed final inspection labels the cached activity unavailable instead of 
   await running;
   await f.clock.settle();
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'AbovePrompt',
     props: band(),
@@ -1487,7 +1487,7 @@ test('failed final inspection labels the cached activity unavailable instead of 
 test('a real CAS conflict preserves both the first-step binding and the concurrent native marker', async ($, on) => {
   const f = setup($, on);
   let conflicted = false;
-  on('state.set', { plugin: 'tenjin', key: 'modelViewers' }, async (_$, e, next) => {
+  on('state.set', { plugin: 'eververb', key: 'modelViewers' }, async (_$, e, next) => {
     if (!conflicted && e.previous && e.value.records.some((r) => r.nativeId)) {
       conflicted = true;
       const competing = structuredClone(e.previous);
@@ -1623,7 +1623,7 @@ test("an accept call is one live DeepSeek row that ends in a native Done line, a
   for (const surface of SURFACES) {
     // The row says so from the moment of accept, before any tick.
     const row = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: accept,
@@ -1633,14 +1633,14 @@ test("an accept call is one live DeepSeek row that ends in a native Done line, a
     );
     await row.unmount();
     await (
-      await $.ui.mount({ plugin: 'tenjin', surface, component: 'Spinner', props: spinner })
+      await $.ui.mount({ plugin: 'eververb', surface, component: 'Spinner', props: spinner })
     ).unmount();
     // The parent's spinner is the host's, as while a native subagent runs: its own words.
     expect(spinners.at(-1)).toEqual(spinner);
   }
   await f.clock.advance(12_000);
   const waiting = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: accept,
@@ -1653,7 +1653,7 @@ test("an accept call is one live DeepSeek row that ends in a native Done line, a
   await f.clock.advance(1000);
   for (const surface of SURFACES) {
     const row = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: accept,
@@ -1663,7 +1663,7 @@ test("an accept call is one live DeepSeek row that ends in a native Done line, a
     );
     await row.unmount();
     const turn = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'Spinner',
       props: spinner,
@@ -1677,7 +1677,12 @@ test("an accept call is one live DeepSeek row that ends in a native Done line, a
   await f.clock.settle();
   const done = { ...accept, isRunning: false, output: handback };
   for (const surface of SURFACES) {
-    const row = await $.ui.mount({ plugin: 'tenjin', surface, component: 'ToolUse', props: done });
+    const row = await $.ui.mount({
+      plugin: 'eververb',
+      surface,
+      component: 'ToolUse',
+      props: done,
+    });
     const lines = await shownLines(row);
     expect(lines.join('')).toBe(
       '⏺DeepSeek(Read selected source)  ⎿  Done (12 tool uses · 41.2k tokens · 2m 13s · $0.039)',
@@ -1692,7 +1697,7 @@ test("an accept call is one live DeepSeek row that ends in a native Done line, a
       isErrored: false,
     };
     const compact = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolResult',
       props: result,
@@ -1700,7 +1705,7 @@ test("an accept call is one live DeepSeek row that ends in a native Done line, a
     expect(await shownLines(compact)).toEqual([]);
     await compact.unmount();
     const full = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolResult',
       props: { ...result, isExpanded: true },
@@ -1709,7 +1714,7 @@ test("an accept call is one live DeepSeek row that ends in a native Done line, a
     await full.unmount();
     // The worker has answered: the spinner is the engine's own again.
     await (
-      await $.ui.mount({ plugin: 'tenjin', surface, component: 'Spinner', props: spinner })
+      await $.ui.mount({ plugin: 'eververb', surface, component: 'Spinner', props: spinner })
     ).unmount();
     expect(spinners.at(-1)?.message).toBe('running PermissionRequest hook');
   }
@@ -1730,7 +1735,7 @@ test('an accept sent again while its worker runs leaves the live row and its clo
       mode: 'tool-use' as const,
     };
     await (
-      await $.ui.mount({ plugin: 'tenjin', surface: 'terminal', component: 'Spinner', props })
+      await $.ui.mount({ plugin: 'eververb', surface: 'terminal', component: 'Spinner', props })
     ).unmount();
     return spinners.at(-1)?.message;
   };
@@ -1768,7 +1773,7 @@ test('an accept sent again while its worker runs leaves the live row and its clo
   };
   const shown = async (props: typeof first) => {
     const row = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolUse',
       props,
@@ -1839,7 +1844,7 @@ test('a worker that stops, is interrupted or never starts says so, never Done', 
     ],
   ] as const) {
     const row = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolUse',
       props,
@@ -1859,7 +1864,7 @@ test('a folded run that holds an accept unfolds, so the DeepSeek row draws in pl
   );
   on('ui.render', { component: 'ToolGroup' }, ($, e) => {
     groups.push(e.props);
-    return $.ui.resolve(e).Text({ children: ['Calling plugin:tenjin:router…'] });
+    return $.ui.resolve(e).Text({ children: ['Calling plugin:eververb:router…'] });
   });
   const accept = toolRow('parent_accept', ACCEPT, { offer_id: OFFER });
   const batch = toolRow('batch', ACCEPT, { offer_ids: [OFFER, SECOND_OFFER] });
@@ -1873,7 +1878,7 @@ test('a folded run that holds an accept unfolds, so the DeepSeek row draws in pl
     [[toolRow('parent_cancel', ACCEPT, { cancel: OFFER })], true],
   ] as const) {
     const group = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolGroup',
       props: { calls, isActive: true, isExpanded: false },
@@ -1889,7 +1894,7 @@ test('a folded run that holds an accept unfolds, so the DeepSeek row draws in pl
     })),
   });
   const compact = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolGroup',
     props: {
@@ -1905,18 +1910,18 @@ test('a folded run that holds an accept unfolds, so the DeepSeek row draws in pl
   await compact.unmount();
 
   const withNotice = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolGroup',
     props: { calls: [batch], isActive: true, isExpanded: false, isCallsOnly: false },
   });
   expect(groups.at(-1)?.isExpanded).toBe(true);
-  expect(await shownLines(withNotice)).toEqual(['Calling plugin:tenjin:router…']);
+  expect(await shownLines(withNotice)).toEqual(['Calling plugin:eververb:router…']);
   await withNotice.unmount();
 
   // Ctrl+O uses standalone ToolUse and ToolResult, without another ToolGroup.
   const row = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: { ...toolRow(batch.tool_use_id, ACCEPT, batch.input, completed), isExpanded: true },
@@ -1926,7 +1931,7 @@ test('a folded run that holds an accept unfolds, so the DeepSeek row draws in pl
   expect(expanded).not.toContain('2 DeepSeek agents finished');
   await row.unmount();
   const result = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolResult',
     props: {
@@ -2155,7 +2160,7 @@ test("each viewer step is one worker reply: its text, and its calls answered as 
   const spinner = { word: 'Sauteing', message: null, suffix: '…', mode: 'tool-use' as const };
   for (const requestId of ['native-viewer-1', 'main']) {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'Spinner',
       requestId,
@@ -2177,10 +2182,10 @@ test("the viewer's first message draws the worker's real assignment, and a short
   await remember($);
   const message = async (text: string) => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'UserMessage',
-      props: { text, origin: { kind: 'plugin', name: 'tenjin' }, isExpanded: true },
+      props: { text, origin: { kind: 'plugin', name: 'eververb' }, isExpanded: true },
     });
     await ui.unmount();
     return shown.at(-1);
@@ -2205,7 +2210,7 @@ test('an accept call the host moved to the background stays one live DeepSeek ro
   });
   // What the host answers the parent after two minutes, in place of the worker's envelope.
   const notice =
-    'MCP tool "plugin:tenjin:router/subagent" is still running after 120s. It was moved to the background as task k854rfv5w and keeps running; you\'ll receive a notification with the result when it completes.';
+    'MCP tool "plugin:eververb:router/subagent" is still running after 120s. It was moved to the background as task k854rfv5w and keeps running; you\'ll receive a notification with the result when it completes.';
   f.state.work = () => ({ result: notice, text: notice });
   await remember($);
   const moved = await $.tool.call({ tool: ACCEPT, offer_id: OFFER, tool_use_id: 'parent_accept' });
@@ -2219,7 +2224,7 @@ test('an accept call the host moved to the background stays one live DeepSeek ro
   await f.clock.advance(1000);
   const row = async (output?: string) => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolUse',
       props: { ...toolRow('parent_accept', ACCEPT, { offer_id: OFFER }, output) },
@@ -2236,7 +2241,7 @@ test('an accept call the host moved to the background stays one live DeepSeek ro
   ]);
   // The notice itself, which names the server and the tool, is not drawn under it.
   const result = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolResult',
     props: { tool_use_id: 'parent_accept', tool: ACCEPT, output: notice, isErrored: false },
@@ -2266,11 +2271,11 @@ test('an accept call the host moved to the background stays one live DeepSeek ro
     for (const isExpanded of [false, true]) {
       const before = shown.length;
       const ui = await $.ui.mount({
-        plugin: 'tenjin',
+        plugin: 'eververb',
         surface: 'terminal',
         component: 'UserMessage',
         props: {
-          text: 'MCP task k854rfv5w (plugin:tenjin:router/subagent) completed.',
+          text: 'MCP task k854rfv5w (plugin:eververb:router/subagent) completed.',
           origin: { kind: 'task-notification' },
           isExpanded,
           task: { ...task, status: 'completed' },
@@ -2294,16 +2299,16 @@ test("an accept call still being written draws nothing of the host's, and its gr
   const f = setup($, on);
   f.state.work = () => ({ result: 'unused' });
   on('ui.render', { component: 'ToolUse' }, ($, e) =>
-    $.ui.resolve(e).Text({ children: ['plugin:tenjin:router - subagent (MCP)'] }),
+    $.ui.resolve(e).Text({ children: ['plugin:eververb:router - subagent (MCP)'] }),
   );
   let unfolded: boolean | undefined;
   on('ui.render', { component: 'ToolGroup' }, ($, e) => {
     unfolded = e.props.isExpanded;
-    return $.ui.resolve(e).Text({ children: ['Calling plugin:tenjin:router…'] });
+    return $.ui.resolve(e).Text({ children: ['Calling plugin:eververb:router…'] });
   });
   const row = async (input: unknown, more: Record<string, unknown> = {}) => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolUse',
       props: { ...toolRow('writing_accept', ACCEPT, input), isRunning: true, ...more },
@@ -2325,9 +2330,9 @@ test("an accept call still being written draws nothing of the host's, and its gr
   // A cancel draws nothing of its own, as an accept draws none. A capture, and a call
   // that already has its answer, keep the host's row.
   expect(await row({ cancel: OFFER })).toBe('');
-  expect(await row({ capture: {} })).toBe('plugin:tenjin:router - subagent (MCP)');
+  expect(await row({ capture: {} })).toBe('plugin:eververb:router - subagent (MCP)');
   expect(await row({}, { isRunning: false, output: 'Invalid input' })).toBe(
-    'plugin:tenjin:router - subagent (MCP)',
+    'plugin:eververb:router - subagent (MCP)',
   );
   // A row of a folded run the mod unfolds reads as expanded too: it draws nothing either
   // (live on alpha.66 the host's `plugin:` row showed for a split second from there).
@@ -2336,7 +2341,7 @@ test("an accept call still being written draws nothing of the host's, and its gr
   const group = async (input: unknown) => {
     unfolded = undefined;
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolGroup',
       props: {
@@ -2369,7 +2374,7 @@ test("the parent model cannot poll a worker with the viewer's own activity read,
   const { running, firstStep } = await startWithViewer($, f);
   const reads = f.state.inspections + f.state.follows;
   const polled = await $.tool.call({
-    tool: 'mcp__plugin_tenjin_router__subagent_activity',
+    tool: 'mcp__plugin_eververb_router__subagent_activity',
     offer_id: OFFER,
     tool_use_id: 'parent_poll',
   });
@@ -2391,7 +2396,7 @@ test("the parent model cannot poll a worker with the viewer's own activity read,
 // model's. Refusing both ended the viewer agent within a second of every accept, so a
 // running worker had no entry in the agent list.
 test("the plugin's own activity read is told from the model's by who raised it, so the viewer keeps reading", () => {
-  expect(raisedByThisPlugin({ plugin: 'tenjin', tier: 'user' } as never)).toBe(true);
+  expect(raisedByThisPlugin({ plugin: 'eververb', tier: 'user' } as never)).toBe(true);
   expect(raisedByThisPlugin({ plugin: 'engine', tier: 'core' } as never)).toBe(false);
   expect(raisedByThisPlugin({ plugin: 'another-plugin', tier: 'user' } as never)).toBe(false);
   expect(raisedByThisPlugin(undefined)).toBe(false);
@@ -2409,7 +2414,7 @@ for (const settled of ['cancelled', 'expired'] as const)
       const held = await remember($);
       const offerRow = async () => {
         const ui = await $.ui.mount({
-          plugin: 'tenjin',
+          plugin: 'eververb',
           surface: 'terminal',
           component: 'ToolUse',
           props: {
@@ -2423,7 +2428,7 @@ for (const settled of ['cancelled', 'expired'] as const)
         return lines;
       };
       // Open: the held call reads as the offer it is.
-      expect(await offerRow()).toBe('⏺Agent(Read selected source) · Tenjin offered DeepSeek');
+      expect(await offerRow()).toBe('⏺Agent(Read selected source) · EverVerb offered DeepSeek');
       if (settled === 'cancelled') {
         await $.tool.call({ tool: ACCEPT, cancel: OFFER, tool_use_id: 'parent_cancel' });
       } else await f.clock.advance(15 * 60_000 + 1000);
@@ -2431,7 +2436,7 @@ for (const settled of ['cancelled', 'expired'] as const)
       // cancelled offer keeps its row, which says so: the cancel call draws nothing.
       expect(await offerRow()).toBe(
         settled === 'cancelled'
-          ? '⏺Agent(Read selected source) · Tenjin offered DeepSeek · cancelled'
+          ? '⏺Agent(Read selected source) · EverVerb offered DeepSeek · cancelled'
           : '',
       );
       await f.clock.settle();
@@ -2440,7 +2445,7 @@ for (const settled of ['cancelled', 'expired'] as const)
 
 /** What the host answers the parent after two minutes, in place of the worker's envelope. */
 const MOVED =
-  'MCP tool "plugin:tenjin:router/subagent" is still running after 120s. It was moved to the background as task k2vf9xspk and keeps running; you\'ll receive a notification with the result when it completes.';
+  'MCP tool "plugin:eververb:router/subagent" is still running after 120s. It was moved to the background as task k2vf9xspk and keeps running; you\'ll receive a notification with the result when it completes.';
 /** The job's own end, as its record keeps it: offer cbe81427 of the alpha.52 run. */
 const JOB_END = {
   status: 'completed',
@@ -2451,7 +2456,7 @@ const JOB_END = {
 };
 async function acceptRow($: Engine, toolUseId: string, offerId: string, output?: string) {
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow(toolUseId, ACCEPT, { offer_id: offerId }, output),
@@ -2511,7 +2516,7 @@ test('one accept batch binds both viewers to the nested caller and draws one ind
   await f.clock.settle();
   expect(f.state.accepted).toBe(1);
   const pending = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('nested_batch', ACCEPT, input),
@@ -2552,7 +2557,7 @@ test('one accept batch binds both viewers to the nested caller and draws one ind
   expect((await run).text).toBe(answer);
   await f.clock.settle();
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('nested_batch', ACCEPT, input, answer),
@@ -2564,7 +2569,7 @@ test('one accept batch binds both viewers to the nested caller and draws one ind
   expect(lines).toContain('⎿  Done');
   expect(lines).toContain('Stopped by you');
   const expanded = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: { ...toolRow('nested_batch', ACCEPT, input, answer), isExpanded: true },
@@ -2577,7 +2582,7 @@ test('one accept batch binds both viewers to the nested caller and draws one ind
   // the usual single-response reader. Only the compact transcript hides them.
   for (const isExpanded of [false, true]) {
     const result = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolResult',
       props: {
@@ -2611,7 +2616,7 @@ test('a background batch reports each confirmed outcome and leaves another worke
   await f.clock.advance(1000);
   await f.clock.settle();
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('background_batch', ACCEPT, input, MOVED),
@@ -2624,11 +2629,11 @@ test('a background batch reports each confirmed outcome and leaves another worke
   expect(lines).toContain('└ Read another file · 1 tool use');
   for (const task of [{ id: 'k2vf9xspk' }, { toolUseId: 'background_batch' }]) {
     const message = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'UserMessage',
       props: {
-        text: 'MCP task k2vf9xspk (plugin:tenjin:router/subagent) completed.',
+        text: 'MCP task k2vf9xspk (plugin:eververb:router/subagent) completed.',
         origin: { kind: 'task-notification' },
         isExpanded: true,
         task: { ...task, status: 'completed' },
@@ -2692,11 +2697,11 @@ test('a worker moved to the background ends when its job does, with the job’s 
   await f.clock.advance(31 * 60_000);
   expect(await acceptRow($, 'parent_accept', OFFER, MOVED)).toEqual(done);
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'UserMessage',
     props: {
-      text: 'MCP task k2vf9xspk (plugin:tenjin:router/subagent) completed.',
+      text: 'MCP task k2vf9xspk (plugin:eververb:router/subagent) completed.',
       origin: { kind: 'task-notification' },
       isExpanded: true,
       task: { id: 'k2vf9xspk', status: 'completed' },
@@ -2754,7 +2759,7 @@ async function heldRow(
   output: unknown,
 ) {
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: { ...toolRow(toolUseId, 'Agent', input), isRunning: false, output },
@@ -2777,10 +2782,10 @@ test('two offers and two workers at once each keep their own row, viewer entry a
   const second = heldAnswer(await remember($, INPUT2));
   f.state.offer = OFFER;
   expect(await heldRow($, 'held_a', INPUT, first)).toBe(
-    '⏺Agent(Read selected source) · Tenjin offered DeepSeek',
+    '⏺Agent(Read selected source) · EverVerb offered DeepSeek',
   );
   expect(await heldRow($, 'held_b', INPUT2, second)).toBe(
-    '⏺Agent(Check the cancel path) · Tenjin offered DeepSeek',
+    '⏺Agent(Check the cancel path) · EverVerb offered DeepSeek',
   );
   f.state.per[OFFER2] = { toolUses: 7, tokens: 9000, actualAtomic: '1200' };
   const release: Record<string, () => void> = {};
@@ -2824,7 +2829,7 @@ test('two offers and two workers at once each keep their own row, viewer entry a
   // The parent's spinner is the host's, whichever workers run.
   const props = { word: 'Sauteing', message: null, suffix: '…', mode: 'tool-use' as const };
   await (
-    await $.ui.mount({ plugin: 'tenjin', surface: 'terminal', component: 'Spinner', props })
+    await $.ui.mount({ plugin: 'eververb', surface: 'terminal', component: 'Spinner', props })
   ).unmount();
   expect(spinners.at(-1)).toEqual(props);
   // The first ends: its own end line; the second is still live, its clock its own.
@@ -2852,7 +2857,7 @@ test('an offer for a custom agent type draws its row and its viewer entry as a b
   const custom = { ...INPUT, subagent_type: 'loop-worker-high' };
   const held = heldAnswer(await remember($, custom));
   expect(await heldRow($, 'held_agent', custom, held)).toBe(
-    '⏺Agent(Read selected source) · Tenjin offered DeepSeek',
+    '⏺Agent(Read selected source) · EverVerb offered DeepSeek',
   );
   let release: () => void = () => undefined;
   const blocked = new Promise<void>((resolve) => {
@@ -2877,7 +2882,7 @@ test('an offer for a custom agent type draws its row and its viewer entry as a b
   await f.clock.settle();
 });
 
-// P: the agent list showed `tenjin:deepseek-viewer` and `DeepSeek #1 · …`. Its entry is
+// P: the agent list showed `eververb:deepseek-viewer` and `DeepSeek #1 · …`. Its entry is
 // the task's description, ` (2)` on a second of the same, and its row reads `DeepSeek`.
 test('the viewer is listed by the task’s description and its row reads DeepSeek with the worker’s counts', async ($, on) => {
   const f = setup($, on);
@@ -2908,7 +2913,7 @@ test('the viewer is listed by the task’s description and its row reads DeepSee
   const row = async (props: Record<string, unknown>) => {
     const agent = { id: 'native-viewer-1', type: TYPE, description: 'Read selected source' };
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'AgentRow',
       props: {
@@ -2983,7 +2988,7 @@ test("a native subagent's accept draws the worker's row and its viewer under tha
   // The subagent's cancel of the other offer it got settles that offer's row too.
   await $.tool.call({ tool: ACCEPT, cancel: OFFER2, agentId: 'native-child' });
   expect(await heldRow($, 'held_b', INPUT2, second)).toBe(
-    '⏺Agent(Check the cancel path) · Tenjin offered DeepSeek · cancelled',
+    '⏺Agent(Check the cancel path) · EverVerb offered DeepSeek · cancelled',
   );
   // Stopping the viewer from the agent list cancels its worker.
   f.state.agents[0]!.status = 'killed';
@@ -2998,7 +3003,7 @@ test("a native subagent's accept draws the worker's row and its viewer under tha
 // A worker's own calls never get an offer (it has no Agent or subagent tool); should one
 // reach this hook in its process, it starts nothing of the viewer's.
 test("a DeepSeek worker's own accept passes through with no row or viewer", async ($, on) => {
-  const f = setup($, on, { TENJIN_MODEL_WORKER: '1' });
+  const f = setup($, on, { EVERVERB_MODEL_WORKER: '1' });
   on('ui.render', { component: 'ToolUse' }, ($, e) =>
     $.ui.resolve(e).Text({ children: ['engine row'] }),
   );
@@ -3115,7 +3120,7 @@ test('the live sequence draws each call as Claude Code does, in the worker’s o
     const call = chunks.find((c) => c.kind === 'tool');
     if (call?.kind !== 'tool') return undefined;
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolUse',
       props: { ...toolRow(call.id, call.name, input, 'done'), isRunning: false },
@@ -3174,7 +3179,7 @@ test("the accept and cancel of an offer are allowed by the mod, and every other 
     expect(await check(input)).toBe('ask');
   // Another tool is never answered here.
   expect(
-    (await $.tool.check({ tool: 'mcp__plugin_tenjin_router__request', input: {} } as never))
+    (await $.tool.check({ tool: 'mcp__plugin_eververb_router__request', input: {} } as never))
       .decision,
   ).toBe('ask');
 });
@@ -3191,7 +3196,7 @@ async function heldDrawing(
   isExpanded = false,
 ) {
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface,
     component: 'ToolUse',
     props: {
@@ -3234,9 +3239,9 @@ test("an accepted offer's worker draws where its Agent call was held, live and t
     return { result: handback, text: handback };
   };
   for (const surface of SURFACES) {
-    // Open: the native name struck through and what Tenjin offered, as a held Web Search reads.
+    // Open: the native name struck through and what EverVerb offered, as a held Web Search reads.
     expect(await heldDrawing($, 'held_a', INPUT, held, surface)).toEqual({
-      lines: '⏺Agent(Read selected source) · Tenjin offered DeepSeek',
+      lines: '⏺Agent(Read selected source) · EverVerb offered DeepSeek',
       struck: true,
       dot: undefined,
     });
@@ -3246,7 +3251,7 @@ test("an accepted offer's worker draws where its Agent call was held, live and t
   await f.clock.settle();
   const accept = async (surface: (typeof SURFACES)[number], output?: string, full = false) => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: {
@@ -3299,7 +3304,7 @@ test("a held Agent row drawn after a resume ends from the accept call's own answ
   setup($, on);
   // As the transcript keeps a held call: the refusal's text, which names the offer.
   const held =
-    'Error: Tenjin offered DeepSeek for this call and held it (offer ' +
+    'Error: EverVerb offered DeepSeek for this call and held it (offer ' +
     OFFER +
     '). It has not run.\n' +
     JSON.stringify({ action: 'offer', offer_id: OFFER });
@@ -3314,7 +3319,7 @@ test("a held Agent row drawn after a resume ends from the accept call's own answ
   const refused = JSON.stringify({ action: 'native', reason: 'its worker is still running' });
   // Nothing of the session's state is left: only the two calls and their answers.
   expect((await heldDrawing($, 'held_a', INPUT, held)).lines).toBe(
-    '⏺Agent(Read selected source) · Tenjin offered DeepSeek',
+    '⏺Agent(Read selected source) · EverVerb offered DeepSeek',
   );
   // A call sent again while the worker ran is drawn first: it started nothing.
   expect((await acceptRow($, 'parent_again', OFFER, refused))[0]).toBe('');
@@ -3342,7 +3347,7 @@ test("a foreground accept the host ended for its idle limit hands the worker's r
   );
   await remember($);
   const aborted =
-    'MCP server "plugin:tenjin:router" tool "subagent" sent no response or progress for 1802s; aborting. Set CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT to raise the limit.';
+    'MCP server "plugin:eververb:router" tool "subagent" sent no response or progress for 1802s; aborting. Set CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT to raise the limit.';
   f.state.work = () => ({ result: aborted, text: aborted });
   await $.tool.call({ tool: ACCEPT, offer_id: OFFER, tool_use_id: 'idle_accept' });
   await f.clock.settle();
@@ -3387,7 +3392,7 @@ test('a batch the host ended for its idle limit hands over the worker that ended
   f.state.offer = SECOND_OFFER;
   await remember($, { ...INPUT, description: 'Read another file' });
   const aborted =
-    'MCP server "plugin:tenjin:router" tool "subagent" sent no response or progress for 1802s; aborting.';
+    'MCP server "plugin:eververb:router" tool "subagent" sent no response or progress for 1802s; aborting.';
   let abort: () => void = () => undefined;
   const hosting = new Promise<void>((resolve) => {
     abort = resolve;
@@ -3453,7 +3458,7 @@ test('a batch the host ended for its idle limit hands over a worker that never s
   f.state.offer = SECOND_OFFER;
   await remember($, { ...INPUT, description: 'Read another file' });
   const aborted =
-    'MCP server "plugin:tenjin:router" tool "subagent" sent no response or progress for 1802s; aborting.';
+    'MCP server "plugin:eververb:router" tool "subagent" sent no response or progress for 1802s; aborting.';
   let abort: () => void = () => undefined;
   const hosting = new Promise<void>((resolve) => {
     abort = resolve;
@@ -3508,7 +3513,7 @@ test("a background worker's row reads as a native background agent's, and its re
   const call = { ...INPUT, run_in_background: 'true' };
   const held = heldAnswer(await remember($, call));
   expect((await heldDrawing($, 'held_bg', call, held)).lines).toBe(
-    '⏺Agent(Read selected source) · Tenjin offered DeepSeek',
+    '⏺Agent(Read selected source) · EverVerb offered DeepSeek',
   );
   // The CLI answers a background call's accept at once: the worker has started and runs on.
   const started = JSON.stringify({
@@ -3528,7 +3533,7 @@ test("a background worker's row reads as a native background agent's, and its re
   expect((await heldDrawing($, 'held_bg', call, held)).lines).toBe(still);
   // Its answer draws no result block either.
   const result = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolResult',
     props: { tool_use_id: 'bg_accept', tool: ACCEPT, output: started, isErrored: false },
@@ -3570,9 +3575,9 @@ test("a background worker's row reads as a native background agent's, and its re
   await f.clock.settle();
   expect(submitted).toHaveLength(1);
   // That prompt's row names its sender in one dim line, as a moved call's notice does.
-  for (const text of [submitted[0]!, 'The tenjin plugin sent a message:\n' + submitted[0]]) {
+  for (const text of [submitted[0]!, 'The eververb plugin sent a message:\n' + submitted[0]]) {
     const row = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'UserMessage',
       props: { text },
@@ -3593,7 +3598,7 @@ test('workers whose calls sit in the summary block all draw at the accept call, 
   const first = heldAnswer(await remember($, { ...INPUT, tool_use_id: 'held_first' }));
   // Before the second call joins it, the first draws as a row of its own.
   expect((await heldDrawing($, 'held_first', INPUT, first)).lines).toContain(
-    'Tenjin offered DeepSeek',
+    'EverVerb offered DeepSeek',
   );
   f.state.offer = OFFER2;
   await remember($, { ...INPUT2, run_in_background: 'true', tool_use_id: 'held_second' });
@@ -3617,7 +3622,7 @@ test('workers whose calls sit in the summary block all draw at the accept call, 
   await $.tool.call({ tool: ACCEPT, offer_ids: [OFFER, OFFER2], tool_use_id: 'mixed' });
   await f.clock.settle();
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('mixed', ACCEPT, { offer_ids: [OFFER, OFFER2] }, answer),
@@ -3634,7 +3639,7 @@ test('workers whose calls sit in the summary block all draw at the accept call, 
 });
 
 // Live on alpha.80: under the worker's `Cancelled by the parent` row stood the host's own
-// `plugin:tenjin:router - DeepSeek subagent (MCP)(cancel: "…")` with `{"status":"cancelled"}`.
+// `plugin:eververb:router - DeepSeek subagent (MCP)(cancel: "…")` with `{"status":"cancelled"}`.
 test('a cancel draws nothing of its own: not its call, not its answer, not its id as it streams', async ($, on) => {
   setup($, on);
   on('ui.render', { component: 'ToolUse' }, ($, e) =>
@@ -3647,7 +3652,7 @@ test('a cancel draws nothing of its own: not its call, not its answer, not its i
     $.ui.resolve(e).Text({ children: [e.props.isExpanded ? 'rows' : 'count line'] }),
   );
   const drawn = async (component: 'ToolUse' | 'ToolResult', props: Record<string, unknown>) => {
-    const ui = await $.ui.mount({ plugin: 'tenjin', surface: 'terminal', component, props });
+    const ui = await $.ui.mount({ plugin: 'eververb', surface: 'terminal', component, props });
     const lines = await shownLines(ui);
     await ui.unmount();
     return lines;
@@ -3668,7 +3673,7 @@ test('a cancel draws nothing of its own: not its call, not its answer, not its i
   ).toEqual([]);
   // A folded run that holds it unfolds, so no count line names the server.
   const group = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolGroup',
     props: {
@@ -3738,7 +3743,7 @@ test('a background worker the parent cancelled sends one message, which says so 
   );
 });
 
-// Review of b7974566: a background worker is tied to the Tenjin process alone, which the
+// Review of b7974566: a background worker is tied to the EverVerb process alone, which the
 // host may keep across `/clear`, so it ran on and spent for a session that could no longer
 // be handed its result.
 test("the session's end cancels a background worker whose result was not handed over, and no other", async ($, on) => {
@@ -3888,7 +3893,9 @@ test('an accept batch draws only the workers whose held call has no row of its o
   const third = heldAnswer(await remember($, alone));
   f.state.offer = OFFER;
   // The third call was the only Agent call of its response: its row is drawn.
-  expect((await heldDrawing($, 'held_c', alone, third)).lines).toContain('Tenjin offered DeepSeek');
+  expect((await heldDrawing($, 'held_c', alone, third)).lines).toContain(
+    'EverVerb offered DeepSeek',
+  );
   let release: () => void = () => undefined;
   const blocked = new Promise<void>((resolve) => {
     release = resolve;
@@ -3899,7 +3906,7 @@ test('an accept batch draws only the workers whose held call has no row of its o
   };
   const batch = async (ids: string[]) => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolUse',
       props: toolRow('accept_' + ids.length, ACCEPT, { offer_ids: ids }),
@@ -3927,7 +3934,7 @@ test('an accept batch draws only the workers whose held call has no row of its o
 // Live on alpha.70: two held Explore calls were accepted together, and the line stayed as a
 // row of its own between Claude Code's `2 Explore agents finished` and the DeepSeek group.
 // Live on alpha.83: of two held calls of one response, one was accepted and one sent again
-// and run natively, and the transcript read "tenjin: Held 2 of 2 Agent calls before native
+// and run natively, and the transcript read "eververb: Held 2 of 2 Agent calls before native
 // execution." under the DeepSeek row. Operator ruling 2026-11-18: the line should not be
 // there. Claude Code's block reads `Not run` for a held call, and the DeepSeek row or the
 // native Agent row says what became of it.
@@ -3980,7 +3987,7 @@ test('the held calls of a parallel Agent summary get a notice above the prompt o
   // is never written into the transcript, and at 7c1f177a nothing was shown at all.
   const bandNow = async () => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'AbovePrompt',
       // The main view: no agent is open.
@@ -3990,7 +3997,7 @@ test('the held calls of a parallel Agent summary get a notice above the prompt o
     await ui.unmount();
     return lines;
   };
-  const SHOWN = ['Tenjin offered DeepSeek for 2 Agent calls'];
+  const SHOWN = ['EverVerb offered DeepSeek for 2 Agent calls'];
   const gone = await bandNow();
   expect(gone).not.toEqual(SHOWN);
   // Accept all: gone at the accept, before the turn ends.
@@ -4079,7 +4086,7 @@ test('an approved Neon job is named, drawn and listed as its own worker from the
   const accept = toolRow('parent_accept', ACCEPT, { offer_id: OFFER });
   for (const surface of SURFACES) {
     const row = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: accept,
@@ -4115,7 +4122,7 @@ test('a running Neon job is listed with its own name in the status band', async 
   await f.clock.advance(1000);
   expect(f.state.calls).toBe(1);
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'AbovePrompt',
     props: band(),
@@ -4133,7 +4140,7 @@ test('a DeepSeek job keeps its names beside a Neon one', async ($, on) => {
   const running = $.tool.call({ tool: ACCEPT, offer_id: OFFER, tool_use_id: 'parent_accept' });
   await f.clock.settle();
   const row = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: SURFACES[0]!,
     component: 'ToolUse',
     props: toolRow('parent_accept', ACCEPT, { offer_id: OFFER }),
@@ -4213,7 +4220,7 @@ test('a direct Neon call draws the worker row and is listed, with its input unch
   );
   for (const surface of SURFACES) {
     const row = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: toolRow('direct', ACCEPT, input),
@@ -4261,7 +4268,7 @@ for (const [endedBy, word] of [
     await $.tool.call({ tool: ACCEPT, offer_id: OFFER, tool_use_id: 'parent_accept' });
     await f.clock.settle();
     const row = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: SURFACES[0]!,
       component: 'ToolUse',
       props: toolRow('parent_accept', ACCEPT, { offer_id: OFFER }, ended),

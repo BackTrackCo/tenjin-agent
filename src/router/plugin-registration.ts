@@ -27,10 +27,10 @@ import {
  * binary (on PATH, or the one Claude Code names in `CLAUDE_CODE_EXECPATH`):
  *
  *   claude plugin marketplace add <marketplace folder> --json
- *   claude plugin install tenjin@tenjin --scope <scope> --json
- *   claude plugin update tenjin@tenjin --scope <scope> --json   (only when the version moved)
+ *   claude plugin install eververb@eververb-cli --scope <scope> --json
+ *   claude plugin update eververb@eververb-cli --scope <scope> --json   (only when the version moved)
  *
- * The marketplace folder is Tenjin's runtime, `~/.tenjin/runtime/claude`, or,
+ * The marketplace folder is EverVerb's runtime, `~/.eververb/runtime/claude`, or,
  * where there is no runtime, the installed package's `dist/hosts/claude`. It is
  * a `directory` source Claude Code reads in place, so there is no git or
  * network step, the plugin is the CLI's own build, and an activation that
@@ -122,7 +122,7 @@ export async function registerPlugin(opts: RegisterOptions): Promise<PluginRegis
       fallbackReason = done.reason;
     }
     // NO SECOND COPY. A plugin Claude Code already has (an earlier install
-    // whose update just failed, or a `tenjin` from another marketplace) would
+    // whose update just failed, or an `eververb` from another marketplace) would
     // load beside the folder, and every event would run both sets of legs and
     // pay twice. It is left as it is, and the run reports the failure.
     const existing = await existingCopy(opts.binary, opts.env, opts.home, opts.cwd);
@@ -199,7 +199,7 @@ async function viaPluginCommands(
   // release since 2.1.287 takes; only a project install names its scope.
   const marketplaceScope = opts.scope === 'user' ? [] : scopeArgs;
 
-  // A marketplace called `tenjin` that is not this package's is somebody
+  // A marketplace called `eververb` that is not this package's is somebody
   // else's, and `add` would repoint it: it is left alone. So is every
   // marketplace when the list cannot be read, because an unread list cannot
   // prove there is no such marketplace to repoint.
@@ -245,7 +245,7 @@ async function viaPluginCommands(
 
 /**
  * Did this registration's `claude plugin marketplace add <hosts>` succeed?
- * Then Claude Code's one global `tenjin` row names `hosts` now, whatever
+ * Then Claude Code's one global `eververb` row names `hosts` now, whatever
  * failed after it, and loads the plugin from there in place.
  */
 export function marketplaceAdded(reg: PluginRegistration, hosts: string): boolean {
@@ -277,26 +277,25 @@ function commandDetail(out: ClaudeRun, result: Record<string, unknown> | null = 
 
 /**
  * Is this marketplace one `install` added? A directory source whose plugin
- * folder carries the `tenjin-cli` marker in its manifest, or, when that folder
+ * folder carries the `eververb` marker in its manifest, or, when that folder
  * is gone (a package manager removed the old version's directory, or the
- * runtime was removed), one whose path is a `tenjin-cli` package's
- * `dist/hosts/claude` or Tenjin's `runtime/claude`.
+ * runtime was removed), one whose path is an `eververb` package's
+ * `dist/hosts/claude` or EverVerb's `runtime/claude`.
  */
 export async function ownMarketplace(row: Record<string, unknown>): Promise<boolean> {
   const path = typeof row.path === 'string' ? row.path : undefined;
   if (row.source !== 'directory' || path === undefined) return false;
   if ((await stat(path).catch(() => null)) === null) {
     return (
-      /tenjin-cli[\\/]dist[\\/]hosts[\\/]claude$/.test(path) ||
-      /[\\/]runtime[\\/]claude$/.test(path)
+      /eververb[\\/]dist[\\/]hosts[\\/]claude$/.test(path) || /[\\/]runtime[\\/]claude$/.test(path)
     );
   }
   return (await inspectPluginFolder(join(path, PLUGIN_DIR))) === 'ours';
 }
 
 /**
- * A `tenjin` plugin Claude Code already holds that a folder would duplicate:
- * any enabled `tenjin@<marketplace>`. The folder's own `tenjin@skills-dir` is
+ * An `eververb` plugin Claude Code already holds that a folder would duplicate:
+ * any enabled `eververb@<marketplace>`. The folder's own `eververb@skills-dir` is
  * not a duplicate, since writing the folder updates it in place. When the list
  * cannot be read, Claude Code's own record of installed plugins answers.
  */
@@ -319,7 +318,7 @@ async function existingCopy(
   return typeof row?.id === 'string' ? row.id : null;
 }
 
-/** One `tenjin@tenjin` install in Claude Code's own record. */
+/** One `eververb@eververb-cli` install in Claude Code's own record. */
 export interface InstallRecord {
   scope: 'user' | 'local';
   /** The folder a `local` install ran in (not the git root); null for `user`. */
@@ -327,8 +326,8 @@ export interface InstallRecord {
 }
 
 /**
- * EVERY `tenjin@tenjin` INSTALL CLAUDE CODE RECORDS, in any scope or project,
- * from `plugins/installed_plugins.json` (`{version: 2, plugins: {"tenjin@tenjin":
+ * EVERY `eververb@eververb-cli` INSTALL CLAUDE CODE RECORDS, in any scope or project,
+ * from `plugins/installed_plugins.json` (`{version: 2, plugins: {"eververb@eververb-cli":
  * [entry, …]}}`). `[]` when the file is absent, null when it is there but cannot
  * be read. Keys are read by name, since their order varies, and `installPath`
  * and `version` never: both go stale once the marketplace is repointed.
@@ -387,9 +386,9 @@ export async function installedThroughCommands(
 /**
  * THIS PACKAGE'S MARKETPLACE FOLDER, `dist/hosts/claude`, beside the bundle
  * that is running. Under pnpm the running path pins a version
- * (`.pnpm/tenjin-cli@<v>/...`), and a marketplace registered there would point
+ * (`.pnpm/eververb@<v>/...`), and a marketplace registered there would point
  * at a directory the next upgrade deletes, so the version-free path beside the
- * store is used when it exists, as `tenjin update` does for its re-exec.
+ * store is used when it exists, as `eververb update` does for its re-exec.
  */
 export async function packageHostsDir(
   moduleDir: string = dirname(fileURLToPath(import.meta.url)),
@@ -403,7 +402,7 @@ export async function packageHostsDir(
 /**
  * THE MOD'S SOURCES, ONE LOOKUP FOR EVERY PLUGIN FOLDER THIS MODULE WRITES.
  * The mod ships as written in the package's own plugin folder
- * (`dist/hosts/claude/tenjin`, or `hostsDir`'s), and a render carries it only
+ * (`dist/hosts/claude/eververb`, or `hostsDir`'s), and a render carries it only
  * when it is passed in: a plugin folder rendered anywhere else (the folder
  * fallback here, or a marketplace folder rendered under the data dir) takes
  * this result, or it ships without the mod. Undefined when the folder carries
@@ -428,7 +427,7 @@ export function packageCliEntry(
 
 /** Doctor's and install's read: is the plugin installed and enabled? */
 export interface PluginListing {
-  /** The row for `tenjin@tenjin` or `tenjin@skills-dir`, when Claude Code lists one. */
+  /** The row for `eververb@eververb-cli` or `eververb@skills-dir`, when Claude Code lists one. */
   id: string | null;
   enabled: boolean;
   version: string | null;
@@ -437,7 +436,7 @@ export interface PluginListing {
   /** The chosen row's scope (`user`, `project`, `local`), or null when it names none. */
   scope: string | null;
   /**
-   * The projects a `tenjin@tenjin` install is recorded for and NOT enabled
+   * The projects an `eververb@eververb-cli` install is recorded for and NOT enabled
    * here: each row's `projectPath`. A `local` install made in one project is
    * listed from every other directory as disabled, and enabling it there is
    * not the fix; running from that project is. Empty when the list was not

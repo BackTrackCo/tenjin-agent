@@ -10,7 +10,7 @@ import {
   describeWallet,
   resolveWalletProvider,
   type ResolveWalletProviderOptions,
-  type TenjinSigner,
+  type EverVerbSigner,
 } from '../lib/wallet';
 import { getUsdcBalance } from '../lib/usdc';
 import { toMoney } from '../lib/money';
@@ -38,10 +38,10 @@ import {
 import type { CommandContext, CommandResult } from '../context';
 
 /*
- * `tenjin fund` (and `tenjin wallet fund`): add funds to THIS wallet in the
+ * `eververb fund` (and `eververb wallet fund`): add funds to THIS wallet in the
  * browser. The CLI signs a SIWX proof with the wallet's own key and asks the
- * Tenjin backend for a checkout link for that same address (the server refuses
- * any other address). The link is the Tenjin /fund page, with a short-lived
+ * EverVerb backend for a checkout link for that same address (the server refuses
+ * any other address). The link is the EverVerb /fund page, with a short-lived
  * token in the URL fragment, or a Coinbase-hosted checkout. The money moves
  * entirely on the provider's side and the link grants no spending power over
  * the wallet. A hosted link is single-use, expires in ~5 minutes and is bound
@@ -66,7 +66,7 @@ const HOSTED_LIFETIME_MS = 5 * 60_000;
 const FUND_ORIGIN = PRODUCTION_ORIGIN;
 /**
  * The only hosts a returned link may point at; anything else is refused unopened.
- * The first is the host of the pinned origin (the Tenjin /fund page), so it
+ * The first is the host of the pinned origin (the EverVerb /fund page), so it
  * follows the origin if that is ever re-pointed.
  */
 const ALLOWED_CHECKOUT_HOSTS: readonly string[] = [
@@ -123,7 +123,7 @@ export interface FundOptions extends ResolveWalletProviderOptions {
   priceUsd?: string;
   /** Overrides the derived source; install passes `install`. */
   source?: FundSource;
-  /** The "Add funds to Tenjin" title and balance; install has its own heading. */
+  /** The "Add funds to EverVerb" title and balance; install has its own heading. */
   header?: boolean;
   /** Printed after "Stopped watching" on Ctrl-C: install's limits, next step and disclosure. */
   onStopLines?: readonly string[];
@@ -171,7 +171,7 @@ export async function runFund(ctx: CommandContext, opts: FundOptions = {}): Prom
   // Waiting is an INTERACTIVE posture: a human is standing at the terminal with
   // a browser open. Piped, --json, and MCP runs default to not waiting: the
   // envelope carrying the link is written only after runFund returns, and an
-  // agent waits with `tenjin balance --wait` in the background instead.
+  // agent waits with `eververb balance --wait` in the background instead.
   const shouldWait = opts.wait ?? ctx.io.isTTY;
   const live = opts.live ?? liveLine(ctx.io.stderr);
   const err = ctx.io.stderr;
@@ -183,13 +183,13 @@ export async function runFund(ctx: CommandContext, opts: FundOptions = {}): Prom
   }
 
   // Read the balance BEFORE minting, every time: it is the baseline the wait
-  // and a later `tenjin balance --wait` measure an arrival from, and what the
+  // and a later `eververb balance --wait` measure an arrival from, and what the
   // header shows. A slow or failed read only costs those, never the link.
   const startBalance = await withTimeout(readBalance(), BASELINE_TIMEOUT_MS);
 
   if (human && opts.header !== false) {
     say();
-    say(`  ${style('bold', 'Add funds to Tenjin', err)}`);
+    say(`  ${style('bold', 'Add funds to EverVerb', err)}`);
     say();
     if (startBalance !== undefined) say(`  Balance   ${dollars(startBalance)}`);
   }
@@ -205,7 +205,7 @@ export async function runFund(ctx: CommandContext, opts: FundOptions = {}): Prom
   const source: FundSource = opts.source ?? (underAgentHarness(env) ? 'agent' : 'terminal');
   // Unlocked only to mint: waiting on a payment already on its way needs no
   // key, and a fresh link after it expires unlocks then.
-  let signer: TenjinSigner | undefined;
+  let signer: EverVerbSigner | undefined;
   const mint = async (): Promise<Issued> => {
     signer ??= await provider.getSigner();
     const [deviceName, machineHash] = await Promise.all([
@@ -227,7 +227,7 @@ export async function runFund(ctx: CommandContext, opts: FundOptions = {}): Prom
       (token !== undefined ? tokenExpiry(token) : undefined) ??
       issuedAt + (hosted ? HOSTED_LIFETIME_MS : LINK_LIFETIME_MS);
     // Every link is remembered, a hosted one too: its starting balance is what
-    // a later `tenjin balance --wait` measures an arrival from. Only a Tenjin
+    // a later `eververb balance --wait` measures an arrival from. Only an EverVerb
     // link has a token, so only it has a status to follow.
     await rememberLink(ctx.dataDir, {
       version: 1,
@@ -244,7 +244,7 @@ export async function runFund(ctx: CommandContext, opts: FundOptions = {}): Prom
   let link: Issued =
     onItsWay !== undefined
       ? {
-          // On its way means it had a token, so it is a Tenjin link with a url.
+          // On its way means it had a token, so it is an EverVerb link with a url.
           url: prior!.url!,
           ...(prior!.token !== undefined ? { token: prior!.token } : {}),
           expiresAt: prior!.expiresAt,
@@ -281,7 +281,7 @@ export async function runFund(ctx: CommandContext, opts: FundOptions = {}): Prom
     const browser = browserAvailable(env, opts.platform ?? process.platform);
     const opened = willOpen && browser ? await (opts.openUrl ?? openInBrowser)(issued.url) : false;
     if (!human) return opened;
-    // The Tenjin fund page also takes a code; a hosted Coinbase checkout only a payment.
+    // The EverVerb fund page also takes a code; a hosted Coinbase checkout only a payment.
     const label = issued.hosted ? 'Checkout' : 'Fund page';
     const indent = ' '.repeat(label.length + 4);
     const toDo = issued.hosted ? 'to pay' : 'to add funds';
@@ -350,7 +350,7 @@ export async function runFund(ctx: CommandContext, opts: FundOptions = {}): Prom
         // a fresh link. Nothing was charged on it, unless the page could not
         // report (no status), where the payment may still be landing.
         live.warn(end.statusKnown ? 'The link expired. Nothing was charged.' : 'The link expired.');
-        if (!end.statusKnown) say('    If you paid, it still lands; `tenjin balance` shows it.');
+        if (!end.statusKnown) say('    If you paid, it still lands; `eververb balance` shows it.');
         const ask = opts.readKey ?? (process.stdin.isTTY ? readKey : undefined);
         if (ask === undefined) break;
         say(`    ${style('bold', 'r', err)} new link    ${style('bold', 'q', err)} stop`);
@@ -418,19 +418,19 @@ function humanEnding(
   if (pollStatus === 'unavailable') {
     return [
       "  Couldn't read your balance to watch for the payment. The link still works,",
-      '  and `tenjin balance` shows the payment once it lands.',
+      '  and `eververb balance` shows the payment once it lands.',
     ];
   }
   if (pollStatus === 'skipped') {
-    return ['  `tenjin balance --wait` tells you when the payment lands.'];
+    return ['  `eververb balance --wait` tells you when the payment lands.'];
   }
   if (end?.kind === 'expired') {
-    return ['', '  Run `tenjin fund` for a fresh link when you are ready.'];
+    return ['', '  Run `eververb fund` for a fresh link when you are ready.'];
   }
   return [
     '',
     "  The payment hasn't reached your balance yet. It still can:",
-    '  `tenjin balance --wait` watches for it.',
+    '  `eververb balance --wait` watches for it.',
   ];
 }
 
@@ -446,7 +446,7 @@ function agentNextStep(o: {
   need?: FundNeed;
 }): string {
   const wait =
-    'run `tenjin balance --wait` in the background, with the same Tenjin executable and shell as this command (in Claude Code, as a background Bash command, so you are woken when it exits), and continue the task when it exits: exit 0 means the funds arrived, and its output says how much. If it exits without funds, say once that nothing arrived and nothing went wrong, and continue without paid tools.';
+    'run `eververb balance --wait` in the background, with the same EverVerb executable and shell as this command (in Claude Code, as a background Bash command, so you are woken when it exits), and continue the task when it exits: exit 0 means the funds arrived, and its output says how much. If it exits without funds, say once that nothing arrived and nothing went wrong, and continue without paid tools.';
   if (o.inFlight) {
     return `A payment for this machine is already on its way, so no second checkout was opened; do not open another. Tell the person in one sentence, then ${wait} Never ask the person to type "done" or to tell you when the money arrives.`;
   }
@@ -454,7 +454,7 @@ function agentNextStep(o: {
     o.need !== undefined
       ? `what the money is for (${o.need.label}, $${o.need.priceUsd} a call)`
       : 'what the money is for (the paid tool and its price, if any)';
-  // Only the Tenjin fund page takes a code; a hosted Coinbase checkout does not.
+  // Only the EverVerb fund page takes a code; a hosted Coinbase checkout does not.
   const where = o.hosted
     ? `that checkout is ${o.opened ? 'open in their browser' : 'ready'}`
     : `that the fund page${o.opened ? ' in their browser' : ''} takes a payment or a code (under Have a code?)`;
@@ -485,19 +485,19 @@ async function fundByUsdc(
   const warning = "Only USDC, only on the Base network. Anything else can't be recovered.";
   const check = `starts ${address.slice(0, 6)} · ends ${address.slice(-4)}`;
   // Read the balance BEFORE the handoff, waiting or not: it is what this wait
-  // and a later `tenjin balance --wait` measure an arrival from, so a transfer
+  // and a later `eververb balance --wait` measure an arrival from, so a transfer
   // that lands before that wait starts still counts. Bounded off the wait, as
   // for a checkout, so it never holds up the agent's envelope.
   const startBalance = c.shouldWait
     ? await c.readBalance()
     : await withTimeout(c.readBalance(), BASELINE_TIMEOUT_MS);
-  // Remembered with no url and no token: `tenjin fund` finds no status to
+  // Remembered with no url and no token: `eververb fund` finds no status to
   // follow, so it never reads this as a checkout on its way. A live checkout
   // link with a token is kept instead: replacing it would hide a card payment
-  // still landing from the next `tenjin fund`, which would open a second
+  // still landing from the next `eververb fund`, which would open a second
   // checkout. Its starting balance drops to this reading when that is lower
   // or it has none (its own read failed, or money was spent since), so
-  // `tenjin balance --wait` counts a transfer that lands before it starts,
+  // `eververb balance --wait` counts a transfer that lands before it starts,
   // and a card payment still rises above it.
   if (startBalance !== undefined) {
     const prior = await recallLink(ctx.dataDir, address, now());
@@ -570,7 +570,7 @@ async function fundByUsdc(
       nextStep:
         arrived !== undefined
           ? 'Funds confirmed. Continue the original task; funding does not require another restart.'
-          : `Give the person the address exactly as printed, with the rule "${warning}" Then run \`tenjin balance --wait\` in the background (in Claude Code, as a background Bash command) and continue the task when it exits. Never ask the person to type "done".`,
+          : `Give the person the address exactly as printed, with the rule "${warning}" Then run \`eververb balance --wait\` in the background (in Claude Code, as a background Bash command) and continue the task when it exits. Never ask the person to type "done".`,
       ...(balanceAtomic !== undefined ? { balance: toMoney(balanceAtomic.toString()) } : {}),
       ...(arrived !== undefined ? { added: toMoney(arrived.added.toString()) } : {}),
     },
@@ -578,8 +578,8 @@ async function fundByUsdc(
       arrived !== undefined
         ? ['', `  Balance   ${paint(ctx.io, 'bold', dollars(arrived.balance))}`]
         : pollStatus === 'skipped'
-          ? ['  `tenjin balance --wait` says when it arrives.']
-          : ['', '  Nothing has arrived yet. `tenjin balance --wait` keeps watching.'],
+          ? ['  `eververb balance --wait` says when it arrives.']
+          : ['', '  Nothing has arrived yet. `eververb balance --wait` keeps watching.'],
   };
 }
 
@@ -609,7 +609,7 @@ async function paymentOnItsWay(
 /** POST /api/fund/link with the wallet's SIWX proof: the checkout URL, validated. */
 async function mintLink(
   ctx: CommandContext,
-  signer: TenjinSigner,
+  signer: EverVerbSigner,
   address: string,
   extra: {
     presetAmount?: number;
@@ -676,7 +676,7 @@ function onInterrupt(
   const handler = () => {
     live.stop();
     say();
-    say("  Stopped watching. This doesn't cancel checkout: `tenjin balance` shows the");
+    say("  Stopped watching. This doesn't cancel checkout: `eververb balance` shows the");
     say('  payment once it lands.');
     for (const line of after) say(line);
     process.removeListener('SIGINT', handler);
@@ -719,7 +719,7 @@ function checksummed(address: string): string {
       'USAGE',
       `The active wallet address is not a valid EVM address: ${address}`,
       {
-        fix: 'Check the wallet file, or create a fresh wallet with `tenjin wallet create`.',
+        fix: 'Check the wallet file, or create a fresh wallet with `eververb wallet create`.',
       },
     );
   }
@@ -731,7 +731,7 @@ function parsePreset(raw: string | undefined): number | undefined {
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0 || n > MAX_PRESET_USD) {
     throw new CliError('USAGE', `Amount must be a positive USD number up to ${MAX_PRESET_USD}.`, {
-      fix: 'Example: tenjin fund 5',
+      fix: 'Example: eververb fund 5',
     });
   }
   return n;
@@ -743,7 +743,7 @@ export function parseNeed(
   price: string | undefined,
 ): FundNeed | undefined {
   if (label === undefined && price === undefined) return undefined;
-  const example = 'Example: tenjin fund 5 --for "X post read" --price 0.006';
+  const example = 'Example: eververb fund 5 --for "X post read" --price 0.006';
   if (label === undefined || price === undefined) {
     throw new CliError('USAGE', '--for and --price go together.', { fix: example });
   }
@@ -775,7 +775,7 @@ export function parseNeed(
 /**
  * Map the mint response to either the checkout URL or the coded refusal. The
  * URL is opened by this process, so it is validated as https on one of the two
- * allowed hosts (the Tenjin origin or Coinbase's checkout) before anything else
+ * allowed hosts (the EverVerb origin or Coinbase's checkout) before anything else
  * sees it: a compromised or misconfigured server must not be able to steer the
  * user's browser anywhere else.
  */
@@ -810,8 +810,8 @@ function checkoutUrlFrom(status: number, json: unknown): string {
   // A rejected proof is a local condition ("retry" never fixes it): the signed
   // window is clock-relative, and the domain is always the pinned production origin.
   if (status === 401) {
-    throw new CliError('REFUSED', "Your computer's clock is off, so Tenjin could not sign in.", {
-      fix: "Set your computer's clock right in its system settings, then run `tenjin fund` again.",
+    throw new CliError('REFUSED', "Your computer's clock is off, so EverVerb could not sign in.", {
+      fix: "Set your computer's clock right in its system settings, then run `eververb fund` again.",
     });
   }
   if (status === 429) {

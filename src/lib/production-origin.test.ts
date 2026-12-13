@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import pkg from '../../package.json';
 import { PRODUCTION_HOST, PRODUCTION_ORIGIN } from './production-origin';
 import { CONFIG_DEFAULTS } from './config';
-import { TENJIN_USER_AGENT } from './client-meta';
+import { EVERVERB_USER_AGENT } from './client-meta';
 
 /**
  * Every module that ships the production origin reads it from here. These pin
@@ -24,7 +24,7 @@ describe('PRODUCTION_ORIGIN', () => {
   });
 
   it('is the origin in the User-Agent comment', () => {
-    expect(TENJIN_USER_AGENT.endsWith(` (+${PRODUCTION_ORIGIN})`)).toBe(true);
+    expect(EVERVERB_USER_AGENT.endsWith(` (+${PRODUCTION_ORIGIN})`)).toBe(true);
   });
 
   it('is the origin of the homepage npm shows on the package page', () => {

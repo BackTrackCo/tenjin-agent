@@ -14,7 +14,7 @@ async function folder() {
   made.push(dir);
   return dir;
 }
-const ORIGIN = 'https://tenjin.example';
+const ORIGIN = 'https://eververb.example';
 
 /**
  * The router's own check, as its rate limiter makes it: the current fixed window's count

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Packed-artifact smoke test for tenjin-cli.
+# Packed-artifact smoke test for eververb.
 #
 # Source-tree unit tests run against src/; they cannot catch a chunk that got
 # externalized instead of bundled (published `dependencies` is `{}`) or a file
 # missing from the package's `files` allowlist. This packs the real tarball,
 # installs it into a throwaway consumer, and exercises the PUBLISHED shape.
 #
-# Self-contained and runnable locally (`pnpm --filter tenjin-cli run pack-smoke`)
+# Self-contained and runnable locally (`pnpm --filter eververb run pack-smoke`)
 # as well as in CI. Paths are derived from this script's location, so the working
-# directory does not matter. Every CLI invocation points TENJIN_DATA_DIR inside a
-# fresh temp dir — never the runner's real ~/.tenjin.
+# directory does not matter. Every CLI invocation points EVERVERB_DATA_DIR inside a
+# fresh temp dir — never the runner's real ~/.eververb.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,7 +21,7 @@ DATA_DIR="$(mktemp -d)"
 cleanup() { rm -rf "$PACK_DIR" "$CONSUMER_DIR" "$DATA_DIR"; }
 trap cleanup EXIT
 
-export TENJIN_DATA_DIR="$DATA_DIR"
+export EVERVERB_DATA_DIR="$DATA_DIR"
 
 # The mod's tests and Claude Code's validator run only where `claude` is on
 # PATH. CI installs it and sets PACK_SMOKE_REQUIRE_CLAUDE=1, so there they
@@ -34,13 +34,13 @@ fi
 # The `check` CI step builds first; only rebuild if the entry is genuinely absent
 # (e.g. a bare local run) so this stays cheap on the CI path.
 if [ ! -f "$PKG_DIR/dist/index.js" ]; then
-  echo "pack-smoke: dist/index.js missing, building tenjin-cli..."
-  pnpm --filter tenjin-cli run build
+  echo "pack-smoke: dist/index.js missing, building eververb..."
+  pnpm --filter eververb run build
 fi
 
 EXPECTED_VERSION="$(node -e "process.stdout.write(require('$PKG_DIR/package.json').version)")"
 
-echo "pack-smoke: packing tenjin-cli@$EXPECTED_VERSION"
+echo "pack-smoke: packing eververb@$EXPECTED_VERSION"
 TARBALL_NAME="$(cd "$PKG_DIR" && npm pack --pack-destination "$PACK_DIR" 2>/dev/null | tail -n1)"
 TARBALL="$PACK_DIR/$TARBALL_NAME"
 [ -f "$TARBALL" ] || {
@@ -54,9 +54,9 @@ npm init -y >/dev/null 2>&1
 # `dependencies` is {}, so this resolves nothing from the registry — no network.
 npm install "$TARBALL" --no-audit --no-fund >/dev/null 2>&1
 
-BIN="./node_modules/.bin/tenjin"
+BIN="./node_modules/.bin/eververb"
 [ -x "$BIN" ] || {
-  echo "pack-smoke: FAIL — installed package exposes no tenjin bin" >&2
+  echo "pack-smoke: FAIL — installed package exposes no eververb bin" >&2
   exit 1
 }
 
@@ -64,19 +64,19 @@ BIN="./node_modules/.bin/tenjin"
 # tested doc must ship unchanged, including references linked from the short guide.
 while IFS= read -r -d '' doc; do
   relative="${doc#"$PKG_DIR/"}"
-  cmp -s "$doc" "./node_modules/tenjin-cli/$relative" || {
+  cmp -s "$doc" "./node_modules/eververb/$relative" || {
     echo "pack-smoke: FAIL — $relative missing from the installed package, or not the tested source" >&2
     exit 1
   }
 done < <(find "$PKG_DIR/docs" -type f -name '*.md' -print0)
 echo "pack-smoke: tested documentation ships unchanged (ok)"
 
-# tenjin.sh builds install.sh and install.ps1 from the templates in npm's
+# eververb.com builds install.sh and install.ps1 from the templates in npm's
 # `latest` tarball, and answers 503 for a release that carries none. So both
 # must ship byte for byte, and the packed package's own pins must fill every
 # token in them, or this release cannot publish.
 for f in install.sh install.ps1; do
-  cmp -s "./node_modules/tenjin-cli/scripts/installers/$f" "$PKG_DIR/scripts/installers/$f" || {
+  cmp -s "./node_modules/eververb/scripts/installers/$f" "$PKG_DIR/scripts/installers/$f" || {
     echo "pack-smoke: FAIL — scripts/installers/$f missing from the installed package, or not the repo's" >&2
     exit 1
   }
@@ -103,7 +103,7 @@ echo "pack-smoke: --version -> $GOT_VERSION (ok)"
 # on stdin-free workerData and returns the hex the parent expects. It imports
 # `node:worker_threads`, so a build that stripped the `node:` prefix fails here
 # too.
-[ -f "./node_modules/tenjin-cli/dist/wallet-kdf-worker.mjs" ] || {
+[ -f "./node_modules/eververb/dist/wallet-kdf-worker.mjs" ] || {
   echo "pack-smoke: FAIL — dist/wallet-kdf-worker.mjs missing from the installed package" >&2
   exit 1
 }
@@ -118,7 +118,7 @@ KDF_SCRYPT='{"crypto":{"cipher":"aes-128-ctr","ciphertext":"1145e300d698aa381e0e
 KDF_SCRYPT_EXPECTED='0x08d888111d6f8760863b433a3384f6ea9f638ea0934fc382ddc172104f2ad6b7'
 KDF_KEYSTORE="$KDF_KEYSTORE" KDF_EXPECTED="$KDF_EXPECTED" KDF_SCRYPT="$KDF_SCRYPT" KDF_SCRYPT_EXPECTED="$KDF_SCRYPT_EXPECTED" node --input-type=module -e '
   import { Worker } from "node:worker_threads";
-  const url = new URL("./node_modules/tenjin-cli/dist/wallet-kdf-worker.mjs", import.meta.url);
+  const url = new URL("./node_modules/eververb/dist/wallet-kdf-worker.mjs", import.meta.url);
   for (const [fixture, expected, disableWasm] of [
     [process.env.KDF_KEYSTORE, process.env.KDF_EXPECTED, false],
     [process.env.KDF_SCRYPT, process.env.KDF_SCRYPT_EXPECTED, false],
@@ -149,13 +149,13 @@ KDF_KEYSTORE="$KDF_KEYSTORE" KDF_EXPECTED="$KDF_EXPECTED" KDF_SCRYPT="$KDF_SCRYP
 }
 echo "pack-smoke: packed wallet-kdf-worker.mjs derives PBKDF2 and scrypt keys, with WASM fallback (ok)"
 
-# 1d) The Claude Code plugin `tenjin install` registers lives in the package, as
+# 1d) The Claude Code plugin `eververb install` registers lives in the package, as
 # a directory marketplace Claude Code reads in place. A build that stopped
 # rendering it would leave install with nothing to register but the folder
 # fallback, with every source-tree test green. The manifest carries this
 # version, so the plugin Claude Code lists is the build that runs.
-HOSTS="./node_modules/tenjin-cli/dist/hosts/claude"
-for f in .claude-plugin/marketplace.json tenjin/.claude-plugin/plugin.json tenjin/.mcp.json tenjin/hooks/hooks.json tenjin/hooks/register.tsx tenjin/types/index.d.ts; do
+HOSTS="./node_modules/eververb/dist/hosts/claude"
+for f in .claude-plugin/marketplace.json eververb/.claude-plugin/plugin.json eververb/.mcp.json eververb/hooks/hooks.json eververb/hooks/register.tsx eververb/types/index.d.ts; do
   [ -f "$HOSTS/$f" ] || {
     echo "pack-smoke: FAIL: dist/hosts/claude/$f missing from the installed package" >&2
     exit 1
@@ -163,18 +163,18 @@ for f in .claude-plugin/marketplace.json tenjin/.claude-plugin/plugin.json tenji
 done
 EXPECTED_VERSION="$EXPECTED_VERSION" HOSTS="$HOSTS" node -e '
   const { readFileSync } = require("node:fs");
-  const manifest = JSON.parse(readFileSync(process.env.HOSTS + "/tenjin/.claude-plugin/plugin.json", "utf8"));
-  if (manifest.name !== "tenjin" || manifest.version !== process.env.EXPECTED_VERSION) {
+  const manifest = JSON.parse(readFileSync(process.env.HOSTS + "/eververb/.claude-plugin/plugin.json", "utf8"));
+  if (manifest.name !== "eververb" || manifest.version !== process.env.EXPECTED_VERSION) {
     console.error("plugin.json names " + manifest.name + "@" + manifest.version);
     process.exit(1);
   }
 ' || {
-  echo "pack-smoke: FAIL: the packed plugin manifest is not tenjin@$EXPECTED_VERSION" >&2
+  echo "pack-smoke: FAIL: the packed plugin manifest is not eververb@$EXPECTED_VERSION" >&2
   exit 1
 }
 # The Codex plugin ships beside it, a local marketplace `codex plugin add` copies.
-CODEX_HOSTS="./node_modules/tenjin-cli/dist/hosts/codex"
-for f in .agents/plugins/marketplace.json tenjin/.codex-plugin/plugin.json tenjin/.mcp.json tenjin/hooks/hooks.json; do
+CODEX_HOSTS="./node_modules/eververb/dist/hosts/codex"
+for f in .agents/plugins/marketplace.json eververb/.codex-plugin/plugin.json eververb/.mcp.json eververb/hooks/hooks.json; do
   [ -f "$CODEX_HOSTS/$f" ] || {
     echo "pack-smoke: FAIL: dist/hosts/codex/$f missing from the installed package" >&2
     exit 1
@@ -188,13 +188,13 @@ if command -v claude >/dev/null 2>&1; then
     echo "pack-smoke: FAIL: claude plugin validate rejected the packed marketplace" >&2
     exit 1
   }
-  CLAUDE_CONFIG_DIR="$DATA_DIR/claude" claude plugin validate "$HOSTS/tenjin" >/dev/null || {
+  CLAUDE_CONFIG_DIR="$DATA_DIR/claude" claude plugin validate "$HOSTS/eververb" >/dev/null || {
     echo "pack-smoke: FAIL: claude plugin validate rejected the packed plugin and its mod" >&2
     exit 1
   }
   MOD_DIR="$DATA_DIR/mod-under-test"
-  cp -R "$HOSTS/tenjin" "$MOD_DIR"
-  cp -R "$PKG_DIR/hosts/claude/tenjin/tests" "$MOD_DIR/tests"
+  cp -R "$HOSTS/eververb" "$MOD_DIR"
+  cp -R "$PKG_DIR/hosts/claude/eververb/tests" "$MOD_DIR/tests"
   CLAUDE_CONFIG_DIR="$DATA_DIR/claude" claude plugin test "$MOD_DIR" >"$DATA_DIR/plugin-test.log" 2>&1 || {
     cat "$DATA_DIR/plugin-test.log" >&2
     echo "pack-smoke: FAIL: claude plugin test failed against the packed mod" >&2
@@ -202,7 +202,7 @@ if command -v claude >/dev/null 2>&1; then
   }
   echo "pack-smoke: packed mod validates and passes its tests (ok)"
 fi
-echo "pack-smoke: packed Claude Code plugin tenjin@$EXPECTED_VERSION (ok)"
+echo "pack-smoke: packed Claude Code plugin eververb@$EXPECTED_VERSION (ok)"
 # Every plugin command, spawned with no shell from the installed package, so the
 # `${CLAUDE_PLUGIN_ROOT}/../../../index.js` entry resolves in the published layout.
 node "$PKG_DIR/scripts/plugin-spawn-smoke.mjs" "$HOSTS" || {
@@ -210,7 +210,7 @@ node "$PKG_DIR/scripts/plugin-spawn-smoke.mjs" "$HOSTS" || {
   exit 1
 }
 
-# 2) `tenjin config` exits 0 and prints a JSON envelope carrying schemaVersion.
+# 2) `eververb config` exits 0 and prints a JSON envelope carrying schemaVersion.
 # JSON is validated by node (not jq — not guaranteed on a runner): a fixed script
 # reads the captured stdout on its own stdin and exits nonzero on a bad envelope.
 set +e
@@ -218,7 +218,7 @@ CONFIG_OUT="$("$BIN" config)"
 CONFIG_CODE=$?
 set -e
 if [ "$CONFIG_CODE" -ne 0 ]; then
-  echo "pack-smoke: FAIL — 'tenjin config' exited $CONFIG_CODE, expected 0" >&2
+  echo "pack-smoke: FAIL — 'eververb config' exited $CONFIG_CODE, expected 0" >&2
   echo "$CONFIG_OUT" >&2
   exit 1
 fi
@@ -238,7 +238,7 @@ printf '%s' "$CONFIG_OUT" | node -e '
     }
   });
 ' || {
-  echo "pack-smoke: FAIL — 'tenjin config' stdout is not the expected JSON envelope" >&2
+  echo "pack-smoke: FAIL — 'eververb config' stdout is not the expected JSON envelope" >&2
   exit 1
 }
 echo "pack-smoke: config -> exit 0, JSON envelope with schemaVersion (ok)"
@@ -273,4 +273,4 @@ printf '%s' "$BOGUS_OUT" | node -e '
 }
 echo "pack-smoke: bogus subcommand -> exit 2, JSON error envelope (ok)"
 
-echo "pack-smoke: PASS (tenjin-cli@$EXPECTED_VERSION packed, installed, and exercised)"
+echo "pack-smoke: PASS (eververb@$EXPECTED_VERSION packed, installed, and exercised)"

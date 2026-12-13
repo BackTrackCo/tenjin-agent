@@ -42,7 +42,7 @@ describe('isNewer', () => {
  * THE RELEASE CONTRACT. Every installed runtime (alpha.32 on) reads npm's
  * `latest` tag through parseVersion, so the version this repo publishes must be
  * one it accepts. Anything else is not "older", it is unreadable: each
- * machine's daily `tenjin update` throws on it, installs refuse it, and the
+ * machine's daily `eververb update` throws on it, installs refuse it, and the
  * build itself can never update again. The version PR's CI and the publish
  * job's check suite both run this file, which is what stops a hand-edited
  * version PR (`0.2.0-beta.1`, `0.2.0-rc.1`) before it reaches `latest`.

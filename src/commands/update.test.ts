@@ -27,7 +27,7 @@ import { captureCtx, testCtx } from '../context-test-utils';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-update-cmd-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-update-cmd-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -37,13 +37,13 @@ function makeCtx(flags: Partial<GlobalFlags> = {}, isTTY = false) {
   return captureCtx(dir, { json: false, timeout: 10000, ...flags, isTTY });
 }
 
-const RELEASE_DOC = /^https:\/\/registry\.npmjs\.org\/tenjin-cli\/([^/]+)$/;
-const ATTESTATIONS = /^https:\/\/registry\.npmjs\.org\/-\/npm\/v1\/attestations\/tenjin-cli@(.+)$/;
+const RELEASE_DOC = /^https:\/\/registry\.npmjs\.org\/eververb\/([^/]+)$/;
+const ATTESTATIONS = /^https:\/\/registry\.npmjs\.org\/-\/npm\/v1\/attestations\/eververb@(.+)$/;
 
 /**
  * npm's answer about one release, as the provenance check reads it: the
  * per-version document, and attestations that name that version and sha512,
- * built by Tenjin's release workflow (`attested: false`: a 404, none at all).
+ * built by EverVerb's release workflow (`attested: false`: a 404, none at all).
  * Null for any other URL.
  */
 function releaseAnswer(url: string, o: { attested?: boolean } = {}): Response | null {
@@ -53,7 +53,7 @@ function releaseAnswer(url: string, o: { attested?: boolean } = {}): Response | 
     const v = doc[1]!;
     return Response.json({
       dist: {
-        tarball: `https://registry.npmjs.org/tenjin-cli/-/tenjin-cli-${v}.tgz`,
+        tarball: `https://registry.npmjs.org/eververb/-/eververb-${v}.tgz`,
         integrity: `sha512-${sha512(v).digest('base64')}`,
       },
     });
@@ -64,7 +64,7 @@ function releaseAnswer(url: string, o: { attested?: boolean } = {}): Response | 
   return Response.json(attestationsFor(att[1]!, sha512(att[1]!).digest('hex')));
 }
 
-/** npm with these dist-tags, whose releases all carry Tenjin's provenance unless `attested` is false. */
+/** npm with these dist-tags, whose releases all carry EverVerb's provenance unless `attested` is false. */
 function registry(tags: Record<string, string>, o: { attested?: boolean } = {}) {
   const fetchImpl: typeof fetch = async (input) =>
     releaseAnswer(String(input), o) ?? new Response(JSON.stringify(tags), { status: 200 });
@@ -98,9 +98,9 @@ const forbiddenSpawn: UpdateSpawn = async () => {
 
 /** A global npm tree: the dir above `node_modules` is a prefix, not a package. */
 async function installedTree(...prefix: string[]): Promise<string> {
-  const root = join(dir, ...prefix, 'node_modules', 'tenjin-cli');
+  const root = join(dir, ...prefix, 'node_modules', 'eververb');
   await mkdir(join(root, 'dist'), { recursive: true });
-  await writeFile(join(root, 'package.json'), '{"name":"tenjin-cli"}');
+  await writeFile(join(root, 'package.json'), '{"name":"eververb"}');
   return join(root, 'dist');
 }
 
@@ -114,7 +114,7 @@ async function localTree(): Promise<string> {
 /** A source checkout: package.json with src/ beside it. */
 async function checkoutTree(): Promise<string> {
   await mkdir(join(dir, 'checkout', 'src', 'commands'), { recursive: true });
-  await writeFile(join(dir, 'checkout', 'package.json'), '{"name":"tenjin-cli"}');
+  await writeFile(join(dir, 'checkout', 'package.json'), '{"name":"eververb"}');
   return join(dir, 'checkout', 'src', 'commands');
 }
 
@@ -128,7 +128,7 @@ async function deps(overrides: Partial<UpdateDeps> = {}): Promise<UpdateDeps> {
     // The refresh names a manual fix per profile, and that string is built from
     // the home; pinned so no assertion here depends on the developer's own.
     homeDir: dir,
-    refreshCommand: join(dir, 'bin', 'tenjin.js'),
+    refreshCommand: join(dir, 'bin', 'eververb.js'),
     listMcpProcesses: async () => [],
     ...overrides,
   };
@@ -152,7 +152,7 @@ describe('runUpdate', () => {
       'install',
       '-g',
       '--ignore-scripts',
-      'tenjin-cli@0.1.0-alpha.7',
+      'eververb@0.1.0-alpha.7',
     ]);
     expect(result.data).toEqual({
       current: '0.1.0-alpha.6',
@@ -178,7 +178,7 @@ describe('runUpdate', () => {
     expect(result.humanLines?.join(' ')).not.toContain(ROUTING_FEE_TERMS);
   });
 
-  it('spawns no package manager for a release without Tenjin’s provenance', async () => {
+  it('spawns no package manager for a release without EverVerb’s provenance', async () => {
     const spawned = spawnRecorder();
     const err = await caught(async () =>
       runUpdate(
@@ -224,7 +224,7 @@ describe('runUpdate', () => {
         spawnImpl: spawned.impl,
       }),
     );
-    expect(spawned.calls[0]?.args).toContain('tenjin-cli@0.1.0-alpha.11');
+    expect(spawned.calls[0]?.args).toContain('eververb@0.1.0-alpha.11');
     expect(result.data).toMatchObject({ latest: '0.1.0-alpha.11', updateAvailable: true });
   });
 
@@ -239,7 +239,7 @@ describe('runUpdate', () => {
         spawnImpl: spawned.impl,
       }),
     );
-    expect(spawned.calls[0]?.args).toContain('tenjin-cli@0.9.0');
+    expect(spawned.calls[0]?.args).toContain('eververb@0.9.0');
     expect(result.data).toMatchObject({ latest: '0.9.0' });
   });
 
@@ -255,7 +255,7 @@ describe('runUpdate', () => {
         spawnImpl: spawned.impl,
       }),
     );
-    expect(spawned.calls[0]?.args).toContain('tenjin-cli@1.1.0');
+    expect(spawned.calls[0]?.args).toContain('eververb@1.1.0');
     expect(result.data).toMatchObject({ latest: '1.1.0', updated: true });
   });
 
@@ -279,7 +279,7 @@ describe('runUpdate', () => {
       updateAvailable: true,
       updated: false,
     });
-    expect(result.humanLines?.join(' ')).toContain('Run tenjin update');
+    expect(result.humanLines?.join(' ')).toContain('Run eververb update');
   });
 
   // Every refusal is about writing, so the read-only question is answerable
@@ -320,7 +320,7 @@ describe('runUpdate', () => {
   });
 
   // npx never had a global to replace, and writing one would silently change
-  // nothing about what the next `npx tenjin` runs.
+  // nothing about what the next `npx eververb` runs.
   it('refuses an npx run rather than installing a global the user never had', async () => {
     const { ctx } = makeCtx();
     const err = await caught(async () =>
@@ -332,7 +332,7 @@ describe('runUpdate', () => {
     );
     expect(err.code).toBe('REFUSED');
     expect(err.message).toContain('npx cache');
-    expect(err.fix).toContain('npm i -g tenjin-cli@0.1.0-alpha.7');
+    expect(err.fix).toContain('npm i -g eververb@0.1.0-alpha.7');
   });
 
   it('refuses a project-local dependency and points at the project', async () => {
@@ -342,7 +342,7 @@ describe('runUpdate', () => {
     );
     expect(err.code).toBe('REFUSED');
     expect(err.message).toContain('project-local');
-    expect(err.fix).toBe('Update it where it is declared: npm i tenjin-cli@0.1.0-alpha.7');
+    expect(err.fix).toBe('Update it where it is declared: npm i eververb@0.1.0-alpha.7');
   });
 
   // Delegation, not refusal: the PATH race only bites on CROSS-manager writes,
@@ -360,7 +360,7 @@ describe('runUpdate', () => {
       'add',
       '-g',
       '--ignore-scripts',
-      'tenjin-cli@0.1.0-alpha.7',
+      'eververb@0.1.0-alpha.7',
     ]);
     expect(result.data).toMatchObject({ updated: true });
   });
@@ -374,7 +374,7 @@ describe('runUpdate', () => {
       await deps({ moduleDir: await installedTree('.bun'), spawnImpl: spawned.impl }),
     );
     expect(spawned.calls[0]?.cmd).toBe('bun');
-    expect(spawned.calls[0]?.args).toEqual(['add', '-g', 'tenjin-cli@0.1.0-alpha.7']);
+    expect(spawned.calls[0]?.args).toEqual(['add', '-g', 'eververb@0.1.0-alpha.7']);
   });
 
   // bun's global dir keeps a package.json beside node_modules, so an unscoped
@@ -402,7 +402,7 @@ describe('runUpdate', () => {
       ),
     );
     expect(err.message).toContain('pnpm add -g');
-    expect(err.fix).toBe('Run it yourself: pnpm add -g tenjin-cli@0.1.0-alpha.7');
+    expect(err.fix).toBe('Run it yourself: pnpm add -g eververb@0.1.0-alpha.7');
   });
 
   // yarn stays a refusal: `yarn global add` is yarn-1 only and berry dropped
@@ -413,7 +413,7 @@ describe('runUpdate', () => {
       runUpdate({ check: false }, ctx, await deps({ moduleDir: await installedTree('.yarn') })),
     );
     expect(err.code).toBe('REFUSED');
-    expect(err.fix).toBe('yarn global add tenjin-cli@0.1.0-alpha.7');
+    expect(err.fix).toBe('yarn global add eververb@0.1.0-alpha.7');
   });
 
   it('a yarn install that is already current is simply up to date', async () => {
@@ -471,13 +471,13 @@ describe('runUpdate', () => {
       ),
     );
     expect(err.code).toBe('RESOURCE_NOT_FOUND');
-    expect(err.message).toContain('no published tenjin-cli on the latest tag');
+    expect(err.message).toContain('no published eververb on the latest tag');
     expect(err.fix).not.toContain('registry.npmjs.org');
   });
 
   // The other half of that same null, and the opposite instruction. npm HAS a
   // build on `latest`; this copy is too old to parse its version, so "no
-  // published tenjin-cli" would be the wrong diagnosis one door further in.
+  // published eververb" would be the wrong diagnosis one door further in.
   // VERSION_RE admits only `-alpha.N`, so the first `-beta.N`, `-rc.N`, or
   // `+build` published on `latest` lands here.
   it('separates a latest it cannot parse from a latest that is not there', async () => {
@@ -492,9 +492,9 @@ describe('runUpdate', () => {
     expect(err.code).toBe('RESOURCE_NOT_FOUND');
     expect(err.message).toContain('0.2.0-beta.1');
     expect(err.message).toContain('is not a version this build can read');
-    expect(err.message).not.toContain('no published tenjin-cli');
+    expect(err.message).not.toContain('no published eververb');
     // Retrying cannot fix a version this build cannot read; naming one can.
-    expect(err.fix).toContain('npm i -g tenjin-cli@<version>');
+    expect(err.fix).toContain('npm i -g eververb@<version>');
   });
 
   // The dist-tag map is untrusted input, so the quoted value is bounded before
@@ -525,7 +525,7 @@ describe('runUpdate', () => {
     expect(err.code).toBe('UPDATE_FAILED');
     expect(err.exitCode).toBe(1);
     expect(err.message).toContain('exited 243');
-    expect(err.fix).toContain('npm i -g tenjin-cli@0.1.0-alpha.7');
+    expect(err.fix).toContain('npm i -g eververb@0.1.0-alpha.7');
     expect(err.details).toEqual({ output: 'npm ERR! EACCES /usr/lib/node_modules' });
     // Off a TTY the chatter belongs to the envelope only, never the stream.
     expect(stderr()).toBe('');
@@ -621,7 +621,7 @@ describe('runUpdate', () => {
     // even to a piped or --json run, and stdout stays untouched.
     const piped = makeCtx({ json: true }, false);
     await runUpdate({ check: false }, piped.ctx, await deps({ spawnImpl: spawnRecorder().impl }));
-    expect(piped.stderr()).toContain('replaced the global tenjin-cli with 0.1.0-alpha.7');
+    expect(piped.stderr()).toContain('replaced the global eververb with 0.1.0-alpha.7');
     expect(piped.stdout()).toBe('');
   });
 });
@@ -672,7 +672,7 @@ describe('spawnCapture', () => {
   });
 
   it('reports a binary that cannot be started rather than throwing', async () => {
-    const result = await spawnCapture('tenjin-no-such-binary-xyz', [], budget, () => {});
+    const result = await spawnCapture('eververb-no-such-binary-xyz', [], budget, () => {});
     expect(result.kind).toBe('start-failed');
   });
 
@@ -688,8 +688,8 @@ describe('spawnCapture', () => {
 });
 
 describe('REFUSALS', () => {
-  const SENTINEL = 'tenjin-cli@9.9.9-sentinel';
-  const anyDir = join('x', 'node_modules', 'tenjin-cli', 'dist');
+  const SENTINEL = 'eververb@9.9.9-sentinel';
+  const anyDir = join('x', 'node_modules', 'eververb', 'dist');
 
   // The declaration has to match the fix string, because needsVersion is what
   // decides whether the entry may run before the fetch. One that says no but
@@ -776,12 +776,12 @@ describe('resolveNpmCli', () => {
 /**
  * `update` swapped the binary and nothing else, so the skills and the generated
  * hook scripts stayed at the previous version until someone re-ran `install` by
- * hand (tenjin-agent#171). It now re-materializes them by spawning the FRESHLY
+ * hand (eververb-cli#171). It now re-materializes them by spawning the FRESHLY
  * INSTALLED entry, which is the only code that can render the new version's
  * copies.
  */
 describe('runUpdate: the post-swap refresh', () => {
-  const ENTRY = '/usr/local/lib/node_modules/tenjin-cli/dist/index.js';
+  const ENTRY = '/usr/local/lib/node_modules/eververb/dist/index.js';
 
   /** A profile directory that actually EXISTS: the refresh skips a detected data
    *  dir that is not already a directory rather than creating it. */
@@ -851,10 +851,10 @@ describe('runUpdate: the post-swap refresh', () => {
    * THE INVOKING PROFILE, AND ONLY IT. Nothing is baked into a per-profile file
    * any more — the two bundles are the same bytes for every profile — so there
    * is no settings file to read other profiles out of, and a shelf converges
-   * the next time its own `tenjin` command runs.
+   * the next time its own `eververb` command runs.
    */
   it('runs the new entry once, for the data dir this invocation resolved', async () => {
-    const shelf = await profileDir('.tenjin-shelf');
+    const shelf = await profileDir('.eververb-shelf');
     const { ctx } = makeCtx();
     ctx.dataDir = shelf;
     const spawned = scriptedSpawn([]);
@@ -871,8 +871,8 @@ describe('runUpdate: the post-swap refresh', () => {
     // A minute of local file writes, and the update-check switch: a refresh must
     // not gain a tree and a cache file just because it was pointed at a dir.
     expect(call?.timeoutMs).toBe(60_000);
-    expect(call?.env?.TENJIN_NO_UPDATE_CHECK).toBe('1');
-    expect(call?.env?.TENJIN_DATA_DIR).toBe(shelf);
+    expect(call?.env?.EVERVERB_NO_UPDATE_CHECK).toBe('1');
+    expect(call?.env?.EVERVERB_DATA_DIR).toBe(shelf);
     expect((result.data as { refresh: { profiles: string[] } }).refresh.profiles).toEqual([shelf]);
   });
 
@@ -899,7 +899,7 @@ describe('runUpdate: the post-swap refresh', () => {
     // The skip's own reason, not the generic "could not refresh": this profile
     // was never visited, and why is the operator's next move.
     expect(data.refresh.failed[0]?.reason).toContain('not a directory');
-    expect(data.refresh.failed[0]?.fix).toContain(`TENJIN_DATA_DIR=${planted} tenjin install`);
+    expect(data.refresh.failed[0]?.fix).toContain(`EVERVERB_DATA_DIR=${planted} eververb install`);
   });
 
   it('never spawns a refresh when the swap itself failed', async () => {
@@ -931,7 +931,7 @@ describe('runUpdate: the post-swap refresh', () => {
    * lands here as "unknown option" and costs a warn rather than a wedge.
    */
   it('warns and names the manual command when a refresh fails, and still reports updated', async () => {
-    const shelf = await profileDir('.tenjin-shelf');
+    const shelf = await profileDir('.eververb-shelf');
     for (const outcome of [
       { kind: 'exit', code: 1 },
       { kind: 'timeout' },
@@ -950,14 +950,14 @@ describe('runUpdate: the post-swap refresh', () => {
       const data = result.data as { updated: boolean } & FailureData;
       expect(data.updated).toBe(true);
       expect(data.refresh.failed.map((f) => f.dataDir)).toEqual([shelf]);
-      // A bare `tenjin install` converges the DEFAULT profile, so it is not the
+      // A bare `eververb install` converges the DEFAULT profile, so it is not the
       // command that repairs a shelf; this is the whole point of the per-profile
       // fix string.
-      expect(data.refresh.failed[0]?.fix).toContain(`TENJIN_DATA_DIR=${shelf} tenjin install`);
+      expect(data.refresh.failed[0]?.fix).toContain(`EVERVERB_DATA_DIR=${shelf} eververb install`);
       const lines = result.humanLines?.join(' ') ?? '';
       expect(lines).toContain('Could not refresh');
       expect(lines).toContain(shelf);
-      expect(lines).toContain(`TENJIN_DATA_DIR=${shelf} tenjin install`);
+      expect(lines).toContain(`EVERVERB_DATA_DIR=${shelf} eververb install`);
     }
   });
 
@@ -968,7 +968,7 @@ describe('runUpdate: the post-swap refresh', () => {
    * line and none of them as itself.
    */
   it("carries the child's own refusal message into the parent's report", async () => {
-    const shelf = await profileDir('.tenjin-shelf');
+    const shelf = await profileDir('.eververb-shelf');
     const message = 'The hooks directory changed while it was being refreshed.';
     const { ctx } = makeCtx();
     ctx.dataDir = shelf;
@@ -994,7 +994,7 @@ describe('runUpdate: the post-swap refresh', () => {
   /** A child that died before printing an envelope still has to say something
    *  the operator can act on, and it must not be the previous child's message. */
   it('falls back to how the child died when it printed no envelope', async () => {
-    const shelf = await profileDir('.tenjin-shelf');
+    const shelf = await profileDir('.eververb-shelf');
     for (const [outcome, expected] of [
       [{ kind: 'timeout' }, 'did not finish in 60s'],
       [{ kind: 'start-failed', cause: new Error('ENOENT') }, 'could not be started'],
@@ -1025,7 +1025,7 @@ describe('runUpdate: the post-swap refresh', () => {
    * minutes of progress a human wants to watch, and this is one JSON line.
    */
   it('never echoes the refresh child output to the operator', async () => {
-    const shelf = await profileDir('.tenjin-shelf');
+    const shelf = await profileDir('.eververb-shelf');
     const { ctx, stdout, stderr } = makeCtx({}, true);
     ctx.dataDir = shelf;
     await runUpdate(
@@ -1047,12 +1047,12 @@ describe('runUpdate: the post-swap refresh', () => {
   });
 
   /**
-   * The bare form is right only where a bare `tenjin install` would land, which
+   * The bare form is right only where a bare `eververb install` would land, which
    * is the default dir under this home AND the dir this invocation resolved.
    */
   it('names the bare install only for the default profile', async () => {
     const home = await mkdtemp(join(dir, 'home-'));
-    const def = join(home, '.tenjin');
+    const def = join(home, '.eververb');
     await mkdir(def, { recursive: true });
     const { ctx } = makeCtx();
     ctx.dataDir = def;
@@ -1069,8 +1069,8 @@ describe('runUpdate: the post-swap refresh', () => {
       }),
     );
     const fix = (result.data as FailureData).refresh.failed[0]?.fix ?? '';
-    expect(fix).toContain('Run `tenjin install`');
-    expect(fix).not.toContain('TENJIN_DATA_DIR=');
+    expect(fix).toContain('Run `eververb install`');
+    expect(fix).not.toContain('EVERVERB_DATA_DIR=');
   });
 
   /**
@@ -1090,7 +1090,7 @@ describe('runUpdate: the post-swap refresh', () => {
     expect(lines).toContain('Refreshed the Claude Code plugin');
   });
 
-  it('names a running tenjin mcp that predates the update, with the reconnect fix', async () => {
+  it('names a running eververb mcp that predates the update, with the reconnect fix', async () => {
     const { ctx } = makeCtx();
     const result = await runUpdate(
       { check: false },
@@ -1103,14 +1103,14 @@ describe('runUpdate: the post-swap refresh', () => {
       }),
     );
     const lines = result.humanLines?.join('\n') ?? '';
-    expect(lines).toContain('1 running `tenjin mcp` process started before this install');
+    expect(lines).toContain('1 running `eververb mcp` process started before this install');
     expect(lines).toContain(RECONNECT_FIX);
     expect(lines).not.toContain('/reload-plugins');
     expect(result.data).toMatchObject({ mcpServer: { status: 'warn' } });
   });
 
   /**
-   * A REFRESH THAT SUCCEEDED CAN STILL HAVE SOMETHING TO SAY: where Tenjin's
+   * A REFRESH THAT SUCCEEDED CAN STILL HAVE SOMETHING TO SAY: where EverVerb's
    * runtime now runs from, or a launcher that needs the person. The child puts
    * it in `data.notices` and update prints it, since it shows nothing else of a
    * successful child. The stale-server fix is a new session, since
@@ -1119,7 +1119,7 @@ describe('runUpdate: the post-swap refresh', () => {
   it("prints the refresh's notices and asks for a new session for a stale server", async () => {
     const { ctx } = makeCtx();
     const notice =
-      'Tenjin runs from ~/.tenjin/runtime on its own Node 24.24.0, so a Node upgrade or `npm rm -g tenjin-cli` no longer stops it.';
+      'EverVerb runs from ~/.eververb/runtime on its own Node 24.24.0, so a Node upgrade or `npm rm -g eververb` no longer stops it.';
     const child = `${JSON.stringify(
       buildSuccessEnvelope('install', { refresh: true, notices: [notice] }),
       null,
@@ -1152,7 +1152,7 @@ describe('runUpdate: the post-swap refresh', () => {
    * its own directory, as `--project`; one that is gone is forgotten.
    */
   it('refreshes each recorded project install from its own directory', async () => {
-    const profile = await profileDir('.tenjin');
+    const profile = await profileDir('.eververb');
     const kept = await projectDir('app');
     const gone = join(dir, 'deleted-app');
     await writeFile(
@@ -1174,7 +1174,7 @@ describe('runUpdate: the post-swap refresh', () => {
       [ENTRY, 'install', '--refresh'],
       [ENTRY, 'install', '--refresh', '--project'],
     ]);
-    for (const call of spawned.refreshes()) expect(call.env?.TENJIN_DATA_DIR).toBe(profile);
+    for (const call of spawned.refreshes()) expect(call.env?.EVERVERB_DATA_DIR).toBe(profile);
     expect(result.data).toMatchObject({ refresh: { projects: [kept], projectsFailed: [] } });
     expect(result.humanLines).toContain(`Refreshed the project install in ${kept}.`);
     const config = JSON.parse(await readFile(join(profile, 'config.json'), 'utf8')) as {
@@ -1189,7 +1189,7 @@ describe('runUpdate: the post-swap refresh', () => {
    * refreshed from home as `--project`, never taken for the user install.
    */
   it('keeps and refreshes a recorded project install at home', async () => {
-    const profile = await profileDir('.tenjin');
+    const profile = await profileDir('.eververb');
     const home = await projectDir('home');
     await writeFile(
       join(profile, 'config.json'),
@@ -1215,7 +1215,7 @@ describe('runUpdate: the post-swap refresh', () => {
   });
 
   it('names the project and its own fix when a project refresh fails', async () => {
-    const profile = await profileDir('.tenjin');
+    const profile = await profileDir('.eververb');
     const app = await projectDir('app');
     await writeFile(
       join(profile, 'config.json'),
@@ -1243,7 +1243,7 @@ describe('runUpdate: the post-swap refresh', () => {
           {
             project: app,
             reason: 'It did not finish in 60s.',
-            fix: `Run \`tenjin install --project\` in ${app}.`,
+            fix: `Run \`eververb install --project\` in ${app}.`,
           },
         ],
       },
@@ -1258,7 +1258,7 @@ describe('runUpdate: the post-swap refresh', () => {
    * instead, with no child spawned there.
    */
   it('forgets a recorded project that no longer holds an install', async () => {
-    const profile = await profileDir('.tenjin');
+    const profile = await profileDir('.eververb');
     const cleaned = await profileDir('app');
     await writeFile(
       join(profile, 'config.json'),
@@ -1306,13 +1306,13 @@ describe('runUpdate: the post-swap refresh', () => {
  * replaced and report a successful refresh over the previous version's bytes.
  */
 describe('versionFreeEntry', () => {
-  const npmEntry = '/usr/local/lib/node_modules/tenjin-cli/dist/index.js';
+  const npmEntry = '/usr/local/lib/node_modules/eververb/dist/index.js';
 
   it('passes through a path that names no version', () => {
     expect(versionFreeEntry(npmEntry)).toBe(npmEntry);
     expect(
-      versionFreeEntry('/home/u/.bun/install/global/node_modules/tenjin-cli/dist/index.js'),
-    ).toBe('/home/u/.bun/install/global/node_modules/tenjin-cli/dist/index.js');
+      versionFreeEntry('/home/u/.bun/install/global/node_modules/eververb/dist/index.js'),
+    ).toBe('/home/u/.bun/install/global/node_modules/eververb/dist/index.js');
   });
 
   it('has nothing to run without an argv', () => {
@@ -1327,12 +1327,12 @@ describe('versionFreeEntry', () => {
     const stored = join(
       root,
       '.pnpm',
-      'tenjin-cli@0.1.0-alpha.6',
+      'eververb@0.1.0-alpha.6',
       'node_modules',
-      'tenjin-cli',
+      'eververb',
       'dist',
     );
-    const linked = join(root, 'tenjin-cli', 'dist');
+    const linked = join(root, 'eververb', 'dist');
     await mkdir(stored, { recursive: true });
     await mkdir(linked, { recursive: true });
     await writeFile(join(linked, 'index.js'), '');
@@ -1340,14 +1340,7 @@ describe('versionFreeEntry', () => {
   });
 
   it('refuses rather than running a store path whose link is not there', async () => {
-    const stored = join(
-      dir,
-      'nm',
-      '.pnpm',
-      'tenjin-cli@0.1.0-alpha.6',
-      'node_modules',
-      'tenjin-cli',
-    );
+    const stored = join(dir, 'nm', '.pnpm', 'eververb@0.1.0-alpha.6', 'node_modules', 'eververb');
     await mkdir(stored, { recursive: true });
     // Nothing at the derived path, so there is no new build to name: a warn
     // beats running the version the update just replaced.
@@ -1368,9 +1361,9 @@ describe('versionFreeEntry', () => {
           dir,
           'nm',
           '.pnpm',
-          'tenjin-cli@0.1.0-alpha.6',
+          'eververb@0.1.0-alpha.6',
           'node_modules',
-          'tenjin-cli',
+          'eververb',
           'dist',
           'index.js',
         ),
@@ -1384,12 +1377,12 @@ describe('versionFreeEntry', () => {
     };
     expect(data.updated).toBe(true);
     expect(data.refresh.failed.map((f) => f.dataDir)).toEqual([dir]);
-    expect(result.humanLines?.join(' ')).toContain('tenjin install');
+    expect(result.humanLines?.join(' ')).toContain('eververb install');
   });
 });
 
 /**
- * THE RUNTIME BRANCH. With Tenjin's runtime under the default data dir, this
+ * THE RUNTIME BRANCH. With EverVerb's runtime under the default data dir, this
  * OLD build stages the release, ensures its Node and places it; the NEW build,
  * spawned on that Node, checks and switches itself. No package manager runs,
  * and the verdict is read back from `state.json`.
@@ -1401,7 +1394,7 @@ describe('runUpdate: the runtime branch', () => {
   let root: string;
   beforeEach(async () => {
     home = join(dir, 'home');
-    dataDir = join(home, '.tenjin');
+    dataDir = join(home, '.eververb');
     root = join(dataDir, 'runtime');
     await mkdir(root, { recursive: true });
   });
@@ -1429,9 +1422,9 @@ describe('runUpdate: the runtime branch', () => {
     await writeFile(
       join(stage, 'package.json'),
       JSON.stringify({
-        name: 'tenjin-cli',
+        name: 'eververb',
         version,
-        ...(pin === null ? {} : { tenjinRuntime: { node: pin } }),
+        ...(pin === null ? {} : { eververbRuntime: { node: pin } }),
       }),
     );
     return stage;
@@ -1516,7 +1509,7 @@ describe('runUpdate: the runtime branch', () => {
         cmd: nodeBinPath(root, PIN.version),
         args: [versionEntry(root, '0.1.0-alpha.7'), 'install', '--refresh'],
         cwd: homedir(),
-        env: { TENJIN_DATA_DIR: dataDir, TENJIN_NO_UPDATE_CHECK: '1' },
+        env: { EVERVERB_DATA_DIR: dataDir, EVERVERB_NO_UPDATE_CHECK: '1' },
       },
     ]);
     expect(lockHeld).toBe(false);
@@ -1529,12 +1522,12 @@ describe('runUpdate: the runtime branch', () => {
     });
     const lines = result.humanLines ?? [];
     expect(lines.slice(0, 2)).toEqual([
-      'Updated tenjin-cli 0.1.0-alpha.6 -> 0.1.0-alpha.7.',
+      'Updated eververb 0.1.0-alpha.6 -> 0.1.0-alpha.7.',
       'The previous version (0.1.0-alpha.6) stays as the fallback.',
     ]);
     expect(lines.join('\n')).toContain(RECONNECT_FIX);
     expect(stderr()).toContain(
-      'tenjin update: staged tenjin-cli 0.1.0-alpha.7 in ~/.tenjin/runtime',
+      'eververb update: staged eververb 0.1.0-alpha.7 in ~/.eververb/runtime',
     );
   });
 
@@ -1566,7 +1559,7 @@ describe('runUpdate: the runtime branch', () => {
       expect(err).toMatchObject({
         code: 'NETWORK_ERROR',
         message: `could not download https://nodejs.org/x: fetch failed: this shell sets HTTPS_PROXY, which Node ${process.versions.node} cannot send downloads through`,
-        fix: "Run `tenjin update` once with Node 24.14 or newer, which uses the proxy; Tenjin's own Node does from then on.",
+        fix: "Run `eververb update` once with Node 24.14 or newer, which uses the proxy; EverVerb's own Node does from then on.",
       });
       // The stage goes either way; nothing points at it.
       expect(existsSync(join(root, 'tmp', 'stage-0.1.0-alpha.7-fixture'))).toBe(false);
@@ -1596,9 +1589,9 @@ describe('runUpdate: the runtime branch', () => {
     await writeFile(
       join(moduleDir, '..', 'package.json'),
       JSON.stringify({
-        name: 'tenjin-cli',
+        name: 'eververb',
         version: '0.1.0-alpha.7',
-        tenjinRuntime: { node: PIN },
+        eververbRuntime: { node: PIN },
       }),
     );
     await writeFile(join(moduleDir, 'index.js'), '// this build');
@@ -1631,8 +1624,8 @@ describe('runUpdate: the runtime branch', () => {
     );
     expect(err).toMatchObject({
       code: 'UPDATE_FAILED',
-      message: 'tenjin-cli 0.1.0-alpha.7 cannot find its own package, so 0.1.0-alpha.6 stays',
-      fix: "Reinstall from https://tenjin.sh/agents (no Node or npm needed), then follow the installer's activation instruction.",
+      message: 'eververb 0.1.0-alpha.7 cannot find its own package, so 0.1.0-alpha.6 stays',
+      fix: "Reinstall from https://eververb.com/agents (no Node or npm needed), then follow the installer's activation instruction.",
     });
     expect(await readState()).toBe(before);
   });
@@ -1655,9 +1648,7 @@ describe('runUpdate: the runtime branch', () => {
       ),
     );
     expect(err.code).toBe('UPDATE_FAILED');
-    expect(err.message).toBe(
-      'tenjin-cli 0.1.0-alpha.7 carries no Node pin, so 0.1.0-alpha.6 stays',
-    );
+    expect(err.message).toBe('eververb 0.1.0-alpha.7 carries no Node pin, so 0.1.0-alpha.6 stays');
     expect(err.fix).toBeDefined();
     expect(existsSync(join(root, 'tmp', 'stage-0.1.0-alpha.7-fixture'))).toBe(false);
     expect(await readState()).toBe(before);
@@ -1703,9 +1694,9 @@ describe('runUpdate: the runtime branch', () => {
       );
       expect(err.code).toBe('UPDATE_FAILED');
       expect(err.message).toBe(
-        'tenjin-cli 0.1.0-alpha.7 did not pass its checks, so 0.1.0-alpha.6 stays',
+        'eververb 0.1.0-alpha.7 did not pass its checks, so 0.1.0-alpha.6 stays',
       );
-      expect(err.fix).toBe('Run `tenjin update` again; if it fails again, run `tenjin doctor`');
+      expect(err.fix).toBe('Run `eververb update` again; if it fails again, run `eververb doctor`');
       expect(err.details).toMatchObject({ reason });
       expect(await readState()).toBe(before);
     }
@@ -1727,7 +1718,7 @@ describe('runUpdate: the runtime branch', () => {
     );
     expect(check.data).toMatchObject({ current: '0.1.0-alpha.6', updateAvailable: true });
     expect(check.humanLines?.[0]).toBe(
-      'tenjin-cli 0.1.0-alpha.7 is available (you have 0.1.0-alpha.6).',
+      'eververb 0.1.0-alpha.7 is available (you have 0.1.0-alpha.6).',
     );
 
     // This copy is older than npm's latest, but the runtime already runs it.
@@ -1742,7 +1733,7 @@ describe('runUpdate: the runtime branch', () => {
         ensure: forbiddenEnsure,
       }),
     );
-    expect(current.humanLines).toEqual(['tenjin-cli 0.1.0-alpha.6 is up to date']);
+    expect(current.humanLines).toEqual(['eververb 0.1.0-alpha.6 is up to date']);
   });
 
   it('takes the npm branch under a non-default data dir, whatever the default holds', async () => {
@@ -1762,10 +1753,10 @@ describe('runUpdate: the runtime branch', () => {
         ensure: forbiddenEnsure,
       }),
     );
-    expect(spawned.calls[0]?.args).toContain('tenjin-cli@0.1.0-alpha.7');
+    expect(spawned.calls[0]?.args).toContain('eververb@0.1.0-alpha.7');
     expect(spawned.calls[1]).toMatchObject({
       cmd: process.execPath,
-      args: [join(dir, 'bin', 'tenjin.js'), 'install', '--refresh'],
+      args: [join(dir, 'bin', 'eververb.js'), 'install', '--refresh'],
     });
   });
 
@@ -1793,15 +1784,15 @@ describe('runUpdate: the runtime branch', () => {
     expect(err).toMatchObject({
       code: 'REFUSED',
       message:
-        "This tenjin runs from Tenjin's runtime, which only the default data dir (~/.tenjin) uses, and TENJIN_DATA_DIR is ~/shelf, so nothing was updated",
+        "This eververb runs from EverVerb's runtime, which only the default data dir (~/.eververb) uses, and EVERVERB_DATA_DIR is ~/shelf, so nothing was updated",
     });
-    expect((err as CliError).fix).toMatch(/^Run `tenjin update` with TENJIN_DATA_DIR unset/);
+    expect((err as CliError).fix).toMatch(/^Run `eververb update` with EVERVERB_DATA_DIR unset/);
     expect((err as CliError).message).not.toContain('project-local');
     expect(spawned.calls).toEqual([]);
   });
 
   /**
-   * `tenjin uninstall --harness claude` with Codex kept leaves the runtime and
+   * `eververb uninstall --harness claude` with Codex kept leaves the runtime and
    * its launcher and no Claude Code install. The child is the real
    * `install --refresh`, run in-process on that machine, with only the
    * runtime step injected: it switches the runtime, as the new build's would.
@@ -1813,7 +1804,7 @@ describe('runUpdate: the runtime branch', () => {
     const s = seams();
     const cfg = join(dir, 'claude-config');
     const child: UpdateSpawn = async (_cmd, _args, o, onOutput) => {
-      const childCtx = testCtx(o.env?.TENJIN_DATA_DIR ?? '');
+      const childCtx = testCtx(o.env?.EVERVERB_DATA_DIR ?? '');
       try {
         const out = await runRouterInstall({ refresh: true }, childCtx, {
           homeDir: home,
@@ -1853,9 +1844,9 @@ describe('runUpdate: the runtime branch', () => {
       latest: '0.1.0-alpha.7',
       updated: true,
     });
-    expect(result.humanLines?.[0]).toBe('Updated tenjin-cli 0.1.0-alpha.6 -> 0.1.0-alpha.7.');
+    expect(result.humanLines?.[0]).toBe('Updated eververb 0.1.0-alpha.6 -> 0.1.0-alpha.7.');
     // Nothing for Claude Code was created.
-    expect(existsSync(join(cfg, 'skills', 'tenjin-router'))).toBe(false);
+    expect(existsSync(join(cfg, 'skills', 'eververb-router'))).toBe(false);
   });
 
   /**
@@ -1892,7 +1883,7 @@ describe('runUpdate: the runtime branch', () => {
       cmd: nodeBinPath(root, PIN.version),
       args: [versionEntry(root, '0.1.0-alpha.7'), 'install', '--refresh', '--project'],
       cwd: project,
-      env: { TENJIN_DATA_DIR: dataDir, TENJIN_NO_UPDATE_CHECK: '1' },
+      env: { EVERVERB_DATA_DIR: dataDir, EVERVERB_NO_UPDATE_CHECK: '1' },
     });
     expect(result.humanLines).toContain(`Refreshed the project install in ${project}.`);
   });
@@ -1905,7 +1896,7 @@ describe('runUpdate: the runtime branch', () => {
       writeFile(join(root, 'auto-update.json'), JSON.stringify({ startedAt: STARTED }));
     const NOW = Date.parse('2026-10-02T00:00:00.000Z');
     const HOUR = 3_600_000;
-    const PACKUMENT = 'https://registry.npmjs.org/tenjin-cli';
+    const PACKUMENT = 'https://registry.npmjs.org/eververb';
     /**
      * npm as the background run reads it: the dist-tags, and the packument's
      * `time`, which names when each version was published.
@@ -2028,7 +2019,7 @@ describe('runUpdate: the runtime branch', () => {
       expect(await record()).toMatchObject({
         outcome: 'failed',
         from: '0.1.0-alpha.6',
-        reason: 'tenjin-cli 0.1.0-alpha.7 carries no Node pin, so 0.1.0-alpha.6 stays',
+        reason: 'eververb 0.1.0-alpha.7 carries no Node pin, so 0.1.0-alpha.6 stays',
       });
       expect(await readState()).toBe(before);
     });
@@ -2039,7 +2030,7 @@ describe('runUpdate: the runtime branch', () => {
       const before = await readState();
       const { ctx } = makeCtx();
       ctx.dataDir = dataDir;
-      const reason = 'tenjin-cli 0.1.0-alpha.7 was published under 24 hours ago';
+      const reason = 'eververb 0.1.0-alpha.7 was published under 24 hours ago';
       const result = await runUpdate(
         { check: false, background: true },
         ctx,

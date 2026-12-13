@@ -17,9 +17,9 @@ import { createRouterObserver } from './router-observer';
 import type { RoutingPayerDeps } from './routing-payer';
 
 /**
- * CODEX'S AUTOMATIC HOOKS ON THE PAID PATH (tenjin-agent#502). Each test reads
+ * CODEX'S AUTOMATIC HOOKS ON THE PAID PATH (eververb-cli#502). Each test reads
  * the checked-in Codex `hooks.json`, expands a leg's `input` the way Codex
- * 0.157 does, and calls the `hook` tool of the server `tenjin mcp --harness
+ * 0.157 does, and calls the `hook` tool of the server `eververb mcp --harness
  * codex` runs, built by the production factory with its production payer
  * wiring: the spend policy, the ledger and the channel storage are real, and
  * only the network (the router, the chain reads) and the wallet signer are
@@ -28,7 +28,9 @@ import type { RoutingPayerDeps } from './routing-payer';
 
 const BASE = 'https://router.test';
 const SESSION = '01a1658a-1223-73f1-91f9-62ecb164c700';
-const HOOKS = fileURLToPath(new URL('../../hosts/codex/tenjin/hooks/hooks.json', import.meta.url));
+const HOOKS = fileURLToPath(
+  new URL('../../hosts/codex/eververb/hooks/hooks.json', import.meta.url),
+);
 const wallet = privateKeyToAccount(generatePrivateKey());
 
 let dir: string;
@@ -320,7 +322,7 @@ describe('Codex automatic hooks', () => {
       expect(fake.deposits).toBe(0);
       expect(out?.systemMessage).toContain('Free routing still works.');
       expect(out?.systemMessage).not.toMatch(/not routing calls|routing stopped/);
-      expect(out?.systemMessage).not.toContain('tenjin fund');
+      expect(out?.systemMessage).not.toContain('eververb fund');
       expect(await renderProgress(dir, `codex:${SESSION}`, { columns: 200 })).toContain(
         'prompt: fee unpaid: wallet_low',
       );

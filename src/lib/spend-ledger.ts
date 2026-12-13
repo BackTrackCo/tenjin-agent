@@ -145,7 +145,7 @@ export interface SpendSummary {
 }
 
 /**
- * The ledger AS AN AUTHORIZATION WOULD SEE IT, for `tenjin status`. Read-only,
+ * The ledger AS AN AUTHORIZATION WOULD SEE IT, for `eververb status`. Read-only,
  * and it applies the same two expiries the authorizer applies before it
  * evaluates a spend: a rolling window that has run out reads as a fresh one,
  * and reservations past their TTL are gone. Summing the raw file instead

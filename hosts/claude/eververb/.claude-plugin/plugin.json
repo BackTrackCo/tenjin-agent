@@ -1,0 +1,14 @@
+{
+  "name": "eververb",
+  "description": "EverVerb picks the right tool when your agent needs one, and one wallet on this machine pays for every call.",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "EverVerb",
+    "url": "https://eververb.com"
+  },
+  "homepage": "https://eververb.com/agents",
+  "repository": "https://github.com/BackTrackCo/eververb-cli",
+  "metadata": {
+    "eververb": "source"
+  }
+}

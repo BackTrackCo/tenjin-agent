@@ -5,7 +5,7 @@ import { codexHome } from '../lib/codex-home';
 
 /**
  * THE `hook` TOOL'S CALLER IS NOT PROVEN. Claude Code calls it from the hook
- * entries `tenjin install` wrote, and `install` denies the tool to the model,
+ * entries `eververb install` wrote, and `install` denies the tool to the model,
  * but the event's `session_id` and `transcript_path` are plain arguments. A
  * forged path would have this process read a local file and send it to the
  * router.

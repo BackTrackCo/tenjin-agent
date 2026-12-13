@@ -11,7 +11,7 @@ import type { CommandContext } from '../context';
 import { testCtx } from '../context-test-utils';
 
 /**
- * `tenjin install`'s own decisions: the wallet, the spend question and its
+ * `eververb install`'s own decisions: the wallet, the spend question and its
  * answers, the readout, and the router probe. How the plugin is registered is
  * `plugin-install.test.ts`, through a fake `claude`; here no binary is found,
  * so the plugin goes to its folder under `~/.claude/skills/`.
@@ -36,26 +36,26 @@ function ctx(): CommandContext {
 }
 
 const settingsPath = () => join(home, '.claude', 'settings.json');
-const folder = () => join(home, '.claude', 'skills', 'tenjin-router');
+const folder = () => join(home, '.claude', 'skills', 'eververb-router');
 
 const ADDRESS = '0x3c0D84055994c3062819Ce8730869D0aDeA4c3Bf';
 
 /** The routing fee's terms, as the selector shows them. */
-const FEE_TERMS = `Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately. Routing top-ups count toward your limits.`;
+const FEE_TERMS = `EverVerb charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately. Routing top-ups count toward your limits.`;
 /** What a run that could not ask prints for the agent that ran it. */
-const QUESTION = `Tenjin pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance? ${FEE_TERMS}`;
+const QUESTION = `EverVerb pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance? ${FEE_TERMS}`;
 const ASK_LINES = [
   `  Ask the person in this session: ${QUESTION}`,
-  '  Up to $1 a call and $5 a day (recommended): tenjin install --yes',
-  '  Set my own limits: tenjin install --max-auto-spend <usd> --session-budget <usd|none>',
+  '  Up to $1 a call and $5 a day (recommended): eververb install --yes',
+  '  Set my own limits: eververb install --max-auto-spend <usd> --session-budget <usd|none>',
 ];
 /** What Claude Code exports to the commands its agent runs. */
 const HARNESS_ENV = { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'session-1' };
 const RELOAD =
-  'run `/reload-plugins` in this conversation so Tenjin loads, then continue your task';
+  'run `/reload-plugins` in this conversation so EverVerb loads, then continue your task';
 /** An agent's `next` ends by asking it to pass the terms notice on. */
 const RELAY =
-  '. When you tell the person Tenjin is installed, mention in your own words that use of Tenjin is subject to the Terms and Privacy Policy, with both links from `disclosure`.';
+  '. When you tell the person EverVerb is installed, mention in your own words that use of EverVerb is subject to the Terms and Privacy Policy, with both links from `disclosure`.';
 
 /** What a person reads: the receipt, then its tail (limits, next step, disclosure). */
 function receipt(r: { humanLines?: string[]; humanTail?: string[] }): string[] {
@@ -117,7 +117,7 @@ async function doctorChecks(over: Record<string, unknown> = {}): Promise<{
   return { out, checks };
 }
 
-describe('tenjin install', () => {
+describe('eververb install', () => {
   it('with nobody to answer, writes no limit and the $1 and $5 defaults hold', async () => {
     const result = await runRouterInstall({}, ctx(), deps());
     const config = await loadRawConfig(data);
@@ -138,7 +138,7 @@ describe('tenjin install', () => {
               id: 'default',
               label: 'Up to $1 a call and $5 a day',
               recommended: true,
-              command: 'tenjin install --yes',
+              command: 'eververb install --yes',
             },
             {
               id: 'custom',
@@ -148,7 +148,7 @@ describe('tenjin install', () => {
                 'Daily budget shared across chats, in USD, or none for no limit',
                 'Ordinary-tool per-call limit in USD. Zero blocks positive automatic payments.',
               ],
-              command: 'tenjin install --max-auto-spend <usd> --session-budget <usd|none>',
+              command: 'eververb install --max-auto-spend <usd> --session-budget <usd|none>',
             },
           ],
         },
@@ -190,12 +190,12 @@ describe('tenjin install', () => {
     expect(await loadRawConfig(data)).toEqual({ maxAutoSpend: '100000' });
   });
 
-  it('still succeeds, with a warning, when TENJIN_BASE_URL is not a URL', async () => {
-    vi.stubEnv('TENJIN_BASE_URL', 'tenjin.sh');
+  it('still succeeds, with a warning, when EVERVERB_BASE_URL is not a URL', async () => {
+    vi.stubEnv('EVERVERB_BASE_URL', 'eververb.com');
     try {
       const result = await runRouterInstall({}, ctx(), deps());
       expect(result.data).toMatchObject({
-        router: { status: 'warn', detail: 'the base URL "tenjin.sh" is not a URL' },
+        router: { status: 'warn', detail: 'the base URL "eververb.com" is not a URL' },
         plugin: { state: 'written' },
       });
     } finally {
@@ -203,9 +203,9 @@ describe('tenjin install', () => {
     }
   });
 
-  it('doctor reaches the router check and its fix when TENJIN_BASE_URL is not a URL', async () => {
+  it('doctor reaches the router check and its fix when EVERVERB_BASE_URL is not a URL', async () => {
     await runRouterInstall({}, ctx(), deps());
-    vi.stubEnv('TENJIN_BASE_URL', 'tenjin.sh');
+    vi.stubEnv('EVERVERB_BASE_URL', 'eververb.com');
     try {
       const { out, checks } = await doctorChecks();
       expect(out).toBeInstanceOf(CliError);
@@ -213,7 +213,7 @@ describe('tenjin install', () => {
         'not checked, because the base URL is not a URL',
       );
       expect(checks.find((c) => c.name === 'router')?.detail).toBe(
-        'the base URL "tenjin.sh" is not a URL',
+        'the base URL "eververb.com" is not a URL',
       );
     } finally {
       vi.unstubAllEnvs();
@@ -227,11 +227,11 @@ describe('tenjin install', () => {
 
   it('leads with setup, sharing, limits and activation while keeping diagnostics available', async () => {
     const result = await runRouterInstall({}, humanCtx(), deps({ isInteractive: false }));
-    expect(receipt(result)[0]).toContain('Tenjin is set up for Claude Code');
+    expect(receipt(result)[0]).toContain('EverVerb is set up for Claude Code');
     const text = receipt(result).join('\n');
-    expect(text).not.toContain('task context and your wallet address are sent to Tenjin');
+    expect(text).not.toContain('task context and your wallet address are sent to EverVerb');
     expect(text).toContain(
-      'Use of Tenjin is subject to the Terms (https://tenjin.sh/terms) and Privacy Policy (https://tenjin.sh/privacy).',
+      'Use of EverVerb is subject to the Terms (https://eververb.com/terms) and Privacy Policy (https://eververb.com/privacy).',
     );
     expect(text).toContain(
       'Limits    $1.00 a call · $5.00 a day (a day starts at your first paid call)',
@@ -248,7 +248,7 @@ describe('tenjin install', () => {
   });
 
   it('still succeeds, with a warning and the fix, when the router does not answer', async () => {
-    // What an egress proxy that blocks tenjin.sh sends: a 403 with none of
+    // What an egress proxy that blocks eververb.com sends: a 403 with none of
     // the headers the deployment adds.
     const blocked = (async () => new Response('Forbidden', { status: 403 })) as typeof fetch;
     const result = await runRouterInstall({}, ctx(), deps({ fetchImpl: blocked }));
@@ -256,7 +256,7 @@ describe('tenjin install', () => {
       .router;
     expect(router.status).toBe('warn');
     expect(router.detail).toContain('a proxy, firewall or VPN on the way most likely refused');
-    expect(router.fix).toContain('Allow tenjin.sh through your proxy, firewall or VPN');
+    expect(router.fix).toContain('Allow eververb.com through your proxy, firewall or VPN');
     expect(router.fix).not.toContain('config set baseUrl');
     expect(receipt(result)).toContain(`! The router did not answer: ${router.detail}`);
     expect(receipt(result)).toContain(`  ${router.fix}`);
@@ -272,7 +272,7 @@ describe('tenjin install', () => {
     expect(result.data).toMatchObject({ mcpServer: { name: 'mcp server', status: 'warn' } });
     expect(receipt(result).join('\n')).toContain('started before this install');
     expect(receipt(result).join('\n')).toContain(RECONNECT_FIX);
-    // The refresh `tenjin update` runs says it too.
+    // The refresh `eververb update` runs says it too.
     const refreshed = await runRouterInstall(
       { refresh: true },
       ctx(),
@@ -310,7 +310,7 @@ describe('tenjin install', () => {
       expect(next).toContain('this same folder');
       expect(next).toContain("this conversation's task, progress and next action");
       expect(next).toContain("carry over the person's funding and spending choices");
-      expect(next).toContain('`tenjin doctor`');
+      expect(next).toContain('`eververb doctor`');
       expect(next).not.toContain('/reload-plugins');
       expect(next).not.toMatch(/quit|reinstall|new wallet|<[^>]+>/i);
       expect((result.data as { nextSteps: { id: string }[] }).nextSteps).toEqual([]);
@@ -335,7 +335,7 @@ describe('tenjin install', () => {
     const result = await runRouterInstall({ refresh: true }, ctx(), deps());
     expect(result.data).toMatchObject({ refresh: true, plugin: { state: 'written' } });
     expect((await loadRawConfig(data)).maxAutoSpend).toBe('1');
-    expect(receipt(result)[0]).toBe('✓ Tenjin is up to date (plugin tenjin@skills-dir)');
+    expect(receipt(result)[0]).toBe('✓ EverVerb is up to date (plugin eververb@skills-dir)');
   });
 
   it('creates a wallet when there is none, without asking', async () => {
@@ -385,7 +385,7 @@ describe('tenjin install', () => {
     const result = await runRouterInstall({ noWallet: true }, ctx(), deps({ createWallet }));
     expect(createWallet).not.toHaveBeenCalled();
     expect(result.data).toMatchObject({ wallet: { status: 'skipped', reason: 'flag' } });
-    expect(receipt(result).join('\n')).toContain('tenjin wallet create');
+    expect(receipt(result).join('\n')).toContain('eververb wallet create');
   });
 
   it('still succeeds, with the fix, when the wallet cannot be created', async () => {
@@ -396,7 +396,7 @@ describe('tenjin install', () => {
     const text = receipt(result).join('\n');
     expect(text).toContain('No wallet was created');
     expect(text).toContain('disk full');
-    expect(text).toContain('tenjin wallet create');
+    expect(text).toContain('eververb wallet create');
   });
 
   it('writes the plugin folder into the project with --project', async () => {
@@ -404,7 +404,7 @@ describe('tenjin install', () => {
     await mkdir(cwd, { recursive: true });
     const result = await runRouterInstall({ project: true }, ctx(), deps({ cwd }));
     expect(result.data).toMatchObject({
-      plugin: { scope: 'local', path: join(cwd, '.claude', 'skills', 'tenjin-router') },
+      plugin: { scope: 'local', path: join(cwd, '.claude', 'skills', 'eververb-router') },
     });
     await expect(readFile(settingsPath(), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
   });
@@ -432,7 +432,7 @@ function amounts(answers: (string | null)[]) {
   });
 }
 
-const SELECTOR = `Tenjin pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance?\n${FEE_TERMS}`;
+const SELECTOR = `EverVerb pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance?\n${FEE_TERMS}`;
 
 describe('install asks a person the spend question once', () => {
   it('"Use the defaults" names the routing fee and writes $1 a call and $5 a day', async () => {
@@ -509,7 +509,7 @@ describe('install asks a person the spend question once', () => {
     const messages = promptAmount.mock.calls.map(([message]) => message);
     expect(messages).toHaveLength(8);
     expect(messages[1]).toMatch(
-      /^The limit must be more than zero; `tenjin config set router\.enabled false` turns the router off\. /,
+      /^The limit must be more than zero; `eververb config set router\.enabled false` turns the router off\. /,
     );
     expect(messages[2]).toMatch(/^Invalid USD amount: "-1"\. /);
     expect(messages[4]).toMatch(/^Invalid USD amount: "-1"\. /);
@@ -592,7 +592,7 @@ describe('install asks a person the spend question once', () => {
     // The agent-run install was told to make no wallet.
     const createWallet = vi.fn(async () => ADDRESS);
     const first = await runRouterInstall({ noWallet: true }, ctx(), deps({ createWallet }));
-    expect(spendStepOf(first)?.options[0]?.command).toBe('tenjin install --no-wallet --yes');
+    expect(spendStepOf(first)?.options[0]?.command).toBe('eververb install --no-wallet --yes');
     const manifest = join(folder(), '.claude-plugin', 'plugin.json');
     const before = await readFile(manifest, 'utf8');
     const result = await runRouterInstall(
@@ -611,7 +611,7 @@ describe('install asks a person the spend question once', () => {
   });
 
   // Limits approved now were approved on today's routing terms; a refresh, as
-  // `tenjin update` runs, leaves the old install to be told them once.
+  // `eververb update` runs, leaves the old install to be told them once.
   it('records the routing terms as told only when limits are approved in the run', async () => {
     const { termsNotice } = await import('./terms-notice');
     // An agent's install hands the question over; the refresh asks nothing.
@@ -673,7 +673,7 @@ describe('the doctor this release registers', () => {
     const line = checks.find((c) => c.name === 'subagents');
     expect(line).toMatchObject({ status: 'ok', required: false });
     expect(line?.detail).toBe(
-      'reader is offered no paid lookups: add mcp__plugin_tenjin_router__request to tools: to allow paid lookups there',
+      'reader is offered no paid lookups: add mcp__plugin_eververb_router__request to tools: to allow paid lookups there',
     );
     expect(await fs.readFile(join(agents, 'reader.md'), 'utf8')).toBe(reader);
   });
@@ -771,7 +771,7 @@ describe('the doctor this release registers', () => {
     } else {
       // Install keeps a limit it finds and never asks, so only `config set` changes it.
       expect(spend?.fix).toBe(
-        'Choose a positive limit with `tenjin config set maxAutoSpend <usd>`.',
+        'Choose a positive limit with `eververb config set maxAutoSpend <usd>`.',
       );
     }
     if (maxAutoSpend === '0') expect((out as CliError).message).toContain('maxAutoSpend is 0');
@@ -833,12 +833,12 @@ describe('the doctor this release registers', () => {
       fetchImpl,
     }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CliError);
-    expect((err as CliError).fix).toContain('tenjin install');
+    expect((err as CliError).fix).toContain('eververb install');
   });
 
   it.each([
     [404, 'the router is not enabled at'],
-    [401, 'answered 401 without the headers a Tenjin deployment sends'],
+    [401, 'answered 401 without the headers an EverVerb deployment sends'],
     [407, 'asked for its own credentials (407)'],
     [503, 'is unreachable or erroring (503)'],
   ])('reports the router endpoint answering %i as a failure', async (status, detail) => {
@@ -883,8 +883,8 @@ describe('doctor and the router switch', () => {
     await runRouterInstall({}, ctx(), deps());
     const repo = join(home, 'repo');
     await mkdir(join(repo, '.git'), { recursive: true });
-    await mkdir(join(repo, '.tenjin'), { recursive: true });
-    const file = join(repo, '.tenjin', 'config.json');
+    await mkdir(join(repo, '.eververb'), { recursive: true });
+    const file = join(repo, '.eververb', 'config.json');
     await writeFile(file, JSON.stringify({ router: { enabled: false } }));
 
     const off = await hooksCheck(repo);
@@ -1138,8 +1138,8 @@ describe('install applies the spend answer an agent relays, in one command', () 
     await mkdir(cwd, { recursive: true });
     const result = await runRouterInstall({ project: true, noWallet: true }, ctx(), deps({ cwd }));
     expect(spendStepOf(result)?.options.map((o) => o.command)).toEqual([
-      'tenjin install --project --no-wallet --yes',
-      'tenjin install --project --no-wallet --max-auto-spend <usd> --session-budget <usd|none>',
+      'eververb install --project --no-wallet --yes',
+      'eververb install --project --no-wallet --max-auto-spend <usd> --session-budget <usd|none>',
     ]);
   });
 });
@@ -1159,7 +1159,7 @@ describe('install run by an agent hands back spending and funding instructions',
     expect(stepsOf(result).map((q) => q.id)).toEqual(['spend']);
     expect(stepsOf(result)[0]).toMatchObject({ question: QUESTION });
     expect(receipt(result)).toEqual(expect.arrayContaining(ASK_LINES));
-    expect(receipt(result)).not.toContain('  Ask the person: Add $5 to Tenjin now?');
+    expect(receipt(result)).not.toContain('  Ask the person: Add $5 to EverVerb now?');
     const { next } = result.data as { next: string };
     expect(next).toBe(`follow the instructions in nextSteps, then ${RELOAD}${RELAY}`);
     expect(next).not.toContain('wallet fund');
@@ -1188,7 +1188,7 @@ describe('install run by an agent hands back spending and funding instructions',
         {
           id: 'fund',
           label: 'Add funds: pay or use a code',
-          command: 'tenjin fund 5 --source install',
+          command: 'eververb fund 5 --source install',
         },
         { id: 'later', label: 'Not now', command: null },
       ],
@@ -1197,7 +1197,7 @@ describe('install run by an agent hands back spending and funding instructions',
     // The agent opens checkout itself, waits in the background, and carries on.
     expect(fund.next).toContain('run its command yourself');
     expect(fund.next).toContain('the person confirms any payment in their browser');
-    expect(fund.next).toContain('`tenjin balance --wait` in the background');
+    expect(fund.next).toContain('`eververb balance --wait` in the background');
     expect(fund.next).toContain('Never ask the person to type "done"');
     expect(fund.next).toContain('you ask when a task first needs a paid tool');
     expect(fund.next).toContain('do not offer funding again unless they ask');
@@ -1254,7 +1254,7 @@ describe('install run by an agent hands back spending and funding instructions',
     );
     expect(stepsOf(result).map((q) => q.id)).toEqual([]);
     expect(result.data).toMatchObject({
-      fundingWarning: expect.stringContaining('Could not check your Tenjin funds'),
+      fundingWarning: expect.stringContaining('Could not check your EverVerb funds'),
     });
     expect(receipt(result).join(' ')).toContain('does not mean you need to add money again');
     expect(receipt(result).join(' ')).not.toContain('Add funds:');
@@ -1330,7 +1330,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
     expect(lines[at + 1]).toBe(`  ${ASK_FOR_REPAIR}`);
     const next = (result.data as { next: string }).next;
     expect(next).toMatch(
-      /^ask the person to run `tenjin wallet repair` in their own terminal \(never ask for the passphrase\), then /,
+      /^ask the person to run `eververb wallet repair` in their own terminal \(never ask for the passphrase\), then /,
     );
     expect(result.data).toMatchObject({ wallet: { status: 'existing', signing: blocked.signing } });
   });
@@ -1345,10 +1345,10 @@ describe('the wallet line: can Claude Code unlock it', () => {
     const at = lines.findIndex((l) => l.includes('cannot be unlocked by Claude Code'));
     expect(lines[at + 1]).toBe(`  ${PERSON_REPAIR_FIX}`);
     const next = (result.data as { next: string }).next;
-    expect(next).toMatch(/^run `tenjin wallet repair` yourself /);
+    expect(next).toMatch(/^run `eververb wallet repair` yourself /);
     expect(next).toContain(REPAIR_CLAUSE);
     // Every person-facing string that names repair carries the clause.
-    for (const line of [...lines, next].filter((l) => l.includes('tenjin wallet repair'))) {
+    for (const line of [...lines, next].filter((l) => l.includes('eververb wallet repair'))) {
       expect(line).toContain(REPAIR_CLAUSE);
     }
   });
@@ -1357,7 +1357,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
     [false, 'Never ask for the passphrase'],
     [true, REPAIR_CLAUSE],
   ])(
-    'a wallet only TENJIN_WALLET_PASSPHRASE in this shell unlocks is no ✓ (TTY %s)',
+    'a wallet only EVERVERB_WALLET_PASSPHRASE in this shell unlocks is no ✓ (TTY %s)',
     async (tty, says) => {
       const result = await runRouterInstall(
         { yes: true },
@@ -1373,8 +1373,8 @@ describe('the wallet line: can Claude Code unlock it', () => {
       const text = receipt(result).join('\n');
       expect(text).not.toContain('✓ Wallet');
       const line = receipt(result).find((l) => l.startsWith(`! Wallet: ${ADDRESS}`))!;
-      expect(line).toContain('TENJIN_WALLET_PASSPHRASE in this shell');
-      expect(line).toContain('tenjin wallet repair');
+      expect(line).toContain('EVERVERB_WALLET_PASSPHRASE in this shell');
+      expect(line).toContain('eververb wallet repair');
       expect(line).toContain(says);
       expect(result.data).toMatchObject({ wallet: { shellOnly: 'passphrase' } });
     },
@@ -1400,14 +1400,14 @@ describe('the wallet line: can Claude Code unlock it', () => {
     expect((result.data as { wallet: { shellOnly?: string } }).wallet.shellOnly).toBeUndefined();
   });
 
-  it('a TENJIN_WALLET_KEY with no file is the existing wallet: nothing created, no ✓', async () => {
+  it('an EVERVERB_WALLET_KEY with no file is the existing wallet: nothing created, no ✓', async () => {
     const key = `0x${'1'.repeat(64)}`;
     const createWallet = vi.fn(async () => ADDRESS);
     const result = await runRouterInstall(
       {},
       ctx(),
       deps({
-        env: { TENJIN_WALLET_KEY: key },
+        env: { EVERVERB_WALLET_KEY: key },
         walletAddress: undefined,
         walletSigning: undefined,
         createWallet,
@@ -1418,7 +1418,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
     expect(wallet).toMatchObject({ status: 'existing', shellOnly: 'key' });
     expect(receipt(result).join('\n')).not.toContain('✓ Wallet');
     expect(receipt(result)).toContain(
-      `! Wallet: ${wallet.address} signs here only through TENJIN_WALLET_KEY in this shell; Claude Code must have the same variable.`,
+      `! Wallet: ${wallet.address} signs here only through EVERVERB_WALLET_KEY in this shell; Claude Code must have the same variable.`,
     );
   });
 
@@ -1455,7 +1455,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
           address: ADDRESS,
           passphrase: {
             store: 'env',
-            location: 'TENJIN_WALLET_PASSPHRASE',
+            location: 'EVERVERB_WALLET_PASSPHRASE',
             durable: false,
             note: 'n',
           },
@@ -1513,7 +1513,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
       ctx(),
       deps({
         createWallet: async () => {
-          throw new CliError('REFUSED', 'Tenjin could not save the passphrase.', {
+          throw new CliError('REFUSED', 'EverVerb could not save the passphrase.', {
             fix: FILE_STORE_FAILED_FIX(path),
             details: { passphraseStore: { kind: 'file-write-failed', path } },
           });
@@ -1527,7 +1527,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
     expect(everything(result)).not.toMatch(/keychain/i);
   });
 
-  it('never prints an inline TENJIN_WALLET_PASSPHRASE= anywhere', async () => {
+  it('never prints an inline EVERVERB_WALLET_PASSPHRASE= anywhere', async () => {
     for (const signing of [
       blocked,
       { signing: { status: 'ready', source: 'passphrase-env' }, shellOnly: 'passphrase' },
@@ -1545,8 +1545,8 @@ describe('the wallet line: can Claude Code unlock it', () => {
           c,
           deps({ walletExists: async () => true, walletSigning: async () => signing }),
         );
-        expect(everything(result)).not.toContain('TENJIN_WALLET_PASSPHRASE=');
-        expect(JSON.stringify(result.data)).not.toContain('TENJIN_WALLET_PASSPHRASE=');
+        expect(everything(result)).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
+        expect(JSON.stringify(result.data)).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
       }
     }
   });
@@ -1606,7 +1606,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
 });
 
 describe('the default wallet steps, on a fake keychain', () => {
-  it('a TENJIN_WALLET_PASSPHRASE the keychain also holds is a ✓: a saved passphrase opens it', async () => {
+  it('an EVERVERB_WALLET_PASSPHRASE the keychain also holds is a ✓: a saved passphrase opens it', async () => {
     const { encryptedRecord, KNOWN_PASSPHRASE } = await import('../lib/wallet/test-support');
     const { writeWalletRecord } = await import('../lib/wallet/store');
     const { generatePrivateKey } = await import('viem/accounts');
@@ -1622,7 +1622,7 @@ describe('the default wallet steps, on a fake keychain', () => {
       {},
       ctx(),
       deps({
-        env: { TENJIN_WALLET_PASSPHRASE: KNOWN_PASSPHRASE },
+        env: { EVERVERB_WALLET_PASSPHRASE: KNOWN_PASSPHRASE },
         walletExists: undefined,
         walletAddress: undefined,
         walletSigning: undefined,
@@ -1696,7 +1696,7 @@ describe('the default wallet steps, on a fake keychain', () => {
   });
 });
 
-describe('tenjin install --fund', () => {
+describe('eververb install --fund', () => {
   type Step = { id: string; options: { id: string; command: string | null }[]; next: string };
   const stepsOf = (result: { data: unknown }) => (result.data as { nextSteps: Step[] }).nextSteps;
   const fundCommands = (result: { data: unknown }) =>
@@ -1712,7 +1712,7 @@ describe('tenjin install --fund', () => {
       deps({ env: HARNESS_ENV }),
     );
     expect(stepsOf(result).map((q) => q.id)).toEqual(['fund']);
-    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    expect(fundCommands(result)).toEqual(['eververb fund 7 --source install', null]);
     // The same install as without --fund: limits written by --yes and shown in the receipt.
     expect((await loadRawConfig(data)).maxAutoSpend).toBe('1000000');
     expect(nextLine(result)).toBe(
@@ -1731,7 +1731,7 @@ describe('tenjin install --fund', () => {
       ctx(),
       deps({ env: HARNESS_ENV, ...funded }),
     );
-    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    expect(fundCommands(result)).toEqual(['eververb fund 7 --source install', null]);
     expect(result.data).not.toHaveProperty('fundingWarning');
   });
 
@@ -1740,8 +1740,8 @@ describe('tenjin install --fund', () => {
     const steps = stepsOf(result);
     expect(steps.map((q) => q.id)).toEqual(['spend']);
     expect(steps[0]!.options.map((o) => o.command)).toEqual([
-      'tenjin install --fund 7 --yes',
-      'tenjin install --fund 7 --max-auto-spend <usd> --session-budget <usd|none>',
+      'eververb install --fund 7 --yes',
+      'eververb install --fund 7 --max-auto-spend <usd> --session-budget <usd|none>',
     ]);
   });
 
@@ -1761,9 +1761,9 @@ describe('tenjin install --fund', () => {
       deps({ env: {}, isInteractive: true, promptLimits, ...funded }),
     );
     expect(promptLimits).toHaveBeenCalledTimes(1);
-    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    expect(fundCommands(result)).toEqual(['eververb fund 7 --source install', null]);
     // The terminal's own question offers it (finishTerminalFunding), so the receipt does not repeat it.
-    expect(nextLine(result)).not.toContain('tenjin fund');
+    expect(nextLine(result)).not.toContain('eververb fund');
   });
 
   it('in a terminal with --yes, opens nothing and names the funding command in the Next line', async () => {
@@ -1773,7 +1773,7 @@ describe('tenjin install --fund', () => {
       deps({ env: {}, isInteractive: true }),
     );
     const next = nextLine(result)!;
-    expect(next).toContain('To add funds, run `tenjin fund 7 --source install`.');
+    expect(next).toContain('To add funds, run `eververb fund 7 --source install`.');
     expect(next).not.toMatch(/nextSteps|routingFee/);
   });
 
@@ -1805,7 +1805,7 @@ describe('tenjin install --fund', () => {
       deps({ env: HARNESS_ENV }),
     );
     expect(stepsOf(result).map((q) => q.id)).toEqual(['fund']);
-    expect(fundCommands(result)).toEqual(['tenjin fund 7 --source install', null]);
+    expect(fundCommands(result)).toEqual(['eververb fund 7 --source install', null]);
     const config = await loadRawConfig(data);
     expect(config.maxAutoSpend).toBe('500000');
     expect(config.sessionBudget).toBe('10000000');

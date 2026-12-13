@@ -28,7 +28,7 @@ import { runApproveTool, runRequestTool } from './tool';
  * seller here answers each paid call with an image's bytes.
  */
 
-const ROUTER = 'https://tenjin.sh';
+const ROUTER = 'https://eververb.com';
 const ID = '0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d41';
 const PAY_TO = '0xA7f3Ad0E69F61864092FAbBa6Cee00AF6e584689';
 const WEBP = new Uint8Array([
@@ -187,7 +187,7 @@ describe('a call over the automatic limits', () => {
       nextStep: 'Tell the user what it would cost; nothing was paid.',
     });
     expect(result.envelope).not.toHaveProperty('quote');
-    expect(JSON.stringify(result)).not.toMatch(/approve\(|tenjin approve|config set/);
+    expect(JSON.stringify(result)).not.toMatch(/approve\(|eververb approve|config set/);
     expect(paidCalls()).toEqual([]);
     expect(await readdir(join(dir, 'quotes')).catch(() => [])).toEqual([]);
   });
@@ -354,7 +354,7 @@ describe("approve, called through the host's own prompt", () => {
     const refused = await runApproveTool(args, d);
     expect(refused.envelope).toMatchObject({ status: 'failed', quote: { id: quote.id } });
     expect(String(refused.envelope.nextStep)).toContain(
-      'Ask the person once to add funds; on yes, run `tenjin fund 5',
+      'Ask the person once to add funds; on yes, run `eververb fund 5',
     );
     expect(String(refused.envelope.nextStep)).toContain(`approve({quote: "${quote.id}"`);
     expect((await readQuote(dir, quote.id))!.usedAt).toBeUndefined();
@@ -384,7 +384,7 @@ describe("approve, called through the host's own prompt", () => {
     const charged = await runApproveTool(args, d);
     expect(charged.envelope).toMatchObject({ status: 'failed', settlement: 'settled' });
     expect(String(charged.envelope.reason)).toMatch(/^The payment was charged/);
-    expect(String(charged.envelope.reason)).not.toContain('tenjin fund');
+    expect(String(charged.envelope.reason)).not.toContain('eververb fund');
     expect(charged.envelope).not.toHaveProperty('quote');
     expect((await readQuote(dir, quote.id))!.usedAt).toBeDefined();
     short.fund();
@@ -415,7 +415,7 @@ describe("approve, called through the host's own prompt", () => {
     const claimed = await runApproveTool(args, d);
     expect(claimed.envelope).toMatchObject({ status: 'failed', settlement: 'unknown' });
     expect(String(claimed.envelope.reason)).toContain(`The seller reports a charge (tx ${TX})`);
-    expect(String(claimed.envelope.reason)).not.toContain('tenjin fund');
+    expect(String(claimed.envelope.reason)).not.toContain('eververb fund');
     expect(claimed.envelope).not.toHaveProperty('quote');
     expect(await readPaidRecords(dir)).toMatchObject([
       { settlement: 'unknown', reportedTxHash: TX },
@@ -437,7 +437,7 @@ describe("approve, called through the host's own prompt", () => {
     const args = { quote: quote.id, total: quote.total, what: quote.what };
     const refused = await runApproveTool(args, { ...deps(short.fetchImpl), approves: true });
     const ask =
-      'This Hailuo video costs $0.155, more than your Tenjin balance. Ask the person once to add funds; on yes, run `tenjin fund 5 --for "Hailuo video" --price 0.155`.';
+      'This Hailuo video costs $0.155, more than your EverVerb balance. Ask the person once to add funds; on yes, run `eververb fund 5 --for "Hailuo video" --price 0.155`.';
     expect(refused.envelope.nextStep).toBe(
       `${ask} The quote stays open for its ten minutes: once the funds arrive, call approve({quote: "${quote.id}", total: "$0.155", what: "${quote.what}"}) again.`,
     );
@@ -465,7 +465,7 @@ describe("approve, called through the host's own prompt", () => {
     const args = { quote: quote.id, total: quote.total, what: quote.what };
     const refused = await runApproveTool(args, { ...deps(short.fetchImpl), approves: true });
     const ask =
-      'This ElevenLabs voiceover costs $0.05, more than your Tenjin balance. Ask the person once to add funds; on yes, run `tenjin fund 5 --for "ElevenLabs voiceover" --price 0.05`.';
+      'This ElevenLabs voiceover costs $0.05, more than your EverVerb balance. Ask the person once to add funds; on yes, run `eververb fund 5 --for "ElevenLabs voiceover" --price 0.05`.';
     expect(refused.envelope.nextStep).toBe(
       `${ask} The quote stays open for its ten minutes: once the funds arrive, call approve({quote: "${quote.id}", total: "$0.15", what: "${quote.what}"}) again.`,
     );
@@ -625,7 +625,7 @@ describe("approve, called through the host's own prompt", () => {
     const { fetchImpl, paidCalls } = seller();
     const quote = await quoted({ id: ID, input: INPUT }, fetchImpl);
     const locked = new CliError('PROVIDER_ERROR', 'The wallet passphrase could not be reached.', {
-      fix: 'Run `tenjin wallet repair`.',
+      fix: 'Run `eververb wallet repair`.',
       details: { unlock: { reason: 'passphrase_missing' } },
     });
     const base = deps(fetchImpl);

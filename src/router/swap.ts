@@ -6,10 +6,10 @@ import { personalSettingsAt } from './settings';
 import { costLines, runRequestTool, type RequestToolDeps, type RequestToolResult } from './tool';
 
 /**
- * THE SWAP (plan 36, Plan 25 PR 3): "Run Tenjin's picks automatically". With
+ * THE SWAP (plan 36, Plan 25 PR 3): "Run EverVerb's picks automatically". With
  * `router.nativeReplacement: when-routed`, the Claude Code mod asks the
  * request tool's `decide` form about a native WebSearch or WebFetch before it
- * runs (`hosts/claude/tenjin/hooks/register.tsx`). The answer is the lookup's
+ * runs (`hosts/claude/eververb/hooks/register.tsx`). The answer is the lookup's
  * own result, marked `via: "swap"`, or a hand-back, after which the native
  * call takes the host's ordinary route (the pre-call hook, which offers from
  * the answer already got: `decided.ts`).
@@ -37,10 +37,10 @@ import { costLines, runRequestTool, type RequestToolDeps, type RequestToolResult
  *
  * A PICK ON THE USER'S CONNECTED ACCOUNT runs the same way (plan 37): its map
  * comes with `bound`, the account's plan pays, and the map's own caps hold
- * where the Tenjin limits do not. An account that refuses
+ * where the EverVerb limits do not. An account that refuses
  * before anything ran (its sign-in expired, its plan ran out) stops this one
- * call with the reason and Tenjin's own tool for the job and its price, and
- * the agent's retry runs natively; Tenjin's tool never runs in its place here,
+ * call with the reason and EverVerb's own tool for the job and its price, and
+ * the agent's retry runs natively; EverVerb's tool never runs in its place here,
  * since it has not met the automatic-use checks.
  */
 
@@ -106,11 +106,11 @@ export async function runSwap(
     const account = (await savedAccount(hookDeps.dataDir, spec.source))?.label ?? spec.provider;
     line =
       envelope.refused !== undefined
-        ? `Your ${account} account refused ${label}, which Tenjin picked in place of this ${NATIVE_NAMES[tool]}, so the ${NATIVE_NAMES[tool]} did not run this time; the user's next one runs as usual.`
-        : `${account} · your account · instead of ${tool}: Tenjin ran ${label} on the user's own ${account} account in place of this ${NATIVE_NAMES[tool]}, because the user turned on "Run Tenjin's picks automatically". Their ${account} plan pays, not the Tenjin balance.`;
+        ? `Your ${account} account refused ${label}, which EverVerb picked in place of this ${NATIVE_NAMES[tool]}, so the ${NATIVE_NAMES[tool]} did not run this time; the user's next one runs as usual.`
+        : `${account} · your account · instead of ${tool}: EverVerb ran ${label} on the user's own ${account} account in place of this ${NATIVE_NAMES[tool]}, because the user turned on "Run EverVerb's picks automatically". Their ${account} plan pays, not the EverVerb balance.`;
   } else {
     const price = `$${toMoney(spec.priceVaries ? spec.maxAmountAtomic : spec.priceAtomic).usd}`;
-    line = `Tenjin ran ${label} (${spec.priceVaries ? 'up to ' : ''}${price}) in place of this ${NATIVE_NAMES[tool]}, because the user turned on "Run Tenjin's picks automatically".`;
+    line = `EverVerb ran ${label} (${spec.priceVaries ? 'up to ' : ''}${price}) in place of this ${NATIVE_NAMES[tool]}, because the user turned on "Run EverVerb's picks automatically".`;
   }
   return {
     ...ran,

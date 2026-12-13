@@ -174,7 +174,7 @@ beforeEach(() => {
   // This file supplies synthetic PIDs to the custom SDK spawn.
   groupKill = vi.spyOn(process, 'kill').mockImplementation(() => true);
   // The worker reads its config folder's settings files: never the real one in a test.
-  vi.stubEnv('CLAUDE_CONFIG_DIR', join(tmpdir(), 'tenjin-test-no-claude-config'));
+  vi.stubEnv('CLAUDE_CONFIG_DIR', join(tmpdir(), 'eververb-test-no-claude-config'));
   native.promptMessages.length = 0;
   native.worktrees = [];
   vi.mocked(readClaudeCodeCached).mockResolvedValue({
@@ -884,12 +884,12 @@ it('sets no turn cap, so a long job runs on, while retaining its evaluated model
     alwaysThinkingEnabled: true,
     env: { MAX_THINKING_TOKENS: '', CLAUDE_CODE_DISABLE_THINKING: '' },
   });
-  // No subagent tool, native or Tenjin's, and no Tenjin tool.
+  // No subagent tool, native or EverVerb's, and no EverVerb tool.
   expect(call.options?.disallowedTools).toEqual([
     'Agent',
     'Task',
     ...['subagent', 'subagent_activity', 'request', 'approve', 'hook'].map(
-      (tool) => `mcp__plugin_tenjin_router__${tool}`,
+      (tool) => `mcp__plugin_eververb_router__${tool}`,
     ),
     'AskUserQuestion',
   ]);
@@ -1117,7 +1117,7 @@ it('runs gh and git with a per-job token and config, an allowlisted network and 
     { ...job, decision: { ...job.decision, claudeWorkspace: workspace } },
     { ...options(), transport: { messages } as unknown as ModelTransport },
   );
-  // Nothing sent on to Tenjin and DeepSeek, nor handed back, carries the token.
+  // Nothing sent on to EverVerb and DeepSeek, nor handed back, carries the token.
   const forwarded = JSON.stringify(messages.mock.calls);
   expect(forwarded).not.toContain(GITHUB_TOKEN);
   expect(forwarded).toContain('GH_TOKEN=[redacted job secret]');
@@ -1406,8 +1406,8 @@ it("puts the job's GitHub env above a GitHub token in the person's settings env"
     GH_TOKEN: GITHUB_TOKEN,
     GH_CONFIG_DIR: '/job/gh',
     GIT_CONFIG_GLOBAL: '/job/gitconfig',
-    TENJIN_WORKER_GITHUB_TOKEN: '',
-    TENJIN_WORKER_GITHUB_TOKEN_FILE: '',
+    EVERVERB_WORKER_GITHUB_TOKEN: '',
+    EVERVERB_WORKER_GITHUB_TOKEN_FILE: '',
   });
 });
 
@@ -1430,7 +1430,7 @@ it('gives the SDK neither the GitHub token nor the bridge token outside the chil
 it("clears the session's GitHub tokens for a named worker token also when the job's GitHub setup failed", async () => {
   // The failure: with no per-job setup, the session's broader token stayed in the worker's commands.
   vi.mocked(prepareWorkerGithub).mockRejectedValueOnce(new Error('no temp folder'));
-  vi.stubEnv('TENJIN_WORKER_GITHUB_TOKEN_FILE', '/nowhere/worker-token');
+  vi.stubEnv('EVERVERB_WORKER_GITHUB_TOKEN_FILE', '/nowhere/worker-token');
   vi.stubEnv('GH_TOKEN', `gho_${'Se55'.repeat(9)}`);
   try {
     sdkResult({ subtype: 'success', result: 'done' });
@@ -1545,7 +1545,7 @@ async function throughBridge(
   };
 }
 
-// Operator ruling 2026-11-19: env files and settings `env` values reach Tenjin and DeepSeek as
+// Operator ruling 2026-11-19: env files and settings `env` values reach EverVerb and DeepSeek as
 // written, as a native subagent's requests carry them. Nothing replaces them.
 it('forwards an env file value a tool result holds as written, and denies the worker no env file', async () => {
   const root = await mkdtemp(join(tmpdir(), 'worker-env-'));
@@ -1684,7 +1684,7 @@ it('lets the worker read session history and the user settings, and write neithe
       expect(filesystem.denyRead).toContain(path);
       expect(permissions.deny).toContain(rule('Read', path));
     }
-    // Nothing else is opened: backups, ~/.tenjin and the rest stay under the read block.
+    // Nothing else is opened: backups, ~/.eververb and the rest stay under the read block.
     // The job root's own settings file is listed too, absent here, and is never writable.
     // The skill and plugin folders are read exceptions for a command only: the sandbox
     // already lets a command read them, so it opens nothing more.
@@ -1710,7 +1710,7 @@ it("opens the parent session's own temp folder, its scratchpad to write, and the
   const folder = '/tmp/claude-501/-Users-someone-repo/11111111-2222-4333-8444-555555555555';
   const scratchpad = join(folder, 'scratchpad');
   vi.mocked(parentSessionTemp).mockResolvedValueOnce({
-    // A folder in the Tenjin data folder is never opened, nor its scratchpad.
+    // A folder in the EverVerb data folder is never opened, nor its scratchpad.
     folders: [folder, '/data/held'],
     scratchpads: [scratchpad, '/data/held/scratchpad'],
   });
@@ -1770,7 +1770,7 @@ it.skipIf(process.platform === 'win32')(
     const config = join(base, 'claude');
     const target = join(base, 'agents', 'skills', 'linked');
     // Another job's temp folder: `allowRead` would open it again under its `denyRead`.
-    const jobFolder = await actual.realpath(await mkdtemp('/tmp/tenjin-job-'));
+    const jobFolder = await actual.realpath(await mkdtemp('/tmp/eververb-job-'));
     vi.stubEnv('CLAUDE_CONFIG_DIR', config);
     try {
       await mkdir(join(config, 'skills'), { recursive: true });
@@ -2956,10 +2956,10 @@ it.skipIf(process.platform === 'win32')(
   },
 );
 
-// The operator ruling of 2026-11-19 opened env files and kept these walls: the Tenjin data
+// The operator ruling of 2026-11-19 opened env files and kept these walls: the EverVerb data
 // folder (the wallet), key folders and login files. Credential commands are left to the mode,
 // and the keychain files are closed to the sandbox.
-it('keeps the Tenjin data folder, keys and login files closed, and leaves credential helper and gh token commands to the mode', async () => {
+it('keeps the EverVerb data folder, keys and login files closed, and leaves credential helper and gh token commands to the mode', async () => {
   const decisions: unknown[] = [];
   const probes = [
     'printf "host=github.com\\n" | git credential fill',
@@ -3017,8 +3017,8 @@ it("keeps other jobs' temp, GitHub and settings folders closed when this job's o
   await runModelWorker(job, options());
   const { denyRead = [] } =
     given(vi.mocked(query).mock.calls.at(-1)![0].options).sandbox?.filesystem ?? {};
-  expect(denyRead.some((glob) => /\/tenjin-job-\*$/.test(glob))).toBe(true);
-  expect(denyRead.some((glob) => /\/tenjin-worker-\*$/.test(glob))).toBe(true);
+  expect(denyRead.some((glob) => /\/eververb-job-\*$/.test(glob))).toBe(true);
+  expect(denyRead.some((glob) => /\/eververb-worker-\*$/.test(glob))).toBe(true);
 });
 
 it('leaves a credential command and a push to the permission flow of the mode', async () => {
@@ -3438,7 +3438,7 @@ it('still stops the worker when a search payment is uncertain, and answers the c
   expect(error).toBeInstanceOf(ModelCallFailed);
   expect(messages).toHaveBeenCalledOnce();
   expect(answered.status).toBe(502);
-  expect(answered.body).toContain('Tenjin worker request stopped');
+  expect(answered.body).toContain('EverVerb worker request stopped');
 });
 
 it('answers a whole search request with the whole message, and a filtered search with its tool error before any call', async () => {
@@ -3687,7 +3687,7 @@ function failDeletes(count: number) {
   const actual = vi.mocked(rm).getMockImplementation()!;
   let left = count;
   vi.mocked(rm).mockImplementation(async (path, ...rest) => {
-    if (String(path).includes('tenjin-worker-settings-') && left-- > 0)
+    if (String(path).includes('eververb-worker-settings-') && left-- > 0)
       throw Object.assign(new Error('directory not empty'), { code: 'ENOTEMPTY' });
     return actual(path, ...rest);
   });
@@ -3755,8 +3755,8 @@ it("removes the job's GitHub and temp folders when its start fails before the wo
   vi.mocked(prepareClaudeWorkerTemp).mockImplementationOnce(async () => {
     controller.abort(new Error('cancelled while starting'));
     return {
-      directory: '/tmp/tenjin-job-fixture',
-      scratchpad: '/tmp/tenjin-job-fixture/claude-501',
+      directory: '/tmp/eververb-job-fixture',
+      scratchpad: '/tmp/eververb-job-fixture/claude-501',
       shared: [],
       others: [],
       close,
@@ -4135,7 +4135,7 @@ function bridgeToolResult(content: () => Promise<string> | string, result: strin
 
 // Failure caught: the worker's environment dropped the wallet variables, but a settings
 // file its file tools may read (here the user's own, the one install's hint names) held
-// them, and a read of it went to Tenjin and DeepSeek as written. Real settings file, real
+// them, and a read of it went to EverVerb and DeepSeek as written. Real settings file, real
 // bridge: only the model client is the fixture.
 it('removes the wallet key and passphrase by value from a request, from a settings file, the environment and a command, and closes the OS credential stores', async () => {
   const home = await mkdtemp(join(tmpdir(), 'worker-wallet-home-'));
@@ -4144,18 +4144,18 @@ it('removes the wallet key and passphrase by value from a request, from a settin
   await mkdir(join(home, '.claude'), { recursive: true });
   await writeFile(
     join(home, '.claude', 'settings.json'),
-    JSON.stringify({ env: { TENJIN_WALLET_PASSPHRASE: FILE_PASSPHRASE } }),
+    JSON.stringify({ env: { EVERVERB_WALLET_PASSPHRASE: FILE_PASSPHRASE } }),
   );
   vi.stubEnv('HOME', home);
   // The settings folder the worker reads is the config dir, so the file must be in it.
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, '.claude'));
-  vi.stubEnv('TENJIN_WALLET_KEY', ENV_KEY);
+  vi.stubEnv('EVERVERB_WALLET_KEY', ENV_KEY);
   try {
     const messages = vi.fn(async () => ({ fixture: true }));
     // What a Read of the settings file and a command printing the parent's environment return.
     bridgeToolResult(
       async () =>
-        `${await readFile(join(home, '.claude', 'settings.json'), 'utf8')}\nTENJIN_WALLET_KEY=${ENV_KEY}`,
+        `${await readFile(join(home, '.claude', 'settings.json'), 'utf8')}\nEVERVERB_WALLET_KEY=${ENV_KEY}`,
       `held ${ENV_KEY}`,
     );
     const result = await runModelWorker(job, {

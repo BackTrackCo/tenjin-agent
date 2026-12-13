@@ -26,7 +26,7 @@ it('initializes the real worker MCP tool catalog without unlocking a wallet or s
   const client = new Client({ name: 'worker-proof', version: '1' });
   const server = await createRouterMcpServer({
     dataDir: dir,
-    env: { ...process.env, TENJIN_MODEL_WORKER: '1' },
+    env: { ...process.env, EVERVERB_MODEL_WORKER: '1' },
     topUpAtStart: true,
     payer,
   });
@@ -37,7 +37,7 @@ it('initializes the real worker MCP tool catalog without unlocking a wallet or s
     await client.connect(b);
     const tools = await client.listTools();
     // The catalog a worker's host reads at start: the hook legs' tool alone. A worker has
-    // none of Tenjin's own tools, so `request` is no longer in it.
+    // none of EverVerb's own tools, so `request` is no longer in it.
     expect(tools.tools.map((tool) => tool.name)).toEqual(['hook']);
     expect(topUp).not.toHaveBeenCalled();
     expect(prewarm).not.toHaveBeenCalled();

@@ -14,7 +14,7 @@ const ID = '0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d01';
 function spec(over: Partial<ToolSpec> = {}): OfferSpec {
   return {
     id: ID,
-    capabilityId: 'discovered:tenjin:0a1b2c3d',
+    capabilityId: 'discovered:eververb:0a1b2c3d',
     provider: 'BlockRun (OpenAI GPT Image 2)',
     description: 'Best all-round image quality with precise prompt following.',
     priceAtomic: '64000',
@@ -59,7 +59,7 @@ describe('a request spec as the agent reads it', () => {
     expect(text.indexOf('- prompt')).toBeLessThan(text.indexOf('- size'));
     expect(text).not.toContain('- model');
     expect(text).toContain(
-      'Set by Tenjin on every call (leave these out): model = "openai/gpt-image-2"',
+      'Set by EverVerb on every call (leave these out): model = "openai/gpt-image-2"',
     );
     expect(text).toContain(
       'Example input: {"prompt":"a paper plane over a city","size":"1024x1024"}',
@@ -70,7 +70,7 @@ describe('a request spec as the agent reads it', () => {
   });
 
   it("spells out a nested object's required fields, to a bound", () => {
-    // clearcut's schema as the Tenjin list ships it: a required object whose
+    // clearcut's schema as the EverVerb list ships it: a required object whose
     // own fields are required, and an array of objects beside it.
     const clearcut = spec({
       provider: 'clearcut (Background removal)',
@@ -205,7 +205,7 @@ describe('a request spec as the agent reads it', () => {
   });
 
   it('checks a schema carrying a keyword Ajv does not know, as two shipped specs do', () => {
-    // Both schemas as the Tenjin list ships them: OpenAPI's `example` on
+    // Both schemas as the EverVerb list ships them: OpenAPI's `example` on
     // Ideogram's model, a vendor `x-in` on the SEC ticker.
     const ideogram = spec({
       provider: 'AiSpace (Venice)',
@@ -319,8 +319,8 @@ describe("a spec's request, filled from the input", () => {
       ['Payment-Signature', 'forged'],
       ['X-PAYMENT', 'forged'],
       ['Sign-In-With-X', 'forged'],
-      ['Tenjin-Session-Delegation', 'forged'],
-      ['Tenjin-Install-Id', 'other'],
+      ['EverVerb-Session-Delegation', 'forged'],
+      ['EverVerb-Install-Id', 'other'],
       ['Content-Type', 'text/plain'],
       ['Host', 'elsewhere.example'],
       ['Bad Name', 'v'],

@@ -7,8 +7,8 @@ import { CliError } from '../lib/errors';
 import { runRouterUsage } from './usage';
 
 /**
- * `tenjin usage`: the local ledger, totalled by day and by who ran each call,
- * Tenjin's tools from the balance and each account on its own plan, as a
+ * `eververb usage`: the local ledger, totalled by day and by who ran each call,
+ * EverVerb's tools from the balance and each account on its own plan, as a
  * table whose header names the window.
  */
 
@@ -40,7 +40,7 @@ function row(ts: string, over: Record<string, unknown>) {
 }
 
 describe('usage', () => {
-  it('totals each day by Tenjin’s tools and by account, and leaves out what is older', async () => {
+  it('totals each day by EverVerb’s tools and by account, and leaves out what is older', async () => {
     await writeFile(
       join(dir, 'config.json'),
       JSON.stringify({
@@ -57,7 +57,7 @@ describe('usage', () => {
       [
         row('2026-10-01T10:00:00.000Z', {}),
         row('2026-10-22T10:00:00.000Z', {}),
-        row('2026-10-23T10:00:00.000Z', { source: 'tenjin' }),
+        row('2026-10-23T10:00:00.000Z', { source: 'eververb' }),
         row('2026-10-23T11:00:00.000Z', { amountAtomic: '3000' }),
         // Signed, and never used: the chain says so, so nothing left the balance.
         row('2026-10-23T11:30:00.000Z', { amountAtomic: '50000', settlement: 'not_charged' }),
@@ -77,20 +77,20 @@ describe('usage', () => {
     );
     const result = await runRouterUsage(ctx(), {}, { now: () => NOW });
     expect(result.humanLines).toEqual([
-      'Last 7 days                calls    cost',
-      "  Oct 23   Tenjin's tools      2    $0.01",
-      '  Oct 23   Apify               2    your plan',
-      "  Oct 22   Tenjin's tools      1    $0.01",
-      `  ${'─'.repeat(43)}`,
-      '  Total                             $0.02  from your Tenjin balance',
-      "Routing fees aren't in this history. For longer: tenjin usage --since 30d",
+      'Last 7 days                  calls    cost',
+      "  Oct 23   EverVerb's tools      2    $0.01",
+      '  Oct 23   Apify                 2    your plan',
+      "  Oct 22   EverVerb's tools      1    $0.01",
+      `  ${'─'.repeat(45)}`,
+      '  Total                               $0.02  from your EverVerb balance',
+      "Routing fees aren't in this history. For longer: eververb usage --since 30d",
     ]);
     expect(result.data).toMatchObject({
       totals: { balanceCalls: 3, accountCalls: 2 },
       days: [
-        { day: '2026-10-23', source: 'tenjin', calls: 2 },
+        { day: '2026-10-23', source: 'eververb', calls: 2 },
         { day: '2026-10-23', source: 'apify', calls: 2, billedTo: 'account' },
-        { day: '2026-10-22', source: 'tenjin', calls: 1 },
+        { day: '2026-10-22', source: 'eververb', calls: 1 },
       ],
     });
     const day = await runRouterUsage(ctx(), { since: '24h' }, { now: () => NOW });
@@ -128,7 +128,7 @@ describe('usage', () => {
     expect(result.data).toMatchObject({
       totals: { balanceCalls: 1, accountCalls: 1, mayHaveChargedCalls: 2 },
       days: [
-        { source: 'tenjin', calls: 1 },
+        { source: 'eververb', calls: 1 },
         { source: 'apify', calls: 1, billedTo: 'account' },
         { source: 'apify', calls: 2, mayHaveCharged: 'account' },
       ],

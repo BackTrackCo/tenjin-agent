@@ -33,7 +33,7 @@ import { LockTimeoutError, withFileLock, withRuntimeLock } from './lock';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-lock-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-lock-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

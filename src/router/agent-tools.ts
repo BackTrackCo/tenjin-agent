@@ -96,9 +96,9 @@ export function accessOf(definition: string, tool: string = requestToolName()): 
 
 /**
  * Does one `tools:` or `disallowedTools:` entry cover an MCP tool, such as the
- * request tool? The tool itself, its bare server (`mcp__plugin_tenjin_router`),
+ * request tool? The tool itself, its bare server (`mcp__plugin_eververb_router`),
  * or any `*`-suffixed pattern the tool's name starts with: `*`, `mcp__*`,
- * `mcp__plugin_tenjin_router__*` and every prefix between.
+ * `mcp__plugin_eververb_router__*` and every prefix between.
  */
 function namesRequestTool(entry: string, tool: string): boolean {
   const server = tool.lastIndexOf('__');

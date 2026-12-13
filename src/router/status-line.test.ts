@@ -7,7 +7,7 @@ import { runStatusLine } from './status-line';
 import type { Io } from '../lib/output';
 
 /**
- * `tenjin status-line`. It is a display, so the bar is: the right session's
+ * `eververb status-line`. It is a display, so the bar is: the right session's
  * activity, nothing on a bad event, and never an error the harness can see.
  */
 
@@ -91,9 +91,9 @@ describe('the status line command', () => {
     const { writeFile } = await import('node:fs/promises');
     const repo = join(dir, 'repo');
     await mkdir(join(repo, '.git'), { recursive: true });
-    await mkdir(join(repo, '.tenjin'), { recursive: true });
+    await mkdir(join(repo, '.eververb'), { recursive: true });
     await writeFile(
-      join(repo, '.tenjin', 'config.json'),
+      join(repo, '.eververb', 'config.json'),
       JSON.stringify({ router: { enabled: false } }),
     );
     await writeProgress(sessionDir(dir, 'session-a'), 'call-1', { phase: 'routing' }, NOW);

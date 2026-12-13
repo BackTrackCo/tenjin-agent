@@ -16,7 +16,7 @@ import {
 } from './fixtures';
 
 /**
- * THE SWAP, FROM THE MOD'S SIDE: with "Run Tenjin's picks automatically" on,
+ * THE SWAP, FROM THE MOD'S SIDE: with "Run EverVerb's picks automatically" on,
  * a WebSearch or WebFetch asks the request tool's `decide` form first. The
  * CLI decides, checks and runs; the mod only answers the native call with
  * what came back, or passes it on untouched. The request tool is answered
@@ -142,7 +142,7 @@ test('on, a search is answered in place with the lookup the CLI ran, and never r
   expect(answered.result).toMatchObject({ query: 'rust async runtimes', results: [RAN] });
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: toolRow('toolu_swap', 'WebSearch', SEARCH, 'done'),
@@ -175,7 +175,7 @@ test('on, while the lookup runs, the row names the pick and its price', async ($
   const running = $.tool.call({ tool: 'WebSearch', tool_use_id: 'toolu_live', ...SEARCH });
   await clock.settle();
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('toolu_live', 'WebSearch', SEARCH),
@@ -207,7 +207,7 @@ test('on, a handed-back search runs natively, as it would have', async ($, on) =
   expect(asked).toHaveLength(1);
   expect(ran).toEqual(['toolu_back']);
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('toolu_back', 'WebSearch', SEARCH, 'done'),
@@ -236,16 +236,16 @@ test('on, a search handed back after the CLI claimed it is the engine row and re
   await $.tool.call({ tool: 'WebSearch', tool_use_id: 'toolu_late', ...SEARCH });
   expect(ran).toEqual(['toolu_late']);
   const row = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('toolu_late', 'WebSearch', SEARCH, 'done'),
   });
-  // Nothing says Tenjin ran, or charged, in the search's place.
+  // Nothing says EverVerb ran, or charged, in the search's place.
   expect(await shownLines(row)).toEqual(['engine row']);
   await row.unmount();
   const result = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolResult',
     props: { tool_use_id: 'toolu_late', tool: 'WebSearch', output: 'results', isErrored: false },
@@ -264,7 +264,7 @@ test('on, a lookup that failed after it started is the call refused with what it
   expect(answered.result).toBeUndefined();
   expect(answered.deny).toBe(FAILED);
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('toolu_failed', 'WebSearch', SEARCH, 'done'),
@@ -305,7 +305,7 @@ async function keepAccountSwap(files: Map<string, string>, toolUseId: string) {
 
 const ON_ACCOUNT = envelope('fulfilled', {
   label: 'Firecrawl scrape',
-  cost: ['billed to your Firecrawl account, not the Tenjin balance'],
+  cost: ['billed to your Firecrawl account, not the EverVerb balance'],
   receipt: 'Firecrawl · your account · instead of WebFetch',
   result: '{"markdown":"# Spec"}',
   via: 'swap',
@@ -316,7 +316,7 @@ const ACCOUNT_REFUSED = envelope('needs_input', {
   refused: {
     account: 'Firecrawl',
     reason: 'signin_expired',
-    reconnect: 'tenjin connect firecrawl',
+    reconnect: 'eververb connect firecrawl',
   },
   offer: { id: 'f-1', label: 'Firecrawl page read', price: '$0.015' },
   via: 'swap',
@@ -331,7 +331,7 @@ test("on, a fetch run on the user's own account says their plan paid, in the fet
   expect(ran).toEqual([]);
   expect(answered.result).toMatchObject({ url: FETCH.url, code: 200, result: ON_ACCOUNT });
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('toolu_account', 'WebFetch', FETCH, 'done'),
@@ -350,12 +350,12 @@ test('on, an account that refused before anything ran is the fetch refused, draw
   requestTool(on, ACCOUNT_REFUSED, () => keepAccountSwap(files, 'toolu_refused'));
   const ran = nativeTool(on);
   const answered = await $.tool.call({ tool: 'WebFetch', tool_use_id: 'toolu_refused', ...FETCH });
-  // The refusal and Tenjin's own tool are the call's answer; nothing ran natively.
+  // The refusal and EverVerb's own tool are the call's answer; nothing ran natively.
   expect(ran).toEqual([]);
   expect(answered.result).toBeUndefined();
   expect(answered.deny).toBe(ACCOUNT_REFUSED);
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('toolu_refused', 'WebFetch', FETCH, 'done'),

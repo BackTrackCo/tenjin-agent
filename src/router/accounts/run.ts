@@ -68,16 +68,16 @@ import { readVaultHeader } from './vault';
  * 5. The result, checked against the spec's success rule, cut to the fields it
  *    promises with the whole saved, its files saved, a ledger row kept with
  *    the account as its source, and a receipt: "Apify · your account · 20
- *    places". The limits on the Tenjin balance are not touched: the account's
+ *    places". The limits on the EverVerb balance are not touched: the account's
  *    own plan pays.
  *
  * WHEN THE ACCOUNT REFUSES (its sign-in expired, its plan or rate limit ran
  * out), or its job fails, the call stops with the reason and how to fix it,
- * and asks Tenjin again for the same job with that account left out
+ * and asks EverVerb again for the same job with that account left out
  * (`{refused: <offer id>}`, on the paid route like any answer). An offer back
  * is named with its price, as the next step the user picks; nothing is
  * charged until they pick. Only where the user opted in for that account
- * (`tenjin config fallback on --source <id>`) does it run in the account's
+ * (`eververb config fallback on --source <id>`) does it run in the account's
  * place, and the receipt says so. A call that ran and failed is never
  * switched: the account may already have billed for it.
  */
@@ -118,18 +118,18 @@ export function refusalWords(
   detail: string | undefined,
 ): RefusalWords {
   const { label, id } = account;
-  const reconnect = `Reconnect with \`tenjin connect ${id}\``;
+  const reconnect = `Reconnect with \`eververb connect ${id}\``;
   switch (reason) {
     case 'signin_expired':
       return worded(`Your ${label} sign-in has expired.`, reconnect);
     case 'not_connected':
       return worded(
         `${label} isn't connected on this machine.`,
-        `Connect it with \`tenjin connect ${id}\``,
+        `Connect it with \`eververb connect ${id}\``,
       );
     case 'store_locked':
       return worded(
-        `Tenjin couldn't read your ${label} sign-in: your keychain didn't answer.`,
+        `EverVerb couldn't read your ${label} sign-in: your keychain didn't answer.`,
         'Unlock the keychain, then try again',
       );
     case 'credit':
@@ -144,14 +144,14 @@ export function refusalWords(
         'minute',
       );
     case 'busy': {
-      const said = `Another Tenjin process was refreshing your ${label} sign-in and didn't finish.`;
+      const said = `Another EverVerb process was refreshing your ${label} sign-in and didn't finish.`;
       return detail !== undefined
-        ? worded(said, `Try again; if no other Tenjin process is running, remove ${detail} first`)
+        ? worded(said, `Try again; if no other EverVerb process is running, remove ${detail} first`)
         : worded(said, 'Try again in a moment', 'moment');
     }
     case 'unreachable':
       return worded(
-        `Tenjin couldn't reach your ${label} account.`,
+        `EverVerb couldn't reach your ${label} account.`,
         'Try again in a moment',
         'moment',
       );
@@ -168,7 +168,7 @@ export function refusalWords(
   }
 }
 
-/** Refusals Tenjin's tool may stand in for automatically, for an account the
+/** Refusals EverVerb's tool may stand in for automatically, for an account the
  *  user opted in for, when nothing ran: never one the account's own answer
  *  gave, which may have. */
 const SWITCHABLE: ReadonlySet<string> = new Set(['signin_expired', 'credit', 'rate_limited']);
@@ -211,7 +211,7 @@ export function accountResult(
           ? [
               routed === true
                 ? `your ${label} plan may have charged for this`
-                : `your ${label} plan may have charged for this, not the Tenjin balance`,
+                : `your ${label} plan may have charged for this, not the EverVerb balance`,
             ]
           : routed === true
             ? costLines(0n)
@@ -272,8 +272,8 @@ function offerWords(offer: OfferSpec): {
   const name = offer.label ?? offer.provider;
   const id = JSON.stringify(offer.id);
   return {
-    said: `Tenjin has ${name} for ${price}: request({id: ${id}, input}) to run it.`,
-    next: `If the user picks Tenjin's tool, call request({id: ${id}, input: {...}}) with the inputs above.`,
+    said: `EverVerb has ${name} for ${price}: request({id: ${id}, input}) to run it.`,
+    next: `If the user picks EverVerb's tool, call request({id: ${id}, input: {...}}) with the inputs above.`,
     spec: specText(offer.id, offer),
     envelope: { offer: { id: offer.id, label: name, price } },
   };
@@ -296,7 +296,7 @@ export type RouteDeps = ReportDeps & { acceptsBazaar?: boolean };
 
 /**
  * THE RE-ASK (plan 37, review round 1): the account refused offer `refused`,
- * so Tenjin is asked again for the same job with that account left out for
+ * so EverVerb is asked again for the same job with that account left out for
  * this one answer (`{refused}`, {@link requestRefused}), under the settings
  * saved now, on the paid route like any answer. An offer back is kept as the
  * one made in that offer's place ({@link runInPlaceOf}) and returned.
@@ -402,7 +402,7 @@ type Account = Awaited<ReturnType<typeof accountOf>>;
 const UNCONFIRMED: SettingsRefusal = {
   code: 'settings_unconfirmed',
   reason:
-    "Tenjin's router did not confirm it applied your Tenjin settings to this offer on your own account, so it was not run and nothing was sent.",
+    "EverVerb's router did not confirm it applied your EverVerb settings to this offer on your own account, so it was not run and nothing was sent.",
   nextStep:
     'Call request again with the query (request({query})) for an offer under the current settings.',
 };
@@ -468,7 +468,7 @@ export async function showAccountSpec(
 /**
  * AN ACCOUNT SERVICE A QUERY OR A TOOL ID PICKED, kept and shown, unless the
  * connect-time check found this account lacks a tool its call makes: then it
- * is left out, Tenjin is asked again with the account left out ({@link
+ * is left out, EverVerb is asked again with the account left out ({@link
  * reask}), and an offer back is shown in its place, from the balance like any
  * other. Nothing is sent to the account.
  */
@@ -495,7 +495,7 @@ export async function offerAccountLead(
     });
   }
   const shown = showSpec(offer.id, offer);
-  const note = `${words.said} Tenjin's own tool for this task is below, paid from the Tenjin balance.`;
+  const note = `${words.said} EverVerb's own tool for this task is below, paid from the EverVerb balance.`;
   return { ...shown, summary: `${note}\n${shown.summary}`, envelope: { ...shown.envelope, note } };
 }
 
@@ -612,7 +612,7 @@ export async function runAccountSpec(
         : earlier.state === 'account'
           ? `This offer was already sent to your ${account.label} account at ${earlier.at}, so nothing was sent again. Its answer is in the earlier request result for this id.`
           : earlier.state === 'switched'
-            ? `Tenjin's own tool already ran this job at ${earlier.at}, in your ${account.label} account's place, so nothing was sent to the account. Its answer is in the earlier request result for this id.`
+            ? `EverVerb's own tool already ran this job at ${earlier.at}, in your ${account.label} account's place, so nothing was sent to the account. Its answer is in the earlier request result for this id.`
             : earlier.state === 'unrecorded'
               ? `This machine could not record this call, so nothing was sent to your ${account.label} account.`
               : "A call for this offer already started, so nothing was sent again. Use that call's result.";
@@ -622,7 +622,7 @@ export async function runAccountSpec(
         job !== null
           ? `Call request({job: ${JSON.stringify(id)}}) for its result; nothing is sent to the account again.`
           : earlier.state === 'switched'
-            ? `If Tenjin's tool was still running, call request({job: ${JSON.stringify(earlier.to)}}) for its result. ${again}`
+            ? `If EverVerb's tool was still running, call request({job: ${JSON.stringify(earlier.to)}}) for its result. ${again}`
             : again,
     });
   }
@@ -699,7 +699,7 @@ async function finish(run: AccountRun, at: Run): Promise<RequestToolResult> {
         run.finished === true
           ? `Your ${label} job finished, but its result didn't come back.`
           : stopped !== undefined || run.providerError !== undefined
-            ? `Tenjin couldn't check on your ${label} job.`
+            ? `EverVerb couldn't check on your ${label} job.`
             : `Still running on your ${label} account.`;
       // "Couldn't reach" would only repeat "couldn't check on".
       const repeats = run.finished !== true && run.reason === 'unreachable';
@@ -871,7 +871,7 @@ async function delivered(
 
 /**
  * THE ACCOUNT REFUSED. The call stops with the reason and the fix, and asks
- * Tenjin again for the job with this account left out ({@link reask}). An
+ * EverVerb again for the job with this account left out ({@link reask}). An
  * offer back is named with its price and runs only when the user picks it,
  * or, for an account they opted in for, in its place now: through the
  * ordinary spec path, with the settings check, the limits and the claim, and
@@ -911,7 +911,7 @@ async function refusal(
     at.deps.via === undefined &&
     SWITCHABLE.has(reason) &&
     offer !== null &&
-    (await savedAccount(at.deps.ctx.dataDir, account.id))?.onRefusal === 'tenjin';
+    (await savedAccount(at.deps.ctx.dataDir, account.id))?.onRefusal === 'eververb';
   const fitted = switchable ? fittedInput(at.input, offer) : undefined;
   if (switchable && fitted !== undefined) {
     // THE USER'S OWN CHOICE FOR THIS ACCOUNT: the offer, in its place,
@@ -922,7 +922,7 @@ async function refusal(
     // account's billing call for a job already done and paid.
     const ran = !ranNothing(switched);
     await settleRefused(at, ran ? { to: offer.id } : false);
-    const note = `${words.said} Tenjin ran its own tool for this job instead, as you set for ${account.label}.`;
+    const note = `${words.said} EverVerb ran its own tool for this job instead, as you set for ${account.label}.`;
     return {
       ...switched,
       summary: `${note}\n${switched.summary}`,
@@ -941,18 +941,18 @@ async function refusal(
   const text = sent
     ? words.said
     : `${words.said} Nothing was sent to your ${account.label} account.`;
-  const refused = { account: account.label, reason, reconnect: `tenjin connect ${account.id}` };
+  const refused = { account: account.label, reason, reconnect: `eververb connect ${account.id}` };
   if (switchable && fitted === undefined) {
     // OPTED IN, BUT THE OFFER TAKES OTHER INPUTS: the agent fills them from
     // its spec and runs it now, with no question for the user.
     const fid = JSON.stringify(offer.id);
     return accountResult(
       'needs_input',
-      `${text} You set Tenjin's tool to stand in when ${account.label} refuses, and it takes other inputs:\n\n${specText(offer.id, offer)}`,
+      `${text} You set EverVerb's tool to stand in when ${account.label} refuses, and it takes other inputs:\n\n${specText(offer.id, offer)}`,
       text,
       account.label,
       {
-        nextStep: `The user chose Tenjin's tool for when ${account.label} refuses: call request({id: ${fid}, input: {...}}) now with the inputs above, without asking. ${words.fix}`,
+        nextStep: `The user chose EverVerb's tool for when ${account.label} refuses: call request({id: ${fid}, input: {...}}) now with the inputs above, without asking. ${words.fix}`,
         parameters: at.sentInput,
         routed,
         extra: { refused, ...offerWords(offer).envelope, switching: true },
@@ -968,7 +968,7 @@ async function refusal(
     {
       nextStep:
         named !== undefined
-          ? `Ask the user whether to fix it (${words.step}) or use Tenjin's tool instead. ${named.next}`
+          ? `Ask the user whether to fix it (${words.step}) or use EverVerb's tool instead. ${named.next}`
           : `Tell the user: ${words.fix} Otherwise continue with your own tools.`,
       parameters: at.sentInput,
       ...(answered && detail !== undefined ? { providerError: detail } : {}),
@@ -1028,7 +1028,7 @@ export async function resumeAccountJob(
     // The job stays kept: once the settings are fixed, the same call picks it up.
     await footer.done('needs_input');
     const { label } = at.account;
-    const reason = `${checked.settings.reason} Tenjin did not check the job on your ${label} account again.`;
+    const reason = `${checked.settings.reason} EverVerb did not check the job on your ${label} account again.`;
     return accountResult('needs_input', reason, reason, label, {
       nextStep: `${checked.settings.nextStep} Once they're fixed, call request({job: ${JSON.stringify(job.offerId)}}) for its result; nothing is sent to the account again.`,
       ran: 'maybe',

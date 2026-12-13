@@ -45,25 +45,25 @@ function durationMs(raw: string): number {
 /**
  * The three global flags: flags, description, and the root's default. Each is
  * declared twice — once on the root, and again on every command so it parses in
- * ANY position (`tenjin wallet show --json` as well as `tenjin --json wallet
+ * ANY position (`eververb wallet show --json` as well as `eververb --json wallet
  * show`): commander parses an option in the scope of whatever command consumes
  * its token, and `optsWithGlobals()` merges the leaf's values over its
  * ancestors'. One table, so the two declarations cannot drift apart.
  *
  * Defaults live ONLY on the root: a leaf default would, through that leaf-wins
- * merge, mask a value the user set at the root (`tenjin --timeout 500 doctor`),
+ * merge, mask a value the user set at the root (`eververb --timeout 500 doctor`),
  * so leaf flags stay default-less and a flag absent from the leaf simply doesn't
  * appear in its opts().
  */
 const GLOBAL_FLAGS: readonly (readonly [string, string, string?])[] = [
   ['--json', 'emit one machine JSON envelope on stdout instead of the human rendering'],
-  ['--base-url <url>', 'Tenjin API base URL'],
+  ['--base-url <url>', 'EverVerb API base URL'],
   ['--timeout <ms>', 'request timeout in milliseconds', '10000'],
 ];
 
 /**
  * The per-command copies, hidden from that command's help: a global flag belongs
- * on `tenjin --help` once, and re-listing the same three under every command
+ * on `eververb --help` once, and re-listing the same three under every command
  * buries the flags the command actually has.
  *
  * `except` names a long flag the command declares itself, in place of the
@@ -80,11 +80,11 @@ function addGlobalFlags(cmd: Command, except: readonly string[] = []): Command {
 
 /**
  * One top-level command: filed under its heading, summarized in the one line
- * `tenjin --help` shows for it, and carrying the global flags. The heading goes
+ * `eververb --help` shows for it, and carrying the global flags. The heading goes
  * on the command itself rather than through commander's `commandsGroup()`
  * default so commands can be declared in the order that reads best instead of
  * in heading order. `helpCommand(false)` drops the implicit `help [command]`
- * INSIDE a group (`tenjin wallet help show` is a third spelling of one thing);
+ * INSIDE a group (`eververb wallet help show` is a third spelling of one thing);
  * the root keeps it, see {@link rootHelpCommand}.
  */
 function leaf(
@@ -109,10 +109,10 @@ function leaf(
 }
 
 /**
- * `tenjin help <command>`, the second way in that gh, git, cargo and docker all
+ * `eververb help <command>`, the second way in that gh, git, cargo and docker all
  * accept beside `<command> --help`. Built here rather than left implicit so it
  * carries a heading: an ungrouped command falls into commander's `Commands:`
- * bucket, which would put a sixth list on `tenjin --help` holding one line.
+ * bucket, which would put a sixth list on `eververb --help` holding one line.
  * Commander dispatches it by name, so it needs no action.
  */
 function rootHelpCommand(): Command {
@@ -120,7 +120,7 @@ function rootHelpCommand(): Command {
     .argument('[command]', 'the command to show help for')
     .helpGroup(SETUP)
     .summary('show help for a command')
-    .description('Show help for a command. `tenjin <command> --help` says the same thing.')
+    .description('Show help for a command. `eververb <command> --help` says the same thing.')
     .helpOption(false);
 }
 
@@ -128,7 +128,7 @@ function buildContext(cmd: Command, io: Io): CommandContext {
   const parsed = GlobalOptsSchema.safeParse(cmd.optsWithGlobals());
   if (!parsed.success) {
     throw new CliError('USAGE', 'Invalid global option', {
-      fix: 'Run `tenjin --help` for usage.',
+      fix: 'Run `eververb --help` for usage.',
       details: parsed.error.issues,
     });
   }
@@ -160,9 +160,9 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
   const runCommand = async (command: string, cmd: Command, run: CommandRun): Promise<void> => {
     const json = cmd.optsWithGlobals().json === true;
     // `install --refresh` promises to converge what exists and add nothing but
-    // Tenjin's runtime, its launcher and the record of Claude Code's project
-    // installs. Under `tenjin update` the child is held to that by
-    // TENJIN_NO_UPDATE_CHECK, but a hand-run refresh arrives here with nothing
+    // EverVerb's runtime, its launcher and the record of Claude Code's project
+    // installs. Under `eververb update` the child is held to that by
+    // EVERVERB_NO_UPDATE_CHECK, but a hand-run refresh arrives here with nothing
     // set, and the nudge below would materialize `update-check.json` under a
     // data dir this mode was not allowed to add it to. Read here rather than in
     // the command body: the nudge fires after the body has already thrown its
@@ -200,12 +200,12 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
   };
 
   program
-    .name('tenjin')
+    .name('eververb')
     .description(
       'x402 router for coding agents: one paid decision per lookup, a local wallet that pays each provider per call in USDC on Base.',
     )
     // Everything the root itself takes prints in one block, so the five command
-    // groups below are the only other lists on `tenjin --help`.
+    // groups below are the only other lists on `eververb --help`.
     .optionsGroup('Global options:')
     .addHelpCommand(rootHelpCommand())
     .configureOutput({
@@ -222,7 +222,7 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
     })
     // No root action: with subcommands present, an unknown first token then
     // surfaces as "unknown command 'x'" rather than being mis-read as an excess
-    // positional argument. Bare `tenjin` falls through to commander.help, which
+    // positional argument. Bare `eververb` falls through to commander.help, which
     // handleParseError turns into the USAGE contract.
     .exitOverride();
 
@@ -256,12 +256,12 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
     'after',
     `
 Examples:
-  $ tenjin install
-  $ tenjin fund
-  $ tenjin status
+  $ eververb install
+  $ eververb fund
+  $ eververb status
 
 Learn more:
-  Run tenjin <command> --help for details.
+  Run eververb <command> --help for details.
   Permissions: ${PERMISSIONS_DOC_URL}
   Issues: ${pkg.bugs}
 `,
@@ -300,8 +300,8 @@ function handleParseError(err: unknown, io: Io, program: Command): number {
     if (err.code === 'commander.version' || err.code === 'commander.helpDisplayed') {
       return 0;
     }
-    // `tenjin help [command]` asked for that text and got it on stdout. It
-    // reports `commander.help` like a bare `tenjin` does, and the exit code is
+    // `eververb help [command]` asked for that text and got it on stdout. It
+    // reports `commander.help` like a bare `eververb` does, and the exit code is
     // what tells them apart: commander raises the bare case to 1 by writing its
     // help to stderr as an error, and the help command's stays 0.
     if (err.code === 'commander.help' && err.exitCode === 0) return 0;
@@ -317,13 +317,13 @@ function handleParseError(err: unknown, io: Io, program: Command): number {
           ? 'No command specified'
           : err.message.replace(/^error:\s*/i, '');
       const usageErr = new CliError('USAGE', message, {
-        fix: 'Run `tenjin --help` for available commands.',
+        fix: 'Run `eververb --help` for available commands.',
       });
-      emitFailure(io, 'tenjin', usageErr, { json: true });
+      emitFailure(io, 'eververb', usageErr, { json: true });
     }
     return 2;
   }
   // Defensive: runCommand catches command errors, so a throw reaching here is
   // unexpected. Still honor the contract rather than leak a stack trace.
-  return emitFailure(io, 'tenjin', err, { json }).exitCode;
+  return emitFailure(io, 'eververb', err, { json }).exitCode;
 }

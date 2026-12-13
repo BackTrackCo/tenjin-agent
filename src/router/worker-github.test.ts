@@ -53,20 +53,20 @@ function fill(job: WorkerGithub, host: string) {
 
 it('prefers a token the person names for workers and never widens a bad one to the gh login', async () => {
   const run = runner({ token: TOKEN });
-  expect(await workerGithubToken({ TENJIN_WORKER_GITHUB_TOKEN: NAMED }, run)).toBe(NAMED);
+  expect(await workerGithubToken({ EVERVERB_WORKER_GITHUB_TOKEN: NAMED }, run)).toBe(NAMED);
   const dir = await mkdtemp(join(tmpdir(), 'worker-token-'));
   try {
     await writeFile(join(dir, 'token'), `${NAMED}\n`);
     expect(
-      await workerGithubToken({ TENJIN_WORKER_GITHUB_TOKEN_FILE: join(dir, 'token') }, run),
+      await workerGithubToken({ EVERVERB_WORKER_GITHUB_TOKEN_FILE: join(dir, 'token') }, run),
     ).toBe(NAMED);
     expect(
-      await workerGithubToken({ TENJIN_WORKER_GITHUB_TOKEN_FILE: join(dir, 'missing') }, run),
+      await workerGithubToken({ EVERVERB_WORKER_GITHUB_TOKEN_FILE: join(dir, 'missing') }, run),
     ).toBeNull();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-  expect(await workerGithubToken({ TENJIN_WORKER_GITHUB_TOKEN: 'not a token' }, run)).toBeNull();
+  expect(await workerGithubToken({ EVERVERB_WORKER_GITHUB_TOKEN: 'not a token' }, run)).toBeNull();
   expect(run).not.toHaveBeenCalled();
   expect(await workerGithubToken({}, run)).toBe(TOKEN);
   expect(await workerGithubToken({}, runner())).toBeNull();
@@ -108,7 +108,7 @@ it("clears the session's own GitHub tokens from a worker that was named a token,
   // The worker's environment is its parent's with this laid over it.
   const worker = (env: Record<string, string | undefined>) => ({ ...session, ...env });
   prepared = await prepareWorkerGithub(
-    { ...session, TENJIN_WORKER_GITHUB_TOKEN_FILE: join(tmpdir(), 'tenjin-no-such-token') },
+    { ...session, EVERVERB_WORKER_GITHUB_TOKEN_FILE: join(tmpdir(), 'eververb-no-such-token') },
     { run: runner({ token: broad }) },
   );
   expect(prepared.authenticated).toBe(false);
@@ -117,7 +117,7 @@ it("clears the session's own GitHub tokens from a worker that was named a token,
   expect(prepared.secrets).toContain(broad);
   await prepared.close();
   prepared = await prepareWorkerGithub(
-    { ...session, TENJIN_WORKER_GITHUB_TOKEN: NAMED },
+    { ...session, EVERVERB_WORKER_GITHUB_TOKEN: NAMED },
     { run: runner({ token: broad }) },
   );
   expect(worker(prepared.env)).toMatchObject({ GH_TOKEN: NAMED, GITHUB_TOKEN: '' });
@@ -157,11 +157,13 @@ it("names every job's GitHub folder by each spelling of the temp folder, for the
   }
 });
 
-// Failure caught: a job's GitHub folder that a kill of `tenjin mcp` left behind could not
+// Failure caught: a job's GitHub folder that a kill of `eververb mcp` left behind could not
 // be told from one a live job of another process still uses, so it stayed for good.
 it('names the process that made the job folder, and removes the folder on close', async () => {
   prepared = await prepareWorkerGithub({}, { run: runner() });
-  const marker = JSON.parse(await readFile(join(prepared.directory, 'tenjin-owner.json'), 'utf8'));
+  const marker = JSON.parse(
+    await readFile(join(prepared.directory, 'eververb-owner.json'), 'utf8'),
+  );
   expect(marker.pid).toBe(process.pid);
   const { directory } = prepared;
   await prepared.close();
@@ -175,7 +177,7 @@ it('reads the wallet values from the env block of a settings file, and only thos
     await writeFile(
       file,
       JSON.stringify({
-        env: { TENJIN_WALLET_PASSPHRASE: 'fixture-pass-1', OTHER: 'fixture-other' },
+        env: { EVERVERB_WALLET_PASSPHRASE: 'fixture-pass-1', OTHER: 'fixture-other' },
       }),
     );
     const broken = join(dir, 'settings.local.json');
@@ -184,7 +186,7 @@ it('reads the wallet values from the env block of a settings file, and only thos
       'fixture-pass-1',
     ]);
     expect(
-      workerWalletValues({ TENJIN_WALLET_KEY: 'abc', TENJIN_WALLET_PASSPHRASE: ' fixture-2 ' }),
+      workerWalletValues({ EVERVERB_WALLET_KEY: 'abc', EVERVERB_WALLET_PASSPHRASE: ' fixture-2 ' }),
     ).toEqual(['fixture-2']);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -205,7 +207,7 @@ it.each(['\\walletPass123', 'walletPass123\\', 'pa"ss\\"word', 'caf\u00e9\\u00e9
 
 it('removes the escaped form a settings file holds, and the body still parses', () => {
   const secret = 'pa"ss\\word\nx';
-  const file = JSON.stringify({ env: { TENJIN_WALLET_PASSPHRASE: secret } });
+  const file = JSON.stringify({ env: { EVERVERB_WALLET_PASSPHRASE: secret } });
   const out = redactWorkerJson(JSON.stringify({ result: file }), (text) =>
     redactWorkerSecrets(text, [secret]),
   );

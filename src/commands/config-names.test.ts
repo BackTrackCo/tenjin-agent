@@ -10,7 +10,7 @@ import { testCtx } from '../context-test-utils';
 import { runConfigNames, type NameGroup } from './config-names';
 
 /**
- * `tenjin config names` (the list an agent reads before it writes a rule):
+ * `eververb config names` (the list an agent reads before it writes a rule):
  * every name a rule can use, by kind, with the id to type after its flag. It
  * reads the same identities the rules resolve against, live first, then the
  * copy the last read kept.
@@ -32,7 +32,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const ctx = () => testCtx(dir, { baseUrl: 'https://tenjin.sh' });
+const ctx = () => testCtx(dir, { baseUrl: 'https://eververb.com' });
 const online = {
   fetchImpl: (async () =>
     new Response(JSON.stringify(WITH_FAL), {
@@ -50,7 +50,7 @@ const groupsOf = (result: { data: unknown }) => (result.data as { groups: NameGr
 const ids = (groups: NameGroup[]) =>
   Object.fromEntries(groups.map(({ kind, names }) => [kind, names.map(({ id }) => id)]));
 
-describe('tenjin config names', () => {
+describe('eververb config names', () => {
   it('lists every name by kind with its flag, tasks under their categories', async () => {
     const result = await runConfigNames({}, ctx(), online);
     const groups = groupsOf(result);
@@ -67,7 +67,7 @@ describe('tenjin config names', () => {
       label: 'General image',
       category: 'images',
     });
-    expect(ids(groups).source).toEqual(['tenjin', 'fal']);
+    expect(ids(groups).source).toEqual(['eververb', 'fal']);
     // At a terminal a task sits under its category's heading, its id beside it.
     const lines = result.humanLines ?? [];
     const heading = lines.indexOf('  Images');
@@ -111,7 +111,7 @@ describe('tenjin config names', () => {
         kind: 'source',
         flag: '--source',
         names: [
-          { id: 'tenjin', label: "Tenjin's tools" },
+          { id: 'eververb', label: "EverVerb's tools" },
           { id: 'fal', label: 'fal', connected: true },
         ],
       },
@@ -119,7 +119,7 @@ describe('tenjin config names', () => {
     const err = await runConfigNames({ kind: 'acount' }, ctx(), online).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CliError);
     expect((err as CliError).code).toBe('USAGE');
-    expect((err as CliError).fix).toBe('tenjin config names --kind account');
+    expect((err as CliError).fix).toBe('eververb config names --kind account');
   });
 
   it('answers from the names saved last time when the router does not answer, and says so', async () => {

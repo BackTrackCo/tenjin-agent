@@ -6,8 +6,8 @@ import { RouterLayerSchema, parseRouterLayer } from '../lib/config';
 import { CliError } from '../lib/errors';
 import { personalSettings, projectRouterPath, routerSettings } from './settings';
 
-/** sha256 of `{"policy":{},"sources":["tenjin"],"version":1}`: a user with no rules. */
-const DEFAULT_HASH = 'sha256:4e470b2e578b39c57a9df360011bba9316663a352baa05d458e3fcd618dd58ca';
+/** sha256 of `{"policy":{},"sources":["eververb"],"version":1}`: a user with no rules. */
+const DEFAULT_HASH = 'sha256:e789ed4e66800db86f52bb9a26c65ec8fd848ac7acf3a6777c6bbf44b6752352';
 
 /**
  * `router.enabled` and `router.context` across the four layers: the default,
@@ -36,8 +36,8 @@ async function put(path: string, body: unknown): Promise<void> {
   await writeFile(path, JSON.stringify(body));
 }
 
-const project = (dir: string) => join(dir, '.tenjin', 'config.json');
-const local = (dir: string) => join(dir, '.tenjin', 'config.local.json');
+const project = (dir: string) => join(dir, '.eververb', 'config.json');
+const local = (dir: string) => join(dir, '.eververb', 'config.local.json');
 const resolve = (cwd: string, extra: Parameters<typeof routerSettings>[1] = {}) =>
   routerSettings({ cwd, dataDir: data }, { homeDir: home, warn: () => undefined, ...extra });
 
@@ -55,7 +55,7 @@ describe('routerSettings', () => {
         settings: {
           version: 1,
           policy: {},
-          sources: ['tenjin'],
+          sources: ['eververb'],
           hash: DEFAULT_HASH,
         },
       },
@@ -170,7 +170,7 @@ describe('routerSettings', () => {
     expect((await resolve(repo)).enabled.value).toBe(true);
   });
 
-  it('never reads $HOME/.tenjin as a project', async () => {
+  it('never reads $HOME/.eververb as a project', async () => {
     const loose = join(home, 'notes');
     await mkdir(loose, { recursive: true });
     await put(project(home), { router: { enabled: false } });
@@ -215,7 +215,7 @@ describe('routerSettings', () => {
     ['a string enabled', JSON.stringify({ router: { enabled: 'no' } })],
     ['an unknown context', JSON.stringify({ router: { context: 'all' } })],
   ])('refuses a project file with %s', async (_label, body) => {
-    await mkdir(join(repo, '.tenjin'), { recursive: true });
+    await mkdir(join(repo, '.eververb'), { recursive: true });
     await writeFile(project(repo), body);
     const err = await resolve(repo).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CliError);
@@ -261,7 +261,7 @@ describe('routerSettings in a git worktree', () => {
     let wt = await worktree(bare, bare);
     expect((await resolve(wt)).enabled.value).toBe(true);
     await rm(join(home, 'code', 'wt'), { recursive: true, force: true });
-    await rm(join(home, 'code', '.tenjin'), { recursive: true, force: true });
+    await rm(join(home, 'code', '.eververb'), { recursive: true, force: true });
 
     // Outside $HOME.
     const outside = join(root, 'elsewhere');
@@ -324,7 +324,7 @@ describe('projectRouterPath', () => {
     expect(await projectRouterPath({ cwd: pkg, local: true }, { homeDir: home })).toBe(local(pkg));
   });
 
-  it('refuses $HOME, whose .tenjin is the global config', async () => {
+  it('refuses $HOME, whose .eververb is the global config', async () => {
     const err = await projectRouterPath({ cwd: home, local: false }, { homeDir: home }).catch(
       (e: unknown) => e,
     );
@@ -371,7 +371,7 @@ describe('the personal settings', () => {
     expect(wire).toEqual({
       status: 'ok',
       hasRules: false,
-      settings: { version: 1, policy: {}, sources: ['tenjin'], hash: DEFAULT_HASH },
+      settings: { version: 1, policy: {}, sources: ['eververb'], hash: DEFAULT_HASH },
     });
   });
 

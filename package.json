@@ -1,14 +1,14 @@
 {
-  "name": "tenjin-cli",
+  "name": "eververb",
   "version": "0.1.0-alpha.38",
   "type": "module",
-  "description": "The tool router for coding agents. Tenjin picks the right tool when your agent needs one, and one wallet pays for every call.",
+  "description": "The tool router for coding agents. EverVerb picks the right tool when your agent needs one, and one wallet pays for every call.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BackTrackCo/tenjin-agent.git"
+    "url": "git+https://github.com/BackTrackCo/eververb-cli.git"
   },
-  "homepage": "https://tenjin.sh/agents",
-  "bugs": "https://github.com/BackTrackCo/tenjin-agent/issues",
+  "homepage": "https://eververb.com/agents",
+  "bugs": "https://github.com/BackTrackCo/eververb-cli/issues",
   "keywords": [
     "claude-code",
     "coding-agents",
@@ -26,12 +26,12 @@
     "cli"
   ],
   "bin": {
-    "tenjin": "dist/index.js"
+    "eververb": "dist/index.js"
   },
   "engines": {
     "node": ">=22.0.0"
   },
-  "tenjinRuntime": {
+  "eververbRuntime": {
     "node": {
       "version": "24.24.0",
       "sha256": {

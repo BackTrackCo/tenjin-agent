@@ -10,17 +10,17 @@ import {
   type Hex,
 } from 'viem';
 import { base } from 'viem/chains';
-import type { TenjinSigner } from '../lib/wallet/provider';
+import type { EverVerbSigner } from '../lib/wallet/provider';
 import { SEND_MAX_FEE_PER_GAS_CAP, SEND_MAX_PRIORITY_FEE_CAP } from '../lib/usdc';
 import type { WithdrawChain } from './neon-refund';
 import { pinnedFetch } from './pinned-fetch';
 import type { NeonTerms } from './neon-terms';
 
 /**
- * THE CHANNEL'S TIMED WITHDRAWAL, the fallback of `tenjin refund` where the seller does not
+ * THE CHANNEL'S TIMED WITHDRAWAL, the fallback of `eververb refund` where the seller does not
  * answer a cooperative refund. The payer starts the withdrawal on chain, waits the channel's own
  * delay (900 s unless the seller set more), and finishes it. Each step is one transaction from
- * the person's wallet, paid in gas. It runs only when the person runs `tenjin refund`.
+ * the person's wallet, paid in gas. It runs only when the person runs `eververb refund`.
  *
  * The channel is found from the seller's own 402, whose payee must be the one the job was paid
  * to: a seller that now names another payee is refused, and no transaction is sent.
@@ -82,7 +82,7 @@ const PROBE_TIMEOUT_MS = 15_000;
 const WITHDRAW_GAS_CAP = 400_000n;
 
 export type WithdrawDeps = {
-  signer: TenjinSigner;
+  signer: EverVerbSigner;
   rpcUrl: string;
   fetchImpl?: typeof fetch;
   /** The chain RPC's fetch (test seam). Production leaves it unset. */
@@ -143,7 +143,7 @@ export async function channelConfigOf(
   return { config, id: computeChannelId(config, terms.network) };
 }
 
-/** The chain side of `tenjin refund`: reads, and one signed transaction per step. */
+/** The chain side of `eververb refund`: reads, and one signed transaction per step. */
 export function withdrawChain(deps: WithdrawDeps): WithdrawChain {
   const client = createPublicClient({
     chain: base,

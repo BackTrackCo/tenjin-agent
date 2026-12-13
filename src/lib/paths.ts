@@ -3,12 +3,12 @@ import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 
 /**
- * Where the CLI keeps its config and wallet. Defaults to ~/.tenjin, overridable
- * via TENJIN_DATA_DIR (CI, ephemeral agents, and every test — which point it at
+ * Where the CLI keeps its config and wallet. Defaults to ~/.eververb, overridable
+ * via EVERVERB_DATA_DIR (CI, ephemeral agents, and every test — which point it at
  * a temp dir so the real home is never touched).
  */
 export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env.TENJIN_DATA_DIR;
+  const override = env.EVERVERB_DATA_DIR;
   // Absolute, always: a relative override must mean the same directory from
   // every process, whatever its working directory.
   if (override !== undefined && override.length > 0) return resolve(override);
@@ -18,10 +18,10 @@ export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
 /**
  * The data dir a run with no override resolves. Split out of {@link dataDir} so
  * a caller holding a home directory can ask whether some other profile IS the
- * default one, without a second copy of the `.tenjin` literal.
+ * default one, without a second copy of the `.eververb` literal.
  */
 export function defaultDataDir(home: string = homedir()): string {
-  return join(home, '.tenjin');
+  return join(home, '.eververb');
 }
 
 /** Is `dir` the default data dir for `home`? Only that profile owns the runtime and plugin registration. */
@@ -46,7 +46,7 @@ export function tilde(path: string, home: string): string {
 }
 
 /**
- * Tenjin's own runtime: copies of the CLI, the Node that runs them and the
+ * EverVerb's own runtime: copies of the CLI, the Node that runs them and the
  * plugin folder Claude Code loads, so neither an npm folder nor the `node` on
  * PATH has to outlive an upgrade. Only the default data dir has one; see
  * `src/lib/runtime.ts`.
@@ -56,7 +56,7 @@ export function runtimeDir(dir: string = dataDir()): string {
 }
 
 /**
- * Where the `tenjin` launcher goes: `~/.local/bin`, the folder the XDG layout
+ * Where the `eververb` launcher goes: `~/.local/bin`, the folder the XDG layout
  * and most shells' defaults already put on PATH, and none of a Node version
  * manager's.
  */
@@ -73,7 +73,7 @@ export function walletPath(dir: string = dataDir()): string {
 }
 
 /**
- * The anonymous install id sent to Tenjin as `tenjin-install-id` (lib/install-identity).
+ * The anonymous install id sent to EverVerb as `eververb-install-id` (lib/install-identity).
  * Under the data dir so it survives upgrades and reinstalls of the CLI itself.
  */
 export function installIdPath(dir: string = dataDir()): string {
@@ -93,7 +93,7 @@ export function spendLedgerPath(dir: string = dataDir()): string {
 }
 
 /**
- * Where the once-a-day "a newer tenjin-cli exists" check caches the registry
+ * Where the once-a-day "a newer eververb exists" check caches the registry
  * answer. A pure cache: nothing here is authoritative, so an unreadable file is
  * simply re-fetched.
  */
@@ -155,7 +155,7 @@ export function downloadsDir(dir: string = dataDir()): string {
 /**
  * One JSON line per paid router call: what was bought, from whom, for how much,
  * the settlement it carried and the files it saved. The user's own record; only
- * reconcile reads it back (`tenjin payments reconcile`, and the `request` tool's
+ * reconcile reads it back (`eververb payments reconcile`, and the `request` tool's
  * pass beside each lookup), to settle what was left unknown.
  */
 export function paidLedgerPath(dir: string = dataDir()): string {

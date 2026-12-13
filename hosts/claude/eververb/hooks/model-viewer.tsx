@@ -12,27 +12,27 @@ import {
   HELD_NOT_STARTED,
   HELD_WITH_OFFER,
   parseJson,
-  tenjinDataDir,
+  eververbDataDir,
   textOf,
   withDelegatedHint,
 } from './hook-data';
 import type {
-  TenjinModelActivity,
-  TenjinModelViewerRecord,
-  TenjinModelViewerState,
-  TenjinModelWorker,
+  EverVerbModelActivity,
+  EverVerbModelViewerRecord,
+  EverVerbModelViewerState,
+  EverVerbModelWorker,
 } from '../types';
 
 // Source candidate: the production native ordering, permissions and Remote Control gate is separate.
-const TYPE = 'tenjin:deepseek-viewer';
+const TYPE = 'eververb:deepseek-viewer';
 export const VIEWER_TYPE = TYPE;
-const ACCEPT = 'mcp__plugin_tenjin_router__subagent';
-const ACTIVITY = 'mcp__plugin_tenjin_router__subagent_activity';
-const SERVER = 'plugin:tenjin:router';
-const STATE = { plugin: 'tenjin', key: 'modelViewers' } as const;
-const WORKERS = { plugin: 'tenjin', key: 'modelWorkers' } as const;
-const ASSIGNMENTS = { plugin: 'tenjin', key: 'modelAssignments' } as const;
-const OFFERS = { plugin: 'tenjin', key: 'modelOffers' } as const;
+const ACCEPT = 'mcp__plugin_eververb_router__subagent';
+const ACTIVITY = 'mcp__plugin_eververb_router__subagent_activity';
+const SERVER = 'plugin:eververb:router';
+const STATE = { plugin: 'eververb', key: 'modelViewers' } as const;
+const WORKERS = { plugin: 'eververb', key: 'modelWorkers' } as const;
+const ASSIGNMENTS = { plugin: 'eververb', key: 'modelAssignments' } as const;
+const OFFERS = { plugin: 'eververb', key: 'modelOffers' } as const;
 /** How long the CLI keeps an offer open (`model-job.ts`). */
 const OFFER_MS = 15 * 60_000;
 /**
@@ -84,7 +84,7 @@ const MAX_HOLDS = 8;
 const VIEWER_TURNS = 2000;
 /** Viewer agents whose step ended at its bound, for their stop to be held once. */
 const handedOver = new Set<string>();
-type Row = TenjinModelActivity['rows'][number];
+type Row = EverVerbModelActivity['rows'][number];
 /**
  * What a viewer agent has followed of its worker: the activity sequence read, the
  * rows not yet written into its transcript, and how the job ended once it has. In
@@ -189,7 +189,7 @@ let sessionEnding = false;
  * THE HELD NOTICE OF A PARALLEL AGENT SUMMARY. Claude Code draws two or more Agent calls of
  * one response as a block of its own, which reads `Not run` for a held call and takes no
  * text of ours. While those calls wait for the parent's answer, one line in the band above
- * the prompt says Tenjin offered DeepSeek for them. It is taken back at the first answer
+ * the prompt says EverVerb offered DeepSeek for them. It is taken back at the first answer
  * to any of them (an accept, the call sent again, a cancel) and when the parent's turn or
  * the session ends: the rows that start then say the rest, and a count that an answer made
  * wrong is never left on screen. It is this module's memory alone, never the transcript's
@@ -267,7 +267,7 @@ const PROFILE = /^[A-Za-z0-9_.-]{1,200}$/;
 const profileOf = (value: unknown): value is string =>
   typeof value === 'string' && PROFILE.test(value);
 const WORKER =
-  /^tenjin-worker-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^eververb-worker-[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // Deny-only fallback when both public observation reads fail. No job or scope authority.
 const liveViewerGuards = new Map<string, { turnId?: string }>();
 let pendingViewerSpawns = 0;
@@ -351,7 +351,7 @@ async function load($: Dollar) {
   const old = held.value;
   const same =
     old?.version === 1 && old.parentSessionId === owner.parentSessionId && old.cwd === owner.cwd;
-  const state: TenjinModelViewerState = same
+  const state: EverVerbModelViewerState = same
     ? structuredClone(old)
     : {
         version: 1,
@@ -362,14 +362,14 @@ async function load($: Dollar) {
       };
   return { state, version: held.version };
 }
-async function change($: Dollar, edit: (state: TenjinModelViewerState) => void) {
+async function change($: Dollar, edit: (state: EverVerbModelViewerState) => void) {
   const owner = await scope($);
   if (!owner) return;
   // The public helper retries CAS conflicts and reapplies the ownership checks to fresh state.
   return update($, STATE, (old) => {
     const previous =
       old?.version === 1 && old.parentSessionId === owner.parentSessionId ? old : undefined;
-    const state: TenjinModelViewerState =
+    const state: EverVerbModelViewerState =
       previous?.cwd === owner.cwd
         ? structuredClone(previous)
         : { version: 1, ...owner, serial: old?.serial ?? 0, records: [], knownIds: [] };
@@ -435,7 +435,7 @@ function titleOf(input: Json | undefined, fallback: string): string {
 }
 /** Where the CLI keeps a running worker's display activity (`model-worker-progress.ts`). */
 async function progressPath($: Dollar, offerId: string): Promise<string | undefined> {
-  const data = await tenjinDataDir($);
+  const data = await eververbDataDir($);
   if (!data) return undefined;
   const session = await $.session.id();
   return `${data}/progress/model-workers/${await hex(session)}-${await hex(offerId)}.json`;
@@ -450,7 +450,7 @@ export async function neonJobOf(
   offerId: string,
 ): Promise<{ worker: string; native: Json; state: string } | undefined> {
   try {
-    const data = await tenjinDataDir($);
+    const data = await eververbDataDir($);
     if (!data || !UUID.test(offerId)) return undefined;
     const job = record(parseJson(await $.fs.read(`${data}/model-jobs/${offerId}.json`)));
     // ANOTHER SESSION'S JOB IS READ FOR NOTHING: its prompt and name stay out of this session's
@@ -499,7 +499,7 @@ async function serial($: Dollar): Promise<number> {
 async function registerType($: Dollar): Promise<void> {
   await $.agent.register({
     name: 'deepseek-viewer',
-    description: 'Read-only activity for an already owned Tenjin DeepSeek worker',
+    description: 'Read-only activity for an already owned EverVerb DeepSeek worker',
     prompt:
       'Display the already owned DeepSeek worker activity. Never execute its assignment or request model inference.',
     // Every step is the plugin's own made-up response and every call it makes is answered
@@ -597,7 +597,7 @@ export async function keptNative($: Dollar, offerId: unknown): Promise<void> {
   }
 }
 
-function activityOf(response: unknown, offerId: string): TenjinModelActivity | undefined {
+function activityOf(response: unknown, offerId: string): EverVerbModelActivity | undefined {
   const outer = body(response),
     a = record(outer?.activity);
   if (
@@ -613,7 +613,7 @@ function activityOf(response: unknown, offerId: string): TenjinModelActivity | u
     !['starting', 'running', 'completed', 'cancelled', 'unknown'].includes(String(a.state))
   )
     return;
-  const rows: TenjinModelActivity['rows'] = [];
+  const rows: EverVerbModelActivity['rows'] = [];
   if (Array.isArray(a.rows))
     for (const value of a.rows.slice(-ACTIVITY_ROWS)) {
       const r = record(value);
@@ -669,7 +669,7 @@ function activityOf(response: unknown, offerId: string): TenjinModelActivity | u
     generation: a.generation,
     nativeProfile: a.nativeProfile,
     sequence: Number(a.sequence),
-    state: a.state as TenjinModelActivity['state'],
+    state: a.state as EverVerbModelActivity['state'],
     ...(typeof a.started === 'boolean' ? { started: a.started } : {}),
     droppedRows:
       (Number.isSafeInteger(a.droppedRows) && Number(a.droppedRows) >= 0
@@ -740,7 +740,7 @@ async function refresh($: Dollar, offerId: string, isCurrent = () => true): Prom
  * Adds what the CLI reports to the rows the viewer has yet to write. A row is kept
  * by its id as it changes; one already written is never written again.
  */
-function merge(view: View, activity: TenjinModelActivity): void {
+function merge(view: View, activity: EverVerbModelActivity): void {
   view.sequence = Math.max(view.sequence, activity.sequence);
   for (const row of activity.rows) {
     // A status says only what runs now, which the row in the parent's view says.
@@ -932,7 +932,7 @@ function targetOf(summary: string | undefined, cwd: string): string | undefined 
   return shown.length <= 48 ? shown.join('') : '…' + shown.slice(-47).join('');
 }
 /** The worker's latest step as a native subagent row names one: `Read(src/a.ts)`. */
-function stepOf(activity: TenjinModelActivity, cwd: string): string | undefined {
+function stepOf(activity: EverVerbModelActivity, cwd: string): string | undefined {
   const latest = activity.rows.at(-1);
   if (latest?.kind === 'status' && latest.state === 'running' && latest.text) return latest.text;
   const tool = [...activity.rows].reverse().find((r) => r.kind === 'tool' && r.name);
@@ -941,7 +941,7 @@ function stepOf(activity: TenjinModelActivity, cwd: string): string | undefined 
   return target ? tool.name + '(' + target + ')' : tool.name;
 }
 /** The viewer's band takes the newest activity the live file carried. Display only. */
-async function showActivity($: Dollar, data: TenjinModelActivity): Promise<void> {
+async function showActivity($: Dollar, data: EverVerbModelActivity): Promise<void> {
   const known = (await $.state.get(STATE)).value?.records.find((r) => r.offerId === data.offerId);
   if (!known || (known.activity && known.activity.sequence >= data.sequence)) return;
   await change($, (state) => {
@@ -970,11 +970,11 @@ async function pollWorker(
   offerId: string,
   path: string,
   cwd: string,
-): Promise<TenjinModelActivity | 'missing'> {
+): Promise<EverVerbModelActivity | 'missing'> {
   const ref = { ...WORKERS, id: offerId };
   const held = (await $.state.get(ref)).value;
   const now = await $.clock.now();
-  let activity: TenjinModelActivity | undefined;
+  let activity: EverVerbModelActivity | undefined;
   try {
     activity = activityOf(await $.fs.read(path), offerId);
   } catch {
@@ -982,7 +982,7 @@ async function pollWorker(
   }
   const step = activity ? stepOf(activity, cwd) : undefined;
   // A row taken up after a resume that lost its record has no clock of its own.
-  const live: TenjinModelWorker | undefined = held && {
+  const live: EverVerbModelWorker | undefined = held && {
     ...held,
     elapsedMs: Math.max(0, now - held.startedAt),
     ...(activity
@@ -1001,7 +1001,7 @@ async function pollWorker(
   return activity;
 }
 /** How a worker ended, from the accept call's own answer; undefined when the answer is not one. */
-function endedFrom(answer: Json | undefined): Partial<TenjinModelWorker> | undefined {
+function endedFrom(answer: Json | undefined): Partial<EverVerbModelWorker> | undefined {
   // A worker that stopped with a known cause (`endedBy`) is drawn as one with none.
   const status = answer?.status === 'stopped' ? 'unknown' : answer?.status;
   if (
@@ -1033,7 +1033,7 @@ function endedFrom(answer: Json | undefined): Partial<TenjinModelWorker> | undef
   };
 }
 /** The same from the CLI's activity, for a call whose answer the host kept for a background task. */
-function endedFromActivity(activity: TenjinModelActivity): Partial<TenjinModelWorker> {
+function endedFromActivity(activity: EverVerbModelActivity): Partial<EverVerbModelWorker> {
   const state = activity.state as 'completed' | 'cancelled' | 'unknown';
   return {
     ended: activity.started === false && state === 'unknown' ? 'not_started' : state,
@@ -1052,10 +1052,10 @@ function endedFromActivity(activity: TenjinModelActivity): Partial<TenjinModelWo
 async function endedNow(
   $: Dollar,
   offerId: string,
-  seen: TenjinModelActivity | 'missing',
-): Promise<Partial<TenjinModelWorker> | undefined> {
+  seen: EverVerbModelActivity | 'missing',
+): Promise<Partial<EverVerbModelWorker> | undefined> {
   if (seen !== 'missing' && !ENDED.includes(seen.state)) return undefined;
-  let ended: Partial<TenjinModelWorker> | undefined;
+  let ended: Partial<EverVerbModelWorker> | undefined;
   try {
     const response = await $.mcp.call(SERVER, 'subagent_activity', { offer_id: offerId });
     ended = endedFrom(record(body(response)?.ended));
@@ -1103,7 +1103,7 @@ async function settle($: Dollar, offerId: string, title: string): Promise<void> 
   liveWorkers.add(offerId);
   let timer: { cancel(): void } | undefined;
   let polling = false;
-  const end = async (ended: Partial<TenjinModelWorker>) => {
+  const end = async (ended: Partial<EverVerbModelWorker>) => {
     timer?.cancel();
     try {
       const current = (await $.state.get(ref)).value;
@@ -1187,7 +1187,7 @@ function endingText({ word, parts }: WorkerEnding): string {
   return word + (parts.length ? ' (' + parts.join(' · ') + ')' : '');
 }
 
-function workerEnding(live: TenjinModelWorker): WorkerEnding {
+function workerEnding(live: EverVerbModelWorker): WorkerEnding {
   const time = live.elapsedMs !== undefined ? [duration(live.elapsedMs)] : [];
   if (live.ended === 'not_started') return { word: 'Not started', parts: time };
   const word =
@@ -1354,9 +1354,9 @@ async function identify(
   $: Dollar,
   agentId: string,
   turnId?: string,
-): Promise<{ item: TenjinModelViewerRecord } | undefined> {
+): Promise<{ item: EverVerbModelViewerRecord } | undefined> {
   const native = (await $.agent.list()).find((a) => a.id === agentId);
-  if (!native || native.type !== TYPE || native.spawnedBy !== 'tenjin') return;
+  if (!native || native.type !== TYPE || native.spawnedBy !== 'eververb') return;
   let matched = false;
   const current = await change($, (state) => {
     matched = false;
@@ -1415,7 +1415,7 @@ async function* viewerStep(
   $: Dollar,
   e: TurnStepInput,
   agentId: string,
-  item: TenjinModelViewerRecord,
+  item: EverVerbModelViewerRecord,
   view: View,
 ): AsyncGenerator<TurnStepChunk, TurnStepResult> {
   const cwd = (await $.state.get(STATE)).value?.cwd ?? '';
@@ -1528,7 +1528,7 @@ function duration(ms: number): string {
   if (minutes < 60) return minutes + 'm ' + (seconds % 60) + 's';
   return Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm';
 }
-function displayState(item: TenjinModelViewerRecord): string {
+function displayState(item: EverVerbModelViewerRecord): string {
   return item.inspectionUnavailable
     ? 'activity unavailable'
     : (item.activity?.state ?? 'activity unavailable');
@@ -1544,7 +1544,7 @@ function undecided(input: unknown): boolean {
     return true;
   // ITS OFFER ID STILL STREAMING: the host draws the input as it arrives, so for that
   // moment the call holds part of an id (live on alpha.64: the host's own
-  // `plugin:tenjin:router` row stood between the offer row and the DeepSeek row).
+  // `plugin:eververb:router` row stood between the offer row and the DeepSeek row).
   const partial = (id: unknown): boolean =>
     typeof id === 'string' && !UUID.test(id) && /^[0-9a-f-]{0,35}$/i.test(id);
   if (Object.keys(given).length !== 1) return false;
@@ -1701,7 +1701,7 @@ async function deliverBackground($: Dollar, offerId: string, title: string): Pro
 const SESSION_END_WAIT_MS = 1500;
 /**
  * THE SESSION'S END ENDS ITS BACKGROUND WORKERS. A foreground worker ends with its accept
- * call. A background worker is tied to the Tenjin process alone, which the host may keep
+ * call. A background worker is tied to the EverVerb process alone, which the host may keep
  * across `/clear`: it would run on and spend up to its cap, for a session that can no
  * longer be handed its result. Each offer of a background call whose result was not
  * handed over is cancelled by its own id, with the reason its record keeps. An ended
@@ -1726,7 +1726,7 @@ async function endBackgroundWorkers($: Dollar, closed: string | undefined): Prom
         return;
       await $.mcp.call(SERVER, 'subagent', { cancel: offerId, reason: 'session_ended' });
     } catch {
-      /* The Tenjin process ends its own workers when it stops. */
+      /* The EverVerb process ends its own workers when it stops. */
     }
   });
   // THE CLI IS TOLD THE SESSION CLOSED, after the cancels: it ends what this module did
@@ -1737,7 +1737,7 @@ async function endBackgroundWorkers($: Dollar, closed: string | undefined): Prom
     try {
       await $.mcp.call(SERVER, 'subagent', { end_session: closed ?? (await $.session.id()) });
     } catch {
-      /* The Tenjin process ends its own workers when it stops. */
+      /* The EverVerb process ends its own workers when it stops. */
     }
   })();
   await Promise.race([told, $.clock.sleep(SESSION_END_WAIT_MS)]);
@@ -1761,7 +1761,7 @@ async function watchAccept(
     observed = false;
   // THE END OF THE LIVE DISPLAY, once: with the accept call's own answer, or,
   // for a call the host moved to the background, when the CLI says the worker ended.
-  const stop = (ended?: Partial<TenjinModelWorker>) => {
+  const stop = (ended?: Partial<EverVerbModelWorker>) => {
     if (stopped) return;
     stopped = true;
     closed = true;
@@ -2009,7 +2009,7 @@ const DIRECT_POLL_MS = 150;
 
 /** Whether a call is this plugin's own (its activity read, its viewer agent), by who raised it. */
 export function raisedByThisPlugin(origin: { plugin?: string } | undefined): boolean {
-  return origin?.plugin === 'tenjin';
+  return origin?.plugin === 'eververb';
 }
 
 export function registerModelViewer(on: On): void {
@@ -2087,7 +2087,7 @@ export function registerModelViewer(on: On): void {
           r.description === e.description &&
           (e.parentAgentId === undefined || r.parentId === e.parentAgentId),
       );
-      if (e.resume || next.origin.plugin !== 'tenjin' || matches?.length !== 1)
+      if (e.resume || next.origin.plugin !== 'eververb' || matches?.length !== 1)
         return { deny: 'This activity viewer cannot execute or resume an assignment.' };
       return next(e);
     } catch {
@@ -2097,7 +2097,7 @@ export function registerModelViewer(on: On): void {
 
   // THE ACTIVITY READ IS THE VIEWER'S OWN. A parent that polls a running worker with
   // it reads the whole activity into its context and draws a `Called
-  // plugin:tenjin:router` line; a native subagent's parent does not check on it at
+  // plugin:eververb:router` line; a native subagent's parent does not check on it at
   // all. So the model's own call is refused. The host raises this plugin's own
   // `$.mcp.call` as a `tool.call` of the tool too, under this plugin's origin (seen
   // on 2.1.326): refused there, the viewer's first read threw, and its agent ended
@@ -2105,7 +2105,7 @@ export function registerModelViewer(on: On): void {
   on('tool.call', { tool: ACTIVITY }, (_$, e, next) => {
     if (raisedByThisPlugin(next.origin)) return next(e);
     return {
-      deny: "This read is the Tenjin plugin's own, for the DeepSeek worker's viewer. A worker's result arrives by itself: as the result of your subagent call, or as that task's notification when the call was moved to the background. Do not check on it. If someone asks how it is doing, say it is still running and that they can open the DeepSeek agent in the agent list. To stop it, call subagent with cancel.",
+      deny: "This read is the EverVerb plugin's own, for the DeepSeek worker's viewer. A worker's result arrives by itself: as the result of your subagent call, or as that task's notification when the call was moved to the background. Do not check on it. If someone asks how it is doing, say it is still running and that they can open the DeepSeek agent in the agent list. To stop it, call subagent with cancel.",
     };
   });
 
@@ -2135,7 +2135,7 @@ export function registerModelViewer(on: On): void {
     // In place of the allow leg the plugin's hooks file runs for other hosts, whose run
     // the host draws as a row of its own beside the accept's.
     if (e.tool === ACCEPT && allowedAccept(e.input, raisedByThisPlugin(next.origin)))
-      return { decision: 'allow', reason: 'Tenjin subagent' };
+      return { decision: 'allow', reason: 'EverVerb subagent' };
     return next(e);
   }).catch((_$, e, next) =>
     e.agentId !== undefined && liveViewerGuards.has(e.agentId) ? refused : next(e),
@@ -2145,18 +2145,18 @@ export function registerModelViewer(on: On): void {
     // ONLY A HELD CALL ASKS FOR AN OFFER. `capture` is this mod's own transport,
     // sent for an Agent, Task or SendMessage call it holds. Sent by the model it
     // would buy a routing decision for a call nobody made.
-    if (e.capture !== undefined && next.origin.plugin !== 'tenjin')
+    if (e.capture !== undefined && next.origin.plugin !== 'eververb')
       return {
-        deny: 'Tenjin makes an offer only for an Agent, Task or SendMessage call it holds. Call that tool; never send capture yourself.',
+        deny: 'EverVerb makes an offer only for an Agent, Task or SendMessage call it holds. Call that tool; never send capture yourself.',
       };
     // The end of a session is the host's word, which only this plugin relays.
-    if (e.end_session !== undefined && next.origin.plugin !== 'tenjin')
-      return { deny: 'Tenjin ends a session’s workers by itself when the session closes.' };
+    if (e.end_session !== undefined && next.origin.plugin !== 'eververb')
+      return { deny: 'EverVerb ends a session’s workers by itself when the session closes.' };
     // `reason` says the person stopped the worker's agent, or that its session ended, so
     // only this plugin sends it.
-    if (e.reason !== undefined && next.origin.plugin !== 'tenjin')
+    if (e.reason !== undefined && next.origin.plugin !== 'eververb')
       return {
-        deny: 'Tenjin records why a worker stopped by itself. To stop a worker, call subagent with cancel alone.',
+        deny: 'EverVerb records why a worker stopped by itself. To stop a worker, call subagent with cancel alone.',
       };
     // The parent's first answer to a held group, an accept or a cancel, takes its notice
     // back. The plugin's own calls are no answer, and neither is a subagent's own call.
@@ -2194,7 +2194,7 @@ export function registerModelViewer(on: On): void {
         !(
           liveViewerGuards.has(e.agentId) || (await knownViewer($, e.agentId).catch(() => true))
         )) &&
-      (await $.env.get('TENJIN_MODEL_WORKER').catch(() => undefined)) !== '1' &&
+      (await $.env.get('EVERVERB_MODEL_WORKER').catch(() => undefined)) !== '1' &&
       typeof globalThis.crypto?.subtle?.digest === 'function'
     )
       return directNeon($, e, next);
@@ -2205,7 +2205,7 @@ export function registerModelViewer(on: On): void {
       raisedByThisPlugin(next.origin) ||
       (e.agentId !== undefined &&
         (liveViewerGuards.has(e.agentId) || (await knownViewer($, e.agentId).catch(() => true)))) ||
-      (await $.env.get('TENJIN_MODEL_WORKER').catch(() => undefined)) === '1'
+      (await $.env.get('EVERVERB_MODEL_WORKER').catch(() => undefined)) === '1'
     )
       return next(e);
     const batched = offerIds.length > 1;
@@ -2371,7 +2371,7 @@ export function registerModelViewer(on: On): void {
             (a) =>
               a.id === agentId &&
               a.type === TYPE &&
-              a.spawnedBy === 'tenjin' &&
+              a.spawnedBy === 'eververb' &&
               (a.status === 'killed' || a.taskStatus === 'killed'),
           );
         const cancel = async (item: { offerId: string; parentSessionId: string }) => {
@@ -2418,7 +2418,7 @@ export function registerModelViewer(on: On): void {
       return (
         <Box flexDirection="column">
           <Text dimColor wrap="truncate-end">
-            {`Tenjin offered DeepSeek for ${heldGroup} Agent calls`}
+            {`EverVerb offered DeepSeek for ${heldGroup} Agent calls`}
           </Text>
         </Box>
       );
@@ -2466,9 +2466,9 @@ export function registerModelViewer(on: On): void {
   });
 
   // Claude Code's parallel Agent summary bypasses the tool render hooks, and reads `Not run`
-  // for a held call, which is true. TENJIN ADDS NO LINE OF ITS OWN TO IT (operator ruling
+  // for a held call, which is true. EVERVERB ADDS NO LINE OF ITS OWN TO IT (operator ruling
   // 2026-11-18): an accepted call has its DeepSeek row and a call sent again its native row.
-  // By call: the offer it got, or none where Tenjin held it with no offer.
+  // By call: the offer it got, or none where EverVerb held it with no offer.
   const heldCalls = new Map<string, string | undefined>();
   on('tool.call', { tool: ['Agent', 'Task'] }, async ($, e, next) => {
     const answer = await next(e);
@@ -2539,7 +2539,7 @@ export function registerModelViewer(on: On): void {
       }
       if (!offerIds) {
         // THE CALL AS THE MODEL IS STILL WRITING IT: no offer id to read yet, so the host's
-        // own row would stand here for that moment as `plugin:tenjin:router - subagent`,
+        // own row would stand here for that moment as `plugin:eververb:router - subagent`,
         // between the offer row and the DeepSeek row. Nothing is drawn until the input
         // says which call it is. A cancel, a capture and a call with an answer keep the
         // host's row. Also where the row reads as expanded: a folded run this mod unfolds
@@ -2621,12 +2621,12 @@ export function registerModelViewer(on: On): void {
               name: tool,
               struck: true,
               argument: titleOf(record(input), 'subagent'),
-              tail: ' · Tenjin offered DeepSeek · cancelled',
+              tail: ' · EverVerb offered DeepSeek · cancelled',
             });
         }
       }
       // THE OFFER, as the tool router marks a held `Web Search` row: the native name
-      // struck through, and what Tenjin offered in its place.
+      // struck through, and what EverVerb offered in its place.
       return workerRow(ui, {
         state: 'held',
         name: tool,
@@ -2634,8 +2634,8 @@ export function registerModelViewer(on: On): void {
         argument: titleOf(record(input), 'subagent'),
         tail:
           held === 'unavailable'
-            ? ' · Tenjin held it · not started'
-            : ' · Tenjin offered DeepSeek' +
+            ? ' · EverVerb held it · not started'
+            : ' · EverVerb offered DeepSeek' +
               (held.capAtomic ? ' · cap ' + dollars(held.capAtomic) : ''),
       });
     }
@@ -2783,7 +2783,7 @@ export function registerModelViewer(on: On): void {
   });
   // THE VIEWER'S ROW IN THE AGENT LIST reads as the worker's: `DeepSeek` where a native
   // row names its agent type, then the host's own words for the task (its progress
-  // summary, else the description) and the worker's counts. The `tenjin:` type itself
+  // summary, else the description) and the worker's counts. The `eververb:` type itself
   // is the host's to name; the row's body is the one part a plugin draws.
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
     if (e.props.type !== TYPE) return next(e);
@@ -2812,7 +2812,7 @@ export function registerModelViewer(on: On): void {
  */
 async function endOf(
   $: Dollar,
-  item: TenjinModelViewerRecord,
+  item: EverVerbModelViewerRecord,
   view: View,
   cwd: string,
 ): Promise<string> {
@@ -3123,7 +3123,7 @@ function startedInBackground(answer: Json | undefined): boolean {
   return answer?.status === 'started' && answer.background === true;
 }
 /** The `Done (…)` line's counts, from the handback, as a native subagent's: uses, tokens, time, then spend. */
-function doneParts(ended: Json, live: TenjinModelWorker | undefined): string[] {
+function doneParts(ended: Json, live: EverVerbModelWorker | undefined): string[] {
   const count = (value: unknown) =>
     Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : undefined;
   const uses = count(ended.toolUses) ?? live?.toolUses ?? 0;

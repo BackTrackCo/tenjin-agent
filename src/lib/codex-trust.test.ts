@@ -5,10 +5,10 @@ describe('trustCodexHooks: list, upsert, and prove it took', () => {
   const KEY = '/h/hooks.json:session_start:0:0';
   const HASH = 'sha256:abc';
   const ours = (r: { command?: unknown; sourcePath?: unknown }): boolean =>
-    typeof r.command === 'string' && r.command.includes('tenjin-shim.mjs');
+    typeof r.command === 'string' && r.command.includes('eververb-shim.mjs');
   const listed = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
     key: KEY,
-    command: 'node "/d/hooks/tenjin-shim.mjs" --harness codex',
+    command: 'node "/d/hooks/eververb-shim.mjs" --harness codex',
     sourcePath: '/h/hooks.json',
     enabled: true,
     trustStatus: 'untrusted',

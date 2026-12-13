@@ -62,7 +62,7 @@ describe('openInBrowser', () => {
 
   it('ignores the BROWSER variable and does not hand it to the opener', async () => {
     const { impl, calls } = stubExec(null);
-    await openInBrowser('https://tenjin.sh/fund#t', {
+    await openInBrowser('https://eververb.com/fund#t', {
       platform: 'linux',
       execFileImpl: impl,
       existsImpl: (p) => p === '/usr/bin/xdg-open',
@@ -74,7 +74,7 @@ describe('openInBrowser', () => {
   });
 
   describe('on macOS', () => {
-    const URL_ = 'https://tenjin.sh/fund?amount=5#tok';
+    const URL_ = 'https://eververb.com/fund?amount=5#tok';
     const plist = (handlers: unknown): string => JSON.stringify({ LSHandlers: handlers });
 
     it('opens with the default https handler named by bundle id', async () => {

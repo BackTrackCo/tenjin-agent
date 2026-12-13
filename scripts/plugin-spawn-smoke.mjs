@@ -3,7 +3,7 @@
 // does: exec form, no shell, `${CLAUDE_PLUGIN_ROOT}` substituted with forward
 // slashes. Each command hook must exit 0 (and print JSON when it prints), and
 // the router server must answer an MCP `initialize`. CI runs it on Windows,
-// where a shell-form hook or the `tenjin` .cmd shim fails to start.
+// where a shell-form hook or the `eververb` .cmd shim fails to start.
 //
 //   node scripts/plugin-spawn-smoke.mjs <marketplace dir, e.g. dist/hosts/claude>
 import { spawn, spawnSync } from 'node:child_process';
@@ -17,11 +17,11 @@ if (hosts === undefined) {
   console.error('usage: plugin-spawn-smoke.mjs <marketplace dir>');
   process.exit(2);
 }
-const root = resolve(hosts, 'tenjin').split(sep).join('/');
+const root = resolve(hosts, 'eververb').split(sep).join('/');
 const sub = (value) => value.replaceAll('${CLAUDE_PLUGIN_ROOT}', root);
 const data = mkdtempSync(join(tmpdir(), 'plugin-spawn-'));
-const env = { ...process.env, TENJIN_DATA_DIR: data, CLAUDE_PLUGIN_ROOT: root };
-const read = (path) => JSON.parse(readFileSync(join(hosts, 'tenjin', path), 'utf8'));
+const env = { ...process.env, EVERVERB_DATA_DIR: data, CLAUDE_PLUGIN_ROOT: root };
+const read = (path) => JSON.parse(readFileSync(join(hosts, 'eververb', path), 'utf8'));
 
 function fail(message) {
   console.error(`plugin-spawn-smoke: FAIL: ${message}`);

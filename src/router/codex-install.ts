@@ -57,9 +57,9 @@ import { underAgentHarness } from '../lib/session';
 import { SUGGESTED_FUND_USD } from './fee';
 
 /**
- * `tenjin install|uninstall|doctor` for Codex. Codex's own commands do
+ * `eververb install|uninstall|doctor` for Codex. Codex's own commands do
  * every plugin write: `codex plugin marketplace add` and `codex plugin add`
- * copy the plugin from Tenjin's runtime, `~/.tenjin/runtime/codex`, which
+ * copy the plugin from EverVerb's runtime, `~/.eververb/runtime/codex`, which
  * install sets up as the Claude install does, or from this package's
  * `dist/hosts/codex` where there is none. The plugin's own `PermissionRequest`
  * hook allows the request tool, so install writes no Codex config: the
@@ -99,7 +99,7 @@ export interface CodexSetupDeps
   hostsDir?: string | null;
   isInteractive?: boolean;
   homeDir?: string;
-  /** Sets up Tenjin's runtime for this build; tests inject it, production runs `setupRuntime`. */
+  /** Sets up EverVerb's runtime for this build; tests inject it, production runs `setupRuntime`. */
   runtime?: (o: Parameters<typeof setupRuntime>[0]) => Promise<RuntimeSetup>;
   /** Trusts the listed rows through Codex's app server; tests inject it. */
   trust?: typeof trustCodexHooks;
@@ -153,7 +153,7 @@ function runtimeHosts(rt: RuntimeSetup): string | null {
 }
 
 /**
- * `registered` is the folder Codex's config names for the `tenjin`
+ * `registered` is the folder Codex's config names for the `eververb`
  * marketplace. Codex keeps one marketplace by that name, so one added from
  * another folder (the package's, before the runtime) is removed first.
  */
@@ -201,7 +201,7 @@ async function addPlugin(
         'UPDATE_FAILED',
         'Codex plugin registration failed and the previous registration could not be fully restored.',
         {
-          fix: 'Run tenjin install --harness codex again. Your payment keys and funds were kept.',
+          fix: 'Run eververb install --harness codex again. Your payment keys and funds were kept.',
           cause: error,
         },
       );
@@ -211,9 +211,9 @@ async function addPlugin(
 }
 
 const TRUST_STEP =
-  'Open Codex, run /hooks and trust the five Tenjin hooks, then start a new session.';
+  'Open Codex, run /hooks and trust the five EverVerb hooks, then start a new session.';
 /** What a person reads when this Codex cannot run the plugin's routing hooks. */
-export const CODEX_TOO_OLD = `Routing in Codex needs Codex ${CODEX_MCP_HOOKS_VERSION} or later, so Tenjin left its Codex plugin as it was. Ask your agent to update Codex.`;
+export const CODEX_TOO_OLD = `Routing in Codex needs Codex ${CODEX_MCP_HOOKS_VERSION} or later, so EverVerb left its Codex plugin as it was. Ask your agent to update Codex.`;
 /** What a person reads when an install turned the hooks on itself. */
 const NEW_SESSION_STEP = 'Start a new Codex session: Codex reads hooks when a session starts.';
 
@@ -388,8 +388,8 @@ export async function runCodexInstall(
     },
     humanLines: [
       tooOld
-        ? `Tenjin keeps its earlier Codex setup until Codex is updated (${version}).`
-        : 'Tenjin is installed for Codex.',
+        ? `EverVerb keeps its earlier Codex setup until Codex is updated (${version}).`
+        : 'EverVerb is installed for Codex.',
       ...(tooOld ? [] : CAPABILITY_LINES.map((line) => `  ${line}`)),
       ...runtimeLines(ctx, rt, home, true),
       ...walletLines(ctx, wallet, 'Codex'),
@@ -433,7 +433,7 @@ export async function runCodexUninstall(
 const PLUGIN_LINE: Record<CodexHookRows['state'], string> = {
   trusted: 'installed, its hooks on and trusted',
   review: `installed, its hooks need review. ${TRUST_STEP}`,
-  absent: 'not installed or turned off. Run `tenjin install --harness codex`',
+  absent: 'not installed or turned off. Run `eververb install --harness codex`',
   unknown: "could not read Codex's hook list",
 };
 
@@ -446,9 +446,9 @@ function runsFrom(ctx: CommandContext, deps: CodexSetupDeps, source: unknown): s
   if (typeof source !== 'string') return null;
   const home = deps.homeDir ?? homedir();
   const hosts = join(runtimeDir(ctx.dataDir), 'codex');
-  if (resolve(source) === resolve(hosts)) return `Tenjin's runtime (${tilde(hosts, home)})`;
+  if (resolve(source) === resolve(hosts)) return `EverVerb's runtime (${tilde(hosts, home)})`;
   if (!hasRuntime(ctx.dataDir, home)) return null;
-  return "`tenjin` from your PATH; run `tenjin install --harness codex` to move it to Tenjin's runtime";
+  return "`eververb` from your PATH; run `eververb install --harness codex` to move it to EverVerb's runtime";
 }
 
 const ROUTING_LINE: Record<CodexHookRows['routing'], string> = {

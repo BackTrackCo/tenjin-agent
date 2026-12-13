@@ -72,7 +72,7 @@ it('keeps provider, aliases and the native auto classifier inside the disposable
     ANTHROPIC_BASE_URL: 'https://parent.invalid',
     CLAUDE_CODE_OAUTH_TOKEN: 'parent-token',
     CLAUDE_CODE_AUTO_MODE_SERVER: '1',
-    TENJIN_WALLET_PASSPHRASE: 'wallet-secret',
+    EVERVERB_WALLET_PASSPHRASE: 'wallet-secret',
     DEEPSEEK_API_KEY: 'provider-secret',
     DEEPSEEK_KEY: 'provider-alias-secret',
     CLAUDE_CODE_ENTRYPOINT: 'claude-desktop',
@@ -101,7 +101,7 @@ it('keeps provider, aliases and the native auto classifier inside the disposable
     CLAUDE_CODE_ENTRYPOINT: 'sdk-ts',
   });
   expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
-  expect(env.TENJIN_WALLET_PASSPHRASE).toBeUndefined();
+  expect(env.EVERVERB_WALLET_PASSPHRASE).toBeUndefined();
   expect(env.DEEPSEEK_API_KEY).toBeUndefined();
   expect(env.DEEPSEEK_KEY).toBeUndefined();
   expect(env.OPENAI_API_KEY).toBeUndefined();
@@ -160,8 +160,8 @@ it('pins the native settings flag layer and clears inherited provider credential
     OPENAI_API_KEY: '',
     TYPESAFE_KEY: '',
     TYPESAFE_API_KEY: '',
-    TENJIN_WALLET_KEY: '',
-    TENJIN_WALLET_PASSPHRASE: '',
+    EVERVERB_WALLET_KEY: '',
+    EVERVERB_WALLET_PASSPHRASE: '',
   });
   expect(env).not.toHaveProperty('NEON_API_KEY');
 });
@@ -325,17 +325,17 @@ it('keeps declared MCP dependencies on removed provider credentials native', () 
 
 it('excludes the inherited wallet signer and overrides native forced-on auto memory only in the worker', () => {
   const parent = {
-    TENJIN_WALLET_KEY: 'synthetic-wallet-key',
-    TENJIN_WALLET_PASSPHRASE: 'synthetic-wallet-passphrase',
+    EVERVERB_WALLET_KEY: 'synthetic-wallet-key',
+    EVERVERB_WALLET_PASSPHRASE: 'synthetic-wallet-passphrase',
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '0',
     NEON_API_KEY: 'ordinary-mcp-key',
   };
   const child = claudeDeepSeekWorkerEnv(parent, 'http://127.0.0.1', 'worker-token', 65_536);
-  expect(child.TENJIN_WALLET_KEY).toBeUndefined();
-  expect(child.TENJIN_WALLET_PASSPHRASE).toBeUndefined();
+  expect(child.EVERVERB_WALLET_KEY).toBeUndefined();
+  expect(child.EVERVERB_WALLET_PASSPHRASE).toBeUndefined();
   expect(child.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
   expect(child.NEON_API_KEY).toBe('ordinary-mcp-key');
-  expect(parent.TENJIN_WALLET_KEY).toBe('synthetic-wallet-key');
+  expect(parent.EVERVERB_WALLET_KEY).toBe('synthetic-wallet-key');
   expect(parent.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('0');
   expect(
     claudeManagedProviderCompatible({
@@ -344,7 +344,7 @@ it('excludes the inherited wallet signer and overrides native forced-on auto mem
   ).toBe(false);
 });
 
-it.each(['TENJIN_WALLET_KEY', 'TENJIN_WALLET_PASSPHRASE'])(
+it.each(['EVERVERB_WALLET_KEY', 'EVERVERB_WALLET_PASSPHRASE'])(
   'keeps a foreign MCP dependent on inherited %s native',
   (key) => {
     expect(

@@ -22,8 +22,8 @@ const bindingSchema = z
       .string()
       .refine(
         (value) =>
-          value.startsWith('tenjin-worker-') &&
-          z.uuid().safeParse(value.slice('tenjin-worker-'.length)).success,
+          value.startsWith('eververb-worker-') &&
+          z.uuid().safeParse(value.slice('eververb-worker-'.length)).success,
       ),
     // The agent type the worker runs as, a custom one too; a plugin's (`a:b`) is never offered.
     nativeProfile: z.string().regex(/^[A-Za-z0-9_.-]{1,200}$/),

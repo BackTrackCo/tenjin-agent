@@ -8,7 +8,7 @@
   "confidenceScoreSection": { "included": true },
   "summarySection": { "included": true, "collapsible": true, "defaultOpen": false },
   "context": { "repos": ["BackTrackCo/tenjin"] },
-  "instructions": "tenjin-agent is the CLI, MCP server, and hooks that run inside a user's coding agent and talk to the Tenjin API, paying with x402 (USDC on Base) on the user's behalf. It runs on the user's machine with their credentials, so a defect here spends their money, leaks their prompts, or reaches their local network. Report only findings that would block a merge or break in production. Every finding must name the concrete trigger and its cost; cite file:line; never infer behavior from a name. Do not report: style, naming, comment density, PR wording, missing backward compatibility (breaking changes are fine), pre-existing issues, or anything CI enforces (lint, typecheck, prettier, build). On a re-review, report only the delta.",
+  "instructions": "eververb-cli is the CLI, MCP server, and hooks that run inside a user's coding agent and talk to the EverVerb API, paying with x402 (USDC on Base) on the user's behalf. It runs on the user's machine with their credentials, so a defect here spends their money, leaks their prompts, or reaches their local network. Report only findings that would block a merge or break in production. Every finding must name the concrete trigger and its cost; cite file:line; never infer behavior from a name. Do not report: style, naming, comment density, PR wording, missing backward compatibility (breaking changes are fine), pre-existing issues, or anything CI enforces (lint, typecheck, prettier, build). On a re-review, report only the delta.",
   "rules": [
     {
       "id": "spend-once",

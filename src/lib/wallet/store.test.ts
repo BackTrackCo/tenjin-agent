@@ -17,8 +17,8 @@ const isWindows = process.platform === 'win32';
 let tmp: string;
 let dataDir: string;
 beforeEach(async () => {
-  tmp = await mkdtemp(join(tmpdir(), 'tenjin-store-'));
-  dataDir = join(tmp, '.tenjin');
+  tmp = await mkdtemp(join(tmpdir(), 'eververb-store-'));
+  dataDir = join(tmp, '.eververb');
 });
 afterEach(async () => {
   await rm(tmp, { recursive: true, force: true });
@@ -113,7 +113,7 @@ describe('readWalletRecord', () => {
     );
     const err = (await readWalletRecord(dataDir).catch((e) => e)) as CliError;
     expect(err.code).toBe('CONTRACT_MISMATCH');
-    expect(err.message).toContain('newer tenjin-cli');
+    expect(err.message).toContain('newer eververb');
   });
 
   // The whole point of the branch above: the generic parse failure's fix text
@@ -126,7 +126,7 @@ describe('readWalletRecord', () => {
     );
     const err = (await readWalletRecord(dataDir).catch((e) => e)) as CliError;
     expect(err.fix).not.toContain('wallet create');
-    expect(err.fix).toContain('tenjin update');
+    expect(err.fix).toContain('eververb update');
   });
 
   // A version we would never ship is a malformed record, not the future: calling it

@@ -14,8 +14,8 @@ export const MODEL_WORKER_PROVIDER_CREDENTIAL_KEYS = [
 /** Wallet secrets are excluded too: a worker must not receive a separate signer. */
 export const MODEL_WORKER_CREDENTIAL_KEYS = [
   ...MODEL_WORKER_PROVIDER_CREDENTIAL_KEYS,
-  'TENJIN_WALLET_KEY',
-  'TENJIN_WALLET_PASSPHRASE',
+  'EVERVERB_WALLET_KEY',
+  'EVERVERB_WALLET_PASSPHRASE',
 ] as const;
 
 export const SECRET_HOME_PATHS = [
@@ -33,7 +33,7 @@ export const SECRET_HOME_PATHS = [
  * The OS credential stores a working directory that covers the home folder would reach:
  * the macOS keychain files (the `security` command opens them itself, so a sandbox that
  * cannot read them finds no item) and the desktop-Linux keyring files and its D-Bus
- * sockets. Closing the folder closes the Tenjin and GitHub items with every other.
+ * sockets. Closing the folder closes the EverVerb and GitHub items with every other.
  */
 export function osCredentialStorePaths(
   home: string,
@@ -100,7 +100,7 @@ export function isSecretPath(path: string, protectedPaths: readonly string[] = [
     }) ||
     absolute
       .split(sep)
-      .some((part) => ['.ssh', '.aws', '.kube', '.gnupg', '.tenjin'].includes(part)) ||
+      .some((part) => ['.ssh', '.aws', '.kube', '.gnupg', '.eververb'].includes(part)) ||
     file.startsWith('.env') ||
     /^(?:auth|wallet(?:\..+)?|credentials|passphrase-store)\.json$/i.test(file) ||
     /^\.credentials\.json$/i.test(file) ||

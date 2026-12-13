@@ -85,13 +85,13 @@ export async function verifyBuild(
   const deadline =
     Date.now() + (o.timeoutMs ?? VERIFY_VERSION_MS + VERIFY_HOOKS_MS + VERIFY_MCP_MS);
   const budget = (own: number) => Math.min(own, deadline - Date.now());
-  const outOfTime = { ok: false as const, reason: `tenjin-cli ${version} was not checked in time` };
-  const data = await mkdtemp(join(tmpdir(), 'tenjin-verify-'));
+  const outOfTime = { ok: false as const, reason: `eververb ${version} was not checked in time` };
+  const data = await mkdtemp(join(tmpdir(), 'eververb-verify-'));
   const env = {
     ...process.env,
-    TENJIN_DATA_DIR: data,
-    TENJIN_NO_UPDATE_CHECK: '1',
-    TENJIN_HANDOFF: '1',
+    EVERVERB_DATA_DIR: data,
+    EVERVERB_NO_UPDATE_CHECK: '1',
+    EVERVERB_HANDOFF: '1',
   };
   /** A spawn bounded by the step's time even when the spawn itself never returns. */
   const bounded = (
@@ -115,7 +115,7 @@ export async function verifyBuild(
     if (shown.code !== 0 || shown.stdout.trim() !== version) {
       return {
         ok: false,
-        reason: `tenjin-cli ${version} did not start (${shown.code === 0 ? `it printed ${shown.stdout.trim().slice(0, 50) || 'nothing'}` : said(shown)})`,
+        reason: `eververb ${version} did not start (${shown.code === 0 ? `it printed ${shown.stdout.trim().slice(0, 50) || 'nothing'}` : said(shown)})`,
       };
     }
 
@@ -169,7 +169,7 @@ export async function verifyBuild(
       params: {
         protocolVersion: '2025-06-18',
         capabilities: {},
-        clientInfo: { name: 'tenjin-verify', version },
+        clientInfo: { name: 'eververb-verify', version },
       },
     })}\n`;
     const answered = await bounded(server.command, server.args, initialize, ms, (stdout) =>

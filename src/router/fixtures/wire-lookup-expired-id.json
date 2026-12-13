@@ -10,7 +10,7 @@
     "providerPriceAtomic": "0",
     "contract": {
       "request": {
-        "url": "https://tenjin.sh/api/docs-lookup?query=next.js+16+middleware+matcher+syntax",
+        "url": "https://eververb.com/api/docs-lookup?query=next.js+16+middleware+matcher+syntax",
         "method": "GET",
         "headers": {
           "accept": "text/plain"

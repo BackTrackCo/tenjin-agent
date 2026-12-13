@@ -20,11 +20,11 @@ function sessionIdOf(event: unknown): string | null {
 
 /**
  * ONE HOOK EVENT, by kind, to its handler; the harness's answer or null. The
- * `hook` tool of `tenjin mcp` runs it for each routing leg.
+ * `hook` tool of `eververb mcp` runs it for each routing leg.
  *
- * THE ROUTER'S WALLET NEWS (B2, decision 14). Inside `tenjin mcp`,
+ * THE ROUTER'S WALLET NEWS (B2, decision 14). Inside `eververb mcp`,
  * {@link HookDeps.walletNews} hands this leg the one-time wallet lines
- * ("Tenjin wallet unlocked.", a still-locked line, a wrong-variable warning),
+ * ("EverVerb wallet unlocked.", a still-locked line, a wrong-variable warning),
  * and only for an event carrying a session id: that call is what marks the
  * router as serving a session, and a leg without one must not. The lines ride in `systemMessage` beside the
  * leg's own notices, and are acknowledged only once the response carrying them

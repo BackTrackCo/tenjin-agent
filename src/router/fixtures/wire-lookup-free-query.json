@@ -10,7 +10,7 @@
     "providerPriceAtomic": "0",
     "contract": {
       "request": {
-        "url": "https://tenjin.sh/api/docs-lookup?query=Zod+v4+email+%26+URL+validation",
+        "url": "https://eververb.com/api/docs-lookup?query=Zod+v4+email+%26+URL+validation",
         "method": "GET",
         "headers": {
           "accept": "text/plain"

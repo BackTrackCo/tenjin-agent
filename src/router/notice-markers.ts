@@ -9,7 +9,7 @@ import { PRIVATE, sweep, writePrivate } from './store-files';
 
 /**
  * WHAT A SESSION HAS ALREADY BEEN TOLD, on disk, because every hook leg is its
- * own process (or a fresh call into `tenjin mcp`) and none of them remembers
+ * own process (or a fresh call into `eververb mcp`) and none of them remembers
  * the last. Under `<dataDir>/router/notices`:
  *
  *   <sha32>-<sha8>       told this session this reason ({@link noticeFor})
@@ -39,7 +39,7 @@ const NOTICE_KEEP_MS = 7 * 86_400_000;
 const CLEARED = 'cleared';
 
 /** Every reason {@link settleCurrent} clears: the unlock reasons and the
- *  unclassified fallback, all of which "Tenjin wallet unlocked." answers. */
+ *  unclassified fallback, all of which "EverVerb wallet unlocked." answers. */
 const UNLOCK_CLASS: ReadonlyArray<UnlockReason | 'wallet_locked'> = [
   'no_wallet',
   'wallet_corrupt',
@@ -139,7 +139,7 @@ export async function noticeCleared(
 }
 
 /**
- * The router's wallet news already said `Tenjin wallet unlocked.` on this
+ * The router's wallet news already said `EverVerb wallet unlocked.` on this
  * session's leg: mark the reason told last as cleared, so a later paid call
  * does not say it twice, and drop the markers of every unlock reason, so a
  * relapse is told again.

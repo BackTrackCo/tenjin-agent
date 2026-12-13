@@ -4,7 +4,7 @@ import { encodePaymentRequiredHeader } from '@x402/core/http';
 import { declareBuilderCodeExtension } from '@x402/extensions/builder-code';
 import type { PaymentRequired } from '@x402/core/types';
 import type { PolicyReason, SpendDecision } from './policy';
-import type { TenjinSigner, WalletProvider } from './wallet/provider';
+import type { EverVerbSigner, WalletProvider } from './wallet/provider';
 import type { SpendAuthorization, SpendAuthorizer, SpendRequest } from './wallet/spend';
 
 /** Shared payment test fixtures: a real (offline) viem signer, a fake wallet
@@ -19,7 +19,7 @@ export const TEST_PRIVATE_KEY =
 /** A wallet signer over `account`, the fixed test key unless a test passes its own. */
 export function testSigner(
   account: PrivateKeyAccount = privateKeyToAccount(TEST_PRIVATE_KEY),
-): TenjinSigner {
+): EverVerbSigner {
   return {
     address: account.address,
     signMessage: (args) => account.signMessage({ message: args.message }),
@@ -28,7 +28,7 @@ export function testSigner(
   };
 }
 
-export function testWalletProvider(signer: TenjinSigner = testSigner()): WalletProvider {
+export function testWalletProvider(signer: EverVerbSigner = testSigner()): WalletProvider {
   return {
     id: 'local',
     describe: async () => ({
@@ -86,7 +86,7 @@ export function buildPaymentRequired(
   const paymentRequired: PaymentRequired = {
     x402Version: 2,
     resource: {
-      url: 'https://tenjin.sh/api/read/iris/slug',
+      url: 'https://eververb.com/api/read/iris/slug',
       description: 'A paid resource',
       mimeType: 'application/json',
     },
@@ -107,7 +107,7 @@ export function buildPaymentRequired(
   return { header: encodePaymentRequiredHeader(paymentRequired), paymentRequired };
 }
 
-/** A 402 that advertises the ERC-8021 builder-code extension the way Tenjin's own
+/** A 402 that advertises the ERC-8021 builder-code extension the way EverVerb's own
  *  paid routes do (app code `a` declared server-side, schema attached).
  *
  *  `sellerServiceCodes` declares an `info.s` alongside it. That is spec-legal (the

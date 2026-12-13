@@ -28,7 +28,7 @@ const NOW = Date.parse('2026-10-23T12:00:00.000Z');
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-credential-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-credential-'));
   clearVaultKeyCache();
 });
 
@@ -45,7 +45,7 @@ const SIGNED_IN: VaultSecret = {
     issuer: ISSUER,
   },
   obtainedAt: NOW - 3_600_000,
-  clientInformation: { client_id: 'https://tenjin.sh/oauth/client-metadata.json' },
+  clientInformation: { client_id: 'https://eververb.com/oauth/client-metadata.json' },
   discoveryState: {
     authorizationServerUrl: ISSUER,
     authorizationServerMetadata: {

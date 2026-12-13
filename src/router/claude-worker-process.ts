@@ -24,7 +24,7 @@ export type WindowsWorkerProcess = {
  * folder that only this user can open and that is outside every working directory, and
  * the SDK is given only its path. The folder is removed once every child has closed, and a
  * failed delete never fails the job ({@link removeJobFolder}); a kill of this process leaves
- * it to the next `tenjin mcp`'s sweep ({@link markJobFolder}).
+ * it to the next `eververb mcp`'s sweep ({@link markJobFolder}).
  */
 export function claudeWorkerProcess(
   o: {
@@ -120,8 +120,8 @@ export function claudeWorkerProcess(
     /** The settings, in a file only this user can read: its path, for the SDK's `settings`. */
     settingsFile(settings: Settings): string {
       if (closing) throw new Error('Claude worker is already draining');
-      // Named under `tenjin-worker-`, which every worker's sandbox denies (`WorkerGithub.others`).
-      const folder = mkdtempSync(join(tmpdir(), 'tenjin-worker-settings-'));
+      // Named under `eververb-worker-`, which every worker's sandbox denies (`WorkerGithub.others`).
+      const folder = mkdtempSync(join(tmpdir(), 'eververb-worker-settings-'));
       folders.push(folder);
       markJobFolder(folder);
       try {
@@ -150,7 +150,7 @@ export function claudeWorkerProcess(
         throw new Error('A Claude worker secret would be on its command line');
       const windows = o.windows;
       const cancelFolder = windows
-        ? mkdtempSync(join(tmpdir(), 'tenjin-worker-cancel-'))
+        ? mkdtempSync(join(tmpdir(), 'eververb-worker-cancel-'))
         : undefined;
       if (cancelFolder) markJobFolder(cancelFolder);
       const cancelFile = cancelFolder ? join(cancelFolder, 'stop') : undefined;
@@ -177,8 +177,8 @@ export function claudeWorkerProcess(
                   cwd: options.cwd,
                   env: {
                     ...spawnOptions.env,
-                    TENJIN_WINDOWS_PROFILE: windows.configDir,
-                    TENJIN_WINDOWS_PROTECTED_PATHS: JSON.stringify(windows.protectedPaths),
+                    EVERVERB_WINDOWS_PROFILE: windows.configDir,
+                    EVERVERB_WINDOWS_PROTECTED_PATHS: JSON.stringify(windows.protectedPaths),
                   },
                   stdio: ['pipe', 'pipe', 'pipe'],
                   detached: true,

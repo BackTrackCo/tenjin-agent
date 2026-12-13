@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { CliError } from '../../lib/errors';
 
 /**
- * THE SIGN-IN REDIRECT, CAUGHT ON THIS MACHINE. `tenjin
+ * THE SIGN-IN REDIRECT, CAUGHT ON THIS MACHINE. `eververb
  * connect` serves it itself: one listener on 127.0.0.1, one `GET /callback`
  * whose `state` is the one this sign-in sent, then it closes. The page it
  * answers with is fixed text that echoes nothing the browser sent, and a
@@ -13,13 +13,13 @@ import { CliError } from '../../lib/errors';
  * wait's own timer does, until the redirect comes or the time is up.
  *
  * The port is any free one, unless the authorization server checks redirect
- * addresses exactly against Tenjin's published client document: then it is
+ * addresses exactly against EverVerb's published client document: then it is
  * the first free one of {@link REDIRECT_PORTS}, the ports that document lists.
  */
 
-/** The fixed ports Tenjin's client metadata document lists, in order
+/** The fixed ports EverVerb's client metadata document lists, in order
  *  (`fixtures/oauth-client-metadata.json`, the server's copy). They stay
- *  clear of the ports Tenjin's own tooling uses (3000, 3917, 5433). */
+ *  clear of the ports EverVerb's own tooling uses (3000, 3917, 5433). */
 export const REDIRECT_PORTS: readonly number[] = [28541, 28542, 28543];
 
 const CALLBACK_PATH = '/callback';
@@ -28,9 +28,12 @@ const PAGE = (title: string, line: string) =>
   `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head>` +
   `<body style="font-family:system-ui,sans-serif;margin:3rem"><h1>${title}</h1><p>${line}</p></body></html>`;
 
-const DONE = PAGE('Signed in', 'Tenjin has the sign-in. You can close this tab.');
+const DONE = PAGE('Signed in', 'EverVerb has the sign-in. You can close this tab.');
 const DECLINED = PAGE('Not signed in', 'Nothing was connected. You can close this tab.');
-const STALE = PAGE('Not this sign-in', 'This link is not from the sign-in Tenjin is waiting for.');
+const STALE = PAGE(
+  'Not this sign-in',
+  'This link is not from the sign-in EverVerb is waiting for.',
+);
 
 /** What came back to the redirect address. */
 export type RedirectResult = { code: string } | { error: string };
@@ -115,7 +118,7 @@ export async function openRedirect(opts: RedirectOptions): Promise<Redirect> {
     throw new CliError(
       'REFUSED',
       'Another sign-in is already waiting on this machine, so this one could not start. Nothing was saved.',
-      { fix: 'Finish or cancel the other `tenjin connect`, then run this one again.' },
+      { fix: 'Finish or cancel the other `eververb connect`, then run this one again.' },
     );
   }
   const close = () => {

@@ -94,10 +94,10 @@ var bridgeKeys = map[string]bool{
 	"DISABLE_AUTOUPDATER":                      true,
 	"DISABLE_ERROR_REPORTING":                  true,
 	"DISABLE_TELEMETRY":                        true,
-	"TENJIN_MODEL_WORKER":                      true,
+	"EVERVERB_MODEL_WORKER":                      true,
 }
 
-// Do not carry provider, proxy or Tenjin wallet environment variables over from
+// Do not carry provider, proxy or EverVerb wallet environment variables over from
 // the alternate profile. Other values come exclusively from that profile.
 var excludedProfileKeys = map[string]bool{
 	"ALL_PROXY":                        true,
@@ -121,8 +121,8 @@ var excludedProfileKeys = map[string]bool{
 	"HTTP_PROXY":                       true,
 	"HTTPS_PROXY":                      true,
 	"OPENAI_API_KEY":                   true,
-	"TENJIN_WALLET_KEY":                true,
-	"TENJIN_WALLET_PASSPHRASE":         true,
+	"EVERVERB_WALLET_KEY":                true,
+	"EVERVERB_WALLET_PASSPHRASE":         true,
 	"TYPESAFE_API_KEY":                 true,
 	"TYPESAFE_KEY":                     true,
 }
@@ -173,7 +173,7 @@ func validateOverlay(overlay map[string]string) error {
 	if err != nil || port == 0 {
 		return errors.New("invalid loopback bridge port")
 	}
-	if mode, supplied := overlay["TENJIN_MODEL_WORKER"]; supplied && mode != "1" {
+	if mode, supplied := overlay["EVERVERB_MODEL_WORKER"]; supplied && mode != "1" {
 		return errors.New("invalid worker marker")
 	}
 	return nil
@@ -190,8 +190,8 @@ func workerEnvironment(profile []string, overlay map[string]string) []string {
 	for key, value := range overlay {
 		result = append(result, key+"="+value)
 	}
-	if _, supplied := overlay["TENJIN_MODEL_WORKER"]; !supplied {
-		result = append(result, "TENJIN_MODEL_WORKER=1")
+	if _, supplied := overlay["EVERVERB_MODEL_WORKER"]; !supplied {
+		result = append(result, "EVERVERB_MODEL_WORKER=1")
 	}
 	return result
 }

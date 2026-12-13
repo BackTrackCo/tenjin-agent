@@ -22,8 +22,8 @@ it("keeps the parent's provider, wallet and login keys out of the worker's Claud
     'DEEPSEEK_API_KEY',
     'OPENAI_API_KEY',
     'TYPESAFE_API_KEY',
-    'TENJIN_WALLET_KEY',
-    'TENJIN_WALLET_PASSPHRASE',
+    'EVERVERB_WALLET_KEY',
+    'EVERVERB_WALLET_PASSPHRASE',
     'CLAUDE_CODE_OAUTH_TOKEN',
   ];
   for (const key of keys) vi.stubEnv(key, `parent-${key}`);

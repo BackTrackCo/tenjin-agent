@@ -45,7 +45,7 @@ import {
 import { isWindows, KEY_STORAGE, type PassphraseOverrides } from '../lib/wallet/local';
 import type { CommandContext, CommandResult } from '../context';
 
-/** The last line `tenjin wallet repair` prints: the save is proven, the unlock is not yet. */
+/** The last line `eververb wallet repair` prints: the save is proven, the unlock is not yet. */
 export const REPAIR_DONE_LINE = 'Passphrase saved; start a new Claude Code session to verify.';
 
 export interface WalletCreateOptions {
@@ -60,7 +60,7 @@ export interface WalletCreateOptions {
   /** Test seam for passphrase resolution (keychain exec, TTY prompt, platform). */
   passphrase?: PassphraseOverrides;
   /**
-   * The environment TENJIN_WALLET_PASSPHRASE is read from; defaults to
+   * The environment EVERVERB_WALLET_PASSPHRASE is read from; defaults to
    * process.env. A seam rather than a global read so a caller (and above all a
    * test) can settle the passphrase source WITHOUT mutating the real process
    * environment, which under a parallel runner leaks across whole test files.
@@ -122,11 +122,11 @@ export async function runWalletCreate(
 function replacedNote(replaced: ArchivedWalletInfo, activeWalletPath: string): string[] {
   const passphraseLine =
     replaced.passphraseLocation === 'store'
-      ? `its passphrase is preserved in ${replaced.location ?? `the OS credential store (service tenjin-cli, account ${replaced.account})`}.`
+      ? `its passphrase is preserved in ${replaced.location ?? `the OS credential store (service eververb, account ${replaced.account})`}.`
       : replaced.passphraseLocation === 'env'
-        ? 'its passphrase is TENJIN_WALLET_PASSPHRASE — keep that value.'
+        ? 'its passphrase is EVERVERB_WALLET_PASSPHRASE — keep that value.'
         : replaced.unarchivedReason === 'rejected-characters'
-          ? 'its passphrase was NOT archived: the macOS keychain writer only stores printable ASCII passphrases, and this typed one contains other characters. Keep it yourself, or set TENJIN_WALLET_PASSPHRASE to it.'
+          ? 'its passphrase was NOT archived: the macOS keychain writer only stores printable ASCII passphrases, and this typed one contains other characters. Keep it yourself, or set EVERVERB_WALLET_PASSPHRASE to it.'
           : 'its passphrase was NOT archived: this platform has no OS credential store. It exists only where you keep it.';
   return [
     `Previous wallet archived: ${replaced.address} still holds any funds sent to it.`,
@@ -154,7 +154,7 @@ export async function withWalletLock<T>(dir: string, fn: () => Promise<T>): Prom
   } catch (err) {
     if (err instanceof LockTimeoutError) {
       throw new CliError('INTERNAL', err.message, {
-        fix: `If no other tenjin process is running, remove ${lockPath} and retry.`,
+        fix: `If no other eververb process is running, remove ${lockPath} and retry.`,
         cause: err,
       });
     }
@@ -260,7 +260,7 @@ async function createWalletLocked(
         'INTERNAL',
         'Creating the replacement wallet failed; the previous wallet was restored and is the active wallet again.',
         {
-          fix: 'Nothing was lost. Fix the underlying error, then retry `tenjin wallet create --replace`.',
+          fix: 'Nothing was lost. Fix the underlying error, then retry `eververb wallet create --replace`.',
           cause: err,
         },
       );
@@ -273,7 +273,7 @@ async function createWalletLocked(
  * in an OS store keeps today's three notes byte for byte; an env secret saved
  * there says the variable is no longer needed; the 0600 file says why it was
  * used; and an env secret nothing durable holds says so, and how to fix it
- * once the store answers. Every line that names `tenjin wallet repair` carries
+ * once the store answers. Every line that names `eververb wallet repair` carries
  * REPAIR_CLAUSE, and a file failure never names a keychain (decision 6).
  */
 export function passphraseNote(p: CreatePassphraseResult, address: string, dir: string): string {
@@ -284,21 +284,21 @@ export function passphraseNote(p: CreatePassphraseResult, address: string, dir: 
     switch (p.notSaved) {
       case 'rejected-characters':
         // Repair would refuse the same value: the variable is the fix.
-        return `Encrypted with TENJIN_WALLET_PASSPHRASE only: ${unstorableWhy(attempted)}, ${only} Keep it set in the environment Claude Code starts from.`;
+        return `Encrypted with EVERVERB_WALLET_PASSPHRASE only: ${unstorableWhy(attempted)}, ${only} Keep it set in the environment Claude Code starts from.`;
       case 'conflict':
       case 'kept-existing':
-        return `Encrypted with TENJIN_WALLET_PASSPHRASE only: ${describeStoreLocation(attempted, account, dir)} already holds a different passphrase for this wallet, ${only} Run \`tenjin wallet repair\` yourself ${REPAIR_CLAUSE} to replace it.`;
+        return `Encrypted with EVERVERB_WALLET_PASSPHRASE only: ${describeStoreLocation(attempted, account, dir)} already holds a different passphrase for this wallet, ${only} Run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE} to replace it.`;
       default:
         break;
     }
     if (attempted === 'file') {
       const path = describeStoreLocation('file', account, dir);
-      return `Encrypted with TENJIN_WALLET_PASSPHRASE only: Tenjin could not save the passphrase to ${path}, ${only} Check that ${dirname(path)} is writable, then run \`tenjin wallet repair\` yourself ${REPAIR_CLAUSE}.`;
+      return `Encrypted with EVERVERB_WALLET_PASSPHRASE only: EverVerb could not save the passphrase to ${path}, ${only} Check that ${dirname(path)} is writable, then run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE}.`;
     }
     if (p.notSaved === 'store-failed') {
-      return `Encrypted with TENJIN_WALLET_PASSPHRASE only: Tenjin could not save the passphrase to the ${storeNoun(attempted)}, ${only} Run \`tenjin wallet repair\` yourself ${REPAIR_CLAUSE}.`;
+      return `Encrypted with EVERVERB_WALLET_PASSPHRASE only: EverVerb could not save the passphrase to the ${storeNoun(attempted)}, ${only} Run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE}.`;
     }
-    return `Encrypted with TENJIN_WALLET_PASSPHRASE only: the ${storeNoun(attempted)} did not answer, ${only} Once it answers, run \`tenjin wallet repair\` yourself ${REPAIR_CLAUSE}.`;
+    return `Encrypted with EVERVERB_WALLET_PASSPHRASE only: the ${storeNoun(attempted)} did not answer, ${only} Once it answers, run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE}.`;
   }
   if (p.source === 'file' || p.source === 'env') {
     if (p.fileReason === 'insecure-storage') {
@@ -307,15 +307,15 @@ export function passphraseNote(p: CreatePassphraseResult, address: string, dir: 
     return NO_KEYRING_LINE(p.location);
   }
   if (p.origin === 'env') {
-    return `Passphrase from TENJIN_WALLET_PASSPHRASE saved to ${p.location}; Claude Code can unlock this wallet without the variable.`;
+    return `Passphrase from EVERVERB_WALLET_PASSPHRASE saved to ${p.location}; Claude Code can unlock this wallet without the variable.`;
   }
   switch (p.source) {
     case 'keychain':
-      return `Passphrase saved to your macOS keychain (service tenjin-cli, account ${account}); signing will be transparent on this machine.`;
+      return `Passphrase saved to your macOS keychain (service eververb, account ${account}); signing will be transparent on this machine.`;
     case 'dpapi':
       return `Passphrase saved to a DPAPI-encrypted per-wallet file (passphrase.${account}.dpapi), readable only by you on this Windows machine; signing will be transparent here.`;
     case 'secret-service':
-      return `Passphrase saved to your Linux keyring (Secret Service, service tenjin-cli, account ${account}); signing will be transparent on this machine.`;
+      return `Passphrase saved to your Linux keyring (Secret Service, service eververb, account ${account}); signing will be transparent on this machine.`;
   }
 }
 
@@ -324,7 +324,7 @@ export interface WalletRepairOptions {
   insecureStorage?: boolean;
   /** Test seam for passphrase storage (keychain exec, TTY prompt, platform). */
   passphrase?: PassphraseOverrides;
-  /** The environment TENJIN_WALLET_PASSPHRASE is read from; defaults to process.env. */
+  /** The environment EVERVERB_WALLET_PASSPHRASE is read from; defaults to process.env. */
   env?: NodeJS.ProcessEnv;
   /** The home directory whose shell startup files are scanned for an export; defaults to os.homedir(). */
   home?: string;
@@ -332,7 +332,7 @@ export interface WalletRepairOptions {
   readText?: (path: string) => Promise<string | null>;
 }
 
-/** What `tenjin wallet repair --json` prints. */
+/** What `eververb wallet repair --json` prints. */
 export interface WalletRepairData {
   address: string;
   passphraseStore: DurableStore;
@@ -347,7 +347,7 @@ export interface WalletRepairData {
   next: typeof REPAIR_DONE_LINE;
 }
 
-/** The shell startup files a TENJIN_WALLET_PASSPHRASE export usually lives in, relative to home. */
+/** The shell startup files an EVERVERB_WALLET_PASSPHRASE export usually lives in, relative to home. */
 const SHELL_STARTUP_FILES = [
   '.zshrc',
   '.zprofile',
@@ -359,19 +359,19 @@ const SHELL_STARTUP_FILES = [
 ];
 
 /**
- * `tenjin wallet repair`: for a wallet Claude Code cannot unlock. A PERSON runs
+ * `eververb wallet repair`: for a wallet Claude Code cannot unlock. A PERSON runs
  * it, in their own terminal: it asks for the passphrase at a hidden prompt (or
- * uses TENJIN_WALLET_PASSPHRASE when that opens the wallet), proves it opens
+ * uses EVERVERB_WALLET_PASSPHRASE when that opens the wallet), proves it opens
  * this wallet, saves it where Claude Code's router can read it without a
  * prompt, and marks the unlock as awaiting confirmation, which the next
- * session's router confirms ("Tenjin wallet unlocked.").
+ * session's router confirms ("EverVerb wallet unlocked.").
  *
  * With no terminal and a wrong variable, the saved passphrase is checked in
  * its place, so a headless run still names the variable when the saved one
  * already opens the wallet. With no terminal and nothing usable it refuses with
  * REPAIR_IN_TERMINAL and never suggests passing the passphrase inline (B1): a passphrase never
  * goes on a command line or into chat. It reports success only when the store
- * reads this passphrase back (S1). A TENJIN_WALLET_PASSPHRASE in this shell
+ * reads this passphrase back (S1). An EVERVERB_WALLET_PASSPHRASE in this shell
  * that does not open the wallet is named, with the startup-file line that
  * exports it, because it shadows the saved passphrase until removed.
  */
@@ -384,19 +384,19 @@ export async function runWalletRepair(
   const record = await readWalletRecord(dir);
   if (record === null) {
     throw new CliError('WALLET_MISSING', 'No wallet found to repair.', {
-      fix: 'Run `tenjin wallet create` to create one.',
+      fix: 'Run `eververb wallet create` to create one.',
     });
   }
   const address = record.address;
   const humanPre: string[] = [];
-  const envKey = env.TENJIN_WALLET_KEY;
+  const envKey = env.EVERVERB_WALLET_KEY;
   if (envKey !== undefined && envKey.trim().length > 0) {
     humanPre.push(
-      'TENJIN_WALLET_KEY is set and shadows the wallet file; repair fixes only the file wallet.',
+      'EVERVERB_WALLET_KEY is set and shadows the wallet file; repair fixes only the file wallet.',
     );
   }
 
-  const fromEnv = env.TENJIN_WALLET_PASSPHRASE;
+  const fromEnv = env.EVERVERB_WALLET_PASSPHRASE;
   let envState: WalletRepairData['envOverride']['state'] = 'unset';
   let candidate: string | undefined;
   if (fromEnv !== undefined && fromEnv.length > 0) {
@@ -417,7 +417,7 @@ export async function runWalletRepair(
       throw new CliError(
         'USAGE',
         envState === 'wrong'
-          ? 'No passphrase to check: TENJIN_WALLET_PASSPHRASE is set but does not open this wallet, and no saved passphrase does.'
+          ? 'No passphrase to check: EVERVERB_WALLET_PASSPHRASE is set but does not open this wallet, and no saved passphrase does.'
           : 'No passphrase to check.',
         { fix: REPAIR_IN_TERMINAL },
       );
@@ -464,13 +464,13 @@ export async function runWalletRepair(
       : `Saved to ${outcome.location}.`;
   const envLine =
     envState === 'wrong'
-      ? `! TENJIN_WALLET_PASSPHRASE is set in this shell but does not open this wallet. Tenjin now uses the saved passphrase, but remove the variable: \`unset TENJIN_WALLET_PASSPHRASE\`${
+      ? `! EVERVERB_WALLET_PASSPHRASE is set in this shell but does not open this wallet. EverVerb now uses the saved passphrase, but remove the variable: \`unset EVERVERB_WALLET_PASSPHRASE\`${
           exports.length > 0
             ? `, and delete the export at ${exports.map((e) => `${e.file}:${e.line}`).join(', ')}`
             : ''
         }.`
       : envState === 'matches'
-        ? 'TENJIN_WALLET_PASSPHRASE in this shell matches; the saved copy is enough, so you can remove it.'
+        ? 'EVERVERB_WALLET_PASSPHRASE in this shell matches; the saved copy is enough, so you can remove it.'
         : null;
 
   const data: WalletRepairData = {
@@ -527,7 +527,7 @@ async function savedPassphraseThatOpens(
   }
 }
 
-/** Every TENJIN_WALLET_PASSPHRASE line in the usual shell startup files, as `~/<file>:<line>`. */
+/** Every EVERVERB_WALLET_PASSPHRASE line in the usual shell startup files, as `~/<file>:<line>`. */
 async function scanShellExports(
   home: string,
   readText: (path: string) => Promise<string | null> = (path) =>
@@ -542,7 +542,7 @@ async function scanShellExports(
 }
 
 /**
- * The lines that set TENJIN_WALLET_PASSPHRASE (any `export`, `set -gx` or plain
+ * The lines that set EVERVERB_WALLET_PASSPHRASE (any `export`, `set -gx` or plain
  * assignment naming it), skipping `#` comments. Line numbers are 1-based, as an
  * editor shows them. Only the location is returned, never the line's text: the
  * line may hold the passphrase itself.
@@ -554,7 +554,7 @@ export function findPassphraseExports(
   for (const { path, text } of files) {
     text.split(/\r?\n/).forEach((line, i) => {
       if (line.trimStart().startsWith('#')) return;
-      if (/\bTENJIN_WALLET_PASSPHRASE\b/.test(line)) found.push({ file: path, line: i + 1 });
+      if (/\bEVERVERB_WALLET_PASSPHRASE\b/.test(line)) found.push({ file: path, line: i + 1 });
     });
   }
   return found;
@@ -616,7 +616,7 @@ export async function runWalletShow(
   };
 }
 
-/** `tenjin wallet balance`, the same command as `tenjin balance` (`./balance.ts`). */
+/** `eververb wallet balance`, the same command as `eververb balance` (`./balance.ts`). */
 export async function runWalletBalance(
   ctx: CommandContext,
   opts: BalanceOptions = {},
@@ -627,7 +627,7 @@ export async function runWalletBalance(
 function custodyWarnings(): string[] {
   const warnings: string[] = [];
   if (hasEnvKey()) {
-    warnings.push('TENJIN_WALLET_KEY is set and shadows this file at runtime.');
+    warnings.push('EVERVERB_WALLET_KEY is set and shadows this file at runtime.');
   }
   if (isWindows) {
     warnings.push('File permissions are not enforced on Windows; the key file is not restricted.');
@@ -636,6 +636,6 @@ function custodyWarnings(): string[] {
 }
 
 function hasEnvKey(): boolean {
-  const envKey = process.env.TENJIN_WALLET_KEY;
+  const envKey = process.env.EVERVERB_WALLET_KEY;
   return envKey !== undefined && envKey.length > 0;
 }

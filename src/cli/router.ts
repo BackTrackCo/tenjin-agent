@@ -24,7 +24,7 @@ export function registerRouter(reg: Registration): void {
 
   const hook = leaf(INTEGRATION, 'hook', 'run one harness hook handler (called by your agent host)')
     .description(
-      "The handlers Tenjin's plugins run. `alive` stamps this machine as one the Claude Code plugin has loaded on. You never run these by hand.",
+      "The handlers EverVerb's plugins run. `alive` stamps this machine as one the Claude Code plugin has loaded on. You never run these by hand.",
     )
     .helpCommand(false);
   // Normally answered by the fast path in `index.ts`, before the command tree
@@ -42,7 +42,7 @@ export function registerRouter(reg: Registration): void {
   // A hook name this binary does not know exits 0 with nothing on stdout, the
   // same "no opinion" every handler gives on a bad event. The alternative is
   // commander's USAGE exit 2, which Claude Code reads as a blocking hook
-  // failure: a hooks file written by a newer `tenjin install` (a new hook
+  // failure: a hooks file written by a newer `eververb install` (a new hook
   // arm, or a source build ahead of the npm release) then fails EVERY call of
   // the tool it matches, on every session, until the binary catches up. Seen
   // 2026-09-23 when #387's `Agent|Task` arm met an alpha.16 binary.
@@ -56,13 +56,13 @@ export function registerRouter(reg: Registration): void {
   leaf(INTEGRATION, 'mcp', 'run the local stdio MCP server')
     // The plugin's `.mcp.json` passes it, so a process list can tell the
     // plugin's server from one started any other way (see `mcp-processes.ts`).
-    .addOption(new Option('--plugin', 'started by the Tenjin Claude Code plugin').hideHelp())
+    .addOption(new Option('--plugin', 'started by the EverVerb Claude Code plugin').hideHelp())
     .addOption(harnessOption().hideHelp())
     .description(
       "Run the local stdio MCP server that carries the `request` tool: one routing decision per lookup, paid with a small routing fee, then the provider call, built here from the offer's spec and your assistant's input where it has one, under your local spend policy. It speaks on stdin and stdout and runs until the client disconnects, so it prints no envelope of its own.",
     )
     .action(async function (this: Command) {
-      // A server running from Tenjin's runtime marks its version in use before
+      // A server running from EverVerb's runtime marks its version in use before
       // anything else runs, so an update's cleanup (`collect`) never removes
       // the build an open session still runs. A no-op outside the runtime.
       const unmark = markLive(dirname(fileURLToPath(import.meta.url)));
@@ -97,9 +97,9 @@ export function registerRouter(reg: Registration): void {
       await runStatusLine(io, { dataDir: ctx.dataDir });
     });
 
-  leaf(SETUP, 'status', 'whether Tenjin is on, your balance, limits, accounts and settings')
+  leaf(SETUP, 'status', 'whether EverVerb is on, your balance, limits, accounts and settings')
     .description(
-      "Whether Tenjin is on or paused here; your Tenjin balance, read as `tenjin balance` reads it; today's spending against your daily limit, and your per-call limit, both on the Tenjin balance only; your connected accounts, which their own plans pay for, outside those limits; and your settings in plain words. --json adds the detail: what lookups cost, the prepaid routing credit, and requests still in flight.",
+      "Whether EverVerb is on or paused here; your EverVerb balance, read as `eververb balance` reads it; today's spending against your daily limit, and your per-call limit, both on the EverVerb balance only; your connected accounts, which their own plans pay for, outside those limits; and your settings in plain words. --json adds the detail: what lookups cost, the prepaid routing credit, and requests still in flight.",
     )
     .action(async function (this: Command) {
       await runCommand('status', this, async (ctx) => {
@@ -110,7 +110,7 @@ export function registerRouter(reg: Registration): void {
 
   leaf(SETUP, 'usage', 'what lookups cost, by day and by who ran them')
     .description(
-      "Totals from this machine's own record, by day: Tenjin's tools, paid from your Tenjin balance, and each of your connected accounts, billed to that account's own plan. A call on an account that was still running, failed after the account's job started, or got the account's own error may have charged it: it shows as may have charged and isn't counted as billed. --since takes 24h, 7d (the default), 30d or a date. Amounts are rounded to the cent; --json has them exact. Routing fees aren't in it: `tenjin status` shows today's.",
+      "Totals from this machine's own record, by day: EverVerb's tools, paid from your EverVerb balance, and each of your connected accounts, billed to that account's own plan. A call on an account that was still running, failed after the account's job started, or got the account's own error may have charged it: it shows as may have charged and isn't counted as billed. --since takes 24h, 7d (the default), 30d or a date. Amounts are rounded to the cent; --json has them exact. Routing fees aren't in it: `eververb status` shows today's.",
     )
     .option('--since <window>', 'how far back: 24h, 7d, 30d or a date such as 2026-10-01')
     .action(async function (this: Command) {
@@ -123,17 +123,17 @@ export function registerRouter(reg: Registration): void {
 
   leaf(SETUP, 'connect <name>', 'connect your own account at a provider, such as Apify or fal')
     .description(
-      "Connect your own account so Tenjin can run the jobs it knows for it on that account, which your own plan pays for (not your Tenjin balance, and not counted in its limits). <name> is an account Tenjin knows, such as Apify, fal, Firecrawl or Exa, or an MCP server's https address. You approve the sign-in in your browser; where that can't work, --paste reads a key at a hidden prompt in your own terminal, or --from-env reads one from an environment variable once. Tenjin checks the account's tools for free, keeps the sign-in encrypted on this machine with its key in your OS keychain, and puts the account first for its jobs unless you say --no-prefer. `tenjin config reset --source <name> --preference` stops putting it first. The sign-in lets Tenjin act on your account (Apify's, on the whole account), and Tenjin runs only the jobs it knows for it and the services you ask for by name. Never paste a key into a chat.",
+      "Connect your own account so EverVerb can run the jobs it knows for it on that account, which your own plan pays for (not your EverVerb balance, and not counted in its limits). <name> is an account EverVerb knows, such as Apify, fal, Firecrawl or Exa, or an MCP server's https address. You approve the sign-in in your browser; where that can't work, --paste reads a key at a hidden prompt in your own terminal, or --from-env reads one from an environment variable once. EverVerb checks the account's tools for free, keeps the sign-in encrypted on this machine with its key in your OS keychain, and puts the account first for its jobs unless you say --no-prefer. `eververb config reset --source <name> --preference` stops putting it first. The sign-in lets EverVerb act on your account (Apify's, on the whole account), and EverVerb runs only the jobs it knows for it and the services you ask for by name. Never paste a key into a chat.",
     )
     .addHelpText(
       'after',
       `
 Examples:
-  $ tenjin connect apify
-  $ tenjin connect fal --paste
-  $ tenjin connect firecrawl --from-env FIRECRAWL_API_KEY
-  $ tenjin connect apify --no-prefer
-  $ tenjin connect https://mcp.example.com/mcp
+  $ eververb connect apify
+  $ eververb connect fal --paste
+  $ eververb connect firecrawl --from-env FIRECRAWL_API_KEY
+  $ eververb connect apify --no-prefer
+  $ eververb connect https://mcp.example.com/mcp
 `,
     )
     .option('--paste', 'type or paste a key at a hidden prompt (needs your own terminal)')
@@ -149,7 +149,7 @@ Examples:
 
   leaf(SETUP, 'disconnect <name>', 'sign out of a connected account and forget it here')
     .description(
-      'Sign out of a connected account where it allows that, delete its sign-in from this machine, and take it out of your preferences. Your other settings and accounts stay as they are; `tenjin connect <name>` connects it again.',
+      'Sign out of a connected account where it allows that, delete its sign-in from this machine, and take it out of your preferences. Your other settings and accounts stay as they are; `eververb connect <name>` connects it again.',
     )
     .action(async function (this: Command, name: string) {
       await runCommand('disconnect', this, async (ctx) => {
@@ -159,7 +159,7 @@ Examples:
     });
 
   const payments = leaf(SETUP, 'payments', 'the paid lookups this machine made').description(
-    "The local record of paid router lookups and direct `tenjin pay` calls, in `~/.tenjin/paid/ledger.jsonl`. A bare `tenjin payments` lists the newest: when, who was paid, how much, whether it settled, and the transaction. A call on your own account reads `your account`, or `your account · may have charged` when it was still running, failed after the account's job started, or got the account's own error.",
+    "The local record of paid router lookups and direct `eververb pay` calls, in `~/.eververb/paid/ledger.jsonl`. A bare `eververb payments` lists the newest: when, who was paid, how much, whether it settled, and the transaction. A call on your own account reads `your account`, or `your account · may have charged` when it was still running, failed after the account's job started, or got the account's own error.",
   );
   payments.action(async function (this: Command) {
     await runCommand('payments', this, async (ctx) => {

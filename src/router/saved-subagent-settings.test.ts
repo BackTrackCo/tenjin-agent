@@ -23,7 +23,7 @@ const saved = {
     version: 2,
     instructions: 'applicable',
     reads: 'claude-home',
-    recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+    recipients: ['EverVerb', 'DeepSeek', 'Exa'],
     routerOrigin: 'http://localhost:3939',
     maxJobAtomic: '1000000',
   },
@@ -103,7 +103,7 @@ it('runs a Neon job with no consent, under the per-call limit, and ignores the k
       root: repo,
       repositories: [repo],
       maxJobAtomic: 400000n,
-      routerOrigin: 'tenjin:neon',
+      routerOrigin: 'eververb:neon',
       context: 'session',
     });
     // No saved setting starts a DeepSeek job.

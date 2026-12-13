@@ -18,7 +18,7 @@ import { pinnedHttp, type PinnedTarget } from '../paid';
  * session itself (`client.ts`). What a request may reach depends on who
  * named its host, as the MCP spec's security practices and RFC 9728 §7.7 ask:
  *
- * - THE SERVER THE USER TYPED (`tenjin connect http://localhost:3000/mcp`)
+ * - THE SERVER THE USER TYPED (`eververb connect http://localhost:3000/mcp`)
  *   is theirs to name. Every request to its own origin goes out as it is:
  *   any port, any address, a `.local` name, http on this machine. Its address
  *   was checked when it was connected (`decision.ts`'s `isAccountUrl`).
@@ -42,7 +42,7 @@ import { pinnedHttp, type PinnedTarget } from '../paid';
 /** Where an account's MCP server is, and who named it. */
 export interface AccountServer {
   mcpUrl: string;
-  /** The user typed `mcpUrl` at `tenjin connect`. Absent: the router named it. */
+  /** The user typed `mcpUrl` at `eververb connect`. Absent: the router named it. */
   typed?: boolean;
 }
 

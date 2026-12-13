@@ -32,7 +32,7 @@ import { runRequestTool } from './tool';
  * polls moves it, never the suite.
  */
 
-const ROUTER = 'https://tenjin.sh';
+const ROUTER = 'https://eververb.com';
 const PAY_TO = '0xe9030014F5DAe217d0A152f02A043567b16c1aBf';
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const ID = '0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d24';

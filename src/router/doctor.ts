@@ -80,14 +80,14 @@ export interface RouterDoctorDeps {
   nodeVersion?: string;
   /** This user's running routers and Claude Code processes; tests inject them. */
   listProcesses?: ListProcesses;
-  /** This user's running `tenjin mcp` processes alone (the older seam); tests inject them. */
+  /** This user's running `eververb mcp` processes alone (the older seam); tests inject them. */
   listMcpProcesses?: ListMcpProcesses;
   /** When this build was installed; tests inject it. */
   installedAt?: InstalledAt;
   now?: () => number;
   /** The one eligibility check doctor makes; tests inject it. Defaults to {@link checkEligibility}. */
   eligibility?: (input: EligibilityInput) => Promise<Eligibility>;
-  /** What the running `tenjin mcp` processes wrote about themselves; tests inject it. */
+  /** What the running `eververb mcp` processes wrote about themselves; tests inject it. */
   readObservations?: (dataDir: string) => Promise<RouterObservation[]>;
   /** Whether a pid is alive, when `ps` could not run; tests inject it. */
   isAlive?: (pid: number) => boolean;
@@ -101,9 +101,9 @@ export interface RouterDoctorDeps {
   readLaunch?: (binary: ClaudeBinary | null) => Promise<PluginLaunch | null>;
   /** Runs `<command> <entry> --version` as Claude Code would, with no shell; tests inject it. */
   runVersion?: (command: string, entry: string) => Promise<VersionRun>;
-  /** The first `tenjin` on PATH and what it is; tests inject it. */
-  pathTenjin?: () => Promise<PathTenjin | null>;
-  /** This machine's platform when Tenjin pins no Node for it, else null; tests inject it. */
+  /** The first `eververb` on PATH and what it is; tests inject it. */
+  pathEverVerb?: () => Promise<PathEverVerb | null>;
+  /** This machine's platform when EverVerb pins no Node for it, else null; tests inject it. */
   unpinnedPlatform?: () => Promise<string | null>;
 }
 
@@ -131,14 +131,14 @@ export interface VersionRun {
   timedOut: boolean;
 }
 
-export interface PathTenjin {
+export interface PathEverVerb {
   path: string;
-  /** A launcher Tenjin wrote. */
+  /** A launcher EverVerb wrote. */
   marked: boolean;
   version: string | null;
-  /** A build that hands a terminal run to Tenjin's runtime (its package carries `tenjinRuntime`). */
+  /** A build that hands a terminal run to EverVerb's runtime (its package carries `eververbRuntime`). */
   handsOff: boolean;
-  /** No `tenjin-cli` package was identified behind it (a Volta or pnpm shim, or another program). */
+  /** No `eververb` package was identified behind it (a Volta or pnpm shim, or another program). */
   unknown?: true;
 }
 
@@ -146,15 +146,15 @@ const NODE_FLOOR = 22;
 
 /**
  * How Claude Code starts the router, which picks the fixes that fit:
- * Tenjin's runtime; the `node` on its PATH where `tenjin install` can move it
- * to the runtime; or that PATH where it cannot, on a platform Tenjin pins no
+ * EverVerb's runtime; the `node` on its PATH where `eververb install` can move it
+ * to the runtime; or that PATH where it cannot, on a platform EverVerb pins no
  * Node for or under a data dir of its own (decisions 15 and 18).
  */
 type Layout = 'runtime' | 'path' | 'path-only';
 
 /** The line the PATH layout's fixes end with, where the runtime can end the dependence they describe. */
 const moveToRuntime = (layout: Layout): string =>
-  layout === 'path' ? ' Or run `tenjin install` to move Tenjin to its own runtime.' : '';
+  layout === 'path' ? ' Or run `eververb install` to move EverVerb to its own runtime.' : '';
 
 /**
  * The stamp row's fix: a new session first, since a reload never stamps. On
@@ -163,7 +163,7 @@ const moveToRuntime = (layout: Layout): string =>
  */
 function stampFix(layout: Layout): string {
   const first =
-    "Start a new Claude Code session and run `tenjin doctor` again: `/reload-plugins` does not run the plugin's `SessionStart`, so only a new session writes the stamp.";
+    "Start a new Claude Code session and run `eververb doctor` again: `/reload-plugins` does not run the plugin's `SessionStart`, so only a new session writes the stamp.";
   return layout !== 'runtime'
     ? `${first} If it still warns, run \`node --version\` in that session's shell: Claude Code starts the plugin with the Node on its own PATH, and it must be 22 or newer. After installing or updating Node, quit Claude Code fully, then start a new session.${moveToRuntime(layout)}`
     : first;
@@ -188,7 +188,7 @@ export async function runRouterDoctor(
   const claude = await readClaudeCode(env, cwd, deps.findClaude ?? findClaudeBinary);
   const scope: PluginScope = project ? 'local' : 'user';
   // The processes and what the routers saw, read first: before `claude mcp
-  // get` (serverCheck) starts a `tenjin mcp` of its own. That router serves no
+  // get` (serverCheck) starts an `eververb mcp` of its own. That router serves no
   // hook, so it never reads as a session, and nothing it does reaches this
   // snapshot either.
   const [{ snapshot, installed }, observations] = await Promise.all([
@@ -206,7 +206,7 @@ export async function runRouterDoctor(
   const launch = await (
     deps.readLaunch ?? ((binary) => readPluginLaunch(binary, { env, home, cwd, scope }))
   )(claude.binary).catch(() => null);
-  // A platform Tenjin pins no Node for never gets a runtime.
+  // A platform EverVerb pins no Node for never gets a runtime.
   const unpinned = runtime ? await (deps.unpinnedPlatform ?? thisPlatformUnpinned)() : null;
   // Which fixes fit: the ones that blame the `node` on Claude Code's PATH only
   // when that is what starts the plugin, read from the folder Claude Code
@@ -239,11 +239,12 @@ export async function runRouterDoctor(
   });
   checks.push(plugin.check);
   if (plugin.registered && runtime) {
-    const onPath = state !== null ? await (deps.pathTenjin ?? (() => findPathTenjin(env)))() : null;
+    const onPath =
+      state !== null ? await (deps.pathEverVerb ?? (() => findPathEverVerb(env)))() : null;
     checks.push(
       await runtimeCheck({ launch, state, root, home, env, project, onPath, unpinned, deps }),
     );
-    const old = pathTenjinCheck(onPath, home);
+    const old = pathEverVerbCheck(onPath, home);
     if (old !== null) checks.push(old);
   }
   if (plugin.registered && claude.binary !== null) {
@@ -350,10 +351,10 @@ const UNPARSED_BASE_URL_ROW: RouterCheck = {
   checked: false,
 };
 
-/** `env` without TENJIN_WALLET_PASSPHRASE: what a Claude Code started without it would see. */
+/** `env` without EVERVERB_WALLET_PASSPHRASE: what a Claude Code started without it would see. */
 function withoutEnvPassphrase(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const rest = { ...env };
-  delete rest.TENJIN_WALLET_PASSPHRASE;
+  delete rest.EVERVERB_WALLET_PASSPHRASE;
   return rest;
 }
 
@@ -380,7 +381,7 @@ function walletProviderFor(
  * Never rejects: a check that throws reads as "could not check" on every row
  * it feeds, never as ok and never as a block.
  *
- * Saved passphrase first: with TENJIN_WALLET_PASSPHRASE set, `verifySaved`
+ * Saved passphrase first: with EVERVERB_WALLET_PASSPHRASE set, `verifySaved`
  * asks what install's signing check asks first: does the keychain or the file
  * open the wallet without the variable?
  * So a correct variable that a store also holds reports that store, and the
@@ -393,12 +394,12 @@ async function shellEligibility(
   s: { policy: EligibilityInput['policy']; rpcUrl: string; host: string },
 ): Promise<Eligibility> {
   try {
-    const keySet = (env.TENJIN_WALLET_KEY ?? '').trim().length > 0;
+    const keySet = (env.EVERVERB_WALLET_KEY ?? '').trim().length > 0;
     const provider =
       keySet || (await walletFileExists(ctx.dataDir))
         ? walletProviderFor(ctx, env, deps.walletPassphrase)
         : null;
-    const passphraseSet = (env.TENJIN_WALLET_PASSPHRASE ?? '').length > 0;
+    const passphraseSet = (env.EVERVERB_WALLET_PASSPHRASE ?? '').length > 0;
     return await (deps.eligibility ?? checkEligibility)({
       dataDir: ctx.dataDir,
       env,
@@ -462,7 +463,7 @@ export function doctorLines(checks: RouterCheck[]): string[] {
   return [
     `Setup: ${setup}.`,
     `Paid routing: ${paid}.`,
-    `Claude Code session: ${session?.status === 'ok' ? 'Tenjin observed; wallet unlocked' : session !== undefined && session.checked !== false ? 'needs attention' : 'not verified'}.`,
+    `Claude Code session: ${session?.status === 'ok' ? 'EverVerb observed; wallet unlocked' : session !== undefined && session.checked !== false ? 'needs attention' : 'not verified'}.`,
     '',
     ...checks.flatMap((c) => [
       `${c.status === 'ok' ? 'ok  ' : c.status === 'warn' ? 'warn' : 'fail'}  ${c.name}: ${c.detail}`,
@@ -514,7 +515,7 @@ function nodeCheck(version: string): RouterCheck {
         status: 'fail',
         required: true,
         detail: `${version} is below the Node ${NODE_FLOOR} floor.`,
-        fix: `Install Node ${NODE_FLOOR} or newer, then re-run \`tenjin doctor\`.`,
+        fix: `Install Node ${NODE_FLOOR} or newer, then re-run \`eververb doctor\`.`,
       };
 }
 
@@ -528,7 +529,7 @@ function claudeCodeCheck(claude: ClaudeCodeState): RouterCheck {
       required: false,
       detail:
         'no claude binary on PATH or in CLAUDE_CODE_EXECPATH, so the plugin was checked from its folder only',
-      fix: 'Run `tenjin doctor` from a Claude Code session, where CLAUDE_CODE_EXECPATH names the binary.',
+      fix: 'Run `eververb doctor` from a Claude Code session, where CLAUDE_CODE_EXECPATH names the binary.',
     };
   }
   if (claude.version === null) {
@@ -544,7 +545,7 @@ function claudeCodeCheck(claude: ClaudeCodeState): RouterCheck {
       name,
       status: 'fail',
       required: true,
-      detail: `Claude Code ${claude.version} is older than ${CLAUDE_CODE_FLOOR}, which the Tenjin plugin needs`,
+      detail: `Claude Code ${claude.version} is older than ${CLAUDE_CODE_FLOOR}, which the EverVerb plugin needs`,
       ...(claude.fix !== undefined ? { fix: claude.fix } : {}),
     };
   }
@@ -582,7 +583,7 @@ export type PluginStart = 'proven' | 'pending' | 'did-not-start' | 'unknown';
 function didNotStartFix(layout: Layout): string {
   return layout !== 'runtime'
     ? `Claude Code starts the plugin with the \`node\` on its own PATH, which must be 22 or newer: run \`node --version\` in the shell it starts from, then quit Claude Code fully and start a new session.${moveToRuntime(layout)}`
-    : `Start a new Claude Code session. If Tenjin still does not start: ${RUNTIME_MISSING_FIX}`;
+    : `Start a new Claude Code session. If EverVerb still does not start: ${RUNTIME_MISSING_FIX}`;
 }
 
 /**
@@ -645,7 +646,7 @@ async function pluginCheck(
       status: 'fail',
       required: true,
       detail,
-      fix: `Run \`tenjin install${c.scope === 'local' ? ' --project' : ''}\`.`,
+      fix: `Run \`eververb install${c.scope === 'local' ? ' --project' : ''}\`.`,
     },
   });
   if (claude.binary !== null) {
@@ -658,7 +659,7 @@ async function pluginCheck(
           status: 'warn',
           required: false,
           detail: "Claude Code's plugin list could not be read, so the plugin was not checked",
-          fix: 'Run `tenjin doctor` again in a moment.',
+          fix: 'Run `eververb doctor` again in a moment.',
         },
       };
     }
@@ -675,7 +676,7 @@ async function pluginCheck(
             status: 'fail',
             required: true,
             detail: `${listing.id} is installed for ${listing.projects.join(', ')} only, so nothing is routed from ${c.cwd}`,
-            fix: `To check that install, run \`tenjin doctor\` from ${listing.projects[0]}.`,
+            fix: `To check that install, run \`eververb doctor\` from ${listing.projects[0]}.`,
           },
         };
       }
@@ -698,7 +699,7 @@ async function pluginCheck(
           status: 'warn',
           required: false,
           detail: `${listing.id} is enabled at ${listing.version ?? 'an unknown version'}, and this CLI is ${pkg.version}`,
-          fix: 'Run `tenjin install --refresh` to register this version.',
+          fix: 'Run `eververb install --refresh` to register this version.',
         },
       };
     }
@@ -760,7 +761,7 @@ async function pluginCheck(
         status: 'fail',
         required: true,
         detail: `${folder.path} is there and is not a folder this CLI wrote, so the plugin cannot be written`,
-        fix: `Move ${folder.path} aside, then run \`tenjin install\` again.`,
+        fix: `Move ${folder.path} aside, then run \`eververb install\` again.`,
       },
     };
   }
@@ -819,7 +820,7 @@ async function pluginCheck(
         status: 'warn',
         required: false,
         detail: `${PLUGIN_ID} is registered, and there is no claude binary here to check it`,
-        fix: 'Run `tenjin doctor` from a Claude Code session to check it.',
+        fix: 'Run `eververb doctor` from a Claude Code session to check it.',
       },
     };
   }
@@ -868,7 +869,7 @@ async function serverCheck(
 }
 
 /**
- * WHERE CLAUDE CODE STARTS THE ROUTER FROM: the `tenjin` marketplace's folder
+ * WHERE CLAUDE CODE STARTS THE ROUTER FROM: the `eververb` marketplace's folder
  * as `claude plugin marketplace list` names it, or the folder fallback's, and
  * the `router` server in its `.mcp.json`. Never `installed_plugins.json`,
  * whose `installPath` goes stale once the marketplace is repointed.
@@ -946,14 +947,14 @@ function runVersion(command: string, entry: string): Promise<VersionRun> {
   });
 }
 
-/** Why Tenjin pins no Node for this machine, or null where it pins one. */
+/** Why EverVerb pins no Node for this machine, or null where it pins one. */
 async function thisPlatformUnpinned(): Promise<string | null> {
   const { runningGlibc, unpinnedPlatform } = await import('../lib/runtime-fetch');
   const platform = process.platform;
   return unpinnedPlatform(platform, process.arch, platform === 'linux' ? runningGlibc() : null);
 }
 
-/** Is the folder Claude Code loads Tenjin's `runtime/claude`, whether or not its files are there? */
+/** Is the folder Claude Code loads EverVerb's `runtime/claude`, whether or not its files are there? */
 async function inRuntimeFolder(launch: PluginLaunch, root: string): Promise<boolean> {
   return launch.source === 'marketplace' && samePath(launch.path, join(root, 'claude'));
 }
@@ -995,8 +996,8 @@ async function runtimeCheck(i: {
   home: string;
   env: NodeJS.ProcessEnv;
   project: boolean;
-  onPath: PathTenjin | null;
-  /** This platform, when Tenjin pins no Node for it. */
+  onPath: PathEverVerb | null;
+  /** This platform, when EverVerb pins no Node for it. */
   unpinned: string | null;
   deps: RouterDoctorDeps;
 }): Promise<RouterCheck> {
@@ -1014,7 +1015,7 @@ async function runtimeCheck(i: {
     status: 'warn',
     required: false,
     checked: false,
-    detail: "where Claude Code starts Tenjin from could not be read from the plugin's .mcp.json",
+    detail: "where Claude Code starts EverVerb from could not be read from the plugin's .mcp.json",
   };
   if (launch === null) return unread;
   if (await pluginGone(launch, i.root)) {
@@ -1022,7 +1023,7 @@ async function runtimeCheck(i: {
       name,
       status: 'fail',
       required: true,
-      detail: `Claude Code loads Tenjin from ${t(launch.path)}, which no longer holds its plugin, so the router cannot start`,
+      detail: `Claude Code loads EverVerb from ${t(launch.path)}, which no longer holds its plugin, so the router cannot start`,
       fix: failFix,
     };
   }
@@ -1035,8 +1036,8 @@ async function runtimeCheck(i: {
       name,
       status: 'warn',
       required: false,
-      detail: `Claude Code loads Tenjin from ${t(launch.path)}, not Tenjin's runtime: an older tenjin-cli build registered it there`,
-      fix: `Run \`tenjin install${flag}\`, then start a new Claude Code session.`,
+      detail: `Claude Code loads EverVerb from ${t(launch.path)}, not EverVerb's runtime: an older eververb build registered it there`,
+      fix: `Run \`eververb install${flag}\`, then start a new Claude Code session.`,
     };
   }
   if (launch.command === null) return unread;
@@ -1046,7 +1047,7 @@ async function runtimeCheck(i: {
       name,
       status: 'warn',
       required: false,
-      detail: `This older installation runs from npm's copy${from}; this platform (${i.unpinned}) does not support Tenjin's private runtime`,
+      detail: `This older installation runs from npm's copy${from}; this platform (${i.unpinned}) does not support EverVerb's private runtime`,
       fix: 'Use macOS, Windows or glibc Linux 2.28+ on x64/arm64. This installation was left unchanged.',
     };
   }
@@ -1056,8 +1057,8 @@ async function runtimeCheck(i: {
       name,
       status: 'warn',
       required: false,
-      detail: `Claude Code starts Tenjin with the \`node\` on its PATH${from}, so a Node upgrade or \`npm rm -g tenjin-cli\` stops it`,
-      fix: `Run \`tenjin install${flag}\` to move it to Tenjin's own runtime.`,
+      detail: `Claude Code starts EverVerb with the \`node\` on its PATH${from}, so a Node upgrade or \`npm rm -g eververb\` stops it`,
+      fix: `Run \`eververb install${flag}\` to move it to EverVerb's own runtime.`,
     };
   }
   const missing = [launch.command, ...(launch.entry !== null ? [launch.entry] : [])];
@@ -1070,8 +1071,8 @@ async function runtimeCheck(i: {
       required: true,
       detail:
         launch.entry === null
-          ? `Claude Code starts Tenjin with ${t(launch.command)} and no entry script, so the router cannot start`
-          : `Claude Code starts Tenjin with ${gone.join(' and ')}, which ${gone.length === 1 ? 'is' : 'are'} not there, so the router cannot start`,
+          ? `Claude Code starts EverVerb with ${t(launch.command)} and no entry script, so the router cannot start`
+          : `Claude Code starts EverVerb with ${gone.join(' and ')}, which ${gone.length === 1 ? 'is' : 'are'} not there, so the router cannot start`,
       fix: failFix,
     };
   }
@@ -1101,20 +1102,20 @@ async function runtimeCheck(i: {
     i.state?.current.node ??
     'unknown';
   const from = runtimeBuild(dirname(launch.entry))?.root ?? i.root;
-  const detail = `Claude Code starts tenjin ${run.stdout.trim()} on Node ${nodeVersion} from ${t(from)}`;
+  const detail = `Claude Code starts eververb ${run.stdout.trim()} on Node ${nodeVersion} from ${t(from)}`;
   // THE LAUNCHER A TERMINAL NEEDS once npm's copy is gone.
   const platform = process.platform;
-  const launcher = join(launcherDir(i.home), platform === 'win32' ? 'tenjin.cmd' : 'tenjin');
+  const launcher = join(launcherDir(i.home), platform === 'win32' ? 'eververb.cmd' : 'eververb');
   if (!(await exists(launcher))) {
     return {
       name,
       status: 'warn',
       required: false,
-      detail: `${detail}; ${t(launcher)} is missing, so a terminal does not find Tenjin's \`tenjin\``,
-      fix: `Run \`tenjin install${flag}\` to write it.`,
+      detail: `${detail}; ${t(launcher)} is missing, so a terminal does not find EverVerb's \`eververb\``,
+      fix: `Run \`eververb install${flag}\` to write it.`,
     };
   }
-  // Off PATH is only worth a row when the terminal finds no `tenjin` at all: npm's
+  // Off PATH is only worth a row when the terminal finds no `eververb` at all: npm's
   // copy hands off to the runtime, and an old one gets its own row below.
   if (i.onPath === null && !launcherOnPath(launcherDir(i.home), i.env, platform)) {
     const { pathLine } = await import('../lib/runtime-launchers');
@@ -1122,7 +1123,7 @@ async function runtimeCheck(i: {
       name,
       status: 'warn',
       required: false,
-      detail: `${detail}; ${t(launcherDir(i.home))} is not on your PATH, so a terminal does not find \`tenjin\` there`,
+      detail: `${detail}; ${t(launcherDir(i.home))} is not on your PATH, so a terminal does not find \`eververb\` there`,
       fix: pathLine(i.env, i.home, platform),
     };
   }
@@ -1130,7 +1131,7 @@ async function runtimeCheck(i: {
     name,
     status: 'ok',
     required: true,
-    detail: `${detail}; tenjin on PATH: ${t(i.onPath?.path ?? launcher)}`,
+    detail: `${detail}; eververb on PATH: ${t(i.onPath?.path ?? launcher)}`,
   };
 }
 
@@ -1149,20 +1150,20 @@ function launcherOnPath(dir: string, env: NodeJS.ProcessEnv, platform: NodeJS.Pl
 }
 
 /**
- * THE FIRST `tenjin` ON PATH, and the package behind it: the nearest
- * `tenjin-cli` package above its realpath (npm's POSIX link), or
- * `node_modules/tenjin-cli` beside it (npm's Windows shim). A launcher Tenjin
+ * THE FIRST `eververb` ON PATH, and the package behind it: the nearest
+ * `eververb` package above its realpath (npm's POSIX link), or
+ * `node_modules/eververb` beside it (npm's Windows shim). A launcher EverVerb
  * wrote needs no package. One with no package identified (a Volta or pnpm
  * shim) is still the one a terminal runs, marked `unknown`. Null when there
  * is none.
  */
-export async function findPathTenjin(
+export async function findPathEverVerb(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform,
-): Promise<PathTenjin | null> {
+): Promise<PathEverVerb | null> {
   const raw = (platform === 'win32' ? (env.Path ?? env.PATH) : env.PATH) ?? '';
   const delimiter = platform === 'win32' ? win32.delimiter : posix.delimiter;
-  const name = platform === 'win32' ? 'tenjin.cmd' : 'tenjin';
+  const name = platform === 'win32' ? 'eververb.cmd' : 'eververb';
   for (const dir of raw.split(delimiter).filter((d) => d.length > 0)) {
     const path = join(dir, name);
     if ((await stat(path).catch(() => null))?.isFile() !== true) continue;
@@ -1170,7 +1171,7 @@ export async function findPathTenjin(
     if (body.includes(LAUNCHER_MARKER))
       return { path, marked: true, version: null, handsOff: true };
     let root: string | null;
-    if (platform === 'win32') root = join(dir, 'node_modules', 'tenjin-cli');
+    if (platform === 'win32') root = join(dir, 'node_modules', 'eververb');
     else {
       const { packageRootOf } = await import('../lib/runtime-place');
       root = packageRootOf(dirname(await realpath(path).catch(() => path)));
@@ -1179,28 +1180,30 @@ export async function findPathTenjin(
     const unknown = { path, marked: false, version: null, handsOff: false, unknown: true } as const;
     if (root === null) return unknown;
     const manifest = await readFile(join(root, 'package.json'), 'utf8')
-      .then((t) => JSON.parse(t) as { name?: unknown; version?: unknown; tenjinRuntime?: unknown })
+      .then(
+        (t) => JSON.parse(t) as { name?: unknown; version?: unknown; eververbRuntime?: unknown },
+      )
       .catch(() => null);
-    if (manifest?.name !== 'tenjin-cli') return unknown;
+    if (manifest?.name !== 'eververb') return unknown;
     return {
       path,
       marked: false,
       version: typeof manifest.version === 'string' ? manifest.version : null,
-      handsOff: manifest.tenjinRuntime !== undefined,
+      handsOff: manifest.eververbRuntime !== undefined,
     };
   }
   return null;
 }
 
-/** An older npm copy a terminal runs instead of Tenjin's runtime, named; nothing else. */
-function pathTenjinCheck(found: PathTenjin | null, home: string): RouterCheck | null {
+/** An older npm copy a terminal runs instead of EverVerb's runtime, named; nothing else. */
+function pathEverVerbCheck(found: PathEverVerb | null, home: string): RouterCheck | null {
   if (found === null || found.marked || found.handsOff || found.unknown === true) return null;
   return {
-    name: 'tenjin on PATH',
+    name: 'eververb on PATH',
     status: 'warn',
     required: false,
-    detail: `\`tenjin\` in a terminal runs tenjin-cli ${found.version ?? '(unknown version)'} at ${tilde(found.path, home)}, an older build that does not hand off to Tenjin's runtime`,
-    fix: 'Remove it with `npm uninstall -g tenjin-cli` using the Node that installed it, or upgrade it with `npm i -g tenjin-cli@latest`.',
+    detail: `\`eververb\` in a terminal runs eververb ${found.version ?? '(unknown version)'} at ${tilde(found.path, home)}, an older build that does not hand off to EverVerb's runtime`,
+    fix: 'Remove it with `npm uninstall -g eververb` using the Node that installed it, or upgrade it with `npm i -g eververb@latest`.',
   };
 }
 
@@ -1228,7 +1231,7 @@ function routingCheck(router: RouterSettings | Error): RouterCheck {
       detail: `router.enabled is false in ${file}, so nothing is routed from this directory`,
       fix:
         router.enabled.source === 'file'
-          ? 'Run `tenjin config set router.enabled true` to route again.'
+          ? 'Run `eververb config set router.enabled true` to route again.'
           : `Remove router.enabled from ${file} to route here again.`,
     };
   }
@@ -1293,11 +1296,11 @@ export function routingFeeRow(e: Pick<Eligibility, 'canPayRouting'>, host: strin
   }
   const u = unpaid(why);
   const fixes: Record<string, string> = {
-    no_wallet: `Run \`tenjin wallet create\`, then \`tenjin fund ${SUGGESTED_FUND_USD}\`.`,
+    no_wallet: `Run \`eververb wallet create\`, then \`eververb fund ${SUGGESTED_FUND_USD}\`.`,
     limit_below_deposit:
-      'Choose an amount that covers the routing fee or its deposit with `tenjin config set maxAutoSpend <usd>`.',
+      'Choose an amount that covers the routing fee or its deposit with `eververb config set maxAutoSpend <usd>`.',
     budget_reached:
-      'Room comes back when the daily budget resets, or raise it with `tenjin config set sessionBudget <usd>`.',
+      'Room comes back when the daily budget resets, or raise it with `eververb config set sessionBudget <usd>`.',
     not_allowlisted: `Add ${host} to allowlistCreators, or clear the allowlist.`,
   };
   return {
@@ -1317,7 +1320,7 @@ function experimentalCheck(bazaar: boolean): RouterCheck {
     required: false,
     detail: bazaar
       ? 'list: on; bazaar: on (experimental): the router may also suggest unreviewed sellers from the open x402 Bazaar'
-      : 'list: on; bazaar: off (experimental): `tenjin config set experimental.bazaar on` to add the open x402 Bazaar',
+      : 'list: on; bazaar: off (experimental): `eververb config set experimental.bazaar on` to add the open x402 Bazaar',
   };
 }
 
@@ -1333,7 +1336,7 @@ function spendCheck(maxAutoSpendAtomic: bigint, sessionBudgetAtomic: bigint | nu
       status: 'fail',
       required: true,
       detail: 'The daily budget is 0, so positive payments are refused even with --yes.',
-      fix: 'Choose a daily budget with `tenjin config set sessionBudget <usd|none>`.',
+      fix: 'Choose a daily budget with `eververb config set sessionBudget <usd|none>`.',
     };
   }
   if (maxAutoSpendAtomic === 0n) {
@@ -1342,7 +1345,7 @@ function spendCheck(maxAutoSpendAtomic: bigint, sessionBudgetAtomic: bigint | nu
       status: 'fail',
       required: true,
       detail: 'maxAutoSpend is 0, so every lookup needs approval and none can pay',
-      fix: 'Choose a positive limit with `tenjin config set maxAutoSpend <usd>`.',
+      fix: 'Choose a positive limit with `eververb config set maxAutoSpend <usd>`.',
     };
   }
   const budget =
@@ -1355,13 +1358,13 @@ function spendCheck(maxAutoSpendAtomic: bigint, sessionBudgetAtomic: bigint | nu
     required: false,
     detail: `automatic approval up to ${toMoney(maxAutoSpendAtomic.toString()).usd} USD a call, ${budget}`,
     ...(sessionBudgetAtomic === null
-      ? { fix: 'Set one with `tenjin config set sessionBudget 1.00`.' }
+      ? { fix: 'Set one with `eververb config set sessionBudget 1.00`.' }
       : {}),
   };
 }
 
 /** Where a ready wallet's passphrase (or key) came from, as the wallet row says it;
- *  the passphrase file under `dataDir`, which `TENJIN_DATA_DIR` moves. */
+ *  the passphrase file under `dataDir`, which `EVERVERB_DATA_DIR` moves. */
 function signedFrom(source: SigningSource, address: string, dataDir: string): string {
   switch (source) {
     case 'keychain':
@@ -1373,9 +1376,9 @@ function signedFrom(source: SigningSource, address: string, dataDir: string): st
     case 'file':
       return `passphrase file ${describeStoreLocation('file', address.toLowerCase(), dataDir)}`;
     case 'key-env':
-      return 'TENJIN_WALLET_KEY in this shell';
+      return 'EVERVERB_WALLET_KEY in this shell';
     case 'passphrase-env':
-      return 'TENJIN_WALLET_PASSPHRASE in this shell';
+      return 'EVERVERB_WALLET_PASSPHRASE in this shell';
   }
 }
 
@@ -1391,9 +1394,9 @@ const WARN_UNLOCK: ReadonlySet<string> = new Set<UnlockReason>([
  * The wallet row: can this shell's wallet sign, and with what?
  *
  * No wallet, a wallet.json `describe` cannot read, and an invalid
- * TENJIN_WALLET_KEY fail as required. A wallet that is there but cannot be
+ * EVERVERB_WALLET_KEY fail as required. A wallet that is there but cannot be
  * unlocked only warns: the native tools still run, and the fix is a person's,
- * never `agentFix`, never "set TENJIN_WALLET_PASSPHRASE" and never the
+ * never `agentFix`, never "set EVERVERB_WALLET_PASSPHRASE" and never the
  * plaintext file. A check that could not answer is said as not checked.
  */
 export function walletRow(e: Eligibility, dataDir: string): RouterCheck {
@@ -1415,7 +1418,7 @@ export function walletRow(e: Eligibility, dataDir: string): RouterCheck {
       status: 'fail',
       required: true,
       detail: 'no wallet on this machine, so nothing can pay',
-      fix: `Run \`tenjin wallet create\`, then \`tenjin fund ${SUGGESTED_FUND_USD}\`.`,
+      fix: `Run \`eververb wallet create\`, then \`eververb fund ${SUGGESTED_FUND_USD}\`.`,
     };
   }
   if (sign.status === 'blocked' && sign.reason === 'env_key_invalid') {
@@ -1428,8 +1431,8 @@ export function walletRow(e: Eligibility, dataDir: string): RouterCheck {
         name,
         status: 'warn',
         required: false,
-        detail: `${address} unlocks with the saved passphrase; TENJIN_WALLET_PASSPHRASE is set but wrong`,
-        fix: 'Remove it from this shell and your shell profile: `unset TENJIN_WALLET_PASSPHRASE`.',
+        detail: `${address} unlocks with the saved passphrase; EVERVERB_WALLET_PASSPHRASE is set but wrong`,
+        fix: 'Remove it from this shell and your shell profile: `unset EVERVERB_WALLET_PASSPHRASE`.',
       };
     }
     return {
@@ -1465,7 +1468,7 @@ export function walletRow(e: Eligibility, dataDir: string): RouterCheck {
 }
 
 /** The repair fix: the person saves the passphrase where every Claude Code can read it. */
-const SAVE_FOR_EVERY_SESSION_FIX = `Run \`tenjin wallet repair\` yourself to save the passphrase where every Claude Code can read it ${REPAIR_CLAUSE}.`;
+const SAVE_FOR_EVERY_SESSION_FIX = `Run \`eververb wallet repair\` yourself to save the passphrase where every Claude Code can read it ${REPAIR_CLAUSE}.`;
 
 /** `HH:MM`, local time, for a router's start. */
 function clock(ms: number): string {
@@ -1484,7 +1487,7 @@ function clock(ms: number): string {
  *
  * With none, the row says what this shell alone can say, and is not checked,
  * except in the one case it can say more: this shell signs only through
- * TENJIN_WALLET_PASSPHRASE and the saved stores definitely do not open the
+ * EVERVERB_WALLET_PASSPHRASE and the saved stores definitely do not open the
  * wallet, so a Claude Code started without the variable cannot unlock it. An
  * unknown saved-store answer (a locked keychain) makes no such claim.
  *
@@ -1515,7 +1518,7 @@ export function sessionRow(
         name,
         status: 'warn',
         required: false,
-        detail: `${detail}, and a Claude Code started without TENJIN_WALLET_PASSPHRASE cannot unlock the wallet`,
+        detail: `${detail}, and a Claude Code started without EVERVERB_WALLET_PASSPHRASE cannot unlock the wallet`,
         fix: SAVE_FOR_EVERY_SESSION_FIX,
       };
     }
@@ -1526,7 +1529,7 @@ export function sessionRow(
       checked: false,
       detail,
       ...(shell.source === 'key-env'
-        ? { fix: 'Start Claude Code from a shell that sets TENJIN_WALLET_KEY.' }
+        ? { fix: 'Start Claude Code from a shell that sets EVERVERB_WALLET_KEY.' }
         : {}),
     };
   }

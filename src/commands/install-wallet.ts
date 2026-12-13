@@ -32,7 +32,7 @@ import { runWalletCreate } from './wallet';
 import type { CommandContext } from '../context';
 
 /**
- * The wallet step `tenjin install` runs: keep the wallet this machine has, or
+ * The wallet step `eververb install` runs: keep the wallet this machine has, or
  * create one. Shared by the Claude Code and Codex installs so the two can never
  * disagree about when a wallet is made or what a skip tells you.
  */
@@ -44,7 +44,7 @@ export const WALLET_QUESTION = 'Create a wallet now?';
 export type WalletPassphrase = {
   store: DurableStore | 'env';
   location: string;
-  /** False only for a TENJIN_WALLET_PASSPHRASE nothing durable could also hold. */
+  /** False only for an EVERVERB_WALLET_PASSPHRASE nothing durable could also hold. */
   durable: boolean;
   /** Create's one line about it (Q2, S4), printed verbatim. */
   note: string;
@@ -57,7 +57,7 @@ export interface WalletDeps {
   confirmWallet?: (label: string) => Promise<boolean>;
   /**
    * Does a wallet file already exist? Defaults to walletFileExists(dataDir).
-   * A set TENJIN_WALLET_KEY counts as an existing wallet either way.
+   * A set EVERVERB_WALLET_KEY counts as an existing wallet either way.
    */
   walletExists?: (dataDir: string) => Promise<boolean>;
   /** An existing wallet's address. Defaults to the local provider. */
@@ -79,7 +79,7 @@ export interface WalletDeps {
   walletPassphrase?: PassphraseOverrides;
   /**
    * Can this wallet sign, and only through a variable in this shell? Default:
-   * verify with TENJIN_WALLET_PASSPHRASE removed first (does a saved passphrase
+   * verify with EVERVERB_WALLET_PASSPHRASE removed first (does a saved passphrase
    * open it?), then with it. See {@link defaultWalletSigning}.
    */
   walletSigning?: (
@@ -101,11 +101,11 @@ export interface WalletDeps {
  *
  * The passphrase is saved durably wherever a wallet is created: the OS store,
  * or where there is none, the 0600 file the GitHub CLI falls back to as well
- * (`~/.tenjin/passphrase.<address>.plain`). So the two store skips are narrow:
+ * (`~/.eververb/passphrase.<address>.plain`). So the two store skips are narrow:
  *
  * - `no-passphrase-store`: even the file write failed (create's REFUSED with
  *   `details.passphraseStore.kind === 'file-write-failed'`, decision 6). Never
- *   a keychain: headless Linux with an unwritable `~/.tenjin` has none.
+ *   a keychain: headless Linux with an unwritable `~/.eververb` has none.
  * - `passphrase-store-locked`: the OS store exists but did not answer (create
  *   refused with `details.unlock.reason === 'keychain_locked'`). Nothing was
  *   encrypted, so a retry once it answers creates the wallet.
@@ -132,8 +132,8 @@ export interface WalletOutcome {
   /** Can this wallet sign without a prompt, as this shell checked it. */
   signing?: SignVerdict;
   /**
-   * S7: set when signing works only through TENJIN_WALLET_KEY or
-   * TENJIN_WALLET_PASSPHRASE in THIS shell, and no router that served a Claude
+   * S7: set when signing works only through EVERVERB_WALLET_KEY or
+   * EVERVERB_WALLET_PASSPHRASE in THIS shell, and no router that served a Claude
    * session confirmed it. A Claude Code started elsewhere may not have the
    * variable, so this is never rendered with a ✓.
    */
@@ -146,15 +146,15 @@ export interface WalletOutcome {
 function walletFix(reason: WalletSkipReason, path?: string): string {
   switch (reason) {
     case 'no-passphrase-store':
-      return `${FILE_STORE_FAILED_FIX(path ?? '~/.tenjin')} Then run \`tenjin install\` again.`;
+      return `${FILE_STORE_FAILED_FIX(path ?? '~/.eververb')} Then run \`eververb install\` again.`;
     case 'passphrase-store-locked':
       // S3: never `--insecure-storage`; install output is read by agents.
-      return 'The OS keychain did not answer (it may be locked), so no wallet was created. Unlock your keychain (or log in to the desktop session) and retry `tenjin install`.';
+      return 'The OS keychain did not answer (it may be locked), so no wallet was created. Unlock your keychain (or log in to the desktop session) and retry `eververb install`.';
     case 'create-failed':
-      return 'Fix the reported problem, then run `tenjin wallet create`.';
+      return 'Fix the reported problem, then run `eververb wallet create`.';
     case 'dry-run':
     case 'flag':
-      return 'Create one with `tenjin wallet create`.';
+      return 'Create one with `eververb wallet create`.';
   }
 }
 
@@ -164,13 +164,13 @@ function walletFix(reason: WalletSkipReason, path?: string): string {
  * stops at the first useful thing the agent tries.
  *
  * The headless path creates without asking. Create never prompts for the new
- * secret (Q1): it uses TENJIN_WALLET_PASSPHRASE when set, else a strong
+ * secret (Q1): it uses EVERVERB_WALLET_PASSPHRASE when set, else a strong
  * generated passphrase, and saves it durably: the OS credential store, or
  * where there is none, the 0600 file, as the GitHub CLI does. Only a store that
  * did not answer (`passphrase-store-locked`) or a file that could not be
  * written (`no-passphrase-store`) leaves the machine without a wallet.
  *
- * A wallet that already exists, a TENJIN_WALLET_KEY included, is kept, and its
+ * A wallet that already exists, an EVERVERB_WALLET_KEY included, is kept, and its
  * signing is checked the way a Claude Code started elsewhere would meet it: a
  * wallet that unlocks only through a variable in this shell is said so (S7).
  *
@@ -186,7 +186,7 @@ export async function resolveWallet(
 ): Promise<WalletOutcome> {
   const env = deps.env ?? process.env;
   // A key-only machine has a wallet: create must never shadow it with a file.
-  const keySet = (env.TENJIN_WALLET_KEY ?? '').trim().length > 0;
+  const keySet = (env.EVERVERB_WALLET_KEY ?? '').trim().length > 0;
   const exists = keySet || (await (deps.walletExists ?? walletFileExists)(ctx.dataDir));
   if (exists) {
     const address = await (deps.walletAddress ?? ((c) => existingWalletAddress(c, deps)))(ctx);
@@ -317,10 +317,10 @@ function unknownSign(reason: 'check_failed'): SignVerdict {
   return { status: 'unknown', reason, detail: UNKNOWN_DETAIL[reason]! };
 }
 
-/** `env` without TENJIN_WALLET_PASSPHRASE: what a Claude Code started without it would see. */
+/** `env` without EVERVERB_WALLET_PASSPHRASE: what a Claude Code started without it would see. */
 function withoutEnvPassphrase(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const rest = { ...env };
-  delete rest.TENJIN_WALLET_PASSPHRASE;
+  delete rest.EVERVERB_WALLET_PASSPHRASE;
   return rest;
 }
 
@@ -330,9 +330,9 @@ function withoutEnvPassphrase(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  * (B3): an unattended install must never hang on a locked keychain, and a
  * killed read is unknown, never a block. Anything that throws is unknown too.
  *
- * 1. A valid TENJIN_WALLET_KEY signs, but only in a shell that sets it:
+ * 1. A valid EVERVERB_WALLET_KEY signs, but only in a shell that sets it:
  *    `shellOnly: 'key'`.
- * 2. With TENJIN_WALLET_PASSPHRASE set, a SAVED passphrase is asked first (an
+ * 2. With EVERVERB_WALLET_PASSPHRASE set, a SAVED passphrase is asked first (an
  *    env without the variable), the same verify doctor's `verifySaved` runs.
  *    Ready means every Claude Code can sign. Otherwise the full env: ready
  *    means only this variable opens it (`shellOnly: 'passphrase'`); anything
@@ -367,10 +367,10 @@ export async function defaultWalletSigning(
     }
   };
   try {
-    if (PRIVATE_KEY_RE.test((env.TENJIN_WALLET_KEY ?? '').trim())) {
+    if (PRIVATE_KEY_RE.test((env.EVERVERB_WALLET_KEY ?? '').trim())) {
       return { signing: { status: 'ready', source: 'key-env' }, shellOnly: 'key' };
     }
-    if ((env.TENJIN_WALLET_PASSPHRASE ?? '').length > 0) {
+    if ((env.EVERVERB_WALLET_PASSPHRASE ?? '').length > 0) {
       const saved = await verify(withoutEnvPassphrase(env));
       if (saved.status === 'ready') return { signing: saved };
       const full = await verify(env);
@@ -422,7 +422,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** The existing wallet's address, from this step's env (a TENJIN_WALLET_KEY included). */
+/** The existing wallet's address, from this step's env (an EVERVERB_WALLET_KEY included). */
 async function existingWalletAddress(ctx: CommandContext, deps: WalletDeps): Promise<string> {
   return (
     await describeWallet(

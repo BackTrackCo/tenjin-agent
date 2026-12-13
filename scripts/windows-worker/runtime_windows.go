@@ -13,8 +13,8 @@ import (
 	"unsafe"
 )
 
-const profileVariable = "TENJIN_WINDOWS_PROFILE"
-const protectedPathsVariable = "TENJIN_WINDOWS_PROTECTED_PATHS"
+const profileVariable = "EVERVERB_WINDOWS_PROFILE"
+const protectedPathsVariable = "EVERVERB_WINDOWS_PROTECTED_PATHS"
 
 const (
 	readDataOrList = 0x0001
@@ -77,7 +77,7 @@ func readRuntimeSettings(path string) ([]byte, error) {
 	failed := errors.New("could not read private worker settings")
 	folder := filepath.Dir(path)
 	if !validRuntimePath(path) || filepath.Base(path) != "settings.json" ||
-		!strings.HasPrefix(filepath.Base(folder), "tenjin-worker-settings-") {
+		!strings.HasPrefix(filepath.Base(folder), "eververb-worker-settings-") {
 		return nil, failed
 	}
 
@@ -275,7 +275,7 @@ func writeRuntimeSettings(settings []byte) (string, func(), error) {
 	if _, err := rand.Read(randomName[:]); err != nil {
 		return "", nil, errors.New("could not name private worker settings")
 	}
-	path := filepath.Join(temp, "tenjin-worker-settings-"+hex.EncodeToString(randomName[:])+".json")
+	path := filepath.Join(temp, "eververb-worker-settings-"+hex.EncodeToString(randomName[:])+".json")
 	name, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		return "", nil, errors.New("invalid worker settings path")

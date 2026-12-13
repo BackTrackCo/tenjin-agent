@@ -81,10 +81,10 @@ describe('UNPAID wallet entries', () => {
   it('keeps a passphrase off the command line and never steers a locked keychain to plaintext (B1, S3)', () => {
     for (const key of ALL_KEYS) {
       const u = unpaid(key)!;
-      expect(u.fix, key).not.toContain('TENJIN_WALLET_PASSPHRASE=');
+      expect(u.fix, key).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
       expect(u.fix, key).not.toContain('--insecure-storage');
       expect(u.fix.startsWith('Ask the person'), key).toBe(false);
-      if (u.fix.includes('tenjin wallet repair')) expect(u.fix, key).toContain(REPAIR_CLAUSE);
+      if (u.fix.includes('eververb wallet repair')) expect(u.fix, key).toContain(REPAIR_CLAUSE);
     }
     expect(unpaid('keychain_locked')!.fix).toBe(KEYCHAIN_LOCKED_FIX);
   });
@@ -121,8 +121,8 @@ describe('unpaidSentence', () => {
     expect(unpaidSentence('wallet_low', 'agent')).not.toMatch(
       /wallet fund|send USDC|add funds|checkout|USDC|RPC|channel|facilitator/i,
     );
-    expect(unpaidSentence('wallet_low')).not.toContain('tenjin fund');
-    expect(unpaid('wallet_low')?.fix).toContain('tenjin fund 5');
+    expect(unpaidSentence('wallet_low')).not.toContain('eververb fund');
+    expect(unpaid('wallet_low')?.fix).toContain('eververb fund 5');
   });
 
   // A spend limit is never a funding problem: money cannot help, so neither
@@ -133,32 +133,32 @@ describe('unpaidSentence', () => {
     (why) => {
       for (const reader of ['person', 'agent'] as const) {
         const sentence = unpaidSentence(why, reader) ?? '';
-        expect(sentence).not.toMatch(/tenjin fund|wallet fund|checkout/i);
+        expect(sentence).not.toMatch(/eververb fund|wallet fund|checkout/i);
         expect(sentence).toContain('Your balance is fine');
       }
-      expect(unpaidSentence(why, 'agent')).toContain('`tenjin config set ');
+      expect(unpaidSentence(why, 'agent')).toContain('`eververb config set ');
       expect(unpaidSentence(why, 'person')).toMatch(/ask your agent to raise it/i);
-      expect(unpaidSentence(why, 'person')).not.toContain('tenjin config');
+      expect(unpaidSentence(why, 'person')).not.toContain('eververb config');
     },
   );
   // User-visible notices name the reason and its recovery action, and no fee
   // amount: only a quote above the ceiling is named, with the price the payer read.
   const EXPECTED: Record<string, string> = {
     no_wallet:
-      'Tenjin could not pay the routing fee (this machine has no wallet). Free routing still works. Run `tenjin doctor`.',
+      'EverVerb could not pay the routing fee (this machine has no wallet). Free routing still works. Run `eververb doctor`.',
     wallet_low: 'Your balance was too low for this routing fee. Free routing still works.',
     no_payer:
-      'Tenjin could not pay the routing fee (the router charges it, and this session cannot pay it). Free routing still works. Run `tenjin doctor`.',
+      'EverVerb could not pay the routing fee (the router charges it, and this session cannot pay it). Free routing still works. Run `eververb doctor`.',
     payment_failed:
-      'Tenjin could not pay the routing fee (the routing payment failed). Free routing still works. Run `tenjin doctor`.',
+      'EverVerb could not pay the routing fee (the routing payment failed). Free routing still works. Run `eververb doctor`.',
     limit_below_deposit:
-      'Tenjin could not pay the routing fee (the per-call spend limit cannot cover the routing fee or its deposit). Free routing still works. Your balance is fine; this is the per-call limit. Ask your agent to raise it.',
+      'EverVerb could not pay the routing fee (the per-call spend limit cannot cover the routing fee or its deposit). Free routing still works. Your balance is fine; this is the per-call limit. Ask your agent to raise it.',
     budget_reached:
-      "Tenjin could not pay the routing fee (today's spend limit is used up). Free routing still works. Your balance is fine, and adding funds would not help. The limit frees up as the 24 hours pass, or ask your agent to raise it.",
+      "EverVerb could not pay the routing fee (today's spend limit is used up). Free routing still works. Your balance is fine, and adding funds would not help. The limit frees up as the 24 hours pass, or ask your agent to raise it.",
     not_allowlisted:
-      'Tenjin could not pay the routing fee (allowlistCreators does not include the router). Free routing still works. Run `tenjin doctor`.',
+      'EverVerb could not pay the routing fee (allowlistCreators does not include the router). Free routing still works. Run `eververb doctor`.',
     fee_above_ceiling:
-      'Tenjin could not pay the routing fee (the router asks more per call than this install agreed to pay). Free routing still works. Your usual tools still work.',
+      'EverVerb could not pay the routing fee (the router asks more per call than this install agreed to pay). Free routing still works. Your usual tools still work.',
   };
 
   it('keeps actionable reasons, with no funding imperative in automatic fallback', () => {
@@ -174,13 +174,13 @@ describe('unpaidSentence', () => {
 
   it('names the deposit and no fee in the deposit line', () => {
     expect(depositSentence(CHANNEL_DEPOSIT_ATOMIC)).toBe(
-      'Tenjin set aside $0.05 for routing. It counts toward your spend limits.',
+      'EverVerb set aside $0.05 for routing. It counts toward your spend limits.',
     );
   });
 
   it('names a repair reason with the clause that keeps the passphrase out of chat', () => {
     expect(unpaidSentence('passphrase_missing')).toBe(
-      `Tenjin could not pay the routing fee (${WALLET_REASONS.passphrase_missing.reason}). Free routing still works. ${WALLET_REASONS.passphrase_missing.fix}`,
+      `EverVerb could not pay the routing fee (${WALLET_REASONS.passphrase_missing.reason}). Free routing still works. ${WALLET_REASONS.passphrase_missing.fix}`,
     );
     expect(unpaidSentence('passphrase_missing')).toContain(REPAIR_CLAUSE);
   });

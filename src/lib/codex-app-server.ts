@@ -90,7 +90,7 @@ export async function withAppServer<T>(
       jsonrpc: '2.0',
       id: 1,
       method: 'initialize',
-      params: { clientInfo: { name: 'tenjin', title: 'tenjin', version: '1' } },
+      params: { clientInfo: { name: 'eververb', title: 'eververb', version: '1' } },
     });
     send({ jsonrpc: '2.0', method: 'initialized', params: {} });
     return await fn(request);

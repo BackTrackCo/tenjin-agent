@@ -1,4 +1,4 @@
-# Working on the Tenjin CLI
+# Working on the EverVerb CLI
 
 Start with [CONTRIBUTING.md](./CONTRIBUTING.md) for development and PR guidance.
 

@@ -48,16 +48,16 @@ const DEFAULTS: Record<FakeKey, string> = {
   version: '2.1.296 (Claude Code)\n',
   'mkt-list': '[]\n',
   'mkt-add':
-    '{"command":"marketplace-add","outcome":"ok","marketplace":"tenjin","message":"Successfully added marketplace: tenjin"}\n',
-  'mkt-remove': '{"command":"marketplace-remove","outcome":"ok","marketplace":"tenjin"}\n',
+    '{"command":"marketplace-add","outcome":"ok","marketplace":"eververb","message":"Successfully added marketplace: eververb"}\n',
+  'mkt-remove': '{"command":"marketplace-remove","outcome":"ok","marketplace":"eververb"}\n',
   install:
-    '{"command":"install","outcome":"ok","plugin":"tenjin@tenjin","pluginId":"tenjin@tenjin","scope":"user"}\n',
+    '{"command":"install","outcome":"ok","plugin":"eververb@eververb-cli","pluginId":"eververb@eververb-cli","scope":"user"}\n',
   update:
-    '{"command":"update","outcome":"ok","plugin":"tenjin@tenjin","updateOutcome":"updated"}\n',
-  uninstall: '{"command":"uninstall","outcome":"ok","plugin":"tenjin@tenjin"}\n',
+    '{"command":"update","outcome":"ok","plugin":"eververb@eververb-cli","updateOutcome":"updated"}\n',
+  uninstall: '{"command":"uninstall","outcome":"ok","plugin":"eververb@eververb-cli"}\n',
   list: '[]\n',
   'mcp-remove': 'Removed MCP server x402\n',
-  'mcp-get': 'plugin:tenjin:router:\n  Scope: Dynamic config\n  Status: ✔ Connected\n',
+  'mcp-get': 'plugin:eververb:router:\n  Scope: Dynamic config\n  Status: ✔ Connected\n',
 };
 
 export interface FakeClaude {

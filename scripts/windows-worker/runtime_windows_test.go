@@ -20,7 +20,7 @@ func TestRuntimeLaunchCarriesPrivateSettingsInTheFrame(t *testing.T) {
 	}
 	t.Setenv(profileVariable, profile)
 	t.Setenv(protectedPathsVariable, string(segments))
-	folder, err := os.MkdirTemp(os.Getenv("TEMP"), "tenjin-worker-settings-")
+	folder, err := os.MkdirTemp(os.Getenv("TEMP"), "eververb-worker-settings-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestRuntimeLaunchCarriesPrivateSettingsInTheFrame(t *testing.T) {
 func TestRuntimeRejectsSettingsOutsideControllerTemp(t *testing.T) {
 	t.Setenv("TEMP", t.TempDir())
 	t.Setenv("TMP", os.Getenv("TEMP"))
-	folder, err := os.MkdirTemp(t.TempDir(), "tenjin-worker-settings-")
+	folder, err := os.MkdirTemp(t.TempDir(), "eververb-worker-settings-")
 	if err != nil {
 		t.Fatal(err)
 	}

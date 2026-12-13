@@ -14,11 +14,11 @@ export function textOf(output: unknown): string | undefined {
   return text || undefined;
 }
 
-export async function tenjinDataDir($: Dollar): Promise<string | null> {
-  const override = await $.env.get('TENJIN_DATA_DIR');
+export async function eververbDataDir($: Dollar): Promise<string | null> {
+  const override = await $.env.get('EVERVERB_DATA_DIR');
   if (override !== undefined && override.length > 0) return override;
   const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'));
-  return home !== undefined && home.length > 0 ? `${home}/.tenjin` : null;
+  return home !== undefined && home.length > 0 ? `${home}/.eververb` : null;
 }
 
 export async function readJson($: Dollar, path: string): Promise<Json | null> {
@@ -51,8 +51,8 @@ const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
  * The viewer reads the record only in a parent process.
  */
 export async function sessionHasJob($: Dollar, jobId: string): Promise<boolean> {
-  if (!JOB_ID.test(jobId) || (await $.env.get('TENJIN_MODEL_WORKER')) === '1') return false;
-  const dir = await tenjinDataDir($);
+  if (!JOB_ID.test(jobId) || (await $.env.get('EVERVERB_MODEL_WORKER')) === '1') return false;
+  const dir = await eververbDataDir($);
   if (dir === null) return false;
   const job = await readJson($, `${dir}/model-jobs/${jobId}.json`);
   return job !== null && job.sessionId === (await $.session.id());
@@ -65,8 +65,8 @@ export async function sessionHasJob($: Dollar, jobId: string): Promise<boolean> 
  * Refused, it reads as not run. The first line is for a person, and it is how this plugin
  * knows its own held calls again (`model-viewer.tsx`).
  */
-export const HELD_WITH_OFFER = 'Tenjin offered DeepSeek for this call and held it';
-export const HELD_NOT_STARTED = 'Tenjin held this call and started nothing';
+export const HELD_WITH_OFFER = 'EverVerb offered DeepSeek for this call and held it';
+export const HELD_NOT_STARTED = 'EverVerb held this call and started nothing';
 
 /**
  * THE ROUTER'S HINT FOR A DELEGATED TASK REACHES THE SUBAGENT AS CONTEXT, NOT IN ITS PROMPT.
@@ -83,7 +83,7 @@ export const HELD_NOT_STARTED = 'Tenjin held this call and started nothing';
  * keeps the hint in its prompt. A hint is matched to the started agent by the call's
  * agent type and description, which is all the start event and the agent list carry.
  */
-const HINT_SOURCE = 'Tenjin router (installed by the user)';
+const HINT_SOURCE = 'EverVerb router (installed by the user)';
 /** How long a hint waits for its subagent to start: a refused or failed call starts none. */
 const HINT_MS = 120_000;
 const pendingHints: { type: string; description: string; text: string; at: number }[] = [];

@@ -3,9 +3,9 @@
  *
  * Every worker offer carries `messagesStream: 1`, and a worker turn takes `stream: true`
  * beside `messages` in the Messages body. Its answer to the paid request is then, from the
- * first provider event, `text/event-stream` with `tenjin-model-stream: 1`: the provider's
+ * first provider event, `text/event-stream` with `eververb-model-stream: 1`: the provider's
  * Messages events in order, a `: keep` comment after 15 s of quiet, and one last event that
- * is the whole answer's response (`tenjin_result` for a 200, `tenjin_error` otherwise) with
+ * is the whole answer's response (`eververb_result` for a 200, `eververb_error` otherwise) with
  * data `{status, headers, body}`. A request that ends before the first event answers as
  * without `stream` (the 402 quote, a refusal, an error). A stream that ends with no last
  * event is a lost stream.
@@ -84,7 +84,7 @@ function parseFrame(frame: string): { name: string; data: string } | null {
   return data.length === 0 ? null : { name, data: data.join('\n') };
 }
 
-/** The response a `tenjin_result` or `tenjin_error` event stands for. */
+/** The response an `eververb_result` or `eververb_error` event stands for. */
 function terminalResponse(data: string): Response {
   let parsed: unknown;
   try {
@@ -186,7 +186,7 @@ export async function readMessagesStream(
           if (text.startsWith(':')) o.onKeep?.();
           continue;
         }
-        if (frame.name === 'tenjin_result' || frame.name === 'tenjin_error') {
+        if (frame.name === 'eververb_result' || frame.name === 'eververb_error') {
           if (Buffer.byteLength(frame.data) > o.terminalBytes) throw new StreamCut('too_large');
           return terminalResponse(frame.data);
         }

@@ -84,7 +84,7 @@ import { ownHostsFor } from './own-urls';
  * they touch.
  *
  * Every routing call goes to the paid route. These handlers run inside
- * `tenjin mcp`, behind the plugins' `mcp_tool` hook entries: that process
+ * `eververb mcp`, behind the plugins' `mcp_tool` hook entries: that process
  * passes its payer as {@link HookDeps.route}, and the payer, not this file,
  * signs and pays (`routing-payer.ts`).
  *
@@ -96,7 +96,7 @@ import { ownHostsFor } from './own-urls';
  * call the router routes, as every release has, because a note beside the call
  * was followed 0 times in 11 where the redirect is followed. But a denied
  * WebFetch stranded every subagent that could not reach `request`
- * (tenjin-agent#377), so a subagent is denied only when it is known to have
+ * (eververb-cli#377), so a subagent is denied only when it is known to have
  * the tool (`requestToolAccess`) and the spend would auto-execute from a wallet
  * that can cover it; anyone else's call runs free. No arm ever returns `allow`: that would skip the user's own permission
  * rules for the call.
@@ -413,7 +413,7 @@ export function promptSkipReason(prompt: string): PromptSkip | null {
  * registers it. The server's words are otherwise untouched: this client names
  * no provider and no price of its own.
  */
-export const HINT_SOURCE = 'Tenjin router (installed by the user)';
+export const HINT_SOURCE = 'EverVerb router (installed by the user)';
 
 const BARE_CALL_RE = /(?<![\w$])request\(\{/g;
 
@@ -548,7 +548,7 @@ export interface HookDeps {
   harness?: Harness;
   /** Overrides the resolved base URL entirely; tests point it at a local stub. */
   baseUrl?: string;
-  /** The environment the base URL precedence reads `TENJIN_BASE_URL` from. */
+  /** The environment the base URL precedence reads `EVERVERB_BASE_URL` from. */
   env?: NodeJS.ProcessEnv;
   /** Requests for routing decisions and free documentation. */
   fetchImpl?: typeof fetch;
@@ -564,20 +564,20 @@ export interface HookDeps {
    * protocol channel.
    */
   warn?: (line: string) => void;
-  /** The payer's route, passed by `tenjin mcp`. Absent, a call goes unpaid,
+  /** The payer's route, passed by `eververb mcp`. Absent, a call goes unpaid,
    *  and a router that asks for the fee skips it. */
   route?: RouteFor;
   /** A line for the user beside this leg's answer (`runHookKind` puts it in
    *  the hook's `systemMessage`). */
   notice?: (line: string) => void;
   /**
-   * Inside `tenjin mcp`: the payer's in-memory sign verdict (what its last
+   * Inside `eververb mcp`: the payer's in-memory sign verdict (what its last
    * unlock said, no I/O). Absent (a caller with no payer, which cannot
    * unlock), it is decided from the wallet's files alone ({@link spendShortfall}).
    */
   signer?: () => SignVerdict;
   /**
-   * Inside `tenjin mcp`, called only for an event with a valid session_id:
+   * Inside `eververb mcp`, called only for an event with a valid session_id:
    * marks the session served (B2) and returns this leg's one-time wallet
    * lines. `ack()` runs once the response carrying them is built; only then
    * are they marked delivered (and awaiting_confirmation cleared).
@@ -605,7 +605,7 @@ export interface WalletNews {
 
 /**
  * The CLI's ONE precedence, not a second copy of it: flag, then
- * `TENJIN_BASE_URL`, then the config file, then the production default. The
+ * `EVERVERB_BASE_URL`, then the config file, then the production default. The
  * hook read the file alone, so a session pointed somewhere by the environment
  * had its prompts routed against whatever the file said instead; on a machine
  * whose file named a protected deployment that was a 401, and a 401 is silence.
@@ -634,11 +634,11 @@ function gateDeadline(deps: HookDeps): number {
  *   the same session ledger and the same evaluation, with the provider's host
  *   as the creator the way `pay` names it. Only `allow` runs alone. Nothing is
  *   reserved, and the amount actually signed is still `gateSpend`'s to cap.
- * - A WALLET THAT CANNOT SIGN. Inside `tenjin mcp` that is the payer's own
+ * - A WALLET THAT CANNOT SIGN. Inside `eververb mcp` that is the payer's own
  *   verdict ({@link HookDeps.signer}); with no payer, which cannot unlock,
  *   it is `canSign` over the wallet's files alone (`readWalletFacts`):
- *   no wallet and no key, a malformed TENJIN_WALLET_KEY, a wallet.json nobody
- *   can read, or the saved passphrase file gone while TENJIN_WALLET_PASSPHRASE
+ *   no wallet and no key, a malformed EVERVERB_WALLET_KEY, a wallet.json nobody
+ *   can read, or the saved passphrase file gone while EVERVERB_WALLET_PASSPHRASE
  *   is unset. Approval cannot unlock a wallet mid-session, so this one
  *   withholds discovered offers too ({@link vetOffer}, Q3), and it wins over
  *   the policy's `needs_approval` for any price above zero. Its note rides
@@ -698,7 +698,7 @@ export async function spendShortfall(
 function cannotSign(v: { reason: string; detail: string; fix: string }): Shortfall {
   return {
     withheld: 'wallet cannot sign',
-    note: `Note: Tenjin's wallet cannot pay for this (${v.detail}); ${agentFixFor(v.reason, v.fix)}`,
+    note: `Note: EverVerb's wallet cannot pay for this (${v.detail}); ${agentFixFor(v.reason, v.fix)}`,
     signBlocked: true,
   };
 }
@@ -724,7 +724,7 @@ export interface Shortfall {
  * any other. A wallet that definitely cannot sign withholds every offer,
  * discovered ones included (Q3): asking the user cannot unlock it mid-session.
  *
- * An offer that is shown can still list OTHER services beside its own: a Tenjin
+ * An offer that is shown can still list OTHER services beside its own: an EverVerb
  * list menu, or an alternative after a curated line. One priced over the cap
  * gets a sentence saying so ({@link overCapNote}), so the host picks one that
  * runs rather than one that stops on `needs_approval`.
@@ -831,7 +831,7 @@ export interface PromptHookOutcome {
 }
 
 /**
- * The prompt leg (UserPromptSubmit), run by `tenjin mcp`'s `hook` tool. One
+ * The prompt leg (UserPromptSubmit), run by `eververb mcp`'s `hook` tool. One
  * routing decision from the user's
  * own words. Only an offer (`execute`, or a `discovered` service) gets a line:
  * the server's hint, attributed. `native`, `needs_input` and a decision that
@@ -853,7 +853,7 @@ export async function runPromptHook(raw: unknown, deps: HookDeps): Promise<Promp
 }
 
 /**
- * The answer leg (PostToolUse on `AskUserQuestion`), run by `tenjin mcp`'s
+ * The answer leg (PostToolUse on `AskUserQuestion`), run by `eververb mcp`'s
  * `hook` tool. THE USER JUST ANSWERED, which is a user turn in all but name: an
  * answer like "I can get an API key" is exactly when a pay-per-call service
  * would do instead. So it is routed the way a prompt is, with the answers as
@@ -903,7 +903,7 @@ async function offerOnUserText(
   }
   await footer.close(outcome);
   if (hookEventName === 'UserPromptSubmit') {
-    // The mod draws `Tenjin offered <label>` under this prompt from this record.
+    // The mod draws `EverVerb offered <label>` under this prompt from this record.
     await markOffered(
       deps.dataDir,
       localSession(event.sessionId, deps),
@@ -982,7 +982,7 @@ function isOffer(decision: HookDecision | null): decision is OfferDecision {
 
 /**
  * AN OFFER LED BY A SERVICE ON THE USER'S CONNECTED ACCOUNT (plan 37): no
- * URL, nothing the balance pays, and Tenjin's own route for the job beside
+ * URL, nothing the balance pays, and EverVerb's own route for the job beside
  * it, which a refusal offers. The server sends one only for an account this
  * machine's settings name, alone, with `bound` when it can run in place of the
  * native call it holds. Its lead's own spec, or undefined: an
@@ -1168,14 +1168,16 @@ async function sealNative(
   // the mask into the hint the server writes from it, and the model would call
   // the provider with the mask. The call stays native.
   if (sealed.subjectChanged) {
-    warn('tenjin hook: the native call carries a credential-shaped value, so it is not routed');
+    warn('eververb hook: the native call carries a credential-shaped value, so it is not routed');
     return null;
   }
   // AND WHEN THEY CANNOT BE READ, NOTHING IS OFFERED. An offer routed on the
   // tool argument alone is how an instruction the user gave this turn gets
   // overruled by a decision that never saw it.
   if (sealed.packet.historyStatus !== 'ok') {
-    warn("tenjin hook: this session's transcript could not be read, so no paid lookup is offered");
+    warn(
+      "eververb hook: this session's transcript could not be read, so no paid lookup is offered",
+    );
     return null;
   }
   return sealed;
@@ -1244,17 +1246,17 @@ export async function decideSwap(raw: unknown, deps: HookDeps): Promise<SwapDeci
   if (hostOf(deps) !== 'claude') return { handback: 'this host cannot run a pick in place' };
   const event = decodeEvent(raw);
   if (event?.kind !== 'native' || event.pending === null || event.toolUseId === undefined) {
-    return { handback: 'not a search or fetch Tenjin routes' };
+    return { handback: 'not a search or fetch EverVerb routes' };
   }
   const { pending, toolUseId } = event;
   if (pending.tool !== 'WebSearch' && pending.tool !== 'WebFetch') {
-    return { handback: 'not a search or fetch Tenjin routes' };
+    return { handback: 'not a search or fetch EverVerb routes' };
   }
   if (event.agentId !== undefined) return { handback: 'a subagent call' };
   // THE SWITCH, READ NOW from the global file alone: a project file cannot
   // turn it on, and turning it off applies to the very next call.
   const router = await routerFor(event.cwd, deps);
-  if (router === null) return { handback: 'Tenjin is off here' };
+  if (router === null) return { handback: 'EverVerb is off here' };
   if (router.settings.nativeReplacement.mode !== 'when-routed')
     return { handback: 'automatic use is off' };
   const tool = pending.tool;
@@ -1330,7 +1332,7 @@ export async function decideSwap(raw: unknown, deps: HookDeps): Promise<SwapDeci
 }
 
 /**
- * The native leg (PreToolUse on `WebSearch|WebFetch`), run by `tenjin mcp`'s
+ * The native leg (PreToolUse on `WebSearch|WebFetch`), run by `eververb mcp`'s
  * `hook` tool. PER-LOOKUP ROUTING BEFORE THE CALL, exactly as main: a clear
  * offer denies the native call with the server's hint as the reason, carrying
  * the id so the redirected call runs the decision just made. Anything else,
@@ -1484,7 +1486,7 @@ function redirect(offer: OfferDecision, host: Harness, oneBlock = ONE_BLOCK): Na
 }
 
 /**
- * The ask leg (PreToolUse on `AskUserQuestion`), run by `tenjin mcp`'s `hook`
+ * The ask leg (PreToolUse on `AskUserQuestion`), run by `eververb mcp`'s `hook`
  * tool. THE HOST IS ABOUT TO ASK THE USER FOR SOMETHING, often an API key or an
  * account for a one-off step, which is the moment a pay-per-call service could
  * answer instead. The questions and their options ride as the pending call, and
@@ -1532,7 +1534,7 @@ export async function runAskHook(raw: unknown, deps: HookDeps): Promise<NativeHo
 
 /**
  * The shortfall leg (PostToolUse and PostToolUseFailure on
- * `WebSearch|WebFetch`), run by `tenjin mcp`'s `hook` tool. THE FREE TOOL HAS
+ * `WebSearch|WebFetch`), run by `eververb mcp`'s `hook` tool. THE FREE TOOL HAS
  * ALREADY RUN, and a result that is fine ends here: no router call, no footer,
  * no added latency. Only a clear shortfall ({@link shortfallOf}) asks for one
  * routing decision, with what the harness reported riding in the packet as
@@ -1665,7 +1667,7 @@ export interface DelegationHookOutcome {
 }
 
 /**
- * The agent leg (PreToolUse on `Agent|Task`), run by `tenjin mcp`'s `hook`
+ * The agent leg (PreToolUse on `Agent|Task`), run by `eververb mcp`'s `hook`
  * tool. The one moment a subagent's whole assignment is visible: its task
  * prompt IS the current message, and the parent's own turn is the history, so
  * the router decides on exactly what the subagent will do. On a clear offer, it
@@ -1706,7 +1708,7 @@ export async function runDelegationHook(
   if (sealed.localUrl) return { response: null };
   if (sealed.currentChanged) {
     (deps.warn ?? ((line: string) => process.stderr.write(`${line}\n`)))(
-      'tenjin hook: the delegated task carries a credential-shaped value, so it is not routed',
+      'eververb hook: the delegated task carries a credential-shaped value, so it is not routed',
     );
     return { response: null };
   }
@@ -1907,7 +1909,7 @@ export function hookOutcome(decision: HookDecision | null, unpaid?: string): str
   if (decision === null) return 'native tools (router unavailable)';
   // An offer this build skipped is not the router choosing native tools.
   if (decision.action === 'native' && decision.diagnostics.reasonCode === REQUIRES_UNMET) {
-    return 'native tools (offer needs newer tenjin)';
+    return 'native tools (offer needs newer eververb)';
   }
   if (decision.action === 'native') return 'native tools (router chose native)';
   return 'needs input';
@@ -1915,7 +1917,7 @@ export function hookOutcome(decision: HookDecision | null, unpaid?: string): str
 
 /** The one routing call, its packet SEALED (masked and bounded): a path that
  *  skips the mask does not typecheck. It goes to the paid route, whose fee
- *  the payer in `tenjin mcp` pays; a call it cannot pay is skipped (after
+ *  the payer in `eververb mcp` pays; a call it cannot pay is skipped (after
  *  waiting for the background top-up when its channel needs a deposit), the
  *  native tool runs, and the first such call in a session tells the user why
  *  and what fixes it.
@@ -1923,7 +1925,7 @@ export function hookOutcome(decision: HookDecision | null, unpaid?: string): str
  *  BACKOFF: a call that could not reach the router starts the machine's
  *  `unreachable` memo, and for its minute every leg skips the call and the
  *  native tool runs at once, rather than each one waiting out the gate. It
- *  ends after its minute, or when `tenjin doctor` reaches the router. */
+ *  ends after its minute, or when `eververb doctor` reaches the router. */
 async function decide(
   { packet }: Sealed,
   deps: HookDeps,
@@ -1942,7 +1944,9 @@ async function decide(
   const backoff = await readRouterMemo(deps.dataDir, 'unreachable', baseUrl, now);
   if (backoff !== null) {
     const left = Math.ceil((backoff.until - now) / 1000);
-    warn(`tenjin hook: ${baseUrl} did not answer a moment ago, so the native tool runs (${left}s)`);
+    warn(
+      `eververb hook: ${baseUrl} did not answer a moment ago, so the native tool runs (${left}s)`,
+    );
     return null;
   }
   const route = deps.route?.(baseUrl);
@@ -1965,7 +1969,7 @@ async function decide(
   );
   for (const { id, missing } of outcome.status === 'decided' ? (outcome.skipped ?? []) : []) {
     warn(
-      `tenjin hook: offer ${id} needs ${missing.join(', ')}, which this build lacks, so it was skipped`,
+      `eververb hook: offer ${id} needs ${missing.join(', ')}, which this build lacks, so it was skipped`,
     );
   }
   // New routing terms are told once, on the first paid-path call after an update.
@@ -1983,7 +1987,7 @@ async function decide(
     if (outcome.answered === true) await clearRouterMemo(deps.dataDir, 'unreachable', baseUrl);
     footer.unpaid(outcome.why);
     await tellOnce(deps, sessionId, outcome.why, now, outcome.quotedAtomic);
-    warn(`tenjin hook: the routing fee was not paid (${outcome.why}), so the native tool runs`);
+    warn(`eververb hook: the routing fee was not paid (${outcome.why}), so the native tool runs`);
     return null;
   }
   // ONLY A COMPLETED SIGNED PAYMENT establishes paid routing recovered.
@@ -2007,7 +2011,7 @@ async function decide(
     await clearRouterMemo(deps.dataDir, 'unreachable', baseUrl);
   }
   if (outcome.status === 'failed') {
-    warn(`tenjin hook: ${baseUrl}${ROUTE_PAID_PATH} ${outcome.reason}`);
+    warn(`eververb hook: ${baseUrl}${ROUTE_PAID_PATH} ${outcome.reason}`);
     return null;
   }
   if (!decidedUnder(outcome.decision, router, warn)) return null;
@@ -2028,7 +2032,7 @@ function decidedUnder(
 ): boolean {
   if (hashRefusal(router.wire, answer.settingsHash) === null) return true;
   warn(
-    'tenjin hook: the router did not confirm it applied your Tenjin settings, so no lookup is offered',
+    'eververb hook: the router did not confirm it applied your EverVerb settings, so no lookup is offered',
   );
   return false;
 }
@@ -2110,20 +2114,22 @@ async function routerFor(cwd: string | undefined, deps: HookDeps): Promise<Route
     const config = await loadRawConfig(deps.dataDir);
     const settings = await routerSettings(
       { cwd: cwd ?? process.cwd(), dataDir: deps.dataDir, config },
-      { warn: (line) => warn(`tenjin hook: ${line}`) },
+      { warn: (line) => warn(`eververb hook: ${line}`) },
     );
     if (!settings.enabled.value) return null;
     // RULES THIS BUILD CANNOT READ ROUTE NOTHING: no rule is guessed, and no
-    // turn is routed without them. `tenjin config` shows the problem.
+    // turn is routed without them. `eververb config` shows the problem.
     if (settings.wire.status === 'invalid') {
       warn(
-        `tenjin hook: your Tenjin settings can't be read (${settings.wire.problem}), so nothing is routed`,
+        `eververb hook: your EverVerb settings can't be read (${settings.wire.problem}), so nothing is routed`,
       );
       return null;
     }
     return { settings, wire: settings.wire, config };
   } catch (err) {
-    warn(`tenjin hook: ${err instanceof Error ? err.message : String(err)}, so the router is off`);
+    warn(
+      `eververb hook: ${err instanceof Error ? err.message : String(err)}, so the router is off`,
+    );
     return null;
   }
 }

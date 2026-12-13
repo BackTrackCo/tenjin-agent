@@ -82,7 +82,7 @@ export class ModelPace {
     private readonly clock: PaceClock = { now: Date.now, wait: sleepFor },
   ) {
     const id = createHash('sha256')
-      .update(JSON.stringify(['tenjin-model-pace', 1, new URL(origin).origin]))
+      .update(JSON.stringify(['eververb-model-pace', 1, new URL(origin).origin]))
       .digest('hex');
     this.path = join(dataDir, 'model-jobs', `${id}.pace.json`);
   }

@@ -13,7 +13,7 @@ import {
 } from './plugin-files';
 
 /**
- * WHAT CODEX SAYS ABOUT THE TENJIN PLUGIN, read through Codex's own app server
+ * WHAT CODEX SAYS ABOUT THE EVERVERB PLUGIN, read through Codex's own app server
  * and CLI and never from its files.
  */
 export const CODEX_MARKETPLACE = MARKETPLACE_NAME;
@@ -66,7 +66,7 @@ export function listCodexHooks(cwd: string, timeoutMs: number): Promise<unknown>
 
 /**
  * The plugin, as Codex's one `hooks/list` shows it. Every row carries its
- * `pluginId`, `enabled` and `trustStatus`: no Tenjin row means the plugin is
+ * `pluginId`, `enabled` and `trustStatus`: no EverVerb row means the plugin is
  * not installed (or is off), and every row present, enabled and trusted means
  * it is installed, on and trusted.
  */

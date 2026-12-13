@@ -11,7 +11,7 @@ import { sessionStartMessage } from './wallet-reasons';
 
 /**
  * THE PLUGIN SAYS IT IS HERE. The plugin's `SessionStart` entry runs
- * `tenjin hook alive` before any other event of the session, and it writes a
+ * `eververb hook alive` before any other event of the session, and it writes a
  * per-machine stamp: the plugin has loaded in a real session on this machine,
  * at this version. Doctor reads it to tell whether a session has started the
  * plugin. It lives outside `progress/`, whose files are pruned after ten minutes.
@@ -67,7 +67,7 @@ export interface AliveAnswer {
 /**
  * The `alive` leg: the stamp, then the wallet's files. It prints
  * only when the wallet file is unreadable or the saved passphrase file is gone
- * (with TENJIN_WALLET_PASSPHRASE unset), because a `SessionStart` hook's stdout
+ * (with EVERVERB_WALLET_PASSPHRASE unset), because a `SessionStart` hook's stdout
  * is added to the session's context and nothing else there is definite before
  * a router has tried to unlock; everything else waits for the router's first
  * notice. The answer carries the person's fix in `systemMessage` and the
@@ -111,13 +111,13 @@ export async function runAliveHook(
  * exec, no keychain, no scrypt, and never the router's unlock-state, so it
  * cannot repeat a verdict that has since changed. In order:
  *
- * - a TENJIN_WALLET_KEY (valid or not) shadows the file, and whether it works
+ * - an EVERVERB_WALLET_KEY (valid or not) shadows the file, and whether it works
  *   is the router's to report: null;
  * - no wallet.json: null, never `no_wallet`, because the person may have
  *   installed with `--no-wallet` on purpose;
  * - a wallet.json nothing can read: `wallet_corrupt`;
  * - the sidecar names the file store, its `.plain` file is gone, and
- *   TENJIN_WALLET_PASSPHRASE is unset: `passphrase_missing`;
+ *   EVERVERB_WALLET_PASSPHRASE is unset: `passphrase_missing`;
  * - anything else: null.
  */
 export async function walletAtStart(
@@ -169,8 +169,8 @@ export const BALANCE_NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
  * user and never the model, on every surface and without the mod. The read
  * behind it is one bounded balance read, at most once a day
  * (`balance-notice.json`), so the notice is too: a reminder at every session
- * start gets Tenjin uninstalled. Null when there is no wallet, a
- * TENJIN_WALLET_KEY shadows wallet.json, the router is off, the balance was
+ * start gets EverVerb uninstalled. Null when there is no wallet, a
+ * EVERVERB_WALLET_KEY shadows wallet.json, the router is off, the balance was
  * read in the last day, it could not be read in time, or it holds at least the
  * per-call limit.
  */
@@ -188,7 +188,7 @@ export async function walletNotice(
   const env = opts.env ?? process.env;
   // The env key, valid or not, shadows wallet.json as in {@link walletAtStart}:
   // the file's address is not the wallet that pays, so it is never read for.
-  if ((env.TENJIN_WALLET_KEY?.trim() ?? '') !== '') return null;
+  if ((env.EVERVERB_WALLET_KEY?.trim() ?? '') !== '') return null;
   const now = (opts.now ?? Date.now)();
   const noticePath = join(aliveDir(dataDir), BALANCE_NOTICE_FILE);
   const last = (await readJson(noticePath))?.at;
@@ -226,7 +226,7 @@ export async function walletNotice(
   const cap = BigInt(config.maxAutoSpend ?? DEFAULT_MAX_AUTO_SPEND);
   if (balance > 0n && balance >= cap) return null;
   // Only the person reads it, inside the session: they say so, the agent runs it.
-  return `Tenjin balance $${dollars(balance)} · low. Say "add funds" when you're ready.`;
+  return `EverVerb balance $${dollars(balance)} · low. Say "add funds" when you're ready.`;
 }
 
 /**
@@ -257,7 +257,7 @@ async function readJson(path: string): Promise<Record<string, unknown> | null> {
 }
 
 /**
- * The command form's entry, read off stdin: `tenjin hook alive`. It writes the
+ * The command form's entry, read off stdin: `eververb hook alive`. It writes the
  * answer, when there is one, as one JSON line and WAITS for the write to land:
  * on macOS stdout to a pipe is asynchronous, and `src/index.ts` calls
  * `process.exit(0)` right after this returns, which would drop it. With no

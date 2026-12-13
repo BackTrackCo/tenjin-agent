@@ -19,7 +19,7 @@ let root: string;
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'runtime-layout-'));
-  root = join(home, '.tenjin', 'runtime');
+  root = join(home, '.eververb', 'runtime');
   mkdirSync(root, { recursive: true });
 });
 
@@ -42,7 +42,7 @@ const place = (cli: string, node: string): void => {
 };
 
 const NPM_MODULE = (): string =>
-  pathToFileURL(join(home, 'npm', 'lib', 'node_modules', 'tenjin-cli', 'dist', 'index.js')).href;
+  pathToFileURL(join(home, 'npm', 'lib', 'node_modules', 'eververb', 'dist', 'index.js')).href;
 
 describe('readRuntimeState', () => {
   const ok = { cli: '0.1.0-alpha.32', node: '24.14.1' };
@@ -100,7 +100,7 @@ describe('runtimeBuild', () => {
       join(root, 'versions', 'latest', 'dist'),
       join(root, 'cli', '0.1.0-alpha.32', 'dist'),
       join(root, 'versions', '0.1.0-alpha.32', 'dist', 'hosts'),
-      join(home, 'npm', 'lib', 'node_modules', 'tenjin-cli', 'dist'),
+      join(home, 'npm', 'lib', 'node_modules', 'eververb', 'dist'),
     ]) {
       expect(runtimeBuild(dir), dir).toBeNull();
     }
@@ -148,12 +148,12 @@ describe('handoffTarget', () => {
     expect(handoffTarget(inside, '0.1.0-alpha.32', {}, home)).toBeNull();
   });
 
-  it('never applies under a non-default TENJIN_DATA_DIR, and does under the default spelled out', () => {
+  it('never applies under a non-default EVERVERB_DATA_DIR, and does under the default spelled out', () => {
     writeState({ schemaVersion: 1, current, previous: null, pending: null });
     place(current.cli, current.node);
-    const other = { TENJIN_DATA_DIR: join(home, 'profile') };
+    const other = { EVERVERB_DATA_DIR: join(home, 'profile') };
     expect(handoffTarget(NPM_MODULE(), '0.1.0-alpha.32', other, home)).toBeNull();
-    const spelled = { TENJIN_DATA_DIR: join(home, '.tenjin') };
+    const spelled = { EVERVERB_DATA_DIR: join(home, '.eververb') };
     expect(handoffTarget(NPM_MODULE(), '0.1.0-alpha.32', spelled, home)).not.toBeNull();
   });
 });
@@ -172,6 +172,6 @@ describe('markLive', () => {
   it('does nothing outside a runtime build', () => {
     const unmark = markLive(join(home, 'npm', 'dist'), 4242);
     unmark();
-    expect(readdirSync(home)).toEqual(['.tenjin']);
+    expect(readdirSync(home)).toEqual(['.eververb']);
   });
 });

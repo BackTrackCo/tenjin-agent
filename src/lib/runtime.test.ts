@@ -57,7 +57,7 @@ let root: string;
 beforeEach(() => {
   base = mkdtempSync(join(tmpdir(), 'runtime-'));
   home = join(base, 'home');
-  dataDir = join(home, '.tenjin');
+  dataDir = join(home, '.eververb');
   root = join(dataDir, 'runtime');
   mkdirSync(home, { recursive: true });
 });
@@ -114,7 +114,7 @@ function server(routes: Record<string, () => Response>): typeof fetch & { urls: 
 const nodeUrl = (v: string, key = KEY) =>
   `https://nodejs.org/dist/v${v}/node-v${v}-${key}.${key.startsWith('win') ? 'zip' : 'tar.gz'}`;
 
-/** An installed tenjin-cli package (npm's global folder), carrying a pin. */
+/** An installed eververb package (npm's global folder), carrying a pin. */
 function npmPackage(
   version: string,
   pin: NodePin | null,
@@ -124,18 +124,18 @@ function npmPackage(
     base,
     `npm-${version}-${Math.random().toString(36).slice(2)}`,
     'node_modules',
-    'tenjin-cli',
+    'eververb',
   );
   const files: Record<string, string> = {
     'package.json': JSON.stringify({
-      name: 'tenjin-cli',
+      name: 'eververb',
       version,
-      ...(pin !== null ? { tenjinRuntime: { node: pin } } : {}),
+      ...(pin !== null ? { eververbRuntime: { node: pin } } : {}),
     }),
-    'dist/index.js': `// tenjin-cli ${version}\n`,
+    'dist/index.js': `// eververb ${version}\n`,
     'dist/hosts/claude/.claude-plugin/marketplace.json': '{}',
     'docs/troubleshooting.md': '# docs\n',
-    'README.md': '# tenjin\n',
+    'README.md': '# eververb\n',
     ...extra,
   };
   for (const [path, body] of Object.entries(files)) {
@@ -257,7 +257,7 @@ describe.skipIf(!POSIX)('ensureNode', () => {
       ensureNode(root, { version: V, sha256: { [KEY]: 'a'.repeat(64) } }, opts(fetchImpl)),
     ).rejects.toMatchObject({
       code: 'NETWORK_ERROR',
-      fix: 'Check access to nodejs.org and run `tenjin install` again.',
+      fix: 'Check access to nodejs.org and run `eververb install` again.',
     });
   });
 
@@ -314,7 +314,7 @@ describe('stageSelf and placeVersion', () => {
     rmSync(join(dir, '.complete'));
     const third = await stageSelf(root, npmPackage(v, null));
     await placeVersion(root, third, v);
-    expect(readFileSync(join(dir, 'dist', 'index.js'), 'utf8')).toBe(`// tenjin-cli ${v}\n`);
+    expect(readFileSync(join(dir, 'dist', 'index.js'), 'utf8')).toBe(`// eververb ${v}\n`);
     expect(existsSync(join(dir, '.complete'))).toBe(true);
   });
 });
@@ -362,16 +362,16 @@ describe('placeVersion renames on Windows', () => {
 
 describe.skipIf(!POSIX)('stageTarball', () => {
   const v = '0.1.0-alpha.33';
-  const tarballUrl = `https://registry.npmjs.org/tenjin-cli/-/tenjin-cli-${v}.tgz`;
-  const tarball = (version: string, name = 'tenjin-cli'): Buffer => {
+  const tarballUrl = `https://registry.npmjs.org/eververb/-/eververb-${v}.tgz`;
+  const tarball = (version: string, name = 'eververb'): Buffer => {
     const dir = mkdtempSync(join(base, 'tgz-'));
     mkdirSync(join(dir, 'package', 'dist'), { recursive: true });
     writeFileSync(join(dir, 'package', 'package.json'), JSON.stringify({ name, version }));
     writeFileSync(join(dir, 'package', 'dist', 'index.js'), '//');
     return execFileSync('tar', ['-czf', '-', '-C', dir, 'package']);
   };
-  const metaUrl = `https://registry.npmjs.org/tenjin-cli/${v}`;
-  const attestationsUrl = `https://registry.npmjs.org/-/npm/v1/attestations/tenjin-cli@${v}`;
+  const metaUrl = `https://registry.npmjs.org/eververb/${v}`;
+  const attestationsUrl = `https://registry.npmjs.org/-/npm/v1/attestations/eververb@${v}`;
   const sha512 = (bytes: Buffer, encoding: 'hex' | 'base64') =>
     createHash('sha512').update(bytes).digest(encoding);
   const attestations = (sha512Hex: string, workflow?: Record<string, string>) =>
@@ -402,14 +402,14 @@ describe.skipIf(!POSIX)('stageTarball', () => {
     expect(fetchImpl.urls).toEqual([metaUrl, attestationsUrl, tarballUrl]);
   });
 
-  it('refuses a release without provenance from Tenjin’s release workflow, before downloading it', async () => {
+  it('refuses a release without provenance from EverVerb’s release workflow, before downloading it', async () => {
     const other = sha512(tarball('0.1.0-alpha.34'), 'hex');
-    const elsewhere = "it was built by something other than Tenjin's release workflow on main";
+    const elsewhere = "it was built by something other than EverVerb's release workflow on main";
     const cases: [string, ((hex: string) => unknown) | null, string][] = [
       ['no attestations (a 404)', null, 'npm holds no attestations for it'],
       [
         'another repository',
-        (hex) => attestations(hex, { repository: 'https://github.com/someone/tenjin-agent' }),
+        (hex) => attestations(hex, { repository: 'https://github.com/someone/eververb-cli' }),
         elsewhere,
       ],
       [
@@ -431,14 +431,14 @@ describe.skipIf(!POSIX)('stageTarball', () => {
       );
       expect(err, what).toMatchObject({
         code: 'UPDATE_FAILED',
-        message: `tenjin-cli ${v} has no valid build provenance from Tenjin's release workflow (${problem}), so it was not installed`,
+        message: `eververb ${v} has no valid build provenance from EverVerb's release workflow (${problem}), so it was not installed`,
       });
       expect(fetchImpl.urls, what).not.toContain(tarballUrl);
     }
   });
 
   it('rejects a tarball outside the registry, an integrity mismatch and a wrong version', async () => {
-    const foreign = registry(tarball(v), { tarball: 'https://evil.example/tenjin-cli.tgz' });
+    const foreign = registry(tarball(v), { tarball: 'https://evil.example/eververb.tgz' });
     await expect(stageTarball(root, v, { timeoutMs: 5_000, fetchImpl: foreign })).rejects.toThrow(
       /outside the npm registry/,
     );
@@ -454,7 +454,7 @@ describe.skipIf(!POSIX)('stageTarball', () => {
     await expect(stageTarball(root, v, { timeoutMs: 5_000, fetchImpl: wrong })).rejects.toThrow(
       /holds another package/,
     );
-    const other = registry(tarball(v, 'not-tenjin'));
+    const other = registry(tarball(v, 'not-eververb'));
     await expect(stageTarball(root, v, { timeoutMs: 5_000, fetchImpl: other })).rejects.toThrow(
       /holds another package/,
     );
@@ -463,17 +463,26 @@ describe.skipIf(!POSIX)('stageTarball', () => {
 });
 
 /**
- * The release that shipped the runtime, exactly as npm attests it: the
- * registry's recorded answer for tenjin-cli 0.1.0-alpha.32 (`fixtures/`), and
- * that version's real `dist.integrity`. A misread of npm's shape would refuse
- * every release on every machine, and fails here instead.
+ * The release that shipped the runtime, in npm's real attestation shape: the
+ * registry's recorded answer for 0.1.0-alpha.32 (`fixtures/`), and that
+ * version's real `dist.integrity`. A misread of npm's shape would refuse every
+ * release on every machine, and fails here instead.
  */
 describe('provenanceProblem', () => {
-  it('accepts alpha.32 as npm attests it, against the sha512 its dist.integrity names', () => {
-    const integrity =
-      'sha512-pdhHX5OKyFQUpiPBnVwapOPRHShqKrBjhoXQksMIgjwxkau+PIZKC+xULJF6km/ceuaWXoZ6KMY9ElDi1Of7vw==';
-    const hex = Buffer.from(integrity.slice('sha512-'.length), 'base64').toString('hex');
-    expect(provenanceProblem(ALPHA32_ATTESTATIONS, '0.1.0-alpha.32', hex)).toBeNull();
+  const integrity =
+    'sha512-pdhHX5OKyFQUpiPBnVwapOPRHShqKrBjhoXQksMIgjwxkau+PIZKC+xULJF6km/ceuaWXoZ6KMY9ElDi1Of7vw==';
+  const hex = Buffer.from(integrity.slice('sha512-'.length), 'base64').toString('hex');
+
+  it('accepts the npm shape of an eververb build, against the sha512 its dist.integrity names', () => {
+    expect(
+      provenanceProblem(attestationsFor('0.1.0-alpha.32', hex), '0.1.0-alpha.32', hex),
+    ).toBeNull();
+  });
+
+  it('refuses the same build under its earlier package name and repository', () => {
+    expect(provenanceProblem(ALPHA32_ATTESTATIONS, '0.1.0-alpha.32', hex)).toBe(
+      'its provenance does not name pkg:npm/eververb@0.1.0-alpha.32',
+    );
   });
 });
 
@@ -521,7 +530,7 @@ describe('verifyBuild', () => {
     const r = await verifyBuild(launch, '1.2.3', {
       spawnImpl: fake({ version: async () => done('1.2.2') }),
     });
-    expect(r).toEqual({ ok: false, reason: 'tenjin-cli 1.2.3 did not start (it printed 1.2.2)' });
+    expect(r).toEqual({ ok: false, reason: 'eververb 1.2.3 did not start (it printed 1.2.2)' });
   });
 
   it('fails on (b), a hook that exits non-zero or prints something other than JSON', async () => {
@@ -580,9 +589,11 @@ describe('verifyBuild', () => {
       return done();
     };
     await verifyBuild(launch, '1.2.3', { spawnImpl });
-    const data = envs[0]!.TENJIN_DATA_DIR!;
-    expect(envs.every((e) => e.TENJIN_DATA_DIR === data && e.TENJIN_HANDOFF === '1')).toBe(true);
-    expect(envs[0]!.TENJIN_NO_UPDATE_CHECK).toBe('1');
+    const data = envs[0]!.EVERVERB_DATA_DIR!;
+    expect(envs.every((e) => e.EVERVERB_DATA_DIR === data && e.EVERVERB_HANDOFF === '1')).toBe(
+      true,
+    );
+    expect(envs[0]!.EVERVERB_NO_UPDATE_CHECK).toBe('1');
     expect(existsSync(data)).toBe(false);
   });
 });
@@ -606,9 +617,9 @@ describe('launchers', () => {
       { node, entry },
       { env: { PATH: bin() }, platform: 'linux' },
     );
-    expect(r).toEqual({ paths: [join(bin(), 'tenjin')], state: 'written', onPath: true });
-    expect(statSync(join(bin(), 'tenjin')).mode & 0o777).toBe(0o755);
-    const run = spawnSync(join(bin(), 'tenjin'), ['a', 'b c', "d'e"], { encoding: 'utf8' });
+    expect(r).toEqual({ paths: [join(bin(), 'eververb')], state: 'written', onPath: true });
+    expect(statSync(join(bin(), 'eververb')).mode & 0o777).toBe(0o755);
+    const run = spawnSync(join(bin(), 'eververb'), ['a', 'b c', "d'e"], { encoding: 'utf8' });
     expect(run.stdout).toBe(`[${entry}][a][b c][d'e]`);
     expect(run.status).toBe(7);
     expect(
@@ -619,10 +630,10 @@ describe('launchers', () => {
   it.skipIf(!POSIX)('says the runtime is missing and exits 1 when the node is gone', async () => {
     const { node, entry } = launch();
     await writeLaunchers(home, { node, entry }, { env: {}, platform: 'linux' });
-    const run = spawnSync(join(bin(), 'tenjin'), ['--version'], { encoding: 'utf8' });
+    const run = spawnSync(join(bin(), 'eververb'), ['--version'], { encoding: 'utf8' });
     expect(run.status).toBe(1);
     expect(run.stderr).toBe(
-      `tenjin: Tenjin's runtime is missing (${entry}). ${RUNTIME_MISSING_FIX}\n`,
+      `eververb: EverVerb's runtime is missing (${entry}). ${RUNTIME_MISSING_FIX}\n`,
     );
   });
 
@@ -630,36 +641,36 @@ describe('launchers', () => {
     const renames = vi.mocked(fsp.rename);
     renames.mockClear();
     await writeLaunchers(home, launch(), { env: {}, platform: 'linux' });
-    expect(renames.mock.calls.some(([, to]) => to === join(bin(), 'tenjin'))).toBe(true);
+    expect(renames.mock.calls.some(([, to]) => to === join(bin(), 'eververb'))).toBe(true);
   });
 
   it('leaves a foreign file, and npm’s own link, as they are', async () => {
     mkdirSync(bin(), { recursive: true });
-    writeFileSync(join(bin(), 'tenjin'), '#!/bin/sh\necho mine\n');
+    writeFileSync(join(bin(), 'eververb'), '#!/bin/sh\necho mine\n');
     const foreign = await writeLaunchers(home, launch(), { env: {}, platform: 'linux' });
     expect(foreign).toMatchObject({
       state: 'foreign',
-      reason: `${join(bin(), 'tenjin')} is not Tenjin's`,
+      reason: `${join(bin(), 'eververb')} is not EverVerb's`,
     });
-    expect(readFileSync(join(bin(), 'tenjin'), 'utf8')).toBe('#!/bin/sh\necho mine\n');
+    expect(readFileSync(join(bin(), 'eververb'), 'utf8')).toBe('#!/bin/sh\necho mine\n');
     expect(await removeLaunchers(home, 'linux')).toEqual({
       removed: [],
-      left: [join(bin(), 'tenjin')],
+      left: [join(bin(), 'eververb')],
     });
 
-    rmSync(join(bin(), 'tenjin'));
+    rmSync(join(bin(), 'eververb'));
     const pkg = npmPackage('0.1.0-alpha.30', null);
-    symlinkSync(join(pkg, 'dist', 'index.js'), join(bin(), 'tenjin'));
+    symlinkSync(join(pkg, 'dist', 'index.js'), join(bin(), 'eververb'));
     const npm = await writeLaunchers(home, launch(), { env: {}, platform: 'linux' });
     expect(npm.state).toBe('npm');
-    expect(lstatSync(join(bin(), 'tenjin')).isSymbolicLink()).toBe(true);
+    expect(lstatSync(join(bin(), 'eververb')).isSymbolicLink()).toBe(true);
   });
 
-  it('treats a shim naming node_modules/tenjin-cli as npm’s', async () => {
+  it('treats a shim naming node_modules/eververb as npm’s', async () => {
     mkdirSync(bin(), { recursive: true });
     writeFileSync(
-      join(bin(), 'tenjin'),
-      'exec node "$basedir/../lib/node_modules/tenjin-cli/dist/index.js" "$@"',
+      join(bin(), 'eververb'),
+      'exec node "$basedir/../lib/node_modules/eververb/dist/index.js" "$@"',
     );
     expect((await writeLaunchers(home, launch(), { env: {}, platform: 'linux' })).state).toBe(
       'npm',
@@ -669,10 +680,10 @@ describe('launchers', () => {
   it('removes only its own launchers', async () => {
     await writeLaunchers(home, launch(), { env: {}, platform: 'linux' });
     expect(await removeLaunchers(home, 'linux')).toEqual({
-      removed: [join(bin(), 'tenjin')],
+      removed: [join(bin(), 'eververb')],
       left: [],
     });
-    expect(existsSync(join(bin(), 'tenjin'))).toBe(false);
+    expect(existsSync(join(bin(), 'eververb'))).toBe(false);
   });
 
   it('is failed, never thrown, when the folder cannot be written', async () => {
@@ -682,11 +693,11 @@ describe('launchers', () => {
     expect(r.reason).toBeTruthy();
   });
 
-  it('writes tenjin.cmd beside the sh launcher on win32, and fails a home it cannot express', async () => {
+  it('writes eververb.cmd beside the sh launcher on win32, and fails a home it cannot express', async () => {
     const winHome = 'C:\\Users\\me';
     const win = {
-      node: `${winHome}\\.tenjin\\runtime\\node\\24.0.0\\node.exe`,
-      entry: `${winHome}\\.tenjin\\runtime\\versions\\1.2.3\\dist\\index.js`,
+      node: `${winHome}\\.eververb\\runtime\\node\\24.0.0\\node.exe`,
+      entry: `${winHome}\\.eververb\\runtime\\versions\\1.2.3\\dist\\index.js`,
       home: winHome,
     };
     const r = await writeLaunchers(
@@ -698,7 +709,7 @@ describe('launchers', () => {
       },
     );
     expect(r.state).toBe('failed');
-    expect(r.paths).toEqual([join(bin(), 'tenjin'), join(bin(), 'tenjin.cmd')]);
+    expect(r.paths).toEqual([join(bin(), 'eververb'), join(bin(), 'eververb.cmd')]);
     expect(existsSync(bin())).toBe(false);
   });
 
@@ -723,13 +734,13 @@ describe('launchers', () => {
     const r = await writeLaunchers(
       home,
       {
-        node: join(home, '.tenjin', 'runtime', 'node', '24.0.0', 'node.exe'),
-        entry: join(home, '.tenjin', 'runtime', 'versions', '1.2.3', 'dist', 'index.js'),
+        node: join(home, '.eververb', 'runtime', 'node', '24.0.0', 'node.exe'),
+        entry: join(home, '.eververb', 'runtime', 'versions', '1.2.3', 'dist', 'index.js'),
       },
       { env: { Path: `C:\\Windows;${bin().toUpperCase()}\\` }, platform: 'win32' },
     );
     expect(r.onPath).toBe(true);
-    expect(r.paths).toEqual([join(bin(), 'tenjin'), join(bin(), 'tenjin.cmd')]);
+    expect(r.paths).toEqual([join(bin(), 'eververb'), join(bin(), 'eververb.cmd')]);
   });
 
   it('gives pathLine for zsh, bash on darwin and linux, fish, win32 and anything else', () => {
@@ -758,9 +769,9 @@ function placed(cli: string, node: string, pin?: NodePin): void {
   writeFileSync(
     join(dir, 'package.json'),
     JSON.stringify({
-      name: 'tenjin-cli',
+      name: 'eververb',
       version: cli,
-      ...(pin ? { tenjinRuntime: { node: pin } } : {}),
+      ...(pin ? { eververbRuntime: { node: pin } } : {}),
     }),
   );
   writeFileSync(join(dir, '.complete'), JSON.stringify({ version: cli }));
@@ -801,7 +812,7 @@ describe('activate', () => {
     expect(act.previous).toEqual({ cli: '1.0.0', node: '24.0.0' });
   });
 
-  it('renders runtime/claude for the version, bin/tenjin at 0o755, and writes the launcher', async () => {
+  it('renders runtime/claude for the version, bin/eververb at 0o755, and writes the launcher', async () => {
     placed('1.0.0', '24.0.0');
     const act = await activate(root, { cli: '1.0.0', node: '24.0.0' }, actOpts());
     const launch = {
@@ -812,9 +823,11 @@ describe('activate', () => {
     };
     expect(snapshot(join(root, 'claude'))).toEqual(renderHostFiles('1.0.0', { launch }));
     if (POSIX)
-      expect(statSync(join(root, 'claude', 'tenjin', 'bin', 'tenjin')).mode & 0o777).toBe(0o755);
+      expect(statSync(join(root, 'claude', 'eververb', 'bin', 'eververb')).mode & 0o777).toBe(
+        0o755,
+      );
     expect(act.launcher.state).toBe('written');
-    expect(existsSync(join(home, '.local', 'bin', 'tenjin'))).toBe(true);
+    expect(existsSync(join(home, '.local', 'bin', 'eververb'))).toBe(true);
   });
 
   it('renders runtime/codex beside it, its launchers at 0o755, and a restore of a first activation removes it', async () => {
@@ -826,9 +839,9 @@ describe('activate', () => {
       platform: 'darwin' as const,
       home,
     };
-    const binDir = join(root, 'codex', 'tenjin', 'bin');
+    const binDir = join(root, 'codex', 'eververb', 'bin');
     expect(snapshot(join(root, 'codex'))).toEqual(renderCodexHostFiles({ launch, binDir }));
-    if (POSIX) expect(statSync(join(binDir, 'tenjin')).mode & 0o777).toBe(0o755);
+    if (POSIX) expect(statSync(join(binDir, 'eververb')).mode & 0o777).toBe(0o755);
     await act.restore();
     expect(snapshot(join(root, 'codex'))).toEqual({});
   });
@@ -865,7 +878,7 @@ describe('activate', () => {
     await act.restore();
     expect(existsSync(runtimeStatePath(root))).toBe(false);
     expect(snapshot(join(root, 'claude'))).toEqual({});
-    expect(existsSync(join(home, '.local', 'bin', 'tenjin'))).toBe(false);
+    expect(existsSync(join(home, '.local', 'bin', 'eververb'))).toBe(false);
   });
 
   /**
@@ -941,10 +954,10 @@ describe('activate', () => {
     placed('1.1.0', '24.0.0');
     await activate(root, { cli: '1.0.0', node: '24.0.0' }, actOpts());
     const before = snapshot(join(root, 'claude'));
-    const hooks = join(root, 'claude', 'tenjin', 'hooks', 'hooks.json');
+    const hooks = join(root, 'claude', 'eververb', 'hooks', 'hooks.json');
     rmSync(hooks);
     mkdirSync(join(hooks, 'blocker'), { recursive: true });
-    delete before['tenjin/hooks/hooks.json'];
+    delete before['eververb/hooks/hooks.json'];
     await expect(activate(root, { cli: '1.1.0', node: '24.0.0' }, actOpts())).rejects.toThrow();
     expect(readRuntimeState(root)).toEqual({
       current: { cli: '1.0.0', node: '24.0.0' },
@@ -952,7 +965,7 @@ describe('activate', () => {
       pending: { cli: '1.1.0', node: '24.0.0' },
     });
     const after = snapshot(join(root, 'claude'));
-    delete after['tenjin/hooks/hooks.json/blocker'];
+    delete after['eververb/hooks/hooks.json/blocker'];
     expect(after).toEqual(before);
   });
 });
@@ -1193,7 +1206,7 @@ describe('setupRuntime', () => {
         '0.1.0-alpha.32',
         pin,
         Object.fromEntries(
-          Object.entries(mod).map(([path, body]) => [`dist/hosts/claude/tenjin/${path}`, body]),
+          Object.entries(mod).map(([path, body]) => [`dist/hosts/claude/eververb/${path}`, body]),
         ),
       );
       const run = () =>
@@ -1217,8 +1230,8 @@ describe('setupRuntime', () => {
       };
       const claude = snapshot(join(root, 'claude'));
       expect(claude).toEqual(renderHostFiles('0.1.0-alpha.32', { launch, mod }));
-      expect(claude['tenjin/hooks/register.tsx']).toBe(mod['hooks/register.tsx']);
-      expect(JSON.parse(claude['tenjin/hooks/hooks.json']!)).toMatchObject({
+      expect(claude['eververb/hooks/register.tsx']).toBe(mod['hooks/register.tsx']);
+      expect(JSON.parse(claude['eververb/hooks/hooks.json']!)).toMatchObject({
         modules: ['./register.tsx'],
       });
       expect((await run()).state).toBe('current');
@@ -1251,7 +1264,7 @@ describe('setupRuntime', () => {
           cli: '0.1.0-alpha.40',
           entry: versionEntry(root, '0.1.0-alpha.40'),
           reason:
-            'Tenjin 0.1.0-alpha.40 is already set up here; this 0.1.0-alpha.32 did not replace it',
+            'EverVerb 0.1.0-alpha.40 is already set up here; this 0.1.0-alpha.32 did not replace it',
         });
         expect(readRuntimeState(root)?.current.cli).toBe('0.1.0-alpha.40');
       }
@@ -1282,7 +1295,7 @@ describe('setupRuntime', () => {
         newer: true,
         cli: '0.1.0-alpha.40',
         reason:
-          'Tenjin 0.1.0-alpha.40 is already set up here; this 0.1.0-alpha.32 did not replace it',
+          'EverVerb 0.1.0-alpha.40 is already set up here; this 0.1.0-alpha.32 did not replace it',
       });
       expect(older.restore).toBeUndefined();
       expect(readFileSync(runtimeStatePath(root), 'utf8')).toBe(afterNewer!.state);
@@ -1355,7 +1368,7 @@ describe('setupRuntime', () => {
     );
     expect(r.reason!.length).toBeLessThanOrEqual(200);
     expect(r.fix).toBe(
-      "run `tenjin install` once with Node 24.14 or newer, which uses the proxy; Tenjin's own Node does from then on",
+      "run `eververb install` once with Node 24.14 or newer, which uses the proxy; EverVerb's own Node does from then on",
     );
     // A Node that uses the proxy, or no proxy at all: an ordinary failure, retried as one.
     for (const o of [

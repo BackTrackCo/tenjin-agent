@@ -102,7 +102,9 @@ describe('reading the plugin commands', () => {
   it('takes the last JSON object line, and a list wherever it starts', () => {
     expect(jsonResult('noise\n{"outcome":"ok"}\n')).toEqual({ outcome: 'ok' });
     expect(jsonResult('no json here')).toBeNull();
-    expect(jsonList('Checking...\n[{"id":"tenjin@tenjin"}]')).toEqual([{ id: 'tenjin@tenjin' }]);
+    expect(jsonList('Checking...\n[{"id":"eververb@eververb-cli"}]')).toEqual([
+      { id: 'eververb@eververb-cli' },
+    ]);
     expect(jsonList('{"not":"a list"}')).toBeNull();
   });
 });

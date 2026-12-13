@@ -9,7 +9,7 @@ import { captureIo } from '../context-test-utils';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-update-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-update-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -61,16 +61,14 @@ describe('maybeUpdate', () => {
       fetchImpl: reg.fetchImpl,
       currentVersion: '0.1.0-alpha.6',
     });
-    expect(cap.stderr()).toContain(
-      'tenjin-cli 0.1.0-alpha.7 is available (you have 0.1.0-alpha.6)',
-    );
-    expect(cap.stderr()).toContain('Update: run tenjin update');
+    expect(cap.stderr()).toContain('eververb 0.1.0-alpha.7 is available (you have 0.1.0-alpha.6)');
+    expect(cap.stderr()).toContain('Update: run eververb update');
     expect(cap.stderr()).not.toContain('0.1.0-alpha.99');
     // The command's own surface is untouched: nothing on stdout, ever.
     expect(cap.stdout()).toBe('');
   });
 
-  // Same resolution `tenjin update` uses, so the nudge can never stay quiet
+  // Same resolution `eververb update` uses, so the nudge can never stay quiet
   // about a version the command would install.
   it('nudges toward a prerelease sitting on latest', async () => {
     const cap = captureIo(true);
@@ -84,7 +82,7 @@ describe('maybeUpdate', () => {
       fetchImpl: reg.fetchImpl,
       currentVersion: '0.1.0-alpha.10',
     });
-    expect(cap.stderr()).toContain('tenjin-cli 0.1.0-alpha.11 is available');
+    expect(cap.stderr()).toContain('eververb 0.1.0-alpha.11 is available');
   });
 
   it('stays quiet for a version it cannot place on a release line', async () => {
@@ -115,8 +113,8 @@ describe('maybeUpdate', () => {
       fetchImpl: reg.fetchImpl,
       currentVersion: '1.0.0',
     });
-    expect(cap.stderr()).toContain('tenjin-cli 1.1.0 is available (you have 1.0.0)');
-    expect(cap.stderr()).toContain('Update: run tenjin update\n');
+    expect(cap.stderr()).toContain('eververb 1.1.0 is available (you have 1.0.0)');
+    expect(cap.stderr()).toContain('Update: run eververb update\n');
     expect(cap.stderr()).not.toContain('@alpha');
   });
 
@@ -153,7 +151,7 @@ describe('maybeUpdate', () => {
       fetchImpl: registry({ latest: '0.1.0' }).fetchImpl,
       currentVersion: '0.1.0-alpha.6',
     });
-    expect(up.stderr()).toContain('tenjin-cli 0.1.0 is available');
+    expect(up.stderr()).toContain('eververb 0.1.0 is available');
 
     const down = captureIo(true);
     await maybeUpdate({
@@ -299,7 +297,7 @@ describe('maybeUpdate', () => {
   });
 
   // One data dir outlives the build that wrote it. An entry under a tag this
-  // build does not follow — what an older tenjin-cli left behind under `alpha` —
+  // build does not follow — what an older eververb left behind under `alpha` —
   // is neither answered from nor thrown away.
   it('ignores an entry under another tag, and leaves it intact', async () => {
     await seedCache({
@@ -318,7 +316,7 @@ describe('maybeUpdate', () => {
       currentVersion: '1.0.0',
     });
     expect(reg.calls()).toBe(1);
-    expect(stable.stderr()).toContain('tenjin-cli 1.1.0 is available');
+    expect(stable.stderr()).toContain('eververb 1.1.0 is available');
     expect(stable.stderr()).not.toContain('0.1.0-alpha.7');
 
     expect(await readCache()).toEqual({
@@ -562,13 +560,13 @@ describe('maybeUpdate', () => {
    * `writeCache` mkdirs the whole tree. A separate name from `CI`, which would
    * also stand the skills heal down and gut the refresh it was set for.
    */
-  it('makes no request and creates nothing under TENJIN_NO_UPDATE_CHECK=1', async () => {
+  it('makes no request and creates nothing under EVERVERB_NO_UPDATE_CHECK=1', async () => {
     const cap = captureIo(true);
     await maybeUpdate({
       dir: join(dir, 'never-created'),
       io: cap.io,
       json: false,
-      env: { TENJIN_NO_UPDATE_CHECK: '1' },
+      env: { EVERVERB_NO_UPDATE_CHECK: '1' },
       now: () => NOW,
       fetchImpl: forbiddenFetch,
       currentVersion: '0.1.0-alpha.6',
@@ -613,7 +611,7 @@ describe('readUpdateSignal', () => {
         fetchImpl: registry({ latest: '0.1.0-alpha.7' }).fetchImpl,
         currentVersion: '0.1.0-alpha.6',
       });
-      expect(cap.stderr(), mode).toContain('tenjin-cli 0.1.0-alpha.7 is available');
+      expect(cap.stderr(), mode).toContain('eververb 0.1.0-alpha.7 is available');
       expect(await readUpdateSignal(dir, '0.1.0-alpha.6'), mode).toEqual({
         current: '0.1.0-alpha.6',
         latest: '0.1.0-alpha.7',

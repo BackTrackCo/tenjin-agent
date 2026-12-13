@@ -29,7 +29,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const ROUTER = 'https://tenjin.sh';
+const ROUTER = 'https://eververb.com';
 const PROVIDER = 'https://pro-api.example.test/x402/v3/quotes';
 const SPEC_ID = '0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d41';
 const BLOCK_EXA = { version: 1, block: [{ kind: 'provider', id: 'exa' }] };
@@ -188,10 +188,10 @@ describe('the check before every call', () => {
       reasonCode: 'settings_unreadable',
     });
     expect(query.envelope.reason).toBe(
-      "Your saved Tenjin rules can't be read, so Tenjin offers nothing.",
+      "Your saved EverVerb rules can't be read, so EverVerb offers nothing.",
     );
     expect(query.envelope.nextStep).toBe(
-      '`tenjin config` shows the problem and `tenjin config reset --all` clears them; run either if the user asks.',
+      '`eververb config` shows the problem and `eververb config reset --all` clears them; run either if the user asks.',
     );
     expect(calls).toEqual([]);
   });

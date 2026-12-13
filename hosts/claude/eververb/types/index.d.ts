@@ -4,7 +4,7 @@
  * result envelope once it has. Every string is user text: a label, a price, a
  * state and the one input shown, never a description, JSON or a tool id.
  */
-export type TenjinRow = {
+export type EverVerbRow = {
   /** The service's `label`, from its spec or the result envelope. */
   label: string;
   /** `$0.007`, `$0.09` for three takes, `up to $0.05` when it varies, or
@@ -22,7 +22,7 @@ export type TenjinRow = {
 
 /** A native call the router held for an offer, or answered in place, from
  *  the CLI's offer record. */
-export type TenjinHeld = {
+export type EverVerbHeld = {
   offerId: string;
   /** The offer's `label`, when the decision carried one. */
   label?: string;
@@ -35,7 +35,7 @@ export type TenjinHeld = {
 };
 
 /** Bounded, redacted display data only; the worker controller owns execution/history/accounting. */
-export type TenjinModelActivity = {
+export type EverVerbModelActivity = {
   version: 1;
   offerId: string;
   workerHandle: string;
@@ -90,7 +90,7 @@ export type TenjinModelActivity = {
  * by the repeated call, cancelled or expired, the task has one row: the
  * worker's, or the native call's.
  */
-export type TenjinModelOffer = {
+export type EverVerbModelOffer = {
   /** When the offer was made, on the plugin's clock. */
   at: number;
   state: 'offered' | 'native' | 'cancelled';
@@ -103,7 +103,7 @@ export type TenjinModelOffer = {
 };
 
 /** One accept call's live row, kept by its offer id while the worker runs. Display only. */
-export type TenjinModelWorker = {
+export type EverVerbModelWorker = {
   offerId: string;
   /** The held Agent call's description, cleaned. */
   title: string;
@@ -113,7 +113,7 @@ export type TenjinModelWorker = {
   startedAt: number;
   /** Absent only for a row settled after a resume from a job that kept no time. */
   elapsedMs?: number;
-  state: TenjinModelActivity['state'];
+  state: EverVerbModelActivity['state'];
   toolUses?: number;
   tokens?: number;
   /** Settled so far, in atomic USDC; never a quote. */
@@ -134,13 +134,13 @@ export type TenjinModelWorker = {
   omittedBlocks?: number;
 };
 
-export type TenjinModelViewerRecord = {
+export type EverVerbModelViewerRecord = {
   offerId: string;
   ordinal: number;
   /** The held Agent call's description, cleaned, for the live row. */
   title?: string;
   description: string;
-  /** As `TenjinModelActivity.nativeProfile`. */
+  /** As `EverVerbModelActivity.nativeProfile`. */
   profile: string;
   active: boolean;
   nativeId?: string;
@@ -148,27 +148,27 @@ export type TenjinModelViewerRecord = {
   turnId?: string;
   workerHandle?: string;
   generation?: string;
-  activity?: TenjinModelActivity;
+  activity?: EverVerbModelActivity;
   inspectionUnavailable?: boolean;
 };
 
-export type TenjinModelViewerState = {
+export type EverVerbModelViewerState = {
   version: 1;
   parentSessionId: string;
   cwd: string;
   serial: number;
-  records: TenjinModelViewerRecord[];
+  records: EverVerbModelViewerRecord[];
   /** Type guards only, never offer/execution authority. */
   knownIds: string[];
   /** Active viewers from a prior cwd. These bindings authorize only cancellation. */
-  priorStops?: Pick<TenjinModelViewerRecord, 'offerId' | 'nativeId' | 'turnId'>[];
+  priorStops?: Pick<EverVerbModelViewerRecord, 'offerId' | 'nativeId' | 'turnId'>[];
 };
 
 declare module 'claude-code' {
   interface PluginState {
-    tenjin: {
-      rows: StateFamily<TenjinRow>;
-      held: StateFamily<TenjinHeld>;
+    eververb: {
+      rows: StateFamily<EverVerbRow>;
+      held: StateFamily<EverVerbHeld>;
       /** `hold:<offer id>` and `take:<offer id>`: the held native call and the
        *  request call taking it up; `ran:<key>`: a native call that ran. */
       links: StateFamily<string>;
@@ -177,13 +177,13 @@ declare module 'claude-code' {
       prompts: StateFamily<string>;
       /** Start time of the latest root turn, used to reject an older offer. */
       lastTurnStart: number;
-      modelViewers: TenjinModelViewerState;
+      modelViewers: EverVerbModelViewerState;
       /** By offer id: an accept call's live row while its worker runs. */
-      modelWorkers: StateFamily<TenjinModelWorker>;
+      modelWorkers: StateFamily<EverVerbModelWorker>;
       /** By offer id: the held call's own prompt, shown as its viewer's first message. */
       modelAssignments: StateFamily<string>;
       /** By offer id: when the offer was made and how it was settled, for its row. */
-      modelOffers: StateFamily<TenjinModelOffer>;
+      modelOffers: StateFamily<EverVerbModelOffer>;
     };
   }
 }

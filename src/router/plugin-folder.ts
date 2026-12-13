@@ -6,25 +6,25 @@ import { MOD_FILES, OWNER_MARKER, PLUGIN_FILES, type ModSources } from './plugin
 
 /**
  * THE FOLDER FALLBACK: the plugin as a folder under a config dir's `skills/`,
- * which Claude Code loads in place as `tenjin@skills-dir` with no `claude`
+ * which Claude Code loads in place as `eververb@skills-dir` with no `claude`
  * command at all (lab, 2026-10-09: the manifest's name wins over the folder's).
  * `install` writes it only where it cannot run `claude plugin`.
  *
- * OWNERSHIP RULES. Only `tenjin-router/` is ever touched, never `skills/tenjin`,
- * where tenjin.sh tells readers to drop its hosted skill. The folder is ours
+ * OWNERSHIP RULES. Only `eververb-router/` is ever touched, never `skills/eververb`,
+ * where eververb.com tells readers to drop its hosted skill. The folder is ours
  * only when it is a real directory (never followed through a link) whose
- * manifest names `tenjin` and carries the `tenjin-cli` marker. Inside it, only
+ * manifest names `eververb` and carries the `eververb` marker. Inside it, only
  * the paths in {@link PLUGIN_FILES} are written or unlinked, so a user's own
  * `skills/` or `commands/` there survive every update and uninstall, and a
  * listed path whose parent inside the folder is a link is never written or
- * unlinked, so a linked `skills/tenjin-pay` keeps the user's file behind it.
+ * unlinked, so a linked `skills/eververb-pay` keeps the user's file behind it.
  */
 
-export const FOLDER_NAME = 'tenjin-router';
+export const FOLDER_NAME = 'eververb-router';
 
 /**
  * The mod's files from a plugin folder that carries them (the package's own
- * `dist/hosts/claude/tenjin`), or undefined when any is missing: the folder
+ * `dist/hosts/claude/eververb`), or undefined when any is missing: the folder
  * fallback then writes the legs and the server without the mod.
  */
 export async function readModSources(pluginDir: string): Promise<ModSources | undefined> {
@@ -34,7 +34,7 @@ export async function readModSources(pluginDir: string): Promise<ModSources | un
   return entries === null ? undefined : (Object.fromEntries(entries) as ModSources);
 }
 
-/** `<base>/skills/tenjin-router`, for a config dir or a project's `.claude`. */
+/** `<base>/skills/eververb-router`, for a config dir or a project's `.claude`. */
 export function pluginFolderPath(base: string): string {
   return join(base, 'skills', FOLDER_NAME);
 }

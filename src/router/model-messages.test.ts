@@ -241,7 +241,7 @@ it('serves tool search as the Messages API does, so a ToolSearch result never st
         defer_loading: true,
       },
       {
-        name: 'mcp__plugin_tenjin_router__subagent_activity',
+        name: 'mcp__plugin_eververb_router__subagent_activity',
         description: 'Activity',
         input_schema: schema,
         defer_loading: true,
@@ -261,7 +261,10 @@ it('serves tool search as the Messages API does, so a ToolSearch result never st
             type: 'tool_result',
             tool_use_id: 't1',
             content: [
-              { type: 'tool_reference', tool_name: 'mcp__plugin_tenjin_router__subagent_activity' },
+              {
+                type: 'tool_reference',
+                tool_name: 'mcp__plugin_eververb_router__subagent_activity',
+              },
             ],
             cache_control: { type: 'ephemeral' },
           },
@@ -273,7 +276,7 @@ it('serves tool search as the Messages API does, so a ToolSearch result never st
   expect(result.tools).toEqual([
     { name: 'Read', description: 'Read a file', input_schema: { type: 'object' } },
     {
-      name: 'mcp__plugin_tenjin_router__subagent_activity',
+      name: 'mcp__plugin_eververb_router__subagent_activity',
       description: 'Activity',
       input_schema: schema,
     },
@@ -286,7 +289,7 @@ it('serves tool search as the Messages API does, so a ToolSearch result never st
       content: [
         {
           type: 'text',
-          text: `<functions>\n<function>${JSON.stringify({ description: 'Activity', name: 'mcp__plugin_tenjin_router__subagent_activity', parameters: schema })}</function>\n</functions>`,
+          text: `<functions>\n<function>${JSON.stringify({ description: 'Activity', name: 'mcp__plugin_eververb_router__subagent_activity', parameters: schema })}</function>\n</functions>`,
         },
       ],
     },

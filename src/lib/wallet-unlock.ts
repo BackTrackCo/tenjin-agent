@@ -5,7 +5,7 @@ import { CliError } from './errors';
  * it, the routing payer skips with it, the hooks gate and word notices with it,
  * and doctor renders it, so every surface names the same cause the same way.
  *
- * HOOK-SAFE ON PURPOSE: it imports `./errors` and nothing else. `tenjin hook`,
+ * HOOK-SAFE ON PURPOSE: it imports `./errors` and nothing else. `eververb hook`,
  * `alive` and the status line read these reasons, and their chunk graph must
  * stay free of `src/lib/wallet/`, viem, ox and the x402 SDK
  * (`src/router/dist-chunks.test.ts`). That is why the reasons live here and not
@@ -77,12 +77,12 @@ export const DEFINITE_UNLOCK: ReadonlySet<UnlockReason> = new Set<UnlockReason>(
   'env_passphrase_wrong',
 ]);
 
-/** Said once when TENJIN_WALLET_PASSPHRASE did not open the wallet and a saved
+/** Said once when EVERVERB_WALLET_PASSPHRASE did not open the wallet and a saved
  *  passphrase did: the wallet works, the variable is the thing to remove. */
-export const ENV_PASSPHRASE_WRONG = 'TENJIN_WALLET_PASSPHRASE is set but wrong; remove it.';
+export const ENV_PASSPHRASE_WRONG = 'EVERVERB_WALLET_PASSPHRASE is set but wrong; remove it.';
 
 /**
- * Carried by every person-facing string that names `tenjin wallet repair`. A
+ * Carried by every person-facing string that names `eververb wallet repair`. A
  * passphrase never goes on a command line or into chat: repair
  * asks for it at a hidden prompt, and this clause tells the person so before an
  * agent can suggest otherwise.
@@ -92,7 +92,7 @@ export const REPAIR_CLAUSE =
 
 /** The person's fix for a wallet whose saved passphrase is gone or wrong. */
 export const REPAIR_IN_TERMINAL =
-  `Run \`tenjin wallet repair\` yourself ${REPAIR_CLAUSE}.` as const;
+  `Run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE}.` as const;
 
 /**
  * The only fix for a keychain that exists but did not answer. It never
@@ -107,9 +107,9 @@ export const KEYCHAIN_LOCKED_FIX =
  * OS store: there is no keychain to unlock when the file could not be written.
  */
 export function FILE_STORE_FAILED_FIX(path: string): string {
-  // The file's own folder (`TENJIN_DATA_DIR` moves it), cut by hand: this module imports nothing.
+  // The file's own folder (`EVERVERB_DATA_DIR` moves it), cut by hand: this module imports nothing.
   const dir = path.replace(/[/\\][^/\\]*$/, '') || '/';
-  return `Tenjin could not save the passphrase to ${path}; check that ${dir} is writable.`;
+  return `EverVerb could not save the passphrase to ${path}; check that ${dir} is writable.`;
 }
 
 /** Shown once when create or repair has waited on the keychain for a second at a terminal. */
@@ -121,7 +121,7 @@ export function NO_KEYRING_LINE(path: string): string {
 }
 
 /**
- * The one TENJIN_WALLET_KEY expression: a 0x-prefixed 32-byte hex private key,
+ * The one EVERVERB_WALLET_KEY expression: a 0x-prefixed 32-byte hex private key,
  * case-insensitive. `src/lib/wallet/store.ts` re-exports it, so the wallet
  * layer's `loadCredential` and the hook-safe `wallet-facts.ts` test exactly
  * the same thing. Do not tighten it in

@@ -796,7 +796,10 @@ export class ModelTransport {
         // the whole answer would have been. A request that ended before any event answers as
         // a whole answer does (a refusal, an error, the stored JSON for a paid replay).
         const response =
-          paying && relay && sent.status === 200 && sent.headers.get('tenjin-model-stream') === '1'
+          paying &&
+          relay &&
+          sent.status === 200 &&
+          sent.headers.get('eververb-model-stream') === '1'
             ? await readMessagesStream(sent, {
                 signal: callSignal,
                 idleMs: streamIdleMs(job.decision),
@@ -1243,7 +1246,7 @@ export class ModelTransport {
 
 /**
  * WHAT A WORKER'S RUN NEEDS OF ITS MODEL TRANSPORT, whichever provider pays for its calls:
- * the DeepSeek worker's {@link ModelTransport} through Tenjin's proxy, or the Neon worker's
+ * the DeepSeek worker's {@link ModelTransport} through EverVerb's proxy, or the Neon worker's
  * `NeonTransport` straight to the provider of its row.
  */
 export type WorkerTransport = Pick<

@@ -5,7 +5,7 @@
   "harness": "claude",
   "settings": {
     "version": 1,
-    "hash": "sha256:d3907a149dbce1dc8d7034363a0b3c1f2e7ea099005788a58f74cf5e06eb3a75",
+    "hash": "sha256:c101d86f295e91396f5e7a7b1802ae787ba8db0556fe8adb2bf59fd604bf1dd3",
     "policy": {
       "prefer": [
         {
@@ -24,6 +24,6 @@
     "replacement": {
       "mode": "when-routed"
     },
-    "sources": ["tenjin", "firecrawl"]
+    "sources": ["eververb", "firecrawl"]
   }
 }

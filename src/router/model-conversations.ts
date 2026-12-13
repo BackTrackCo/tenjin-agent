@@ -5,7 +5,7 @@ import { canonicalHash } from '../lib/request-schema';
 import { modelJobSchema, modelLock, type ModelJob } from './model-job';
 import { readJsonFile, writePrivate } from './store-files';
 
-export const MODEL_WORKER_HANDLE_PREFIX = 'tenjin-worker-';
+export const MODEL_WORKER_HANDLE_PREFIX = 'eververb-worker-';
 const MAX_CONVERSATION_BYTES = 1_000_000;
 const MAX_CONTINUATION_BYTES = 4_100_000;
 const MAX_CONTINUATION_RESULT_BYTES = 2_000_000;

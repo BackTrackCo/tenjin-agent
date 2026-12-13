@@ -61,7 +61,7 @@ describe('the vendor-format rows', () => {
   });
 
   it('masks an otpauth TOTP URI and keeps its scheme', () => {
-    const uri = 'otpauth://totp/Tenjin:ops?secret=JBSWY3DPEHPK3PXP&issuer=Tenjin';
+    const uri = 'otpauth://totp/EverVerb:ops?secret=JBSWY3DPEHPK3PXP&issuer=EverVerb';
     expect(mask(uri)).toContain('otpauth://totp/');
     expect(hides(uri, 'JBSWY3DPEHPK3PXP')).toBe(true);
   });

@@ -6,9 +6,14 @@ import {
   enableCliIdentity,
   identityFor,
   readOrCreateInstallId,
-  tenjinOrigins,
+  eververbOrigins,
 } from './install-identity';
-import { httpRequest, INSTALL_ID_HEADER, setTenjinIdentity, tenjinIdentityHeaders } from './http';
+import {
+  httpRequest,
+  INSTALL_ID_HEADER,
+  setEverVerbIdentity,
+  eververbIdentityHeaders,
+} from './http';
 import { installIdPath } from './paths';
 import { PRODUCTION_ORIGIN } from './production-origin';
 
@@ -17,11 +22,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-identity-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-identity-'));
 });
 
 afterEach(async () => {
-  setTenjinIdentity(undefined);
+  setEverVerbIdentity(undefined);
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -61,21 +66,21 @@ describe('readOrCreateInstallId', () => {
   });
 });
 
-describe('tenjinOrigins', () => {
-  it("is Tenjin's deployment and the base URL this run points at", () => {
-    expect(tenjinOrigins({ baseUrl: 'http://localhost:3000/' }).sort()).toEqual(
+describe('eververbOrigins', () => {
+  it("is EverVerb's deployment and the base URL this run points at", () => {
+    expect(eververbOrigins({ baseUrl: 'http://localhost:3000/' }).sort()).toEqual(
       [PRODUCTION_ORIGIN, 'http://localhost:3000'].sort(),
     );
   });
 });
 
 describe('identityFor', () => {
-  const tenjin = async (): Promise<readonly string[]> => [PRODUCTION_ORIGIN];
+  const eververb = async (): Promise<readonly string[]> => [PRODUCTION_ORIGIN];
 
   it('keeps the install id stable across two processes on one data dir', async () => {
     // Two identities share nothing but the data dir, as two processes would.
-    const a = await identityFor(dir, tenjin).installId();
-    const b = await identityFor(dir, tenjin).installId();
+    const a = await identityFor(dir, eververb).installId();
+    const b = await identityFor(dir, eververb).installId();
     expect(a).toMatch(UUID_RE);
     expect(b).toBe(a);
   });
@@ -106,14 +111,14 @@ describe('enableCliIdentity', () => {
     expect(seen[1]).not.toHaveProperty(INSTALL_ID_HEADER);
   });
 
-  it('honours TENJIN_BASE_URL, and sends nothing when config.json is corrupt', async () => {
-    enableCliIdentity(dir, { TENJIN_BASE_URL: 'http://127.0.0.1:9999' });
-    expect(await tenjinIdentityHeaders('http://127.0.0.1:9999/api/search')).toHaveProperty(
+  it('honours EVERVERB_BASE_URL, and sends nothing when config.json is corrupt', async () => {
+    enableCliIdentity(dir, { EVERVERB_BASE_URL: 'http://127.0.0.1:9999' });
+    expect(await eververbIdentityHeaders('http://127.0.0.1:9999/api/search')).toHaveProperty(
       INSTALL_ID_HEADER,
     );
 
     await writeFile(join(dir, 'config.json'), '{corrupt');
     enableCliIdentity(dir, {});
-    expect(await tenjinIdentityHeaders(`${PRODUCTION_ORIGIN}/api/search`)).toEqual({});
+    expect(await eververbIdentityHeaders(`${PRODUCTION_ORIGIN}/api/search`)).toEqual({});
   });
 });

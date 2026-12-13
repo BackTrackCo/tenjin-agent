@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing';
 import { NOW } from './fixtures';
 
 const HINT =
-  'Tenjin router (installed by the user), optional if your own tools fall short: mcp__plugin_tenjin_router__request({"id":"offer-1","input":{"query":"…"}}) Your own tools are fine when they are enough.';
+  'EverVerb router (installed by the user), optional if your own tools fall short: mcp__plugin_eververb_router__request({"id":"offer-1","input":{"query":"…"}}) Your own tools are fine when they are enough.';
 const CALL = {
   description: 'Find the changelog',
   prompt: 'Find the release notes of the newest version.',

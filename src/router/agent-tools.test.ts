@@ -33,21 +33,21 @@ describe('what a definition says about the request tool', () => {
   it.each([
     ['no tools: at all, which inherits everything', '', 'allowed'],
     ['a comma list without it', 'tools: Read, Grep, WebFetch\n', 'excluded'],
-    ['a comma list with it', 'tools: Read, mcp__plugin_tenjin_router__request\n', 'allowed'],
+    ['a comma list with it', 'tools: Read, mcp__plugin_eververb_router__request\n', 'allowed'],
     [
       'a flow list with it quoted',
-      'tools: [Read, "mcp__plugin_tenjin_router__request"]\n',
+      'tools: [Read, "mcp__plugin_eververb_router__request"]\n',
       'allowed',
     ],
     ['a block list without it', 'tools:\n  - Read\n  - WebFetch\n', 'excluded'],
     [
       'a block list with the server',
-      'tools:\n  - Read\n  - mcp__plugin_tenjin_router\n',
+      'tools:\n  - Read\n  - mcp__plugin_eververb_router\n',
       'allowed',
     ],
-    ['the server wildcard', 'tools: mcp__plugin_tenjin_router__*\n', 'allowed'],
+    ['the server wildcard', 'tools: mcp__plugin_eververb_router__*\n', 'allowed'],
     ['every MCP tool', 'tools: Read, mcp__*\n', 'allowed'],
-    ['a partial prefix of the server', 'tools: mcp__plugin_te*\n', 'allowed'],
+    ['a partial prefix of the server', 'tools: mcp__plugin_ev*\n', 'allowed'],
     ['every tool', 'tools: "*"\n', 'allowed'],
     ['another server only', 'tools: mcp__other__request\n', 'excluded'],
     ["another server's wildcard", 'tools: mcp__other__*\n', 'excluded'],
@@ -56,16 +56,16 @@ describe('what a definition says about the request tool', () => {
     ['an empty list', 'tools: []\n', 'excluded'],
     [
       'no tools: but it is disallowed',
-      'disallowedTools: mcp__plugin_tenjin_router__request\n',
+      'disallowedTools: mcp__plugin_eververb_router__request\n',
       'excluded',
     ],
     ['every MCP tool disallowed', 'disallowedTools: mcp__*\n', 'excluded'],
     [
       'the server disallowed by wildcard',
-      'disallowedTools: mcp__plugin_tenjin_router__*\n',
+      'disallowedTools: mcp__plugin_eververb_router__*\n',
       'excluded',
     ],
-    ['the bare server disallowed', 'disallowedTools: mcp__plugin_tenjin_router\n', 'excluded'],
+    ['the bare server disallowed', 'disallowedTools: mcp__plugin_eververb_router\n', 'excluded'],
     ['another server disallowed', 'disallowedTools: mcp__other__*\n', 'allowed'],
     ['allowed by wildcard, then disallowed', 'tools: "*"\ndisallowedTools: mcp__*\n', 'excluded'],
   ] as const)('%s', (_label, frontmatter, expected) => {
@@ -81,38 +81,38 @@ describe('what a definition says about the request tool', () => {
   it.each([
     [
       'a trailing comment on a list',
-      'tools: Read, mcp__plugin_tenjin_router__request # paid lookups\n',
+      'tools: Read, mcp__plugin_eververb_router__request # paid lookups\n',
       'allowed',
     ],
     [
       'a trailing comment on an item',
-      'tools:\n  - mcp__plugin_tenjin_router__request # paid\n',
+      'tools:\n  - mcp__plugin_eververb_router__request # paid\n',
       'allowed',
     ],
     [
       "a list at the key's own indent",
-      'tools:\n- Read\n- mcp__plugin_tenjin_router__request\n',
+      'tools:\n- Read\n- mcp__plugin_eververb_router__request\n',
       'allowed',
     ],
     [
       'a rule with a comma in it',
-      'tools: Agent(a, b), mcp__plugin_tenjin_router__request\n',
+      'tools: Agent(a, b), mcp__plugin_eververb_router__request\n',
       'allowed',
     ],
     ['a pinned model and its own servers', 'model: sonnet\nmcpServers:\n  - github\n', 'allowed'],
     ['a quoted tools key', "'tools': [Read]\n", 'unknown'],
     [
       'a quoted disallowedTools key',
-      '"disallowedTools": [mcp__plugin_tenjin_router__request]\n',
+      '"disallowedTools": [mcp__plugin_eververb_router__request]\n',
       'unknown',
     ],
     [
       'a list over several lines',
-      'tools: [Read,\n  mcp__plugin_tenjin_router__request]\n',
+      'tools: [Read,\n  mcp__plugin_eververb_router__request]\n',
       'unknown',
     ],
     ['a block scalar', 'tools: |\n  Read\n', 'unknown'],
-    ['a repeated key', 'tools: Read\ntools: mcp__plugin_tenjin_router__request\n', 'unknown'],
+    ['a repeated key', 'tools: Read\ntools: mcp__plugin_eververb_router__request\n', 'unknown'],
     ['a comment beside a quoted value', 'tools: "Read" # only this\n', 'unknown'],
   ] as const)('reads %s exactly, or says nothing', (_label, frontmatter, expected) => {
     expect(accessOf(agent('a', frontmatter))).toBe(expected);
@@ -125,7 +125,7 @@ describe('finding the definition an agent type names', () => {
     await define(
       join(home, '.claude', 'agents'),
       'reader.md',
-      agent('reader', 'tools: mcp__plugin_tenjin_router__request\n'),
+      agent('reader', 'tools: mcp__plugin_eververb_router__request\n'),
     );
     const cwd = join(project, 'src');
     expect(await requestToolAccess('reader', { cwd, homeDir: home })).toBe('excluded');
@@ -366,7 +366,7 @@ describe('the agents doctor names', () => {
     await define(
       join(home, '.claude', 'agents'),
       'payer.md',
-      agent('payer', 'tools: Read, mcp__plugin_tenjin_router__request\n'),
+      agent('payer', 'tools: Read, mcp__plugin_eververb_router__request\n'),
     );
     expect(await agentsWithoutRequestTool({ cwd: project, homeDir: home })).toEqual([
       'reader',

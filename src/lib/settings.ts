@@ -18,11 +18,11 @@ export interface ResolvedSettings {
   /** x402 discovery registries the direct pay lane verifies against. */
   bazaarRegistries: string[];
   /** `experimental.bazaar`: whether the router may also offer the open Bazaar's
-   *  unreviewed sellers. Tenjin's reviewed list is always requested; only
+   *  unreviewed sellers. EverVerb's reviewed list is always requested; only
    *  `router.enabled false` stops every offer. */
   experimentalBazaar: boolean;
   /**
-   * Hard per-send cap for `tenjin wallet send`: SEND_MAX_UNSET = never configured
+   * Hard per-send cap for `eververb wallet send`: SEND_MAX_UNSET = never configured
    * (send refuses until `config set sendMaxAmount`), null = explicit "none"
    * (uncapped opt-in), 0n = disabled, otherwise the atomic cap.
    */
@@ -68,7 +68,7 @@ export interface ProjectWalkHit {
 }
 
 /**
- * THE ONE WALK UP FROM A WORKING DIRECTORY to the router's `.tenjin/config.json`
+ * THE ONE WALK UP FROM A WORKING DIRECTORY to the router's `.eververb/config.json`
  * pair: the nearest directory, walking up from `cwd`, that holds at least one of
  * `names` (paths relative to that directory). `homeIsProject: false` stops
  * before looking in $HOME itself, for a file whose home copy is the global one.
@@ -164,7 +164,7 @@ export async function ownedCandidates(
     const candidate = join(dir, name);
     if (!(await pathExists(candidate))) continue;
     if (await isForeignOwned(candidate)) {
-      // A file owned by another user (e.g. /tmp/.tenjin/config.json on a shared box)
+      // A file owned by another user (e.g. /tmp/.eververb/config.json on a shared box)
       // must never become the honored layer; skip it and keep walking.
       warn(`Ignoring ${candidate}: not owned by the current user.`);
     } else {

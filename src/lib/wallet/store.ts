@@ -95,7 +95,7 @@ export async function readWalletRecord(dir: string): Promise<WalletRecord | null
     json = JSON.parse(raw);
   } catch (err) {
     throw new CliError('WALLET_INVALID_KEY', `The wallet file at ${path} is not valid JSON.`, {
-      fix: `Move ${path} aside, then run \`tenjin wallet create\`.`,
+      fix: `Move ${path} aside, then run \`eververb wallet create\`.`,
       cause: err,
       details: unlockDetails('wallet_corrupt'),
     });
@@ -107,7 +107,7 @@ export async function readWalletRecord(dir: string): Promise<WalletRecord | null
       'WALLET_INVALID_KEY',
       `The wallet file at ${path} predates encrypted storage.`,
       {
-        fix: `Move ${path} aside and run \`tenjin wallet create\`; sweep any funds from the old address first.`,
+        fix: `Move ${path} aside and run \`eververb wallet create\`; sweep any funds from the old address first.`,
         details: unlockDetails('wallet_corrupt'),
       },
     );
@@ -120,9 +120,9 @@ export async function readWalletRecord(dir: string): Promise<WalletRecord | null
   if (newer !== null) {
     throw new CliError(
       'CONTRACT_MISMATCH',
-      `The wallet file at ${path} was written by a newer tenjin-cli (wallet schema v${newer}; this build reads v${WALLET_SCHEMA_VERSION}).`,
+      `The wallet file at ${path} was written by a newer eververb (wallet schema v${newer}; this build reads v${WALLET_SCHEMA_VERSION}).`,
       {
-        fix: 'Upgrade with `tenjin update`. Do not delete or recreate the wallet: the newer CLI still reads this one, and the funds are on the address it holds.',
+        fix: 'Upgrade with `eververb update`. Do not delete or recreate the wallet: the newer CLI still reads this one, and the funds are on the address it holds.',
       },
     );
   }
@@ -132,7 +132,7 @@ export async function readWalletRecord(dir: string): Promise<WalletRecord | null
       'WALLET_INVALID_KEY',
       `The wallet file at ${path} is not a valid wallet record.`,
       {
-        fix: `Move ${path} aside, then run \`tenjin wallet create\`.`,
+        fix: `Move ${path} aside, then run \`eververb wallet create\`.`,
         details: parsed.error.issues,
       },
     );
@@ -147,7 +147,7 @@ export async function readWalletRecord(dir: string): Promise<WalletRecord | null
 export function walletExistsError(dir: string, cause?: unknown): CliError {
   const path = walletPath(dir);
   return new CliError('WALLET_EXISTS', `A wallet already exists at ${path}.`, {
-    fix: `Run \`tenjin wallet create --replace\` to archive it and create a new one: its keystore is parked beside the new wallet and its passphrase stays preserved in the OS credential store (service tenjin-cli, account = its address), so its funds remain reachable. That passphrase is unrecoverable — never delete the credential-store entry, or the wallet's funds are stranded.`,
+    fix: `Run \`eververb wallet create --replace\` to archive it and create a new one: its keystore is parked beside the new wallet and its passphrase stays preserved in the OS credential store (service eververb, account = its address), so its funds remain reachable. That passphrase is unrecoverable — never delete the credential-store entry, or the wallet's funds are stranded.`,
     ...(cause !== undefined ? { cause } : {}),
   });
 }

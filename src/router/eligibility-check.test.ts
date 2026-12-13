@@ -22,7 +22,7 @@ const POLICY: SpendPolicy = {
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-ec-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-ec-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -170,7 +170,7 @@ describe('checkEligibility', () => {
   it('an env-key-only provider gives source key-env', async () => {
     const e = await checkEligibility(
       input({
-        env: { TENJIN_WALLET_KEY: KEY },
+        env: { EVERVERB_WALLET_KEY: KEY },
         provider: fakeProvider({ verify: async () => verified(undefined) }),
       }),
     );
@@ -180,7 +180,7 @@ describe('checkEligibility', () => {
   });
 
   it('a malformed env key is blocked env_key_invalid', async () => {
-    const e = await checkEligibility(input({ env: { TENJIN_WALLET_KEY: '0x12' } }));
+    const e = await checkEligibility(input({ env: { EVERVERB_WALLET_KEY: '0x12' } }));
     expect(e.canSign).toMatchObject({ status: 'blocked', reason: 'env_key_invalid' });
   });
 
@@ -253,7 +253,7 @@ describe('checkEligibility', () => {
   });
 
   describe('saved passphrase first (S7)', () => {
-    const env = { TENJIN_WALLET_PASSPHRASE: 'pw' };
+    const env = { EVERVERB_WALLET_PASSPHRASE: 'pw' };
 
     it('env correct, saved ready from the keychain: source keychain', async () => {
       await writeWallet();
@@ -376,7 +376,7 @@ describe('checkEligibility', () => {
       const verifySaved = vi.fn(async () => verified('keychain'));
       await checkEligibility(
         input({
-          env: { ...env, TENJIN_WALLET_KEY: KEY },
+          env: { ...env, EVERVERB_WALLET_KEY: KEY },
           verifySaved,
           provider: fakeProvider({ verify: async () => verified(undefined) }),
         }),

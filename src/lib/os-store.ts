@@ -10,7 +10,7 @@ export type { DurableStore } from './wallet-unlock';
 /**
  * THE OS CREDENTIAL STORES: the macOS keychain, Windows DPAPI, the desktop-Linux
  * Secret Service, and the announced 0600 plaintext file where none exists. Each
- * backend keeps one secret per ACCOUNT under the service `tenjin-cli`, and where
+ * backend keeps one secret per ACCOUNT under the service `eververb`, and where
  * an account's secret lives on disk (the DPAPI blob, the plain file) and what
  * account names its writer accepts are the caller's {@link SecretSlot}: the
  * wallet passphrase is one slot, a connected account's vault key another.
@@ -23,7 +23,7 @@ export type { DurableStore } from './wallet-unlock';
  * built from it names only those.
  */
 
-export const KEYCHAIN_SERVICE = 'tenjin-cli';
+export const KEYCHAIN_SERVICE = 'eververb';
 
 /**
  * base64url alphabet — what generated secrets use. These go to the keychain as
@@ -258,7 +258,7 @@ export function classifyStoreFailure(
   if (!(err instanceof StoreExecError)) {
     return {
       kind: 'locked',
-      detail: `the ${storeNoun(store)} failed for a reason Tenjin could not classify`,
+      detail: `the ${storeNoun(store)} failed for a reason EverVerb could not classify`,
     };
   }
   if (err.killed || err.signal !== null) {

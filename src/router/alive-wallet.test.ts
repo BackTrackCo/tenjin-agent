@@ -31,7 +31,7 @@ describe('the wallet notice at session start', () => {
   it('says the balance, asks the person to ask their agent, and shows no address', async () => {
     await wallet({ maxAutoSpend: '250000' });
     const notice = await walletNotice(dir, { read: async () => 0n, now: nextDay });
-    expect(notice).toBe('Tenjin balance $0.00 · low. Say "add funds" when you\'re ready.');
+    expect(notice).toBe('EverVerb balance $0.00 · low. Say "add funds" when you\'re ready.');
     // The balance, never the wallet's address.
     expect(notice).not.toMatch(/0x/i);
   });
@@ -52,7 +52,7 @@ describe('the wallet notice at session start', () => {
   it('says a wallet under the per-call limit, and nothing for one at or over it', async () => {
     await wallet({ maxAutoSpend: '250000' });
     expect(await walletNotice(dir, { read: async () => 100_000n, now: nextDay })).toContain(
-      'Tenjin balance $0.10 · low.',
+      'EverVerb balance $0.10 · low.',
     );
     expect(await walletNotice(dir, { read: async () => 250_000n, now: nextDay })).toBeNull();
   });
@@ -60,7 +60,7 @@ describe('the wallet notice at session start', () => {
   it('uses the default per-call limit when the config sets none', async () => {
     await wallet();
     expect(await walletNotice(dir, { read: async () => 300_000n, now: nextDay })).toContain(
-      'Tenjin balance $0.30 · low.',
+      'EverVerb balance $0.30 · low.',
     );
     expect(await walletNotice(dir, { read: async () => 1_000_000n, now: nextDay })).toBeNull();
   });
@@ -86,10 +86,10 @@ describe('the wallet notice at session start', () => {
     expect(await walletNotice(dir, { read: async () => null })).toBeNull();
   });
 
-  it('says nothing, and reads nothing, when TENJIN_WALLET_KEY shadows wallet.json', async () => {
+  it('says nothing, and reads nothing, when EVERVERB_WALLET_KEY shadows wallet.json', async () => {
     await wallet();
     const read = vi.fn(async () => 0n);
-    const env = { TENJIN_WALLET_KEY: `0x${'1'.repeat(64)}` };
+    const env = { EVERVERB_WALLET_KEY: `0x${'1'.repeat(64)}` };
     expect(await walletNotice(dir, { env, read, now: nextDay })).toBeNull();
     expect(read).not.toHaveBeenCalled();
   });

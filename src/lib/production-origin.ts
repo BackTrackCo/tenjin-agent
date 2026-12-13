@@ -1,5 +1,5 @@
 /**
- * The one place the production Tenjin origin is written down. Every shipped
+ * The one place the production EverVerb origin is written down. Every shipped
  * default, fallback, identity string, and piece of operator copy that names the
  * live site derives from here; `production-origin.test.ts` checks the config
  * default, the User-Agent and the package homepage against it.
@@ -11,7 +11,7 @@
  * `fund.test.ts` and `client-meta.test.ts` each hold their own written-out copy,
  * so flipping this line alone reds the suite instead of moving the money path.
  */
-export const PRODUCTION_ORIGIN = 'https://tenjin.sh';
+export const PRODUCTION_ORIGIN = 'https://eververb.com';
 
 /**
  * The bare host, for prose and messages that name the site rather than link to

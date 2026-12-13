@@ -1,0 +1,16 @@
+{
+  "name": "eververb",
+  "description": "EverVerb picks the right tool when your agent needs one, and one wallet on this machine pays for every call.",
+  "author": {
+    "name": "EverVerb",
+    "url": "https://eververb.com"
+  },
+  "homepage": "https://eververb.com/agents",
+  "repository": "https://github.com/BackTrackCo/eververb-cli",
+  "interface": {
+    "displayName": "EverVerb",
+    "developerName": "EverVerb",
+    "category": "Productivity"
+  },
+  "mcpServers": "./.mcp.json"
+}

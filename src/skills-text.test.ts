@@ -29,27 +29,27 @@ describe('the permissions doc matches the product this release ships', () => {
     // Reading the settings and the names a rule takes (`config names` only
     // reads the router's free identities), and the two operations that only
     // narrow or reorder (`block`, `prefer`). `unblock`, `only`, `reset`, `set`,
-    // `speed on` and `replacement` can widen what Tenjin may use, spend or
+    // `speed on` and `replacement` can widen what EverVerb may use, spend or
     // run, so they stay behind the host's own prompt, and so does the blanket
     // rule covering them.
-    // Then the reads of balance, spend and accounts: `tenjin status` and
-    // `tenjin usage` only read this machine's files and the balance on the
+    // Then the reads of balance, spend and accounts: `eververb status` and
+    // `eververb usage` only read this machine's files and the balance on the
     // chain. `connect`, `disconnect` and `config fallback` stay behind the
     // prompt, since each changes what can be called and who pays.
     expect(fencedRules(PERMISSIONS_DOC)).toEqual([
-      'Bash(tenjin config)',
-      'Bash(tenjin config --json)',
-      'Bash(tenjin config --help)',
-      'Bash(tenjin config get:*)',
-      'Bash(tenjin config names:*)',
-      'Bash(tenjin config block:*)',
-      'Bash(tenjin config prefer:*)',
-      'Bash(tenjin status)',
-      'Bash(tenjin status --json)',
-      'Bash(tenjin usage:*)',
-      'Bash(tenjin pay:*)',
+      'Bash(eververb config)',
+      'Bash(eververb config --json)',
+      'Bash(eververb config --help)',
+      'Bash(eververb config get:*)',
+      'Bash(eververb config names:*)',
+      'Bash(eververb config block:*)',
+      'Bash(eververb config prefer:*)',
+      'Bash(eververb status)',
+      'Bash(eververb status --json)',
+      'Bash(eververb usage:*)',
+      'Bash(eververb pay:*)',
     ]);
-    expect(fencedRules(PERMISSIONS_DOC)).not.toContain('Bash(tenjin config:*)');
+    expect(fencedRules(PERMISSIONS_DOC)).not.toContain('Bash(eververb config:*)');
     // Connecting or disconnecting an account is never pre-allowed.
     expect(fencedRules(PERMISSIONS_DOC).join('\n')).not.toMatch(/connect/);
     expect(PERMISSIONS_DOC).toContain(`${REQUEST_TOOL}   allow`);
@@ -75,10 +75,10 @@ describe('the permissions doc matches the product this release ships', () => {
   });
 });
 
-describe('docs/troubleshooting.md: a wallet Tenjin cannot unlock', () => {
+describe('docs/troubleshooting.md: a wallet EverVerb cannot unlock', () => {
   const DOCS = fileURLToPath(new URL('../docs/', import.meta.url));
   const TROUBLE = readFileSync(join(DOCS, 'troubleshooting.md'), 'utf8');
-  const HEAD = '## Tenjin cannot unlock the wallet';
+  const HEAD = '## EverVerb cannot unlock the wallet';
   /** The section alone, from its heading to the next `## `. */
   const section = ((): string => {
     const start = TROUBLE.indexOf(HEAD);
@@ -114,7 +114,7 @@ describe('docs/troubleshooting.md: a wallet Tenjin cannot unlock', () => {
 
 /**
  * B1 and S3 across every page a person or an agent reads: no passphrase on a
- * command line (`TENJIN_WALLET_PASSPHRASE=<value>` is exactly that), and no
+ * command line (`EVERVERB_WALLET_PASSPHRASE=<value>` is exactly that), and no
  * `--insecure-storage` in the plugin's skills, whose reader is an agent that
  * would offer it as the way past a locked keychain.
  */
@@ -134,9 +134,12 @@ describe('no doc or skill puts a passphrase on a command line', () => {
     (rel) => rel.endsWith('.md') && !rel.endsWith('README.md'),
   );
 
-  it.each([...docsAndSkills, ...changesets])('%s has no inline TENJIN_WALLET_PASSPHRASE', (rel) => {
-    expect(readFileSync(join(root, rel), 'utf8')).not.toMatch(/TENJIN_WALLET_PASSPHRASE=\S/);
-  });
+  it.each([...docsAndSkills, ...changesets])(
+    '%s has no inline EVERVERB_WALLET_PASSPHRASE',
+    (rel) => {
+      expect(readFileSync(join(root, rel), 'utf8')).not.toMatch(/EVERVERB_WALLET_PASSPHRASE=\S/);
+    },
+  );
 
   it.each(skills)('%s never offers --insecure-storage', (rel) => {
     expect(readFileSync(join(root, rel), 'utf8')).not.toContain('--insecure-storage');

@@ -91,7 +91,7 @@ async function door(
   };
   const route = vi.fn();
   const deepseek = {
-    origin: 'https://tenjin.sh',
+    origin: 'https://eververb.com',
     route,
     reconcile: vi.fn(),
     requireResumeBudget: vi.fn(),
@@ -104,7 +104,7 @@ async function door(
     uncertain: [],
   }));
   const neon = {
-    origin: 'tenjin:neon',
+    origin: 'eververb:neon',
     summary,
     reconcile: vi.fn(),
     requireResumeBudget: vi.fn(),
@@ -153,7 +153,7 @@ it.each([
   ['the DeepSeek subagent setting off', { subagents: false }],
   [
     'the DeepSeek subagent setting on, with its consent',
-    { subagents: true, subagentConsent: modelConsent({ routerOrigin: 'https://tenjin.sh' }) },
+    { subagents: true, subagentConsent: modelConsent({ routerOrigin: 'https://eververb.com' }) },
   ],
   [
     'a Neon consent left by an older build',
@@ -189,7 +189,7 @@ it.each([
       decision: {
         provider: 'neon',
         model: 'test/model',
-        routerOrigin: 'tenjin:neon',
+        routerOrigin: 'eververb:neon',
         neonTerms: TERMS,
         neonEffort: 'low',
         routingAuthorizedAtomic: '0',
@@ -199,7 +199,7 @@ it.each([
       capAtomic: '1000000',
     });
     expect(NEON_TURN_MAX_TOKENS).toBe(65_536);
-    expect(options.transport.origin).toBe('tenjin:neon');
+    expect(options.transport.origin).toBe('eververb:neon');
     expect(await new ModelJobStore(dir).noOffers()).toEqual([]);
   },
 );
@@ -231,7 +231,7 @@ it('names the Neon worker, never DeepSeek, in the result and in the follow-up it
   expect(sent).toMatchObject({
     action: 'continued',
     worker_handle: first.worker_handle,
-    message: expect.stringMatching(/^The Test Writer worker tenjin-worker-.* continues with/),
+    message: expect.stringMatching(/^The Test Writer worker eververb-worker-.* continues with/),
   });
   expect(JSON.stringify(sent)).not.toMatch(/DeepSeek/);
   // The host delivers a background worker's text when the parent's turn ends: the parent is told
@@ -264,7 +264,7 @@ it('keeps the worker and asks again when the real first request measured more th
     status: 'needs_approval',
     started: false,
     instruction: expect.stringContaining('approve({quote: "q_'),
-    worker_handle: expect.stringMatching(/^tenjin-worker-/),
+    worker_handle: expect.stringMatching(/^eververb-worker-/),
   });
   expect(asked.status).not.toBe('stopped');
   // Failure caught by review: the quote was stored as plain text, so after a reload accepting the
@@ -367,7 +367,7 @@ it('saves the effort the door was given and refuses one it does not know', async
 // a seller this build knows.
 it('fails the job with nothing sent when the provider lookup fails', async () => {
   const { call } = await door({}, async () => {
-    throw new Error('The Tenjin router could not be reached for the provider row');
+    throw new Error('The EverVerb router could not be reached for the provider row');
   });
   const reply = await call(request);
   expect(reply).toMatchObject({ action: 'refused', charged: false });

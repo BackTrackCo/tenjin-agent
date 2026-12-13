@@ -7,7 +7,7 @@ describe('underAgentHarness', () => {
     expect(underAgentHarness({ CLAUDE_CODE_SESSION_ID: 's' })).toBe(true);
     expect(underAgentHarness({ CLAUDE_CODE_EXECPATH: '/bin/claude' })).toBe(true);
     expect(underAgentHarness({ CODEX_SESSION_ID: 's' })).toBe(true);
-    expect(underAgentHarness({ CLAUDECODE: ' ', TENJIN_SESSION_ID: 'operator' })).toBe(false);
+    expect(underAgentHarness({ CLAUDECODE: ' ', EVERVERB_SESSION_ID: 'operator' })).toBe(false);
     expect(underAgentHarness({})).toBe(false);
   });
 });

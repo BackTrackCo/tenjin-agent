@@ -23,7 +23,7 @@ const PAID = envelope('fulfilled', {
   label: 'Exa search',
   cost: ['provider price 0.04 USD'],
   result: '{"answer":"Tokio","results":[{"title":"Tokio"},{"title":"smol"}]}',
-  fullResultPath: '/home/test/.tenjin/downloads/exa.json',
+  fullResultPath: '/home/test/.eververb/downloads/exa.json',
 });
 
 /** The engine's own ToolUse drawing beneath the plugin: what it was handed. */
@@ -40,7 +40,7 @@ function engineRows(on: Parameters<TestBody>[1]): { seen: unknown[] } {
 /** The engine delivering a run expanded, as ctrl+o and --verbose do. */
 async function expandRun($: Parameters<TestBody>[0], calls: unknown[]): Promise<void> {
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolGroup',
     props: { calls: calls as never, isActive: false, isExpanded: true },
@@ -75,7 +75,7 @@ test('a lookup alone: Calling with its query while it runs, then the dim folded 
   for (const surface of SURFACES) {
     // Before its tool.call starts the label is not known: nothing is drawn.
     const before = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolGroup',
       props: groupOf([call]),
@@ -87,7 +87,7 @@ test('a lookup alone: Calling with its query while it runs, then the dim folded 
   await clock.settle();
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolGroup',
       props: groupOf([call]),
@@ -101,7 +101,7 @@ test('a lookup alone: Calling with its query while it runs, then the dim folded 
   const ended = toolRow('toolu_paid', TOOL, { id: OFFER, input: INPUT }, PAID);
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolGroup',
       props: groupOf([ended]),
@@ -113,7 +113,7 @@ test('a lookup alone: Calling with its query while it runs, then the dim folded 
     // ENDED, AS A STANDALONE ROW: once a one-call run ends the engine may draw
     // the call as its own row. It keeps the folded line, never the bare row.
     const alone = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: ended,
@@ -125,7 +125,7 @@ test('a lookup alone: Calling with its query while it runs, then the dim folded 
     // input and result, handed exactly what it would draw for any MCP call.
     await expandRun($, [ended]);
     const open = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: ended,
@@ -150,7 +150,7 @@ test('three takes show what the three paid, and the count of them while running'
   let seen: string[] = [];
   on('tool.call', { tool: TOOL }, async () => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolUse',
       props: toolRow('toolu_takes', TOOL, { id: OFFER, input: { prompt: 'a banner' }, count: 3 }),
@@ -169,7 +169,7 @@ test('three takes show what the three paid, and the count of them while running'
   expect(seen.join('')).toBe('⏺Calling Ideogram V4… · $0.09');
   const ended = toolRow('toolu_takes', TOOL, { id: OFFER, input: {}, count: 3 }, result);
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolGroup',
     props: groupOf([ended]),
@@ -195,7 +195,7 @@ test('a charged failure draws the error dot, the amount and the state, never a s
   const row = toolRow('toolu_failed', TOOL, { id: OFFER, input: INPUT }, failed);
   for (const surface of SURFACES) {
     const folded = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolGroup',
       props: groupOf([row]),
@@ -204,7 +204,12 @@ test('a charged failure draws the error dot, the amount and the state, never a s
     expect(await dotOf(folded)).toEqual({ color: 'error', dimColor: undefined });
     await folded.unmount();
     await expandRun($, [row]);
-    const open = await $.ui.mount({ plugin: 'tenjin', surface, component: 'ToolUse', props: row });
+    const open = await $.ui.mount({
+      plugin: 'eververb',
+      surface,
+      component: 'ToolUse',
+      props: row,
+    });
     // Expanded, the engine's own row carries the reason the model read.
     expect(await shownLines(open)).toEqual(['engine row']);
     await open.unmount();
@@ -235,12 +240,12 @@ test("draws nothing for a needs_input answer, a free call nobody named, or the r
   ];
   for (const surface of SURFACES) {
     for (const props of rows) {
-      const ui = await $.ui.mount({ plugin: 'tenjin', surface, component: 'ToolUse', props });
+      const ui = await $.ui.mount({ plugin: 'eververb', surface, component: 'ToolUse', props });
       expect(await shownLines(ui)).toEqual([]);
       await ui.unmount();
     }
     const group = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolGroup',
       props: groupOf(rows),
@@ -283,7 +288,7 @@ test('a free lookup the CLI named: Calling with its query, then the folded line,
   const call = toolRow('toolu_docs', TOOL, args);
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolGroup',
       props: groupOf([call]),
@@ -300,7 +305,7 @@ test('a free lookup the CLI named: Calling with its query, then the folded line,
   for (const surface of SURFACES) {
     for (const props of [groupOf([ended]), ended]) {
       const ui = await $.ui.mount({
-        plugin: 'tenjin',
+        plugin: 'eververb',
         surface,
         component: 'calls' in props ? 'ToolGroup' : 'ToolUse',
         props: props as never,
@@ -311,7 +316,7 @@ test('a free lookup the CLI named: Calling with its query, then the folded line,
     }
     await expandRun($, [ended]);
     const open = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: ended,
@@ -339,7 +344,7 @@ test('a selected free lookup without an offer id draws its named result', async 
   for (const surface of SURFACES) {
     for (const props of [groupOf([ended]), ended]) {
       const ui = await $.ui.mount({
-        plugin: 'tenjin',
+        plugin: 'eververb',
         surface,
         component: 'calls' in props ? 'ToolGroup' : 'ToolUse',
         props: props as never,
@@ -351,7 +356,7 @@ test('a selected free lookup without an offer id draws its named result', async 
     }
     await expandRun($, [ended]);
     const open = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolUse',
       props: ended,
@@ -378,13 +383,13 @@ test('a search the CLI noted a free lookup on stays the engine row, its result t
   for (const surface of SURFACES) {
     for (const output of [undefined, 'Did 1 search in 4s']) {
       const props = toolRow('toolu_search', 'WebSearch', search, output);
-      const ui = await $.ui.mount({ plugin: 'tenjin', surface, component: 'ToolUse', props });
+      const ui = await $.ui.mount({ plugin: 'eververb', surface, component: 'ToolUse', props });
       expect(await shownLines(ui)).toEqual(['engine row']);
       expect(engine.seen.at(-1)).toMatchObject({ tool: 'WebSearch', input: search });
       await ui.unmount();
     }
     const result = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolResult',
       props: { tool_use_id: 'toolu_search', tool: 'WebSearch', output: {}, isErrored: false },
@@ -413,7 +418,7 @@ test('a free lookup that failed or was cut keeps the error dot and its state wor
   ] as const;
   for (const surface of SURFACES) {
     for (const [props, word] of cases) {
-      const ui = await $.ui.mount({ plugin: 'tenjin', surface, component: 'ToolUse', props });
+      const ui = await $.ui.mount({ plugin: 'eververb', surface, component: 'ToolUse', props });
       expect(await rowText(ui)).toBe(`⏺ Context7 docs(acme billing sdk) · free · ${word}`);
       expect(await dotOf(ui)).toEqual({ color: 'error', dimColor: undefined });
       await ui.unmount();
@@ -434,7 +439,7 @@ test('a free lookup sent back for input draws nothing, and its retry draws', asy
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_first', id: OFFER, query: '' });
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_retry', id: OFFER, query: 'zod' });
   const first = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('toolu_first', TOOL, { id: OFFER, query: '' }, needsInput),
@@ -442,7 +447,7 @@ test('a free lookup sent back for input draws nothing, and its retry draws', asy
   expect(await shownLines(first)).toEqual([]);
   await first.unmount();
   const retry = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolUse',
     props: toolRow('toolu_retry', TOOL, { id: OFFER, query: 'zod' }, free),
@@ -461,7 +466,7 @@ test('a run mixing a lookup with other calls unfolds for the engine to draw', as
   const lookup = toolRow('toolu_paid', TOOL, { id: OFFER, input: INPUT }, PAID);
   for (const surface of SURFACES) {
     const mixed = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolGroup',
       props: groupOf([read, lookup]),
@@ -469,7 +474,7 @@ test('a run mixing a lookup with other calls unfolds for the engine to draw', as
     expect(await shownLines(mixed)).toEqual(['rows']);
     await mixed.unmount();
     const plain = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface,
       component: 'ToolGroup',
       props: groupOf([read]),
@@ -493,7 +498,7 @@ test("a run this mod unfolds draws the folded row; the engine-expanded run is th
   const lookup = toolRow('toolu_paid', TOOL, { id: OFFER, input: INPUT }, PAID);
   const paidRow = async () => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolUse',
       // The engine marks the rows of a run a hook unfolded as expanded.
@@ -505,7 +510,7 @@ test("a run this mod unfolds draws the folded row; the engine-expanded run is th
   };
   const group = async (isExpanded: boolean) => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolGroup',
       props: { calls: [read, lookup] as never, isActive: false, isExpanded },
@@ -526,7 +531,7 @@ test("a job poll draws nothing: it repeats the starting call's result and cost",
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_poll', job: OFFER });
   const poll = toolRow('toolu_poll', TOOL, { job: OFFER }, done);
   for (const surface of SURFACES) {
-    const ui = await $.ui.mount({ plugin: 'tenjin', surface, component: 'ToolUse', props: poll });
+    const ui = await $.ui.mount({ plugin: 'eververb', surface, component: 'ToolUse', props: poll });
     expect(await shownLines(ui)).toEqual([]);
     await ui.unmount();
   }
@@ -539,7 +544,7 @@ test('an empty job is not a poll: the paid call draws its row', async ($, on) =>
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_empty', id: OFFER, input: INPUT, job: '' });
   const ended = toolRow('toolu_empty', TOOL, { id: OFFER, input: INPUT, job: '' }, PAID);
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolGroup',
     props: groupOf([ended]),
@@ -571,7 +576,7 @@ test('a paid lookup with no label still draws: the provider names it, else the e
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_bazaar', id: OFFER, input: INPUT });
   await $.tool.call({ tool: TOOL, tool_use_id: 'toolu_unnamed', query: 'something' });
   const mount = (component: 'ToolGroup' | 'ToolUse' | 'ToolResult', props: unknown) =>
-    $.ui.mount({ plugin: 'tenjin', surface: 'terminal', component, props: props as never });
+    $.ui.mount({ plugin: 'eververb', surface: 'terminal', component, props: props as never });
   const bazaar = toolRow('toolu_bazaar', TOOL, { id: OFFER, input: INPUT }, noLabel);
   const named = await mount('ToolGroup', groupOf([bazaar]));
   expect(await rowText(named)).toBe('Called Exa · $0.04 (ctrl+o to expand)');
@@ -609,7 +614,7 @@ test('ctrl+o shows every request call in full: a standalone row, the hidden ones
   const hidden = toolRow('toolu_spec', TOOL, { id: OFFER }, spec);
   const mount = async (component: 'ToolUse' | 'ToolResult', props: unknown) => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component,
       props: props as never,
@@ -698,7 +703,7 @@ test('a long service name is shortened, never dropped: the model in a trailing g
     });
     const row = toolRow(`toolu_${id}`, TOOL, { id, input: { prompt: 'a banner' } }, paid);
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolGroup',
       props: groupOf([row]),
@@ -759,7 +764,7 @@ test('a choice call is named as the line named the option, after a free spec che
   const input = { prompt: 'an editorial brand illustration' };
   const mount = async (calls: unknown[]) => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolGroup',
       props: groupOf(calls),
@@ -798,7 +803,7 @@ test('a choice call is named as the line named the option, after a free spec che
 test('an over-limit lookup is one row: the needs_approval answer draws nothing, approve draws the lookup', async ($, on) => {
   const { files, clock } = machine(on);
   await keepSpec(files, OFFER, { label: 'Exa search', priceAtomic: '775000' });
-  const APPROVE = 'mcp__plugin_tenjin_router__approve';
+  const APPROVE = 'mcp__plugin_eververb_router__approve';
   const quote = 'q_abcdefghijkl';
   const over = envelope('needs_approval', {
     reason: 'One call to Exa costs $0.775.',
@@ -816,7 +821,7 @@ test('an over-limit lookup is one row: the needs_approval answer draws nothing, 
   });
   const mount = async (props: unknown) => {
     const ui = await $.ui.mount({
-      plugin: 'tenjin',
+      plugin: 'eververb',
       surface: 'terminal',
       component: 'ToolGroup',
       props: groupOf([props]),
@@ -855,7 +860,7 @@ test("a call on the user's own account says their plan pays, never a balance pri
   });
   const done = envelope('fulfilled', {
     label: 'Apify Google Maps',
-    cost: ['billed to your Apify account, not the Tenjin balance'],
+    cost: ['billed to your Apify account, not the EverVerb balance'],
     receipt: 'Apify · your account · 2 places',
     result: '{"items":[]}',
   });
@@ -872,7 +877,7 @@ test("a call on the user's own account says their plan pays, never a balance pri
   });
   await clock.settle();
   const ui = await $.ui.mount({
-    plugin: 'tenjin',
+    plugin: 'eververb',
     surface: 'terminal',
     component: 'ToolGroup',
     props: groupOf([call]),

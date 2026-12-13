@@ -749,7 +749,7 @@ describe('resolving a settlement left unknown', () => {
     expect((await readSpendSummary(dir, { now: () => NOW }))?.committedAtomic).toBe('50000');
   });
 
-  it('is what `tenjin payments reconcile` runs, past the per-lookup three', async () => {
+  it('is what `eververb payments reconcile` runs, past the per-lookup three', async () => {
     await ledger([1, 2, 3, 4].map((n) => JSON.stringify(record(n))));
     const sink = { write: () => true } as unknown as NodeJS.WritableStream;
     const result = await runPaymentsReconcile(
@@ -764,7 +764,7 @@ describe('resolving a settlement left unknown', () => {
     expect(result.humanLines?.[0]).toBe('Checked 4: 1 charged, 3 not charged.');
   });
 
-  it('is what a bare `tenjin payments` lists: newest first, the tx where it settled', async () => {
+  it('is what a bare `eververb payments` lists: newest first, the tx where it settled', async () => {
     const tx = `0x${'a'.repeat(64)}`;
     await ledger([
       JSON.stringify(
@@ -805,7 +805,7 @@ describe('resolving a settlement left unknown', () => {
       '2027-01-15 10:45  Seller    cap-2    $0.003  unknown',
       `2027-01-15 09:30  Seller    cap-1    $0.01   settled  ${tx}`,
       `From ${join(dir, 'paid', 'ledger.jsonl')}.`,
-      '1 with settlement unknown: `tenjin payments reconcile` asks the chain once they expire.',
+      '1 with settlement unknown: `eververb payments reconcile` asks the chain once they expire.',
     ]);
   });
 

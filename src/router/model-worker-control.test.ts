@@ -251,7 +251,7 @@ it("gives the parent a Neon call's own words when it ended on its payment, and o
   expect(neonPaymentEnd(new Error('x'))).toBeUndefined();
 });
 
-// Review finding: the late-reply text named its file only as "the Tenjin data folder". It now
+// Review finding: the late-reply text named its file only as "the EverVerb data folder". It now
 // names the full path, which can be long: the handback and the failure record keep it whole.
 it('keeps the whole late-reply text with a long path, the same in the handback and the record', () => {
   const path = join(tmpdir(), 'd'.repeat(900), 'model-jobs', 'job.neon-partial-1.txt');

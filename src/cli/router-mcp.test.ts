@@ -9,7 +9,7 @@ import { collect } from '../lib/runtime-activate';
 import { runtimeStatePath, versionDir } from '../lib/runtime-layout';
 
 /**
- * `tenjin mcp` marks the runtime version it runs from as live for as long as
+ * `eververb mcp` marks the runtime version it runs from as live for as long as
  * it serves, so an update's `collect` never removes a build an open session
  * still runs. This file runs the CLI from source, not from a runtime, so the
  * mark the server asks for in its own folder lands in a runtime version's
@@ -35,11 +35,11 @@ vi.mock('../router/mcp', () => ({ runRouterMcpServer: () => seams.serving() }));
 let sandbox: string;
 const prevEnv: Record<string, string | undefined> = {};
 beforeEach(() => {
-  sandbox = mkdtempSync(join(tmpdir(), 'tenjin-mcp-live-'));
-  for (const key of ['CI', 'HOME', 'TENJIN_DATA_DIR']) prevEnv[key] = process.env[key];
+  sandbox = mkdtempSync(join(tmpdir(), 'eververb-mcp-live-'));
+  for (const key of ['CI', 'HOME', 'EVERVERB_DATA_DIR']) prevEnv[key] = process.env[key];
   process.env.CI = '1';
   process.env.HOME = join(sandbox, 'home');
-  process.env.TENJIN_DATA_DIR = join(sandbox, 'home', '.tenjin');
+  process.env.EVERVERB_DATA_DIR = join(sandbox, 'home', '.eververb');
 });
 afterEach(() => {
   for (const [key, value] of Object.entries(prevEnv)) {
@@ -75,7 +75,7 @@ it('marks the version it runs from while it serves, so collect spares it', async
 
   // The server's own folder, which in the runtime is `versions/<cli>/dist`.
   expect(seams.marked).toEqual([dirname(fileURLToPath(import.meta.url))]);
-  expect(kept).toContainEqual({ path: running, reason: 'a running tenjin mcp uses it' });
+  expect(kept).toContainEqual({ path: running, reason: 'a running eververb mcp uses it' });
   expect(existsSync(running)).toBe(true);
   // The mark goes when the server stops.
   expect(existsSync(join(running, '.live', String(process.pid)))).toBe(false);

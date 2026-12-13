@@ -20,20 +20,20 @@ describe('parsePs', () => {
   const ps = (pid: number, ppid: number, stat: string, when: string, args: string) =>
     ` ${pid} ${ppid} ${stat}   ${when}     ${args}`;
 
-  it('keeps this user’s `tenjin mcp` lines with their start times and parents, and nothing else', () => {
+  it('keeps this user’s `eververb mcp` lines with their start times and parents, and nothing else', () => {
     const out = [
-      ps(9044, 1, 'S', START, 'node /opt/homebrew/bin/tenjin mcp'),
-      ps(9100, 1, 'Ss', LATER, '/usr/bin/node /usr/lib/node_modules/tenjin-cli/dist/index.js mcp'),
+      ps(9044, 1, 'S', START, 'node /opt/homebrew/bin/eververb mcp'),
+      ps(9100, 1, 'Ss', LATER, '/usr/bin/node /usr/lib/node_modules/eververb/dist/index.js mcp'),
       ps(
         9150,
         1,
         'S+',
         LATER,
-        'node /src/agent/dist/hosts/claude/tenjin/../../../index.js mcp --plugin',
+        'node /src/agent/dist/hosts/claude/eververb/../../../index.js mcp --plugin',
       ),
-      ps(9200, 1, 'S', LATER, 'node /opt/homebrew/bin/tenjin doctor'),
-      ps(9300, 1, 'S', LATER, 'tail -F tenjin mcp.log'),
-      ps(42, 1, 'S', LATER, 'node /opt/homebrew/bin/tenjin mcp'),
+      ps(9200, 1, 'S', LATER, 'node /opt/homebrew/bin/eververb doctor'),
+      ps(9300, 1, 'S', LATER, 'tail -F eververb mcp.log'),
+      ps(42, 1, 'S', LATER, 'node /opt/homebrew/bin/eververb mcp'),
       'garbage',
     ].join('\n');
     expect(parsePs(out, 42)).toEqual({
@@ -46,9 +46,9 @@ describe('parsePs', () => {
     });
   });
 
-  it('reads the version of a router launched from Tenjin’s runtime, under a home with a space', () => {
-    const runtime = '/x/.tenjin/runtime';
-    const spaced = '/Users/Jane Doe/.tenjin/runtime';
+  it('reads the version of a router launched from EverVerb’s runtime, under a home with a space', () => {
+    const runtime = '/x/.eververb/runtime';
+    const spaced = '/Users/Jane Doe/.eververb/runtime';
     const out = [
       ps(
         1,
@@ -94,18 +94,18 @@ describe('parsePs', () => {
 
   it('skips a zombie router: it has exited', () => {
     const out = [
-      ps(500, 1, 'Z', LATER, 'node /opt/homebrew/bin/tenjin mcp'),
-      ps(501, 1, 'Z+', LATER, 'node /opt/homebrew/bin/tenjin mcp --plugin'),
-      ps(502, 1, 'S', LATER, 'node /opt/homebrew/bin/tenjin mcp'),
+      ps(500, 1, 'Z', LATER, 'node /opt/homebrew/bin/eververb mcp'),
+      ps(501, 1, 'Z+', LATER, 'node /opt/homebrew/bin/eververb mcp --plugin'),
+      ps(502, 1, 'S', LATER, 'node /opt/homebrew/bin/eververb mcp'),
     ].join('\n');
     expect(parsePs(out, 0).routers.map((r) => r.pid)).toEqual([502]);
   });
 
   it('tells the plugin router, the Codex router and any other apart', () => {
     const out = [
-      ps(1, 0, 'S', LATER, 'node /x/tenjin mcp --plugin'),
-      ps(2, 0, 'S', LATER, 'node /x/tenjin mcp --harness codex'),
-      ps(3, 0, 'S', LATER, 'node /x/tenjin mcp'),
+      ps(1, 0, 'S', LATER, 'node /x/eververb mcp --plugin'),
+      ps(2, 0, 'S', LATER, 'node /x/eververb mcp --harness codex'),
+      ps(3, 0, 'S', LATER, 'node /x/eververb mcp'),
     ].join('\n');
     expect(parsePs(out, 0).routers.map((r) => r.kind)).toEqual(['plugin', 'codex', 'other']);
   });
@@ -114,8 +114,8 @@ describe('parsePs', () => {
     const out = [
       ps(100, 1, 'Ss', START, '/Users/me/.local/share/claude/versions/2.1.296'),
       ps(200, 100, 'S', LATER, '/bin/sh /x/plugin-wrapper.sh'),
-      ps(300, 200, 'S', LATER, 'node /x/tenjin mcp --plugin'),
-      ps(400, 1, 'S', LATER, 'node /x/tenjin mcp'),
+      ps(300, 200, 'S', LATER, 'node /x/eververb mcp --plugin'),
+      ps(400, 1, 'S', LATER, 'node /x/eververb mcp'),
     ].join('\n');
     const snapshot = parsePs(out, 0);
     expect(snapshot.routers).toEqual([
@@ -138,7 +138,7 @@ describe('parsePs', () => {
         `/Applications/Claude.app/Contents/Helpers/disclaimer --pgroup -- ${bin} --verbose`,
       ),
       ps(100, 95, 'S', START, `${bin} --output-format stream-json --verbose`),
-      ps(300, 100, 'S', LATER, 'node /x/hosts/claude/tenjin/../../../index.js mcp --plugin'),
+      ps(300, 100, 'S', LATER, 'node /x/hosts/claude/eververb/../../../index.js mcp --plugin'),
     ].join('\n');
     const snapshot = parsePs(out, 0);
     expect(snapshot.routers).toEqual([expect.objectContaining({ pid: 300, underClaude: true })]);
@@ -147,8 +147,8 @@ describe('parsePs', () => {
 
   it('does not count a router `claude mcp get` started as under a session', () => {
     const out = [
-      ps(100, 1, 'S', LATER, 'claude mcp get plugin:tenjin:router'),
-      ps(200, 100, 'S', LATER, 'node /x/tenjin mcp --plugin'),
+      ps(100, 1, 'S', LATER, 'claude mcp get plugin:eververb:router'),
+      ps(200, 100, 'S', LATER, 'node /x/eververb mcp --plugin'),
     ].join('\n');
     const snapshot = parsePs(out, 0);
     expect(snapshot.routers[0]?.underClaude).toBe(false);
@@ -171,7 +171,7 @@ describe('isClaudeCode', () => {
   });
 
   it.each([
-    'claude mcp get plugin:tenjin:router',
+    'claude mcp get plugin:eververb:router',
     'claude mcp list',
     'claude plugin list --json',
     'claude config get',
@@ -179,7 +179,7 @@ describe('isClaudeCode', () => {
     'claude doctor',
     'claude setup-token',
     'node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js mcp list',
-    'node /x/tenjin mcp',
+    'node /x/eververb mcp',
     'vim claude.md',
     '/usr/bin/claudette',
     '/Users/me/Library/Application Support/Claude/claude-code/2.1.304/6bbba6adc37f/claude.app/Contents/MacOS/claude mcp list',
@@ -208,7 +208,7 @@ describe('mcpServersState', () => {
       status: 'warn',
       required: false,
       detail:
-        '2 running `tenjin mcp` processes started before this install (0.1.0-alpha.25), so they run the older build, where the hooks can fail with "Tool hook not found"',
+        '2 running `eververb mcp` processes started before this install (0.1.0-alpha.25), so they run the older build, where the hooks can fail with "Tool hook not found"',
       fix: RECONNECT_FIX,
     });
   });
@@ -237,7 +237,7 @@ describe('mcpServersState', () => {
 
   it('names a new session as the fix, never /reload-plugins', () => {
     expect(RECONNECT_FIX).toBe(
-      'Start a new Claude Code session: this one still runs the earlier Tenjin build.',
+      'Start a new Claude Code session: this one still runs the earlier EverVerb build.',
     );
   });
 
@@ -267,7 +267,7 @@ describe('mcpServersState', () => {
       required: false,
       checked: false,
       detail:
-        'could not check for `tenjin mcp` processes started before this install: they cannot be listed on this platform',
+        'could not check for `eververb mcp` processes started before this install: they cannot be listed on this platform',
     });
     expect(mcpServersState([{ pid: 1, startedAt: BEFORE }], null).check).toMatchObject({
       status: 'warn',
@@ -310,7 +310,7 @@ describe('mcpServersState', () => {
       '0.1.0',
     );
     expect(stale).toBe(1);
-    expect(check.detail).toMatch(/^1 running `tenjin mcp` process started before/);
+    expect(check.detail).toMatch(/^1 running `eververb mcp` process started before/);
   });
 });
 

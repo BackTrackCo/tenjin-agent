@@ -13,7 +13,7 @@ import { testCtx } from '../context-test-utils';
 let dir: string;
 let prevCwd: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-cfg-cmd-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-cfg-cmd-'));
   // Every command here resolves `router.*` from the cwd,
   // so each test runs from a git root of its own and no file on the machine
   // running the suite can change what it reads.
@@ -79,7 +79,7 @@ describe('runConfigList', () => {
     expect(d.baseUrl).toEqual({ value: PRODUCTION_ORIGIN, source: 'default' });
     expect(d.rpcUrl).toEqual({ value: 'https://mainnet.base.org', source: 'default' });
     // No numeric or 'none' default: absent resolves to the 'unset' sentinel and
-    // `tenjin send` refuses until the cap is set (require-set-before-first-send).
+    // `eververb send` refuses until the cap is set (require-set-before-first-send).
     expect(d.sendMaxAmount).toMatchObject({ value: 'unset', source: 'default' });
     expect(d['update.mode']).toEqual({ value: 'auto', source: 'default' });
     expect(d['router.enabled']).toEqual({ value: true, source: 'default' });
@@ -90,13 +90,13 @@ describe('runConfigList', () => {
     // nothing, so no key is listed at all.
     expect(humanLines).toEqual([
       'Your rules',
-      '  none yet, so Tenjin uses its defaults',
+      '  none yet, so EverVerb uses its defaults',
       '      Automatic picks   off',
       '',
       'Limits',
       '      $1.00 a call · $5.00 a day',
       '',
-      'Every setting: tenjin config --all · How to change: tenjin config --help',
+      'Every setting: eververb config --all · How to change: eververb config --help',
     ]);
     expect((data as { settings: { rules: unknown[] } }).settings.rules).toEqual([]);
     // `--all`: 6 scalar keys + update.mode + 3 router.* + experimental.bazaar,
@@ -108,10 +108,10 @@ describe('runConfigList', () => {
     expect(lines.join('\n')).not.toMatch(/allowlistCreators/);
     expect(lines.slice(12)).toEqual([
       'Your settings (saved on this machine, not synced):',
-      '  No custom rules: Tenjin uses its defaults.',
-      "  Run Tenjin's picks automatically: off.",
-      '  Limits: $1.00 a call, $5.00 a day (Tenjin balance).',
-      '  Change them with `tenjin config --help`.',
+      '  No custom rules: EverVerb uses its defaults.',
+      "  Run EverVerb's picks automatically: off.",
+      '  Limits: $1.00 a call, $5.00 a day (EverVerb balance).',
+      '  Change them with `eververb config --help`.',
     ]);
     expect(all.data).toEqual(data);
   });
@@ -163,7 +163,7 @@ describe('runConfigList', () => {
     const { data, humanLines } = await runConfigList(makeCtx(), { all: true });
     const text = (humanLines ?? []).join('\n');
     expect(text).toContain('daily budget shared across chats');
-    expect(text).toContain('Tenjin API base URL the router asks');
+    expect(text).toContain('EverVerb API base URL the router asks');
     // Money and provenance remain alongside the meaning an agent needs.
     const d = data as Record<string, Record<string, unknown>>;
     expect(Object.keys(d.sessionBudget ?? {}).sort()).toEqual(['description', 'source', 'value']);
@@ -190,29 +190,29 @@ describe('runConfigList', () => {
 
     it('env beats file', async () => {
       await writeFile(configFile(), JSON.stringify({ baseUrl: 'https://file.example' }));
-      const prev = process.env.TENJIN_BASE_URL;
-      process.env.TENJIN_BASE_URL = 'https://env.example';
+      const prev = process.env.EVERVERB_BASE_URL;
+      process.env.EVERVERB_BASE_URL = 'https://env.example';
       try {
         const { data } = await runConfigList(makeCtx());
         const d = data as Record<string, { value: unknown; source: string }>;
         expect(d.baseUrl).toEqual({ value: 'https://env.example', source: 'env' });
       } finally {
-        if (prev === undefined) delete process.env.TENJIN_BASE_URL;
-        else process.env.TENJIN_BASE_URL = prev;
+        if (prev === undefined) delete process.env.EVERVERB_BASE_URL;
+        else process.env.EVERVERB_BASE_URL = prev;
       }
     });
 
     it('flag beats env and file', async () => {
       await writeFile(configFile(), JSON.stringify({ baseUrl: 'https://file.example' }));
-      const prev = process.env.TENJIN_BASE_URL;
-      process.env.TENJIN_BASE_URL = 'https://env.example';
+      const prev = process.env.EVERVERB_BASE_URL;
+      process.env.EVERVERB_BASE_URL = 'https://env.example';
       try {
         const { data } = await runConfigList(makeCtx({ baseUrl: 'https://flag.example' }));
         const d = data as Record<string, { value: unknown; source: string }>;
         expect(d.baseUrl).toEqual({ value: 'https://flag.example', source: 'flag' });
       } finally {
-        if (prev === undefined) delete process.env.TENJIN_BASE_URL;
-        else process.env.TENJIN_BASE_URL = prev;
+        if (prev === undefined) delete process.env.EVERVERB_BASE_URL;
+        else process.env.EVERVERB_BASE_URL = prev;
       }
     });
   });
@@ -287,7 +287,7 @@ describe('runConfigSet — experimental.bazaar', () => {
       "short snippets of your prompts are sent to Coinbase's public Bazaar search",
     );
     expect(warning).toContain('payments are real');
-    expect(warning).toContain('tenjin config set experimental.bazaar off');
+    expect(warning).toContain('eververb config set experimental.bazaar off');
     expect(on.humanLines).toContain(warning);
     expect(await readRawFile()).toEqual({ experimental: { bazaar: 'on' } });
     const got = await runConfigGet({ key: 'experimental.bazaar' }, makeCtx());
@@ -488,7 +488,7 @@ describe('payment configuration', () => {
 
 describe('config set router.* at each scope', () => {
   async function inRepo<T>(run: (repo: string) => Promise<T>): Promise<T> {
-    const repo = await mkdtemp(join(tmpdir(), 'tenjin-cfg-router-'));
+    const repo = await mkdtemp(join(tmpdir(), 'eververb-cfg-router-'));
     await mkdir(join(repo, '.git'));
     const prev = process.cwd();
     try {
@@ -521,7 +521,7 @@ describe('config set router.* at each scope', () => {
   it('writes the project file with --project and the personal one with --local', async () => {
     await inRepo(async (repo) => {
       await runConfigSet({ key: 'router.enabled', value: 'false', project: true }, makeCtx());
-      expect(await readJson(join(repo, '.tenjin', 'config.json'))).toEqual({
+      expect(await readJson(join(repo, '.eververb', 'config.json'))).toEqual({
         router: { enabled: false },
       });
 
@@ -529,7 +529,7 @@ describe('config set router.* at each scope', () => {
         { key: 'router.context', value: 'turn', project: true, local: true },
         makeCtx(),
       );
-      expect(await readJson(join(repo, '.tenjin', 'config.local.json'))).toEqual({
+      expect(await readJson(join(repo, '.eververb', 'config.local.json'))).toEqual({
         router: { context: 'turn' },
       });
       expect(data).toMatchObject({ key: 'router.context', value: 'turn', source: 'local' });
@@ -545,13 +545,13 @@ describe('config set router.* at each scope', () => {
 
   it('keeps a router subkey it does not know when it writes a project file', async () => {
     await inRepo(async (repo) => {
-      await mkdir(join(repo, '.tenjin'));
+      await mkdir(join(repo, '.eververb'));
       await writeFile(
-        join(repo, '.tenjin', 'config.json'),
+        join(repo, '.eververb', 'config.json'),
         JSON.stringify({ note: 'team', router: { context: 'turn', later: 1 } }),
       );
       await runConfigSet({ key: 'router.enabled', value: 'false', project: true }, makeCtx());
-      expect(await readJson(join(repo, '.tenjin', 'config.json'))).toEqual({
+      expect(await readJson(join(repo, '.eververb', 'config.json'))).toEqual({
         note: 'team',
         router: { context: 'turn', later: 1, enabled: false },
       });
@@ -564,10 +564,10 @@ describe('config set router.* at each scope', () => {
         runConfigSet({ key: 'router.enabled', value: 'false', project: true }, makeCtx()),
         runConfigSet({ key: 'router.context', value: 'turn', project: true }, makeCtx()),
       ]);
-      expect(await readJson(join(repo, '.tenjin', 'config.json'))).toEqual({
+      expect(await readJson(join(repo, '.eververb', 'config.json'))).toEqual({
         router: { enabled: false, context: 'turn' },
       });
-      expect(existsSync(join(repo, '.tenjin', 'config.json.lock'))).toBe(false);
+      expect(existsSync(join(repo, '.eververb', 'config.json.lock'))).toBe(false);
     });
   });
 
@@ -629,12 +629,12 @@ describe('config set router.improve', () => {
       router: { improve: true },
     });
     expect((on.humanLines ?? []).join('\n')).toContain('secret-masked text');
-    expect((on.humanLines ?? []).join('\n')).toContain('tenjin config set router.improve false');
+    expect((on.humanLines ?? []).join('\n')).toContain('eververb config set router.improve false');
     const project = await caught(() =>
       runConfigSet({ key: 'router.improve', value: 'true', project: true }, ctx()),
     );
     expect(project.code).toBe('USAGE');
-    expect(existsSync(join(process.cwd(), '.tenjin'))).toBe(false);
+    expect(existsSync(join(process.cwd(), '.eververb'))).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -667,9 +667,9 @@ describe('config set router.improve', () => {
   });
 
   it('is never read from a project file, which cannot opt anyone in', async () => {
-    await mkdir(join(process.cwd(), '.tenjin'));
+    await mkdir(join(process.cwd(), '.eververb'));
     await writeFile(
-      join(process.cwd(), '.tenjin', 'config.json'),
+      join(process.cwd(), '.eververb', 'config.json'),
       JSON.stringify({ router: { improve: true } }),
     );
     const got = await runConfigGet({ key: 'router.improve' }, ctx());

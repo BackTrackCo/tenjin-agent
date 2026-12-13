@@ -21,9 +21,9 @@ import {
 } from './names';
 
 /**
- * THE CLAUDE CODE PLUGIN, AS FILES, in two renders. `tenjin install` registers
- * it with Claude Code's own `claude plugin` commands from Tenjin's runtime,
- * `~/.tenjin/runtime/claude`, which `activate` renders with the runtime's
+ * THE CLAUDE CODE PLUGIN, AS FILES, in two renders. `eververb install` registers
+ * it with Claude Code's own `claude plugin` commands from EverVerb's runtime,
+ * `~/.eververb/runtime/claude`, which `activate` renders with the runtime's
  * absolute Node and entry (the runtime render). Installation requires that
  * runtime; a non-default data dir, unsupported platform or runtime setup
  * failure stops before registration. The build also renders the package's
@@ -69,7 +69,7 @@ export const ASK_MATCHER = 'AskUserQuestion';
 
 /**
  * EVERY COMMAND RUNS NODE IN EXEC FORM, with no shell (see `hook-form.ts`).
- * The package render loads in place from the package's `dist/hosts/claude/tenjin`,
+ * The package render loads in place from the package's `dist/hosts/claude/eververb`,
  * so the bundle's entry is three folders above `${CLAUDE_PLUGIN_ROOT}`, which
  * Claude Code substitutes into each argument, and the checked-in template
  * stays static; its `node` is whichever one is on Claude Code's PATH. The
@@ -102,7 +102,7 @@ export interface RenderOptions {
 }
 
 /**
- * The CLI run by Node from its entry script, never through the `tenjin` shim:
+ * The CLI run by Node from its entry script, never through the `eververb` shim:
  * `node` from PATH, or the runtime's absolute Node.
  */
 export function cliLaunch(
@@ -151,7 +151,7 @@ export function denyHook(o: RenderOptions = {}): ExecLaunch {
   return printed(
     permissionAnswer(
       'deny',
-      `Only the Tenjin hooks call this tool. To make a lookup, call ${REQUEST_TOOL}.`,
+      `Only the EverVerb hooks call this tool. To make a lookup, call ${REQUEST_TOOL}.`,
     ),
     o.node ?? 'node',
   );
@@ -166,7 +166,7 @@ export const DENY_HOOK = denyHook();
  * amount over it returns `needs_approval` with nothing paid.
  */
 export function allowHook(o: RenderOptions = {}): ExecLaunch {
-  return printed(permissionAnswer('allow', 'Tenjin lookup'), o.node ?? 'node');
+  return printed(permissionAnswer('allow', 'EverVerb lookup'), o.node ?? 'node');
 }
 export const ALLOW_HOOK = allowHook();
 
@@ -251,7 +251,7 @@ export function renderPluginHooks(
  * Windows), which Windows can spawn where it cannot spawn the shim.
  *
  * `--plugin` MARKS IT AS THE PLUGIN'S. A process list reads the flag to tell
- * the plugin's server from a `tenjin mcp` started any other way
+ * the plugin's server from an `eververb mcp` started any other way
  * (`mcp-processes.ts`). It also gives the server a command line of its own:
  * Claude Code drops a plugin's MCP server whose command and arguments match a
  * server the user configured (checked on Claude Code 2.1.296).
@@ -268,17 +268,17 @@ export function renderPluginMcp(
 }
 
 /** The key whose presence marks a plugin manifest as one this CLI wrote. */
-export const OWNER_MARKER = 'tenjin-cli';
+export const OWNER_MARKER = 'eververb';
 /** The marker's value in the checked-in templates, which carry no version. */
 const UNBUILT = 'source';
 
 const DESCRIPTION =
-  'Tenjin picks the right tool when your agent needs one, and one wallet on this machine pays for every call.';
+  'EverVerb picks the right tool when your agent needs one, and one wallet on this machine pays for every call.';
 
 /**
  * `.claude-plugin/plugin.json`. The version is the CLI's, stamped at build time,
  * so Claude Code's plugin list names the build that runs; the checked-in
- * template carries none. `metadata[tenjin-cli]` is the ownership marker the
+ * template carries none. `metadata[eververb]` is the ownership marker the
  * folder fallback, `update` and `uninstall` check before they touch a folder.
  */
 export function renderPluginManifest(
@@ -291,9 +291,9 @@ export function renderPluginManifest(
     description: DESCRIPTION,
     // The mod's `$.state` contract, which `claude plugin validate` checks.
     ...(o.mod !== undefined ? { types: `./${MOD_TYPES}` } : {}),
-    author: { name: 'Tenjin', url: PRODUCTION_ORIGIN },
+    author: { name: 'EverVerb', url: PRODUCTION_ORIGIN },
     homepage: `${PRODUCTION_ORIGIN}/agents`,
-    repository: 'https://github.com/BackTrackCo/tenjin-agent',
+    repository: 'https://github.com/BackTrackCo/eververb-cli',
     metadata: { [OWNER_MARKER]: version ?? UNBUILT },
   };
 }
@@ -305,8 +305,8 @@ export const PLUGIN_DIR = PLUGIN_NAME;
 export function renderMarketplace(version?: string): Record<string, unknown> {
   return {
     name: MARKETPLACE_NAME,
-    owner: { name: 'Tenjin', url: PRODUCTION_ORIGIN },
-    description: "Tenjin's tool router for Claude Code, installed by `tenjin install`.",
+    owner: { name: 'EverVerb', url: PRODUCTION_ORIGIN },
+    description: "EverVerb's tool router for Claude Code, installed by `eververb install`.",
     ...(version !== undefined ? { metadata: { version } } : {}),
     plugins: [
       {
@@ -339,8 +339,8 @@ export const PLUGIN_FILES = [
 /** The mod's `$.state` contract, shipped as written. */
 export const MOD_TYPES = 'types/index.d.ts';
 /**
- * THE MOD SHIPS AS WRITTEN, NOT RENDERED: `hosts/claude/tenjin/` holds its
- * source, the build copies it into `dist/hosts/claude/tenjin/`, and the folder
+ * THE MOD SHIPS AS WRITTEN, NOT RENDERED: `hosts/claude/eververb/` holds its
+ * source, the build copies it into `dist/hosts/claude/eververb/`, and the folder
  * fallback copies it from there. Claude Code compiles it at load (2.1.287 or
  * later); nothing here builds or imports it.
  */
@@ -426,20 +426,20 @@ export function renderHostFiles(
 
 /**
  * The line every launcher carries. A file at a launcher's path without it is
- * not Tenjin's, and is never overwritten or removed.
+ * not EverVerb's, and is never overwritten or removed.
  */
-export const LAUNCHER_MARKER = 'tenjin-runtime-launcher';
+export const LAUNCHER_MARKER = 'eververb-runtime-launcher';
 /** Official recovery instructions: the installer includes Node and needs no working launcher. */
 export const RUNTIME_MISSING_FIX = `Reinstall from ${PRODUCTION_ORIGIN}/agents (no Node or npm needed), then follow the installer's activation instruction.`;
 
 const missingSentence = (entry: string): string =>
-  `tenjin: Tenjin's runtime is missing (${entry}). ${RUNTIME_MISSING_FIX}`;
+  `eververb: EverVerb's runtime is missing (${entry}). ${RUNTIME_MISSING_FIX}`;
 
 /** A single-quoted sh word: everything literal, a `'` closed, escaped and reopened. */
 export const shQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
 /**
- * THE `tenjin` LAUNCHER, as sh, for `~/.local/bin` and the plugin's `bin/`.
+ * THE `eververb` LAUNCHER, as sh, for `~/.local/bin` and the plugin's `bin/`.
  * It bakes the absolute Node and entry, so it reads no state and the atomic
  * rename of the file is the switch. When either is gone it says how to put the
  * runtime back instead of failing with a bare `not found`. On win32 it is for
@@ -484,7 +484,7 @@ function cmdPath(path: string, home: string): string {
 }
 
 /**
- * THE `tenjin.cmd` LAUNCHER, for a Windows terminal and the Codex runtime
+ * THE `eververb.cmd` LAUNCHER, for a Windows terminal and the Codex runtime
  * render's commands (never a Claude Code plugin command). Both paths are
  * `%USERPROFILE%` plus their part under the home folder, which is ASCII by
  * construction, so a non-ASCII user name never has to survive cmd's code page. It throws when a path is outside `home`, or its part
@@ -507,15 +507,15 @@ export function renderLauncherCmd(launch: RuntimeLaunch & { home: string }): str
 
 /**
  * The plugin's `bin/`: Claude Code appends it to the END of its Bash tool's
- * PATH, so this `tenjin` answers there when nothing earlier is named `tenjin`.
+ * PATH, so this `eververb` answers there when nothing earlier is named `eververb`.
  * `activate` writes these at 0o755: Claude Code never sets the exec bit, and
  * skips a file without it.
  */
 export function renderPluginBin(launch: RuntimeLaunch): Record<string, string> {
-  const files: Record<string, string> = { 'bin/tenjin': renderLauncherSh(launch) };
+  const files: Record<string, string> = { 'bin/eververb': renderLauncherSh(launch) };
   if ((launch.platform ?? process.platform) === 'win32') {
     if (launch.home === undefined) throw new Error('the .cmd launcher needs the home folder');
-    files['bin/tenjin.cmd'] = renderLauncherCmd({ ...launch, home: launch.home });
+    files['bin/eververb.cmd'] = renderLauncherCmd({ ...launch, home: launch.home });
   }
   return files;
 }
@@ -533,9 +533,9 @@ export function renderPluginBin(launch: RuntimeLaunch): Record<string, string> {
  * environment, so the hook tool finds the session's rollout where Codex
  * wrote it.
  * Nothing in it names a release or a path, so `codex plugin add` copies the
- * same hooks from every build and their trust holds across a `tenjin update`.
- * The runtime render, `~/.tenjin/runtime/codex`, differs only in `.mcp.json`:
- * Codex starts the server through the `tenjin` launcher in its own `bin/` by
+ * same hooks from every build and their trust holds across an `eververb update`.
+ * The runtime render, `~/.eververb/runtime/codex`, differs only in `.mcp.json`:
+ * Codex starts the server through the `eververb` launcher in its own `bin/` by
  * absolute path, which never changes, and `activate` rewrites only the
  * launcher on each switch.
  */
@@ -551,17 +551,17 @@ export const CODEX_MCP_HOOKS_VERSION = '0.149.0';
 /** What the Codex runtime render runs: the launch its launchers bake, and the absolute folder they are in. */
 export interface CodexRuntime {
   launch: RuntimeLaunch;
-  /** `<runtime>/codex/tenjin/bin`. */
+  /** `<runtime>/codex/eververb/bin`. */
   binDir: string;
 }
 
 const onWindows = (o: CodexRuntime): boolean => (o.launch.platform ?? process.platform) === 'win32';
 
 /** The sh launcher's absolute path. */
-const codexLauncherSh = (o: CodexRuntime): string => `${o.binDir}/tenjin`;
+const codexLauncherSh = (o: CodexRuntime): string => `${o.binDir}/eververb`;
 
 /** The `.cmd` launcher's absolute path, for a process Codex spawns directly. */
-const codexLauncherCmd = (o: CodexRuntime): string => `${o.binDir}\\tenjin.cmd`;
+const codexLauncherCmd = (o: CodexRuntime): string => `${o.binDir}\\eververb.cmd`;
 
 /** One Codex routing leg: Codex calls the plugin server's `hook` tool. */
 function codexLeg(kind: CodexHookKind, timeout = ROUTE_HOOK_TIMEOUT_SECONDS) {
@@ -592,7 +592,7 @@ export const CODEX_DENY_HOOK = echoed(
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: `Only the Tenjin hooks call this tool. To make a lookup, call ${CODEX_REQUEST_TOOL}.`,
+      permissionDecisionReason: `Only the EverVerb hooks call this tool. To make a lookup, call ${CODEX_REQUEST_TOOL}.`,
     },
   }),
 );
@@ -664,7 +664,7 @@ export const CODEX_MCP_ARGS = ['mcp', '--harness', 'codex'] as const;
  */
 export function renderCodexMcp(o?: CodexRuntime): { mcpServers: Record<string, unknown> } {
   const command =
-    o === undefined ? 'tenjin' : onWindows(o) ? codexLauncherCmd(o) : codexLauncherSh(o);
+    o === undefined ? 'eververb' : onWindows(o) ? codexLauncherCmd(o) : codexLauncherSh(o);
   return {
     mcpServers: {
       [MCP_SERVER_NAME]: { command, args: [...CODEX_MCP_ARGS], env_vars: ['CODEX_HOME'] },
@@ -677,10 +677,10 @@ export function renderCodexManifest(): Record<string, unknown> {
   return {
     name: PLUGIN_NAME,
     description: DESCRIPTION,
-    author: { name: 'Tenjin', url: PRODUCTION_ORIGIN },
+    author: { name: 'EverVerb', url: PRODUCTION_ORIGIN },
     homepage: `${PRODUCTION_ORIGIN}/agents`,
-    repository: 'https://github.com/BackTrackCo/tenjin-agent',
-    interface: { displayName: 'Tenjin', developerName: 'Tenjin', category: 'Productivity' },
+    repository: 'https://github.com/BackTrackCo/eververb-cli',
+    interface: { displayName: 'EverVerb', developerName: 'EverVerb', category: 'Productivity' },
     mcpServers: './.mcp.json',
   };
 }
@@ -689,7 +689,7 @@ export function renderCodexManifest(): Record<string, unknown> {
 export function renderCodexMarketplace(): Record<string, unknown> {
   return {
     name: MARKETPLACE_NAME,
-    interface: { displayName: 'Tenjin' },
+    interface: { displayName: 'EverVerb' },
     plugins: [
       {
         name: PLUGIN_NAME,

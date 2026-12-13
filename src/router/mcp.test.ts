@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/** When armed, every provider `tenjin mcp` resolves has its `getSigner` counted,
+/** When armed, every provider `eververb mcp` resolves has its `getSigner` counted,
  *  so a test can prove the request tool's provider is not unlocked separately. */
 const providerSpy = vi.hoisted(() => ({ armed: false, getSigner: 0 }));
 vi.mock('../lib/wallet', async (importOriginal) => {
@@ -67,7 +67,7 @@ beforeEach(async () => {
     join(dir, 'config.json'),
     JSON.stringify({
       maxAutoSpend: '100000',
-      baseUrl: 'https://tenjin.sh',
+      baseUrl: 'https://eververb.com',
       install: { improveAsked: true },
     }),
   );
@@ -167,7 +167,7 @@ describe('the router MCP server', () => {
         });
         expect(calls).toHaveLength(2);
         expect(calls[0]).toMatchObject({
-          url: 'https://tenjin.sh/api/x402-router',
+          url: 'https://eververb.com/api/x402-router',
           body: {
             tool: 'context7-docs',
             query: docsLookup.decision.contract.arguments.query,
@@ -427,7 +427,7 @@ describe('the approve tool', () => {
     const paid: string[] = [];
     const fetchImpl = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const url = String(input);
-      if (url.startsWith('https://tenjin.sh')) return new Response(null, { status: 204 });
+      if (url.startsWith('https://eververb.com')) return new Response(null, { status: 204 });
       if (new Headers(init?.headers ?? {}).get('payment-signature') === null) {
         const challenge = buildPaymentRequired({ amount: SPEC.priceAtomic, payTo: PAY_TO });
         return new Response('{}', {
@@ -625,7 +625,7 @@ describe('the hook tool', () => {
     prompt: 'what is the current price of ETH in USD',
   });
 
-  it('does not run Tenjin routing legs inside a model worker', async () => {
+  it('does not run EverVerb routing legs inside a model worker', async () => {
     const { homeDir, transcript } = await home('worker-hook');
     const fetchImpl = vi.fn<typeof fetch>();
     const provider = testWalletProvider();
@@ -633,12 +633,12 @@ describe('the hook tool', () => {
     const server = buildRouterMcpServer({
       dataDir: dir,
       homeDir,
-      env: { TENJIN_MODEL_WORKER: '1' },
+      env: { EVERVERB_MODEL_WORKER: '1' },
       handlerDeps: { cwd: dir, provider, fetchImpl },
       hookDeps: {
         baseUrl: 'https://router.test',
         fetchImpl,
-        env: { TENJIN_WALLET_KEY: generatePrivateKey() },
+        env: { EVERVERB_WALLET_KEY: generatePrivateKey() },
       },
     });
     const client = await connect(server);
@@ -687,7 +687,7 @@ describe('the hook tool', () => {
         fetchImpl: offer,
         warn: () => undefined,
         // A wallet the hooks' file facts call ready, so the offer is shown.
-        env: { TENJIN_WALLET_KEY: generatePrivateKey() },
+        env: { EVERVERB_WALLET_KEY: generatePrivateKey() },
       },
     });
     const client = await connect(server);
@@ -790,7 +790,7 @@ describe('the hook tool', () => {
       )[0]!.text;
     try {
       expect(JSON.parse(await call())).toEqual({
-        systemMessage: expect.stringContaining('`tenjin doctor`'),
+        systemMessage: expect.stringContaining('`eververb doctor`'),
       });
       expect(await call()).toBe('');
     } finally {
@@ -912,7 +912,7 @@ describe('the hook tool', () => {
 });
 
 /**
- * `tenjin mcp` WIRING: the payer's verdict gates the hook legs, the observer's
+ * `eververb mcp` WIRING: the payer's verdict gates the hook legs, the observer's
  * news rides on them, and the prewarm is the payer's alone. A server that only
  * answers `tools/list` (a `claude mcp get` health check) never serves a session.
  */
@@ -973,7 +973,7 @@ describe('the payer verdict and the wallet news', () => {
   }
 
   /**
-   * One prompt leg through `tenjin mcp`'s hook tool, with `payer` and the
+   * One prompt leg through `eververb mcp`'s hook tool, with `payer` and the
    * hook env `env`. Returns the answer and how many times the hook legs asked
    * the payer for its verdict (this test's own calls left out).
    */
@@ -1060,7 +1060,7 @@ describe('the payer verdict and the wallet news', () => {
     // verdict withholds it.
     const { answer, asked, served } = await promptLeg(
       payer,
-      { TENJIN_WALLET_KEY: generatePrivateKey() },
+      { EVERVERB_WALLET_KEY: generatePrivateKey() },
       obs,
       new FakeRouter({ paid: false }),
     );
@@ -1108,7 +1108,7 @@ describe('the payer verdict and the wallet news', () => {
 });
 
 describe('the base URL the MCP server routes against', () => {
-  it('honours TENJIN_BASE_URL over the config file, like every other command', async () => {
+  it('honours EVERVERB_BASE_URL over the config file, like every other command', async () => {
     const fs = await import('node:fs/promises');
     await fs.writeFile(
       join(dir, 'config.json'),
@@ -1139,8 +1139,8 @@ describe('the base URL the MCP server routes against', () => {
       );
     }) as typeof fetch;
 
-    const prior = process.env.TENJIN_BASE_URL;
-    process.env.TENJIN_BASE_URL = 'https://env.example.test';
+    const prior = process.env.EVERVERB_BASE_URL;
+    process.env.EVERVERB_BASE_URL = 'https://env.example.test';
     try {
       const server = buildRouterMcpServer({
         dataDir: dir,
@@ -1162,8 +1162,8 @@ describe('the base URL the MCP server routes against', () => {
         await server.close();
       }
     } finally {
-      if (prior === undefined) delete process.env.TENJIN_BASE_URL;
-      else process.env.TENJIN_BASE_URL = prior;
+      if (prior === undefined) delete process.env.EVERVERB_BASE_URL;
+      else process.env.EVERVERB_BASE_URL = prior;
     }
     expect(seen[0]).toBe('https://env.example.test/api/x402-router/route');
     expect(seen.every((u) => !u.startsWith('https://file.example.test'))).toBe(true);
@@ -1198,7 +1198,7 @@ describe('what the tool tells the model to send', () => {
       // is, and the hook line names the one that fits the turn.
       expect(
         request.description?.startsWith(
-          "When a hook line names a service from Tenjin's router, call it as the line says.",
+          "When a hook line names a service from EverVerb's router, call it as the line says.",
         ),
       ).toBe(true);
       expect(request.description).not.toContain('Paid lookups');
@@ -1252,7 +1252,7 @@ describe('what the tool tells the model to send', () => {
       expect(SCOPE_RULE).not.toContain("the user's request verbatim");
       // The router quotes the fee; the only amount written here is this CLI's ceiling.
       expect(request.description).toContain(
-        'Routing fees and tool charges paid from the Tenjin balance follow the user’s spend limits. Connected-account tools bill that account’s plan. Routing top-ups count once, when sent.',
+        'Routing fees and tool charges paid from the EverVerb balance follow the user’s spend limits. Connected-account tools bill that account’s plan. Routing top-ups count once, when sent.',
       );
     } finally {
       await client.close();
@@ -1304,26 +1304,26 @@ describe('a free answer on a machine with no wallet', () => {
 
 /**
  * DISCOVERY AND THE SWAP'S OWN FORM (plan 36). The server instructions name
- * `tenjin config names <word>` and `tenjin config <command> --help` for
+ * `eververb config names <word>` and `eververb config <command> --help` for
  * settings changes, independent of whether a host defers tool descriptions;
  * the plugin's `decide` form runs only for a session this router's hook legs
  * served, and only alone.
  */
 describe('settings discovery and the decide form', () => {
-  it('names tenjin config in the server instructions and the tool description', async () => {
+  it('names eververb config in the server instructions and the tool description', async () => {
     const server = buildRouterMcpServer({ dataDir: dir, handlerDeps: { cwd: dir } });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: 'test', version: '0.0.0' });
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
     try {
       const said =
-        'find the exact name with `tenjin config names <word>`, run the operation ' +
-        '(`tenjin config <command> --help` shows its flags) and tell the user its readback';
+        'find the exact name with `eververb config names <word>`, run the operation ' +
+        '(`eververb config <command> --help` shows its flags) and tell the user its readback';
       expect(client.getInstructions()).toContain(said);
       expect(client.getInstructions()).toContain(
-        'block, prefer, limit, reset or switch what Tenjin uses',
+        'block, prefer, limit, reset or switch what EverVerb uses',
       );
-      expect(client.getInstructions()).toContain("Never change Tenjin's settings yourself.");
+      expect(client.getInstructions()).toContain("Never change EverVerb's settings yourself.");
       const tools = await client.listTools();
       expect(tools.tools.find((t) => t.name === 'request')?.description).toContain(said);
       const alone = await client.callTool({
@@ -1343,7 +1343,7 @@ describe('settings discovery and the decide form', () => {
       expect(envelopeOf(unseen)).toMatchObject({
         status: 'native',
         swap: 'handback',
-        reason: 'this session has not been seen by Tenjin yet',
+        reason: 'this session has not been seen by EverVerb yet',
       });
     } finally {
       await client.close();
@@ -1360,7 +1360,7 @@ describe('settings discovery and the decide form', () => {
  * and the request tool takes the account the user names.
  */
 describe('account discovery in a fresh session', () => {
-  it('names tenjin connect and tenjin status in the server instructions', async () => {
+  it('names eververb connect and eververb status in the server instructions', async () => {
     const { ACCOUNT_RULE } = await import('./mcp');
     const server = buildRouterMcpServer({ dataDir: dir, handlerDeps: { cwd: dir } });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -1380,11 +1380,11 @@ describe('account discovery in a fresh session', () => {
 });
 
 /**
- * THE SESSION'S FIRST TOP-UP: `tenjin mcp` funds a channel that
+ * THE SESSION'S FIRST TOP-UP: `eververb mcp` funds a channel that
  * cannot cover a fee once its prewarm unlock settles, so the first prompt
  * meets no deposit; where the router is off it sends nothing.
  */
-describe('the top-up at the start of tenjin mcp', () => {
+describe('the top-up at the start of eververb mcp', () => {
   const observers: RouterObserver[] = [];
   afterEach(() => {
     for (const o of observers.splice(0)) o.dispose();
@@ -1456,7 +1456,7 @@ it.each(['claude', 'codex'] as const)(
     const server = buildRouterMcpServer({
       dataDir: dir,
       harness,
-      env: { TENJIN_MODEL_WORKER: '1' },
+      env: { EVERVERB_MODEL_WORKER: '1' },
       handlerDeps: { cwd: dir, provider, fetchImpl },
     });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

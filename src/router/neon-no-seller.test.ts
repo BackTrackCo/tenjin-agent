@@ -31,7 +31,7 @@ it('names no seller, origin, payee or price outside the provider row', () => {
       .join('\n');
     expect(text, file).not.toMatch(/blockrun/i);
     expect(text, file).not.toMatch(/x402inference|nanogpt\.com/i);
-    expect(text, file).not.toMatch(/https?:\/\/(?!tenjin\.sh)/);
+    expect(text, file).not.toMatch(/https?:\/\/(?!eververb\.com)/);
     expect(text, file).not.toMatch(/0x[0-9a-fA-F]{40}/);
     expect(text, file).not.toMatch(/NEON_MODELS|inMilli|outMilli|PerMillion: '\d/);
   }

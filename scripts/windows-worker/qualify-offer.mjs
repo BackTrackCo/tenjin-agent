@@ -30,7 +30,7 @@ const consent = {
   version: 2,
   reads: 'claude-home',
   instructions: 'applicable',
-  recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+  recipients: ['EverVerb', 'DeepSeek', 'Exa'],
   repositories: [workspace],
   maxJobAtomic: '1000000',
   routerOrigin: origin,
@@ -66,7 +66,7 @@ await save(transcript, {
   message: { role: 'user', content: 'Run the synthetic qualification.' },
 });
 const fixture = join(workspace, 'read-fixture.txt');
-const content = 'TENJIN_WINDOWS_PRODUCTION_WORKSPACE_OK';
+const content = 'EVERVERB_WINDOWS_PRODUCTION_WORKSPACE_OK';
 await writeFile(fixture, content);
 
 const children = [];
@@ -85,13 +85,14 @@ childProcess.spawn = function (file, args, options) {
     const evidence = { closed: false, ready: false };
     launches.push(evidence);
     if (session) children.push(evidence);
-    console.log(`Tenjin spawned ${session ? 'worker' : 'prompt probe'}`);
+    console.log(`EverVerb spawned ${session ? 'worker' : 'prompt probe'}`);
     child.once('close', (code) => {
       evidence.closed = true;
-      console.log(`Tenjin launch closed (${code})`);
+      console.log(`EverVerb launch closed (${code})`);
     });
     createInterface({ input: child.stderr }).on('line', (line) => {
-      if (/^tenjin Windows (qualification|worker): [\w ()-]{1,130}$/.test(line)) console.log(line);
+      if (/^eververb Windows (qualification|worker): [\w ()-]{1,130}$/.test(line))
+        console.log(line);
     });
     let partial = '';
     child.stdout.on('data', (chunk) => {
@@ -265,7 +266,7 @@ try {
     'offer',
     JSON.stringify({ first, noOffers: await new ModelJobStore(dataDir).noOffers() }),
   );
-  console.log('Tenjin recorded the first offer');
+  console.log('EverVerb recorded the first offer');
   try {
     await waitForChild(0);
   } catch (error) {
