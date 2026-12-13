@@ -18,7 +18,8 @@ import {
 } from './eververb-move';
 import { runHookKind } from '../router/hook-command';
 import type { HookDeps } from '../router/hooks';
-import { movedHookResponse } from './eververb-moved';
+import { DepositsLeft } from './eververb-deposits';
+import { movedHookResponse, movedMarkerPath, startNpmMoveFinish } from './eververb-moved';
 
 /**
  * THE MOVE'S ORDER AND ITS UNDO. Every step is a seam here: a fake that does
@@ -63,6 +64,8 @@ function machine() {
     /** The step that fails, and whether it fails after doing its part. */
     failAt: undefined as Step | undefined,
     tooNew: null as string | null,
+    /** After an npm move: why EverVerb is not set up yet, or null once it is. */
+    notReady: '`eververb` is not on PATH yet' as string | null,
   };
   const step =
     <A extends unknown[], R>(name: Step, body: (...a: A) => Promise<R>, partial = false) =>
@@ -128,6 +131,7 @@ function machine() {
       true,
     ),
     removeRetiredSkills: step('removeRetiredSkills', async () => undefined),
+    eververbReady: step('eververbReady', async () => m.notReady),
     uninstallEververb: step('uninstallEververb', async () => {
       m.eververb = false;
       return [];
@@ -242,17 +246,22 @@ describe('a move that works', () => {
     await expect(runHookKind('prompt', event, hookDeps)).resolves.toBeNull();
   });
 
-  it('a refund still pending after Tenjin is removed keeps the move, and doctor says so', async () => {
-    const { m, ctx, deps } = setup();
+  it('a refund still pending after Tenjin is removed keeps the move, and says how much', async () => {
+    const { m, ctx, deps, stderr } = setup({ isTTY: true });
     let passes = 0;
     deps.steps.refund = async () => {
       passes += 1;
-      if (passes === 2) throw new Error('1 subagent refunds are still pending');
+      if (passes === 2) throw new DepositsLeft('1 subagent refunds are still pending', 1_250_000n);
     };
-    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ outcome: 'moved' });
+    await moveAfterCommand(ctx, 'manual', false, deps);
+    await moveAfterCommand(ctx, 'manual', false, deps);
     expect(m.eververb).toBe(true);
     expect(m.tenjin).toBe(false);
-    expect((await readMarker(dataDir))?.refundsLeft).toBe('1 subagent refunds are still pending');
+    // Not retried: the second command finds the move done.
+    expect(passes).toBe(2);
+    // Told once, with the amount, beside the move's own line.
+    expect(stderr().split('A refund of $1.25 from the move is not confirmed yet.')).toHaveLength(2);
+    expect(stderr().split(MOVED_LINE)).toHaveLength(2);
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(
       `${MOVED_LINE} A refund from the move is not confirmed yet: 1 subagent refunds are still pending`,
     );
@@ -500,44 +509,150 @@ describe("an install with no runtime of its own (npm's global install)", () => {
     await rm(join(dataDir, 'runtime'), { recursive: true });
   });
 
-  it('moves its deposits, data and keychain entries, and leaves EverVerb to npm', async () => {
+  it('copies its data and keychain entries, and leaves Tenjin working until EverVerb is set up', async () => {
     const { m, ctx, deps, stderr } = setup({ isTTY: true });
 
     await moveAfterCommand(ctx, 'interactive', false, deps);
     await moveAfterCommand(ctx, 'interactive', false, deps);
 
-    expect(m.calls).toEqual([
-      'scopes',
-      'refund',
-      'copyData',
-      'copyProjects',
-      'copySecrets',
-      'refund',
-    ]);
+    expect(m.calls).toEqual(['scopes', 'refund', 'copyData', 'copyProjects', 'copySecrets']);
     expect(existsSync(join(everDir, 'wallet.json'))).toBe(true);
     expect([...m.secrets]).toEqual(['0xabc']);
-    // Nothing to replace Tenjin with from here.
     expect(m.tenjin).toBe(true);
-    expect(m.eververb).toBe(false);
+    expect(m.toolNames).toBe('tenjin');
     expect((await readMarker(dataDir))?.kind).toBe('npm');
-    // Told once, at the terminal; the agent too, once per open session.
     expect(stderr().split(NPM_MOVED_LINE)).toHaveLength(2);
-    await expect(
-      movedHookResponse(dataDir, { session_id: 's1', hook_event_name: 'UserPromptSubmit' }),
-    ).resolves.toEqual({
-      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: NPM_MOVED_LINE },
-    });
+    expect(await moveDoctorLine(dataDir, {}, home)).toBe(NPM_MOVED_LINE);
   });
 
-  it('doctor says to install EverVerb until `eververb` is on PATH', async () => {
+  it('its hooks keep routing: an open session is not told it moved', async () => {
+    const { ctx, deps } = setup();
+    await runEververbMove(ctx, 'manual', deps);
+    const event = { session_id: 'open', hook_event_name: 'UserPromptSubmit', prompt: 'find x' };
+    // The clock throws inside the routing dispatch: reaching it is the proof.
+    const hookDeps = {
+      dataDir,
+      env: { PATH: '' },
+      homeDir: home,
+      now: () => {
+        throw new Error('routed');
+      },
+    } as unknown as HookDeps;
+    await expect(runHookKind('prompt', event, hookDeps)).rejects.toThrow('routed');
+  });
+
+  it('finishes once EverVerb is set up: refunds, removes Tenjin, keeps the wallet, marks it done', async () => {
+    const { m, ctx, deps, stderr } = setup({ isTTY: true });
+    await runEververbMove(ctx, 'manual', deps);
+    m.calls.length = 0;
+
+    m.notReady = "EverVerb's doctor does not pass yet: `doctor --json --harness` exited 1";
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toMatchObject({
+      outcome: 'waiting',
+      reason: m.notReady,
+    });
+    expect(m.calls).toEqual(['scopes', 'eververbReady']);
+    expect(m.tenjin).toBe(true);
+    expect((await readMarker(dataDir))?.kind).toBe('npm');
+
+    m.notReady = null;
+    m.calls.length = 0;
+    await moveAfterCommand(ctx, 'manual', false, deps);
+    expect(m.calls).toEqual([
+      'scopes',
+      'eververbReady',
+      'refund',
+      'removeTenjin',
+      'renameTools',
+      'removeRetiredSkills',
+    ]);
+    expect(m.tenjin).toBe(false);
+    expect(m.toolNames).toBe('eververb');
+    expect(m.refunded).toBe(true);
+    // The wallet stays where it was, as the backup.
+    expect([...m.secrets]).toEqual(['0xabc']);
+    expect((await readMarker(dataDir))?.kind).toBe('done');
+    expect(stderr()).toContain(MOVED_LINE);
+    expect(await moveDoctorLine(dataDir, {}, home)).toBe(MOVED_LINE);
+    // Done: nothing runs again.
+    m.calls.length = 0;
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ outcome: 'already' });
+    expect(m.calls).toEqual([]);
+  });
+
+  it('a removal that fails puts the tool names back, keeps Tenjin, and tries again next run', async () => {
+    const { m, ctx, deps } = setup();
+    await runEververbMove(ctx, 'manual', deps);
+    m.notReady = null;
+    m.failAt = 'renameTools';
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toMatchObject({
+      outcome: 'failed',
+    });
+    expect(m.toolNames).toBe('tenjin');
+    expect((await readMarker(dataDir))?.kind).toBe('npm');
+    expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
+      /removing Tenjin failed: renameTools broke/,
+    );
+    m.failAt = undefined;
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ outcome: 'moved' });
+    expect((await readMarker(dataDir))?.kind).toBe('done');
+    expect((await readMarker(dataDir))?.finishFailed).toBeUndefined();
+  });
+
+  it('a routing leg starts the finish only once EverVerb is on PATH and Claude Code records its plugin', async () => {
     const { ctx, deps } = setup();
     await runEververbMove(ctx, 'manual', deps);
     const bin = join(home, 'bin');
+    const config = join(home, 'claude');
     await mkdir(bin);
-    expect(await moveDoctorLine(dataDir, { PATH: bin }, home)).toBe(NPM_MOVED_LINE);
+    await mkdir(join(config, 'plugins'), { recursive: true });
+    const env = { PATH: bin, CLAUDE_CONFIG_DIR: config };
+    const started: string[][] = [];
+    const spawnImpl = ((cmd: string, args: string[]) => {
+      started.push([cmd, ...args]);
+      return { on: () => undefined, unref: () => undefined };
+    }) as unknown as typeof import('node:child_process').spawn;
+    const plugins = (ids: string[]) =>
+      writeFile(
+        join(config, 'plugins', 'installed_plugins.json'),
+        JSON.stringify({ plugins: Object.fromEntries(ids.map((id) => [id, [{ scope: 'user' }]])) }),
+      );
+    const leg = (now: number) =>
+      startNpmMoveFinish(dataDir, env, home, { now, spawnImpl, entry: '/tenjin.js' });
+
+    await plugins(['tenjin@tenjin']);
+    expect(leg(T0)).toBe(false);
     await writeFile(join(bin, 'eververb'), '#!/bin/sh\n');
     await chmod(join(bin, 'eververb'), 0o755);
-    expect(await moveDoctorLine(dataDir, { PATH: bin }, home)).toBe(MOVED_LINE);
+    expect(leg(T0)).toBe(false);
+    await plugins(['tenjin@tenjin', 'eververb@eververb-cli']);
+    expect(leg(T0)).toBe(true);
+    expect(leg(T0 + 1000)).toBe(false);
+    expect(leg(T0 + 60 * 60_000)).toBe(true);
+    expect(started).toEqual([
+      [process.execPath, '/tenjin.js', 'update', '--background'],
+      [process.execPath, '/tenjin.js', 'update', '--background'],
+    ]);
+  });
+
+  it('a command asks only once EverVerb is on PATH, and at most hourly', async () => {
+    const { m, ctx, deps, later } = setup();
+    await runEververbMove(ctx, 'manual', deps);
+    m.calls.length = 0;
+    const bin = join(home, 'bin');
+    await mkdir(bin);
+    deps.env = { PATH: bin };
+    await runEververbMove(ctx, 'interactive', deps);
+    expect(m.calls).toEqual([]);
+
+    await writeFile(join(bin, 'eververb'), '#!/bin/sh\n');
+    await chmod(join(bin, 'eververb'), 0o755);
+    await runEververbMove(ctx, 'interactive', deps);
+    await runEververbMove(ctx, 'interactive', deps);
+    expect(m.calls).toEqual(['scopes', 'eververbReady']);
+    later(60 * 60_000);
+    await runEververbMove(ctx, 'interactive', deps);
+    expect(m.calls).toEqual(['scopes', 'eververbReady', 'scopes', 'eververbReady']);
   });
 
   it.each<Step>(['refund', 'copyData', 'copyProjects', 'copySecrets'])(
@@ -548,7 +663,7 @@ describe("an install with no runtime of its own (npm's global install)", () => {
       const result = await runEververbMove(ctx, 'manual', deps);
       expect(result.outcome).toBe('failed');
       expectTenjinOnly(m);
-      expect(await readMarker(dataDir)).toBeNull();
+      expect(existsSync(movedMarkerPath(dataDir))).toBe(false);
       expect(await readJournal(dataDir)).toMatchObject({ outcome: 'failed', created: {} });
     },
   );

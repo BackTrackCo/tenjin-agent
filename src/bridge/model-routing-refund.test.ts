@@ -218,10 +218,11 @@ it('fails when the receipt does not match what the channel held', async () => {
   await expect(refundModelRoutingLane(dataDir, origin, signer.address, deps)).rejects.toThrow();
 });
 
-it('fails until the chain shows the refund', async () => {
+it('fails until the chain shows the refund, naming what the channel still holds', async () => {
   const { dataDir, signer, chain, deps } = await fixture();
   chain.settles = false;
-  await expect(refundModelRoutingLane(dataDir, origin, signer.address, deps)).rejects.toThrow(
-    /chain does not show the refund/,
-  );
+  const failed = refundModelRoutingLane(dataDir, origin, signer.address, deps);
+  await expect(failed).rejects.toThrow(/chain does not show the refund/);
+  // What the move tells the person: "A refund of $X ... is not confirmed yet."
+  await expect(failed).rejects.toMatchObject({ atomic: 700n });
 });

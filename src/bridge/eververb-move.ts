@@ -1,19 +1,28 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import type { CommandContext } from '../context';
 import { loadRawConfig } from '../lib/config';
 import { LockTimeoutError, withRuntimeLock } from '../lib/lock';
 import { emitNotice, sanitizeForTerminal } from '../lib/output';
+import { formatUsdDisplay } from '../lib/money';
 import { isDefaultDataDir, runtimeDir, tilde } from '../lib/paths';
 import { PRODUCTION_ORIGIN } from '../lib/production-origin';
 import { readRuntimeState } from '../lib/runtime-layout';
 import { writePrivate } from '../router/store-files';
 import type { CreatedSecret, ProjectCreated } from './eververb-copy';
 import type { Launch, Scopes } from './eververb-install';
-import { hasMoved, MOVE_DIR, MOVED_LINE, movedMarkerPath, NPM_MOVED_LINE } from './eververb-moved';
+import {
+  claimEververbCheck,
+  hasMoved,
+  MOVE_DIR,
+  MOVED_LINE,
+  movedMarkerPath,
+  NPM_MOVED_LINE,
+  npmMoveWaiting,
+} from './eververb-moved';
 import type { RewrittenFile } from './eververb-remove';
 
 /**
@@ -30,9 +39,13 @@ import type { RewrittenFile } from './eververb-remove';
  *   mark it moved.
  *
  * An install with no runtime of its own (npm's global install) cannot be
- * replaced from here: its deposits are refunded and its data and keychain
- * entries copied the same way, and the person is told to install EverVerb
- * the way they installed Tenjin ({@link NPM_MOVED_LINE}).
+ * replaced from here. Its deposits are refunded and its data, project
+ * settings and keychain entries copied the same way, Tenjin keeps working, and
+ * the person is told to install EverVerb the way they installed Tenjin
+ * ({@link NPM_MOVED_LINE}). Once a later Tenjin run finds EverVerb set up (on
+ * PATH, its plugin where Tenjin's is, its doctor passing), it refunds again,
+ * removes Tenjin and renames the tool names, as the move does
+ * ({@link finishNpmMove}).
  *
  * Any failure undoes what that attempt made, newest first, leaves Tenjin as it
  * was, records why for `tenjin doctor`, and waits a day. Everything an attempt
@@ -110,10 +123,17 @@ const markerSchema = z.object({
   movedAt: z.number(),
   version: z.string(),
   told: z.boolean().optional(),
-  /** `npm`: only the data moved, and EverVerb is the person's to install. */
-  kind: z.enum(['runtime', 'npm']).optional(),
-  /** Why the refund pass after Tenjin's removal did not finish; the move stands. */
+  /**
+   * `runtime`: moved, Tenjin removed. `npm`: the data copied, Tenjin working
+   * until EverVerb is set up. `done`: that npm move finished.
+   */
+  kind: z.enum(['runtime', 'npm', 'done']).optional(),
+  /** Why the last refund pass did not finish; the move stands. */
   refundsLeft: z.string().optional(),
+  /** What that refund holds, when it was known (USDC base units). */
+  refundsLeftAtomic: z.string().optional(),
+  /** Why finishing an npm move failed last; the next Tenjin run tries again. */
+  finishFailed: z.string().optional(),
 });
 type Marker = z.infer<typeof markerSchema>;
 
@@ -228,6 +248,8 @@ export interface MoveSteps {
     onWritten: (f: RewrittenFile) => Promise<void>,
   ): Promise<void>;
   removeRetiredSkills(projects: string[]): Promise<void>;
+  /** After an npm move: null once the person has set EverVerb up for `scopes`, else why not. */
+  eververbReady(scopes: Scopes): Promise<string | null>;
   // Undo
   uninstallEververb(launch: Launch, scopes: Scopes): Promise<string[]>;
   removeEververbLaunchers(): Promise<void>;
@@ -291,6 +313,7 @@ async function realSteps(
       for (const project of projects) await skills.removeRetiredSkills(home, project);
     },
     uninstallEververb: (launch, scopes) => install.uninstallEververb(launch, scopes, home, {}),
+    eververbReady: (scopes) => install.eververbReady(scopes, home, env, {}),
     removeEververbLaunchers: () =>
       install.removeEververbLaunchers(home, eververbTarget(ctx.dataDir, env, home) ?? undefined),
     removeSecrets: (created, to) => copy.removeSecrets(created, to, { env }),
@@ -415,6 +438,19 @@ export async function runEververbMove(
       return { outcome: 'blocked' };
     }
     if (hasMoved(ctx.dataDir)) return { outcome: 'already' };
+    if (npmMoveWaiting(ctx.dataDir)) {
+      // A command asks at most hourly, and only once EverVerb looks set up;
+      // `tenjin update` by hand, and the child a routing leg starts (which
+      // claimed the check already), ask now.
+      if (trigger === 'interactive' && !claimEververbCheck(ctx.dataDir, env, home, now())) {
+        return { outcome: 'waiting' };
+      }
+      return await withRuntimeLock(
+        moveDir(ctx.dataDir),
+        () => finishNpmMove(ctx, { env, home, now, steps: deps.steps }),
+        { lockWaitMs: 0, staleMs: MOVE_LOCK_STALE_MS },
+      );
+    }
     const blocker = await moveBlocker(ctx.dataDir, env, home);
     if (blocker !== null) {
       return 'off' in blocker ? { outcome: 'off' } : { outcome: 'blocked', reason: blocker.reason };
@@ -533,15 +569,9 @@ async function attemptMove(
       created.tools!.push(f);
       await save();
     });
-    const refundsLeft = await refundAgain(steps);
+    const left = await refundAgain(steps);
     // Nothing above fails any more: the marker goes down, and with it the move is done.
-    await writeMarker(dataDir, {
-      v: 1,
-      movedAt: o.now(),
-      version,
-      kind: 'runtime',
-      ...(refundsLeft ? { refundsLeft } : {}),
-    });
+    await writeMarker(dataDir, { v: 1, movedAt: o.now(), version, kind: 'runtime', ...left });
     await rm(journalPath(dataDir), { force: true });
     // Skills only Tenjin knew: removed where they are its own, and never a reason to undo.
     await steps.removeRetiredSkills(scopes.projects).catch(() => undefined);
@@ -561,25 +591,44 @@ async function attemptMove(
 }
 
 /**
- * THE SECOND REFUND PASS, once Tenjin is removed: a session that was open
- * during the move could still open a deposit, and EverVerb would never see
- * it. One still pending here does not undo the move (EverVerb is set up and
- * working); it is kept in the marker, and doctor says so.
+ * THE LAST REFUND PASS, once Tenjin is removed: a session open during the move
+ * could still open a deposit, and EverVerb would never see it. One that does
+ * not finish here does not undo the move (EverVerb is set up and working) and
+ * is not retried: it needs a deposit made mid-move and then a refund that
+ * fails. It is kept in the marker; the person is told once, and doctor says so.
  */
-async function refundAgain(steps: MoveSteps): Promise<string | undefined> {
+async function refundAgain(
+  steps: MoveSteps,
+): Promise<{ refundsLeft?: string; refundsLeftAtomic?: string }> {
   try {
     await steps.refund();
-    return undefined;
+    return {};
   } catch (err) {
-    return reasonOf(err);
+    const atomic = (err as { atomic?: unknown }).atomic;
+    return {
+      refundsLeft: reasonOf(err),
+      ...(typeof atomic === 'bigint' && atomic > 0n
+        ? { refundsLeftAtomic: atomic.toString() }
+        : {}),
+    };
   }
+}
+
+/** The line a refund the move could not finish adds to what the person is told. */
+function refundLine(marker: Marker): string | null {
+  if (marker.refundsLeft === undefined) return null;
+  return marker.refundsLeftAtomic !== undefined
+    ? `A refund of $${formatUsdDisplay(marker.refundsLeftAtomic)} from the move is not confirmed yet.`
+    : 'A refund from the move is not confirmed yet.';
 }
 
 /**
  * The move for an install with no runtime of its own: the refunds and the copy
- * (data folder, project settings, keychain entries read back), then the
- * marker. Tenjin stays where npm put it; with the marker down its hooks route
- * nothing, and the person is told to install EverVerb with npm.
+ * (data folder, project settings, keychain entries read back), then the `npm`
+ * marker. Tenjin stays where npm put it, routing as before, until the person
+ * sets EverVerb up; a deposit it opens meanwhile is refunded by
+ * {@link finishNpmMove}, and the spend ledger in the copy misses what it
+ * spends meanwhile.
  */
 async function moveData(
   ctx: CommandContext,
@@ -610,14 +659,7 @@ async function moveData(
       created.secrets!.push(s);
       await save();
     });
-    const refundsLeft = await refundAgain(steps);
-    await writeMarker(dataDir, {
-      v: 1,
-      movedAt: now(),
-      version: 'npm',
-      kind: 'npm',
-      ...(refundsLeft ? { refundsLeft } : {}),
-    });
+    await writeMarker(dataDir, { v: 1, movedAt: now(), version: 'npm', kind: 'npm' });
     await rm(journalPath(dataDir), { force: true });
     return { outcome: 'moved' };
   } catch (err) {
@@ -630,6 +672,57 @@ async function moveData(
     await writeJournal(dataDir, { v: 1, attemptedAt, outcome: 'failed', reason, created: kept });
     return { outcome: 'failed', reason };
   }
+}
+
+/**
+ * AN NPM MOVE, FINISHED once the person has set EverVerb up: the second refund
+ * pass, for deposits Tenjin opened since the copy (one that does not finish is
+ * kept, as after the move), Tenjin
+ * removed with its wallet and data kept, the tool names renamed, and the
+ * marker turned `done`. Until EverVerb is set up, nothing changes and Tenjin
+ * keeps working. A removal that fails is kept on the marker for doctor, and
+ * the next Tenjin run tries again: EverVerb, its doctor passing, keeps working
+ * meanwhile.
+ */
+async function finishNpmMove(
+  ctx: CommandContext,
+  o: {
+    env: NodeJS.ProcessEnv;
+    home: string;
+    now: () => number;
+    steps: Partial<MoveSteps> | undefined;
+  },
+): Promise<{ outcome: MoveOutcome; reason?: string }> {
+  const { dataDir } = ctx;
+  const marker = await readMarker(dataDir);
+  if (marker?.kind !== 'npm') return { outcome: 'already' };
+  const steps: MoveSteps = { ...(await realSteps(ctx, o.env, o.home)), ...o.steps };
+  let scopes: Scopes;
+  try {
+    scopes = await steps.scopes();
+    const notYet = await steps.eververbReady(scopes);
+    if (notYet !== null) return { outcome: 'waiting', reason: notYet };
+  } catch (err) {
+    return { outcome: 'waiting', reason: reasonOf(err) };
+  }
+  const left = await refundAgain(steps);
+  const written: RewrittenFile[] = [];
+  try {
+    await steps.removeTenjin();
+    await steps.renameTools(scopes.projects, join(moveDir(dataDir), 'backups'), async (f) => {
+      written.push(f);
+    });
+  } catch (err) {
+    if (written.length > 0) await steps.restoreTools(written).catch(() => undefined);
+    const reason = reasonOf(err);
+    await writeMarker(dataDir, { ...marker, finishFailed: reason });
+    return { outcome: 'failed', reason };
+  }
+  const done: Marker = { ...marker, kind: 'done', told: false, ...left };
+  delete done.finishFailed;
+  await writeMarker(dataDir, done);
+  await steps.removeRetiredSkills(scopes.projects).catch(() => undefined);
+  return { outcome: 'moved' };
 }
 
 /**
@@ -662,31 +755,18 @@ export async function moveAfterCommand(
   }
 }
 
-/** {@link MOVED_LINE} (or {@link NPM_MOVED_LINE}), once, to a person at a terminal. */
+/**
+ * {@link MOVED_LINE} (or {@link NPM_MOVED_LINE}), once, to a person at a
+ * terminal, with a refund the move could not finish. An npm move says its line
+ * when the data is copied, and {@link MOVED_LINE} once it is finished.
+ */
 async function tellOnce(ctx: CommandContext, json: boolean): Promise<void> {
   const marker = await readMarker(ctx.dataDir);
   if (marker === null || marker.told === true || json || !ctx.io.isTTY) return;
   emitNotice(ctx.io, marker.kind === 'npm' ? NPM_MOVED_LINE : MOVED_LINE, { json });
+  const refund = refundLine(marker);
+  if (refund !== null) emitNotice(ctx.io, refund, { json });
   await writeMarker(ctx.dataDir, { ...marker, told: true });
-}
-
-/** Whether `name` is a file in a PATH folder (with PATHEXT's endings on Windows). */
-function commandOnPath(name: string, env: NodeJS.ProcessEnv): boolean {
-  const exts =
-    process.platform === 'win32'
-      ? ['', ...(env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter((e) => e.length > 0)]
-      : [''];
-  for (const dir of (env.PATH ?? '').split(delimiter)) {
-    if (dir.length === 0) continue;
-    for (const ext of exts) {
-      try {
-        if (statSync(join(dir, `${name}${ext}`)).isFile()) return true;
-      } catch {
-        // Not here.
-      }
-    }
-  }
-  return false;
 }
 
 /** `tenjin doctor`'s line about the move, or null before there is anything to say. */
@@ -695,14 +775,17 @@ export async function moveDoctorLine(
   env: NodeJS.ProcessEnv = process.env,
   home: string = homedir(),
 ): Promise<string | null> {
+  if (npmMoveWaiting(dataDir)) {
+    const failed = (await readMarker(dataDir))?.finishFailed;
+    return failed === undefined
+      ? NPM_MOVED_LINE
+      : `${NPM_MOVED_LINE} EverVerb is set up, and removing Tenjin failed: ${failed}. The next Tenjin run tries again.`;
+  }
   if (hasMoved(dataDir)) {
     const marker = await readMarker(dataDir);
-    // Until `eververb` is installed, the npm line is what the person still has to do.
-    const line =
-      marker?.kind === 'npm' && !commandOnPath('eververb', env) ? NPM_MOVED_LINE : MOVED_LINE;
     return marker?.refundsLeft
-      ? `${line} A refund from the move is not confirmed yet: ${marker.refundsLeft}`
-      : line;
+      ? `${MOVED_LINE} A refund from the move is not confirmed yet: ${marker.refundsLeft}`
+      : MOVED_LINE;
   }
   if (env.TENJIN_NO_UPDATE_CHECK === '1') {
     return 'EverVerb: Tenjin is now EverVerb, and TENJIN_NO_UPDATE_CHECK=1 keeps this install from moving by itself. Run `tenjin update` to move it.';

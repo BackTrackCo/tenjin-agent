@@ -23,6 +23,7 @@ import { modelChannelDir, modelChannelScope } from '../router/model-channel';
 import { offer, payment, settlement, verifyOffer, type RefundDeps } from '../router/model-refund';
 import { ROUTE_PAID_PATH } from '../router/decision';
 import { RPC_TIMEOUT_MS } from '../router/routing-payer';
+import { DepositsLeft } from './eververb-deposits';
 
 /**
  * THE MODEL-ROUTING DEPOSIT, GIVEN BACK BEFORE THE MOVE TO EVERVERB. Each
@@ -95,8 +96,8 @@ export async function refundModelRoutingLane(
   const directory = modelChannelDir(dataDir, address, 'model-routing', origin);
   const ids = await channelIds(directory);
   if (ids.length === 0) return [];
-  const readContract = deps.readContract;
-  if (!readContract || !deps.readChainId) throw new Error('no chain reads are set up');
+  if (!deps.readContract || !deps.readChainId) throw new Error('no chain reads are set up');
+  const readContract: NonNullable<RefundDeps['readContract']> = deps.readContract;
   const read = (channelId: `0x${string}`) =>
     readChannelBalanceAndTotalClaimed(
       {
@@ -118,6 +119,19 @@ export async function refundModelRoutingLane(
       results.push({ channelId, state: 'empty' });
       continue;
     }
+    try {
+      results.push(await refundOne(channelId, balance));
+    } catch (err) {
+      // What it holds is known here: the move can say how much is not back yet.
+      throw new DepositsLeft(
+        `the model-routing refund did not finish: ${err instanceof Error ? err.message : String(err)}`,
+        balance - claimed,
+      );
+    }
+  }
+  return results;
+
+  async function refundOne(channelId: `0x${string}`, balance: bigint): Promise<RoutingRefund> {
     const signal = outer
       ? AbortSignal.any([outer, AbortSignal.timeout(REFUND_TIMEOUT_MS)])
       : AbortSignal.timeout(REFUND_TIMEOUT_MS);
@@ -228,9 +242,8 @@ export async function refundModelRoutingLane(
     if (receipt === undefined) throw new Error('the router gave no refund receipt');
     const [after, claimedAfter] = await read(channelId);
     if (after !== claimedAfter) throw new Error('the chain does not show the refund yet');
-    results.push({ channelId, state: 'refunded', ...receipt });
+    return { channelId, state: 'refunded', ...receipt };
   }
-  return results;
 }
 
 /**

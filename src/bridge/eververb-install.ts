@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { cp, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnCapture, type UpdateSpawn } from '../commands/update';
 import type { CommandContext } from '../context';
 import { launcherDir, runtimeDir } from '../lib/paths';
@@ -14,6 +14,7 @@ import {
 } from '../lib/runtime-place';
 import type { ReleaseSource } from '../lib/runtime-provenance';
 import { fetchDistTags } from '../lib/update-check';
+import { commandOnPath, eververbCoversClaude } from './eververb-moved';
 
 /**
  * THE MOVE TO EVERVERB, PART TWO: EverVerb installed as its own runtime, then
@@ -50,6 +51,7 @@ const TAIL = 600;
 /** A runtime build to run: its Node and its entry script. */
 export interface Launch {
   node: string;
+  /** The script `node` runs; empty when `node` is the program itself (`eververb` on PATH). */
   entry: string;
   version: string;
 }
@@ -149,7 +151,7 @@ async function run(
   let tail = '';
   const outcome = await (deps.spawn ?? spawnCapture)(
     launch.node,
-    [launch.entry, ...args],
+    launch.entry === '' ? args : [launch.entry, ...args],
     { cwd, timeoutMs, env },
     (chunk) => {
       tail = (tail + chunk).slice(-TAIL);
@@ -209,6 +211,44 @@ export async function doctorEververb(
   ];
   for (const { args, cwd } of runs) {
     await run(launch, args, cwd, EVERVERB_ENV, DOCTOR_TIMEOUT_MS, deps);
+  }
+}
+
+/**
+ * The `eververb` an npm install put on PATH, as something to run: the shim
+ * itself on POSIX (npm links it to a script with a node shebang); on Windows,
+ * where a `.cmd` needs a shell, the script beside it, run by this Node.
+ */
+export function eververbOnPath(env: NodeJS.ProcessEnv): Launch | null {
+  const bin = commandOnPath('eververb', env);
+  if (bin === null) return null;
+  if (process.platform !== 'win32') return { node: bin, entry: '', version: 'path' };
+  const script = join(dirname(bin), 'node_modules', 'eververb', 'dist', 'index.js');
+  return existsSync(script) ? { node: process.execPath, entry: script, version: 'path' } : null;
+}
+
+/**
+ * Whether the person has set EverVerb up in Tenjin's place, after an npm
+ * install's move: `eververb` on PATH, Claude Code recording its plugin
+ * wherever it records Tenjin's, and its doctor passing for every scope
+ * (which checks its Codex plugin too). Null when it has; else why not.
+ */
+export async function eververbReady(
+  scopes: Scopes,
+  home: string,
+  env: NodeJS.ProcessEnv,
+  deps: ChildDeps,
+): Promise<string | null> {
+  const launch = eververbOnPath(env);
+  if (launch === null) return '`eververb` is not on PATH yet';
+  if (!eververbCoversClaude(env, home)) {
+    return "Claude Code does not record EverVerb's plugin everywhere it records Tenjin's yet";
+  }
+  try {
+    await doctorEververb(launch, scopes, home, deps);
+    return null;
+  } catch (err) {
+    return `EverVerb's doctor does not pass yet: ${err instanceof Error ? err.message : String(err)}`;
   }
 }
 

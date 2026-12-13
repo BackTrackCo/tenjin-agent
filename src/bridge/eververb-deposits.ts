@@ -36,6 +36,21 @@ import { refundModelRoutingLane } from './model-routing-refund';
  * Bridge code: "Rename the CLI to EverVerb" deletes it.
  */
 
+/**
+ * A refund this pass could not finish, with what it holds when that is known
+ * without another chain read (a subagent run's last reading, a model-routing
+ * channel's balance above its claims).
+ */
+export class DepositsLeft extends Error {
+  constructor(
+    message: string,
+    readonly atomic?: bigint,
+  ) {
+    super(message);
+    this.name = 'DepositsLeft';
+  }
+}
+
 /** What can be found without unlocking the wallet: whether any refund is needed at all. */
 async function anyDeposit(
   dataDir: string,
@@ -110,16 +125,23 @@ export async function refundDeposits(ctx: CommandContext, seams: DepositSeams = 
   await journal.recoverPending();
   const summary = await readModelRefundSummary(ctx.dataDir, origin, address);
   if (summary.pendingElsewhere.length > 0) {
-    throw new Error(
+    throw new DepositsLeft(
       `a subagent refund is pending at ${summary.pendingElsewhere[0]!.origin}, which is not the configured router`,
     );
   }
-  if (summary.pending > 0) throw new Error(`${summary.pending} subagent refunds are still pending`);
+  if (summary.pending > 0) {
+    const held = summary.waiting.reduce((sum, w) => sum + BigInt(w.held.atomic), 0n);
+    throw new DepositsLeft(
+      `${summary.pending} subagent refunds are still pending`,
+      held > 0n ? held : undefined,
+    );
+  }
   const legacy = await journal.reclaimSharedCredit();
   const open = legacy.find(
     ({ result }) => !['none', 'refunded', 'closed', 'no_balance'].includes(result.state),
   );
-  if (open !== undefined) throw new Error('an old shared subagent channel is not refunded yet');
+  if (open !== undefined)
+    throw new DepositsLeft('an old shared subagent channel is not refunded yet');
 
   // 2. Neon: the cooperative refund only.
   const neon = await refunds.retry();
@@ -127,7 +149,7 @@ export async function refundDeposits(ctx: CommandContext, seams: DepositSeams = 
     (e) => e.state !== 'refunded' && e.state !== 'empty' && e.state !== 'withdrawn',
   );
   if (left !== undefined) {
-    throw new Error(
+    throw new DepositsLeft(
       `a Neon channel at ${new URL(left.terms.url).host} is ${left.state}${left.note ? ` (${left.note})` : ''}`,
     );
   }

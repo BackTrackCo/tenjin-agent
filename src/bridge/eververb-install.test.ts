@@ -8,6 +8,7 @@ import type { UpdateSpawn } from '../commands/update';
 import type { CliError } from '../lib/errors';
 import { eververbRegistry } from './bridge-test-utils';
 import {
+  eververbReady,
   installEververb,
   removeEververbLaunchers,
   stageEververb,
@@ -205,6 +206,71 @@ describe("EverVerb's install, per scope", () => {
       ['uninstall', '--harness', 'codex'],
     ]);
     expect(problems).toHaveLength(1);
+  });
+});
+
+describe.skipIf(!POSIX)('whether the person has set EverVerb up, after an npm move', () => {
+  const scopes = { claudeUser: true, projects: [], codex: false };
+  let env: NodeJS.ProcessEnv;
+  beforeEach(async () => {
+    env = { PATH: join(home, 'bin'), CLAUDE_CONFIG_DIR: join(home, 'claude') };
+    await mkdir(join(home, 'bin'));
+    await mkdir(join(home, 'claude', 'plugins'), { recursive: true });
+  });
+  const onPath = async () => {
+    await writeFile(join(home, 'bin', 'eververb'), '#!/bin/sh\n');
+    await chmod(join(home, 'bin', 'eververb'), 0o755);
+  };
+  const plugins = (ids: string[]) =>
+    writeFile(
+      join(home, 'claude', 'plugins', 'installed_plugins.json'),
+      JSON.stringify({
+        version: 2,
+        plugins: Object.fromEntries(ids.map((id) => [id, [{ scope: 'user' }]])),
+      }),
+    );
+  const doctor = (code: number) => {
+    const runs: string[][] = [];
+    const spawn: UpdateSpawn = async (cmd, args, _opts, onOutput) => {
+      runs.push([cmd, ...args]);
+      if (code !== 0) onOutput('Hooks: not installed\n');
+      return { kind: 'exit', code };
+    };
+    return { runs, spawn };
+  };
+
+  it('is not, while `eververb` is not on PATH', async () => {
+    await plugins(['tenjin@tenjin', 'eververb@eververb-cli']);
+    const { runs, spawn } = doctor(0);
+    expect(await eververbReady(scopes, home, env, { spawn })).toMatch(/not on PATH/);
+    expect(runs).toEqual([]);
+  });
+
+  it("is not, while Claude Code records Tenjin's plugin and not EverVerb's", async () => {
+    await onPath();
+    await plugins(['tenjin@tenjin']);
+    const { runs, spawn } = doctor(0);
+    expect(await eververbReady(scopes, home, env, { spawn })).toMatch(/does not record EverVerb/);
+    expect(runs).toEqual([]);
+  });
+
+  it("is not, while EverVerb's doctor fails", async () => {
+    await onPath();
+    await plugins(['tenjin@tenjin', 'eververb@eververb-cli']);
+    const { spawn } = doctor(1);
+    expect(await eververbReady(scopes, home, env, { spawn })).toMatch(
+      /doctor does not pass yet: .*Hooks: not installed/,
+    );
+  });
+
+  it('is, once its doctor passes: run from PATH, for every scope Tenjin had', async () => {
+    await onPath();
+    await plugins(['tenjin@tenjin', 'eververb@eververb-cli']);
+    const { runs, spawn } = doctor(0);
+    expect(await eververbReady(scopes, home, env, { spawn })).toBeNull();
+    expect(runs).toEqual([
+      [join(home, 'bin', 'eververb'), 'doctor', '--json', '--harness', 'claude'],
+    ]);
   });
 });
 
