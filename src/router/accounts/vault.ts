@@ -153,7 +153,7 @@ async function lockedFor<T>(
 }
 
 /** Where an account's vault key lives in each store. */
-function slotFor(dataDir: string): SecretSlot {
+export function slotFor(dataDir: string): SecretSlot {
   const idOf = accountIdOfStore;
   return {
     accountRe: STORE_ACCOUNT,

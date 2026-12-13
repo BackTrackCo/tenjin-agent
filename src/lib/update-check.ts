@@ -34,8 +34,10 @@ export const NUDGE_OPT_OUT = 'TENJIN_NO_UPDATE_CHECK';
 
 const CHECK_INTERVAL_MS = 86_400_000; // 24h
 const FETCH_TIMEOUT_MS = 1500;
-const DIST_TAGS_URL = 'https://registry.npmjs.org/-/package/tenjin-cli/dist-tags';
-const PACKUMENT_URL = 'https://registry.npmjs.org/tenjin-cli';
+/** The package these read by default; the move to EverVerb (`src/bridge`) names `eververb`. */
+const PACKAGE = 'tenjin-cli';
+const distTagsUrl = (name: string) => `https://registry.npmjs.org/-/package/${name}/dist-tags`;
+const packumentUrl = (name: string) => `https://registry.npmjs.org/${name}`;
 
 /** What is known about one dist-tag: when it was asked, and what it said. */
 const TagEntrySchema = z.object({
@@ -223,7 +225,8 @@ export function resolveTarget(current: string, tags: Record<string, string>): st
 }
 
 /**
- * Ask the registry for tenjin-cli's whole dist-tag map, or null on any failure,
+ * Ask the registry for a package's whole dist-tag map (tenjin-cli's unless
+ * `name` says otherwise), or null on any failure,
  * a late response included: the timeout bounds the delay a finished command can
  * suffer. The whole map, so a caller can tell an unreachable registry (null)
  * from one that answered without its tag.
@@ -231,11 +234,14 @@ export function resolveTarget(current: string, tags: Record<string, string>): st
 export async function fetchDistTags(opts: {
   fetchImpl?: typeof fetch;
   timeoutMs: number;
+  name?: string;
 }): Promise<Record<string, string> | null> {
   const doFetch = opts.fetchImpl ?? fetch;
   let json: unknown;
   try {
-    const res = await doFetch(DIST_TAGS_URL, { signal: AbortSignal.timeout(opts.timeoutMs) });
+    const res = await doFetch(distTagsUrl(opts.name ?? PACKAGE), {
+      signal: AbortSignal.timeout(opts.timeoutMs),
+    });
     if (!res.ok) return null;
     json = await res.json();
   } catch {
@@ -254,11 +260,11 @@ export async function fetchDistTags(opts: {
  */
 export async function fetchPublishTime(
   version: string,
-  opts: { fetchImpl?: typeof fetch; timeoutMs: number },
+  opts: { fetchImpl?: typeof fetch; timeoutMs: number; name?: string },
 ): Promise<{ publishedAt: number | null } | null> {
   let json: { time?: Record<string, unknown> } | null;
   try {
-    const res = await (opts.fetchImpl ?? fetch)(PACKUMENT_URL, {
+    const res = await (opts.fetchImpl ?? fetch)(packumentUrl(opts.name ?? PACKAGE), {
       signal: AbortSignal.timeout(opts.timeoutMs),
       headers: { accept: 'application/json' },
     });

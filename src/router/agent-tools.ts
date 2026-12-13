@@ -261,6 +261,24 @@ function readFrontmatter(
   return read;
 }
 
+/**
+ * A definition's `tools:` and `disallowedTools:`, read as strictly as
+ * {@link accessOf} reads them, or null when its frontmatter cannot be read
+ * exactly. For the move to EverVerb's rename of the router's tool names
+ * (`src/bridge`); "Rename the CLI to EverVerb" removes it.
+ */
+export function agentToolLists(
+  definition: string,
+): { tools?: string[]; disallowedTools?: string[] } | null {
+  const frontmatter = frontmatterOf(definition);
+  const read = frontmatter === null ? null : readFrontmatter(frontmatter, ANY_AGENT);
+  if (read === null || 'unmatched' in read) return null;
+  return {
+    ...(read.tools !== undefined ? { tools: read.tools } : {}),
+    ...(read.disallowedTools !== undefined ? { disallowedTools: read.disallowedTools } : {}),
+  };
+}
+
 /** The agent types Claude Code ships that a worker runs as, with no definition file. */
 export const WORKER_BUILTIN_AGENTS: ReadonlySet<string> = new Set(['general-purpose', 'Explore']);
 
