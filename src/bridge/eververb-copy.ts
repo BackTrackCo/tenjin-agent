@@ -18,6 +18,7 @@ import {
   type SecretSlot,
 } from '../lib/os-store';
 import { readPassphraseRecord } from '../lib/passphrase-record';
+import { isHeldLockName } from '../lib/held-lock';
 import { passphraseBlobPath, passphraseBlobPathFor, sourcesDir } from '../lib/paths';
 import { PRODUCTION_ORIGIN } from '../lib/production-origin';
 import { openKeystore } from '../lib/wallet/local';
@@ -73,7 +74,7 @@ export function isCopied(from: string, path: string): boolean {
   if (top === 'router' && parts[1] === 'fee' && MODEL_LANES.has(parts[3] ?? '')) return false;
   const name = basename(path);
   if (top === 'model-jobs' && name.endsWith('.pace.json')) return false;
-  return !name.endsWith('.lock') && !name.endsWith('.held');
+  return !name.endsWith('.lock') && !isHeldLockName(name);
 }
 
 /**
