@@ -74,15 +74,3 @@ Then open a new terminal. Inside Claude Code, the plugin's own `tenjin` is at th
 ### Removing Tenjin
 
 Run `tenjin uninstall --all` to remove the plugin, runtime and launcher; your wallet stays. If you installed with npm, run `npm uninstall -g tenjin-cli` afterward. If you already removed the npm copy, `~/.local/bin/tenjin uninstall --all` still works.
-
-## Unexpected project MCP server named `x402`
-
-An older user installation may have left a project registration in `~/.mcp.json`. Check that file. If its `x402` entry runs `tenjin mcp` and you didn't install at project scope in your home directory on purpose, remove just that registration:
-
-```bash
-(cd ~ && claude mcp remove x402 -s project)
-```
-
-This keeps your other MCP entries and the user registration in `~/.claude.json`. Run `tenjin install`. Then start a new Claude Code session. Don't use `tenjin uninstall --project` from home for this: its settings path is also the user settings path.
-
-When refreshing from home, Tenjin keeps the existing user registration if there is one, or preserves a project-only registration; with neither, it defaults to user scope. `tenjin install --refresh --project` selects project scope explicitly.

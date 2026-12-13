@@ -10,13 +10,12 @@ Ask your agent to install Tenjin from tenjin.sh, or follow the [terminal instruc
 
 Use the activation step the installer returns:
 
-| Where you installed                                 | Activation                                                                                  |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Terminal outside an agent chat                      | Open a new session in the agent you installed.                                              |
-| Existing Claude Code terminal chat                  | Run `/reload-plugins` in that chat.                                                         |
-| Claude Desktop's Code tab                           | Choose **New session** in the same folder. Carry a short task handoff into it.              |
-| Existing settings-based Claude setup being migrated | Start a new session so the old and new integrations do not run together.                    |
-| Codex                                               | Start a new Codex session; approve Tenjin's hooks in `/hooks` if setup reports that action. |
+| Where you installed                | Activation                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| Terminal outside an agent chat     | Open a new session in the agent you installed.                                              |
+| Existing Claude Code terminal chat | Run `/reload-plugins` in that chat.                                                         |
+| Claude Desktop's Code tab          | Choose **New session** in the same folder. Carry a short task handoff into it.              |
+| Codex                              | Start a new Codex session; approve Tenjin's hooks in `/hooks` if setup reports that action. |
 
 Registration alone does not prove that the current session loaded Tenjin. A real tool call establishes use in that session. Doctor reports diagnostic checks and any observed session/payment state; an unchecked state is not a pass. Codex's plugin/hook checks do not establish a live session or payment readiness.
 
