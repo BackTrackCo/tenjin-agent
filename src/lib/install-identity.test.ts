@@ -10,7 +10,7 @@ import {
 } from './install-identity';
 import { httpRequest, INSTALL_ID_HEADER, setTenjinIdentity, tenjinIdentityHeaders } from './http';
 import { installIdPath } from './paths';
-import { PRODUCTION_ORIGIN, knownDeploymentOrigins } from './production-origin';
+import { PRODUCTION_ORIGIN } from './production-origin';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -62,9 +62,9 @@ describe('readOrCreateInstallId', () => {
 });
 
 describe('tenjinOrigins', () => {
-  it("is Tenjin's deployments and the base URL this run points at", () => {
+  it("is Tenjin's deployment and the base URL this run points at", () => {
     expect(tenjinOrigins({ baseUrl: 'http://localhost:3000/' }).sort()).toEqual(
-      [...knownDeploymentOrigins(), 'http://localhost:3000'].sort(),
+      [PRODUCTION_ORIGIN, 'http://localhost:3000'].sort(),
     );
   });
 });

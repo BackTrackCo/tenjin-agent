@@ -5,7 +5,7 @@ import { loadRawConfig, resolveSettings } from './config';
 import { hasCode } from './errno';
 import { setTenjinIdentity, type TenjinIdentity } from './http';
 import { installIdPath } from './paths';
-import { knownDeploymentOrigins } from './production-origin';
+import { PRODUCTION_ORIGIN } from './production-origin';
 import { UUID_RE } from './ids';
 
 /**
@@ -58,12 +58,12 @@ function tryOrigin(url: string): string | undefined {
 }
 
 /**
- * The origins that get the header: Tenjin's own deployments and the router base
+ * The origins that get the header: Tenjin's own deployment and the router base
  * URL this run is pointed at, overrides included (a local dev server is Tenjin
  * too).
  */
 export function tenjinOrigins(s: { baseUrl: string }): string[] {
-  const origins = new Set(knownDeploymentOrigins());
+  const origins = new Set([PRODUCTION_ORIGIN]);
   const baseOrigin = tryOrigin(s.baseUrl);
   if (baseOrigin !== undefined) origins.add(baseOrigin);
   return [...origins];

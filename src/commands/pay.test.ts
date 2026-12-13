@@ -17,7 +17,6 @@ import { saveSweepListings } from '../lib/bazaar';
 import { CliError } from '../lib/errors';
 import lowFundsFixtures from '../lib/fixtures/low-funds.json';
 import { MAX_BODY_BYTES } from '../lib/request-schema';
-import { knownDeploymentOrigins } from '../lib/production-origin';
 import { privateKeyToAccount } from 'viem/accounts';
 import { encodePaymentRequiredHeader } from '@x402/core/http';
 import { parseSIWxHeader, verifySIWxSignature } from '@x402/extensions/sign-in-with-x';
@@ -56,7 +55,7 @@ function makeCtx(flags: Partial<GlobalFlags> = {}, isTTY = false): CommandContex
   };
 }
 
-const TENJIN_URL = 'https://tenjin.blog/api/answer';
+const TENJIN_URL = 'https://tenjin.sh/api/answer';
 const FOREIGN_URL = 'https://seller.example/api/enrich';
 const REGISTRY = 'https://registry.test';
 
@@ -245,23 +244,6 @@ describe('runPay, tenjin lane', () => {
     expect(data.status).toBe(200);
     expect(data.body).toEqual({ answer: 42 });
     expect(data.lane).toBe('tenjin');
-    expect(calls).toHaveLength(1);
-  });
-
-  // tenjin#738: at the cutover a Tenjin URL arrives on the deployment other
-  // origin while the config still names the old one. It must stay in this lane.
-  // The Bazaar lane is off here, so a fall-through would refuse outright.
-  it('keeps a URL on the deployment other origin in this lane', async () => {
-    const sibling = knownDeploymentOrigins().find((o) => o !== new URL(TENJIN_URL).origin);
-    expect(sibling).toBeDefined();
-    const { fetch, calls } = scriptedFetch([json(200, { answer: 42 })]);
-    const result = await runPay({ url: `${sibling}/api/answer` }, makeCtx(), {
-      ...PUBLIC_DNS,
-      fetchImpl: fetch,
-    });
-    const data = result.data as { lane: string; status: number };
-    expect(data.lane).toBe('tenjin');
-    expect(data.status).toBe(200);
     expect(calls).toHaveLength(1);
   });
 
@@ -527,11 +509,11 @@ describe('runPay, paid-leg timeout', () => {
     const { err, calls } = await longJob('/jobs/42');
     expect(err).toBeInstanceOf(CliError);
     expect(err.message).toBe(
-      'The seller is still working on this: no result within 1 s, and it named a status URL to check: https://tenjin.blog/jobs/42',
+      'The seller is still working on this: no result within 1 s, and it named a status URL to check: https://tenjin.sh/jobs/42',
     );
     expect(err.fix).toContain('Do not pay again: check the status URL for the result.');
     expect(err.details).toMatchObject({
-      statusUrl: 'https://tenjin.blog/jobs/42',
+      statusUrl: 'https://tenjin.sh/jobs/42',
       settlement: 'unknown',
     });
     expect(calls).toEqual(['probe', 'paid']);
@@ -756,7 +738,7 @@ describe('runPay, the sign-in-with-x extension', () => {
     const siwx = calls[1]!.headers['sign-in-with-x'];
     expect(siwx).toBeDefined();
     const payload = parseSIWxHeader(siwx!) as { domain: string };
-    expect(payload.domain).toBe('tenjin.blog');
+    expect(payload.domain).toBe('tenjin.sh');
     expect(calls[1]!.headers['payment-signature']).toBeUndefined();
     expect(authorizer.authorize).not.toHaveBeenCalled(); // nothing to spend
   });
@@ -1650,7 +1632,7 @@ describe('runPay, --quote', () => {
     expect(calls[0]!.headers['x-api-beta']).toBe('1');
     expect(calls[0]!.headers['payment-signature']).toBeUndefined();
     expect(result.humanLines?.[0]).toMatch(
-      /^quote: .* USD to tenjin\.blog on eip155:8453 \(nothing paid\)$/,
+      /^quote: .* USD to tenjin\.sh on eip155:8453 \(nothing paid\)$/,
     );
   });
 
@@ -1692,7 +1674,7 @@ describe('runPay, --quote', () => {
     expect(accepts[0]).not.toHaveProperty('payable');
     expect(accepts[1]).toMatchObject({ usd: '0.01', payable: true, network: 'eip155:8453' });
     expect(result.humanLines?.[0]).toBe(
-      'quote: 0.01 USD to tenjin.blog on eip155:8453 (nothing paid)',
+      'quote: 0.01 USD to tenjin.sh on eip155:8453 (nothing paid)',
     );
   });
 

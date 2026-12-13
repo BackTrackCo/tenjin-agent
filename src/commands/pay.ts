@@ -15,7 +15,6 @@ import type { FetchJsonFailure, HttpResponse } from '../lib/http';
 import { parseUsdToAtomic, toMoney } from '../lib/money';
 import { sanitizeForTerminal } from '../lib/output';
 import { mask } from '../lib/redact';
-import { isSameDeployment } from '../lib/production-origin';
 import { resolveContextSettings } from '../lib/settings';
 import {
   SIWX_HEADER,
@@ -1104,11 +1103,8 @@ function resolveLane(url: string, settings: ResolvedSettings): Lane {
       fix: 'Pass an absolute http(s) URL.',
     });
   }
-  // Same deployment, not merely the same spelling: without this a URL on the
-  // deployment's other origin falls through to the Bazaar lane, which then
-  // refuses it as a third-party endpoint or pays it under registry rules meant
-  // for one. The SIWX signature below binds to the TARGET origin either way.
-  if (isSameDeployment(target.origin, new URL(settings.baseUrl).origin)) return 'tenjin';
+  // The SIWX signature below binds to the TARGET origin.
+  if (target.origin === new URL(settings.baseUrl).origin) return 'tenjin';
   if (target.protocol !== 'https:') {
     throw new CliError('USAGE', 'The Bazaar lane pays https endpoints only.', {
       fix: 'Use a public HTTPS endpoint.',

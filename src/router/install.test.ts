@@ -191,11 +191,11 @@ describe('tenjin install', () => {
   });
 
   it('still succeeds, with a warning, when TENJIN_BASE_URL is not a URL', async () => {
-    vi.stubEnv('TENJIN_BASE_URL', 'tenjin.blog');
+    vi.stubEnv('TENJIN_BASE_URL', 'tenjin.sh');
     try {
       const result = await runRouterInstall({}, ctx(), deps());
       expect(result.data).toMatchObject({
-        router: { status: 'warn', detail: 'the base URL "tenjin.blog" is not a URL' },
+        router: { status: 'warn', detail: 'the base URL "tenjin.sh" is not a URL' },
         plugin: { state: 'written' },
       });
     } finally {
@@ -205,7 +205,7 @@ describe('tenjin install', () => {
 
   it('doctor reaches the router check and its fix when TENJIN_BASE_URL is not a URL', async () => {
     await runRouterInstall({}, ctx(), deps());
-    vi.stubEnv('TENJIN_BASE_URL', 'tenjin.blog');
+    vi.stubEnv('TENJIN_BASE_URL', 'tenjin.sh');
     try {
       const { out, checks } = await doctorChecks();
       expect(out).toBeInstanceOf(CliError);
@@ -213,7 +213,7 @@ describe('tenjin install', () => {
         'not checked, because the base URL is not a URL',
       );
       expect(checks.find((c) => c.name === 'router')?.detail).toBe(
-        'the base URL "tenjin.blog" is not a URL',
+        'the base URL "tenjin.sh" is not a URL',
       );
     } finally {
       vi.unstubAllEnvs();

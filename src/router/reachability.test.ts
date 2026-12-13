@@ -3,7 +3,7 @@ import { encodePaymentRequiredHeader } from '@x402/core/http';
 import { INSTALL_ID_HEADER, setTenjinIdentity } from '../lib/http';
 import { probeRouter } from './reachability';
 
-const PROD = 'https://tenjin.blog';
+const PROD = 'https://tenjin.sh';
 
 const answer = (status: number, headers: Record<string, string> = {}) =>
   (async () => new Response('{}', { status, headers })) as typeof fetch;
@@ -110,10 +110,10 @@ describe('probeRouter', () => {
   });
 
   it('fails, without throwing, on a base URL that is not a URL', async () => {
-    const check = await probe(answer(400), 'tenjin.blog');
+    const check = await probe(answer(400), 'tenjin.sh');
     expect(check).toMatchObject({
       status: 'fail',
-      detail: 'the base URL "tenjin.blog" is not a URL',
+      detail: 'the base URL "tenjin.sh" is not a URL',
     });
     expect(check.fix).toContain('TENJIN_BASE_URL');
   });
@@ -122,10 +122,10 @@ describe('probeRouter', () => {
     const tunnel = withCode('Proxy response (403) !== 200 when HTTP Tunneling', 'UND_ERR_ABORTED');
     const check = await probe(thrown(tunnel), PROD, { HTTPS_PROXY: 'http://u:secret@proxy:3128' });
     expect(check.detail).toBe(
-      'a proxy refused the connection to tenjin.blog (403), so the router never answered',
+      'a proxy refused the connection to tenjin.sh (403), so the router never answered',
     );
     expect(check.fix).toBe(
-      "Allow tenjin.blog through your proxy, firewall or VPN (this shell sets HTTPS_PROXY), or run from a network that reaches it. Tenjin's own config is correct and needs no change.",
+      "Allow tenjin.sh through your proxy, firewall or VPN (this shell sets HTTPS_PROXY), or run from a network that reaches it. Tenjin's own config is correct and needs no change.",
     );
     expect(check.fix).not.toContain('secret');
   });
@@ -134,7 +134,7 @@ describe('probeRouter', () => {
     const tunnel = withCode('Proxy response (407) !== 200 when HTTP Tunneling', 'UND_ERR_ABORTED');
     const check = await probe(thrown(tunnel), PROD, { https_proxy: 'http://proxy:3128' });
     expect(check.detail).toBe(
-      'a proxy between this machine and tenjin.blog asked for its own credentials (407)',
+      'a proxy between this machine and tenjin.sh asked for its own credentials (407)',
     );
     expect(check.fix).toBe(
       "Put the proxy's credentials in https_proxy (`http://user:password@proxy:port`), then try again.",
@@ -150,7 +150,7 @@ describe('probeRouter', () => {
     );
     expect(check.fix).toContain('This shell sets HTTPS_PROXY, but Node');
     expect(check.fix).toContain('Upgrade to Node 24.14 or newer');
-    expect(check.fix).not.toContain('Allow tenjin.blog through your proxy');
+    expect(check.fix).not.toContain('Allow tenjin.sh through your proxy');
   });
 
   it('blames the network for a 403 that no deployment sent', async () => {
@@ -187,16 +187,16 @@ describe('probeRouter', () => {
 
   it.each([
     [
-      withCode('getaddrinfo ENOTFOUND tenjin.blog', 'ENOTFOUND'),
-      'tenjin.blog did not resolve (ENOTFOUND)',
+      withCode('getaddrinfo ENOTFOUND tenjin.sh', 'ENOTFOUND'),
+      'tenjin.sh did not resolve (ENOTFOUND)',
     ],
     [
       withCode('connect ECONNREFUSED', 'ECONNREFUSED'),
-      'could not connect to tenjin.blog (ECONNREFUSED)',
+      'could not connect to tenjin.sh (ECONNREFUSED)',
     ],
     [
       withCode('unable to get local issuer certificate', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'),
-      'the TLS connection to tenjin.blog failed (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)',
+      'the TLS connection to tenjin.sh failed (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)',
     ],
   ])('names the layer for %s', async (inner, detail) => {
     const check = await probe(thrown(inner));

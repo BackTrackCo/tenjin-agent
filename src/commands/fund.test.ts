@@ -379,7 +379,6 @@ describe('runFund', () => {
   it.each([
     ['https://tenjin.sh.evil.example/fund?amount=5#tok'],
     ['http://tenjin.sh/fund?amount=5#tok'],
-    ['https://tenjin.blog/fund?amount=5#tok'],
     ['https://evil.example/fund?amount=5#tok'],
   ])('refuses a lookalike or off-allowlist host (%s)', async (url) => {
     const { provider } = fakeProvider();

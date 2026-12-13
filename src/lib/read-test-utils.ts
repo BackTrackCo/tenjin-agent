@@ -86,7 +86,7 @@ export function buildPaymentRequired(
   const paymentRequired: PaymentRequired = {
     x402Version: 2,
     resource: {
-      url: 'https://tenjin.blog/api/read/iris/slug',
+      url: 'https://tenjin.sh/api/read/iris/slug',
       description: 'A paid resource',
       mimeType: 'application/json',
     },

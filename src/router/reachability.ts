@@ -1,6 +1,6 @@
 import { envProxySupported, proxyVariable } from '../lib/env-proxy';
 import { httpRequest, type HttpResponse } from '../lib/http';
-import { isSameDeployment, PRODUCTION_ORIGIN } from '../lib/production-origin';
+import { PRODUCTION_ORIGIN } from '../lib/production-origin';
 import { ROUTE_PAID_PATH } from './decision';
 import { ROUTING_FEE_CEILING_ATOMIC, usd } from './fee';
 
@@ -67,7 +67,7 @@ export async function probeRouter(
     jsonBody: { schemaVersion: 1, warm: true },
     ...(opts.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
   });
-  const production = isSameDeployment(new URL(url).origin, PRODUCTION_ORIGIN);
+  const production = new URL(url).origin === PRODUCTION_ORIGIN;
   const checkBase = production
     ? 'Try again later.'
     : 'Check that the configured base URL names the Tenjin router (`tenjin config get baseUrl`), then try again later.';
