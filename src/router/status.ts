@@ -57,7 +57,6 @@ export interface StatusDeps {
   cwd?: string;
   /** Seam for funds set aside for routing; production reads local channel files. */
   routingCredit?: (ctx: CommandContext) => Promise<bigint>;
-  modelCredit?: (ctx: CommandContext) => Promise<bigint>;
   modelRoutingCredit?: (ctx: CommandContext) => Promise<bigint>;
   /** Local lifetime routing-cost estimate, separate from the rolling daily budget. */
   routingSpent?: (ctx: CommandContext) => Promise<bigint>;
@@ -85,7 +84,7 @@ async function walletBalance(
  *  this cannot read without a prompt. */
 async function walletRoutingCredit(
   ctx: CommandContext,
-  lane: 'tool' | 'model' | 'model-routing' = 'tool',
+  lane: 'tool' | 'model-routing' = 'tool',
   origin?: string,
 ): Promise<bigint> {
   try {
@@ -373,18 +372,14 @@ export async function runRouterStatus(
     .reduce((sum, e) => sum + BigInt(e.amountAtomic), 0n);
   // Never below zero, whatever an older ledger holds.
   const lookupsAtomic = committedAtomic > depositedAtomic ? committedAtomic - depositedAtomic : 0n;
-  const [creditAtomic, spentAtomic, wallet, modelCreditAtomic, modelRoutingCreditAtomic] =
-    await Promise.all([
-      (deps.routingCredit ?? walletRoutingCredit)(ctx),
-      (deps.routingSpent ?? walletRoutingSpent)(ctx),
-      (deps.wallet ?? walletBalance)(ctx).catch(() => null),
-      deps.modelCredit
-        ? deps.modelCredit(ctx)
-        : walletRoutingCredit(ctx, 'model', settings.baseUrl),
-      deps.modelRoutingCredit
-        ? deps.modelRoutingCredit(ctx)
-        : walletRoutingCredit(ctx, 'model-routing', settings.baseUrl),
-    ]);
+  const [creditAtomic, spentAtomic, wallet, modelRoutingCreditAtomic] = await Promise.all([
+    (deps.routingCredit ?? walletRoutingCredit)(ctx),
+    (deps.routingSpent ?? walletRoutingSpent)(ctx),
+    (deps.wallet ?? walletBalance)(ctx).catch(() => null),
+    deps.modelRoutingCredit
+      ? deps.modelRoutingCredit(ctx)
+      : walletRoutingCredit(ctx, 'model-routing', settings.baseUrl),
+  ]);
   const refunds = wallet
     ? await readModelRefundSummary(ctx.dataDir, settings.baseUrl, wallet.address).catch(
         () => NO_MODEL_REFUNDS,
@@ -415,7 +410,6 @@ export async function runRouterStatus(
       remaining: toMoney(creditAtomic.toString()),
       spent: toMoney(spentAtomic.toString()),
     },
-    modelCredit: { remaining: toMoney(modelCreditAtomic.toString()) },
     modelRoutingCredit: { remaining: toMoney(modelRoutingCreditAtomic.toString()) },
     modelInferenceRefunds: {
       pending: refunds.pending,

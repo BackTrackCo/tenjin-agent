@@ -104,12 +104,6 @@ export async function runBalance(
   // The routing balance is a local estimate, separate from on-chain funds.
   const creditAtomic = await channelCredit(ctx.dataDir, address).catch(() => 0n);
   const credit = toMoney(creditAtomic.toString());
-  const modelCreditAtomic = await channelCredit(
-    ctx.dataDir,
-    address,
-    'model',
-    settings.baseUrl,
-  ).catch(() => 0n);
   const modelRoutingCreditAtomic = await channelCredit(
     ctx.dataDir,
     address,
@@ -130,7 +124,6 @@ export async function runBalance(
       address,
       balance,
       routingCredit: credit,
-      modelCredit: toMoney(modelCreditAtomic.toString()),
       modelRoutingCredit: toMoney(modelRoutingCreditAtomic.toString()),
       modelInferenceRefunds: {
         pending: refunds.pending,
@@ -246,9 +239,6 @@ async function waitForFunds(
   if (link !== null) await forgetLink(ctx.dataDir);
   const creditAtomic = await channelCredit(ctx.dataDir, address).catch(() => 0n);
   const { baseUrl } = await resolveContextSettings(ctx);
-  const modelCreditAtomic = await channelCredit(ctx.dataDir, address, 'model', baseUrl).catch(
-    () => 0n,
-  );
   const modelRoutingCreditAtomic = await channelCredit(
     ctx.dataDir,
     address,
@@ -263,7 +253,6 @@ async function waitForFunds(
       added: toMoney(end.added.toString()),
       balance: toMoney(end.balance.toString()),
       routingCredit: toMoney(creditAtomic.toString()),
-      modelCredit: toMoney(modelCreditAtomic.toString()),
       modelRoutingCredit: toMoney(modelRoutingCreditAtomic.toString()),
       summary: line,
     },

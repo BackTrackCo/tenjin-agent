@@ -442,23 +442,6 @@ Examples:
       });
     });
 
-  // A one-time recovery for machines that ran a dev build of the DeepSeek subagents: delete it
-  // with `modelCredit` once no such state remains.
-  leaf(
-    WALLET,
-    'reclaim-subagent-credit',
-    'return credit parked in the old shared subagent channels',
-  )
-    .description(
-      'One time, for a machine that ran an early build of DeepSeek subagents: refund to your wallet the credit that build left in its two shared inference channels (shown as `modelCredit` by `tenjin balance --json`). It asks the router for the same cooperative refund a worker run gets at its end and prints what came back with its transaction. Run it twice and the second finds nothing.',
-    )
-    .action(async function (this: Command) {
-      await runCommand('wallet.reclaim-subagent-credit', this, async (ctx) => {
-        const { runReclaimSubagentCredit } = await import('../commands/reclaim-subagent-credit');
-        return runReclaimSubagentCredit(ctx);
-      });
-    });
-
   leaf(WALLET, 'refund', 'get back what a Neon job left in its payment channel')
     .description(
       "Ask again for the money a Neon job left in its payment channel. Each channel is asked from the seller and payee its job was paid under, so a change in the catalog never moves a refund. A job's end already asks once. Where a seller does not answer, this starts the channel's timed withdrawal on chain, which costs a little gas and waits the channel's delay (900 seconds or more) before a second run finishes it.",
