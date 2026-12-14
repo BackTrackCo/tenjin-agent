@@ -39,7 +39,7 @@ Giving your coding agent good tools is a chore:
 - **Your agent forgets anyway.** It reaches for plain web search, so you write rules, and it still slips.
 - **Some tools you need once.** A one-off lookup isn't worth the setup.
 
-With Tenjin, install once and keep working. The router suggests tools when they help; the agent can also look for a tool itself. One wallet replaces separate provider accounts and keys for the tools in the catalog.
+With Tenjin, install once and keep working. One wallet replaces separate provider accounts and keys for the tools in the catalog.
 
 ## Install
 
