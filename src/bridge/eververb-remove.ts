@@ -50,7 +50,8 @@ export async function removeTenjin(
 const OLD_SERVER = 'mcp__plugin_tenjin_router';
 const NEW_SERVER = 'mcp__plugin_eververb_router';
 const MAX_FILE_BYTES = 256 * 1024;
-const MAX_ENTRIES = 200;
+/** The entries one agents folder may hold for the move to check it whole: far past any real collection. */
+export const MAX_ENTRIES = 5_000;
 
 /** A tool name or rule for Tenjin's router, as EverVerb's router names it; any other is unchanged. */
 export function renameTool(entry: string): string {

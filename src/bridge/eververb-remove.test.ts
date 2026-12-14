@@ -13,6 +13,7 @@ import {
   renameInSettings,
   renameToolNames,
   restoreToolNames,
+  MAX_ENTRIES,
   type RewrittenFile,
   TooManyAgentFiles,
   UnsafeRewrite,
@@ -140,7 +141,14 @@ describe('renaming across the user and the projects', () => {
   it('writes nothing, and names the folder, when an agents folder is too big to check whole', async () => {
     const agents = join(home, '.claude', 'agents');
     await mkdir(agents, { recursive: true });
-    for (let i = 0; i < 200; i++) await writeFile(join(agents, `a${i}.md`), '# none\n');
+    // In batches: thousands of open files at once can pass a low file limit.
+    for (let start = 0; start < MAX_ENTRIES; start += 100) {
+      await Promise.all(
+        Array.from({ length: Math.min(100, MAX_ENTRIES - start) }, (_, i) =>
+          writeFile(join(agents, `a${start + i}.md`), '# none\n'),
+        ),
+      );
+    }
     // Past the bound, a definition the scan never read could keep Tenjin's denial.
     await writeFile(join(agents, 'z-last.md'), `---\ndisallowedTools: ${OLD}\n---\n`);
     const settings = join(home, '.claude', 'settings.json');
@@ -149,7 +157,7 @@ describe('renaming across the user and the projects', () => {
 
     const renaming = renameToolNames(home, [], {}, join(home, 'backups'), async () => undefined);
     await expect(renaming).rejects.toThrow(TooManyAgentFiles);
-    await expect(renaming).rejects.toThrow(`${agents} has more than 200 entries`);
+    await expect(renaming).rejects.toThrow(`${agents} has more than ${MAX_ENTRIES} entries`);
     expect(await readFile(settings, 'utf8')).toBe(settingsText);
   });
 
