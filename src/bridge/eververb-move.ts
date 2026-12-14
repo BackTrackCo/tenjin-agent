@@ -134,6 +134,11 @@ const markerSchema = z.object({
   refundsLeftAtomic: z.string().optional(),
   /** Why finishing an npm move failed last; the next Tenjin run tries again. */
   finishFailed: z.string().optional(),
+  /**
+   * Where Tenjin was set up when finishing an npm move began, kept before
+   * anything is removed: a retry after the removal finds no record of it.
+   */
+  scopes: scopesSchema.optional(),
 });
 type Marker = z.infer<typeof markerSchema>;
 
@@ -699,11 +704,17 @@ async function finishNpmMove(
   const steps: MoveSteps = { ...(await realSteps(ctx, o.env, o.home)), ...o.steps };
   let scopes: Scopes;
   try {
-    scopes = await steps.scopes();
+    scopes = marker.scopes ?? (await steps.scopes());
     const notYet = await steps.eververbReady(scopes);
     if (notYet !== null) return { outcome: 'waiting', reason: notYet };
   } catch (err) {
     return { outcome: 'waiting', reason: reasonOf(err) };
+  }
+  // Kept before the removal: once Tenjin is uninstalled, its records name no
+  // project, and a retry would rename no project's rules.
+  if (marker.scopes === undefined) {
+    marker.scopes = scopes;
+    await writeMarker(dataDir, marker);
   }
   const left = await refundAgain(steps);
   const written: RewrittenFile[] = [];

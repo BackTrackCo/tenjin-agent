@@ -641,6 +641,33 @@ describe("an install with no runtime of its own (npm's global install)", () => {
     ]);
   });
 
+  it('a retry after Tenjin is removed still renames the rules of every project Tenjin had', async () => {
+    const { m, ctx, deps } = setup();
+    // Tenjin's records name the project only while Tenjin is set up, as uninstall leaves them.
+    deps.steps.scopes = async () => ({
+      claudeUser: true,
+      projects: m.tenjin ? ['/p/one'] : [],
+      codex: false,
+    });
+    await runEververbMove(ctx, 'manual', deps);
+    m.notReady = null;
+    const renamed: string[][] = [];
+    let unreadable = true;
+    deps.steps.renameTools = async (projects) => {
+      renamed.push([...projects]);
+      if (unreadable) throw new Error('/p/one/.claude/settings.json cannot be read');
+      m.toolNames = 'eververb';
+    };
+
+    expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('failed');
+    expect(m.tenjin).toBe(false);
+    unreadable = false;
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ outcome: 'moved' });
+
+    expect(renamed).toEqual([['/p/one'], ['/p/one']]);
+    expect(m.toolNames).toBe('eververb');
+  });
+
   it('a command asks only once EverVerb is on PATH, and at most hourly', async () => {
     const { m, ctx, deps, later } = setup();
     await runEververbMove(ctx, 'manual', deps);
