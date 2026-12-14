@@ -74,9 +74,22 @@ export class UnsafeRewrite extends Error {
   }
 }
 
+/**
+ * An agents folder too big to check whole: a definition the scan never read
+ * could keep a denial of Tenjin's tool, which would no longer deny EverVerb's.
+ * The move fails and doctor names it.
+ */
+export class TooManyAgentFiles extends Error {
+  constructor(readonly dir: string) {
+    super(
+      `${dir} has more than ${MAX_ENTRIES} entries, more than the move checks for Tenjin's router tools; rename them to ${NEW_SERVER} by hand, and bring the folder to ${MAX_ENTRIES} entries or fewer so the move can check it`,
+    );
+  }
+}
+
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
-/** Every `.md` under an agents folder, bounded, with no symlink followed. */
+/** Every `.md` under an agents folder, bounded, with no symlink followed; throws past the bound. */
 async function agentFiles(dir: string): Promise<string[]> {
   const found: string[] = [];
   let entries = 0;
@@ -84,7 +97,8 @@ async function agentFiles(dir: string): Promise<string[]> {
     const opened = await opendir(current).catch(() => null);
     if (opened === null) return;
     for await (const entry of opened) {
-      if (++entries > MAX_ENTRIES) return;
+      // Leaving the loop closes the folder.
+      if (++entries > MAX_ENTRIES) throw new TooManyAgentFiles(dir);
       const path = join(current, entry.name);
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile() && entry.name.endsWith('.md')) found.push(path);

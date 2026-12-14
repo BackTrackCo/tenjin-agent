@@ -14,6 +14,7 @@ import {
   renameToolNames,
   restoreToolNames,
   type RewrittenFile,
+  TooManyAgentFiles,
   UnsafeRewrite,
 } from './eververb-remove';
 
@@ -133,6 +134,22 @@ describe('renaming across the user and the projects', () => {
     await expect(
       renameToolNames(home, [], {}, join(home, 'backups'), async () => undefined),
     ).rejects.toThrow(bad);
+    expect(await readFile(settings, 'utf8')).toBe(settingsText);
+  });
+
+  it('writes nothing, and names the folder, when an agents folder is too big to check whole', async () => {
+    const agents = join(home, '.claude', 'agents');
+    await mkdir(agents, { recursive: true });
+    for (let i = 0; i < 200; i++) await writeFile(join(agents, `a${i}.md`), '# none\n');
+    // Past the bound, a definition the scan never read could keep Tenjin's denial.
+    await writeFile(join(agents, 'z-last.md'), `---\ndisallowedTools: ${OLD}\n---\n`);
+    const settings = join(home, '.claude', 'settings.json');
+    const settingsText = JSON.stringify({ permissions: { deny: [OLD] } });
+    await writeFile(settings, settingsText);
+
+    const renaming = renameToolNames(home, [], {}, join(home, 'backups'), async () => undefined);
+    await expect(renaming).rejects.toThrow(TooManyAgentFiles);
+    await expect(renaming).rejects.toThrow(`${agents} has more than 200 entries`);
     expect(await readFile(settings, 'utf8')).toBe(settingsText);
   });
 
