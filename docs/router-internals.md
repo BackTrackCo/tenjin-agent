@@ -30,7 +30,7 @@ A refusal is asked about again with `{refused: <offer id>}`, the usual envelope 
 
 ## Routing deposits
 
-A routing call first asks without a payment, so a free answer can return while a top-up is in flight; a paid retry waits for that top-up within the call's deadline. Background top-ups use a `warm` call that settles at $0. With `router.enabled false` there is no background top-up, and the first paid call tops up itself. A router without the `warm` form gets inline deposits.
+A routing call first asks without a payment, so a free answer can return while a top-up is in flight; a paid retry waits for that top-up within the call's deadline. Background top-ups use a `warm` call that settles at $0. A router without the `warm` form gets inline deposits.
 
 The balance lookup that sizes a deposit takes at most two seconds, inside the call's own deadline. With the built-in default RPC, it can fall back to PublicNode, then dRPC, within the same two seconds; an RPC you configured is the only one asked. Each is asked once. A fee that the routing balance already covers is paid without a balance read.
 
