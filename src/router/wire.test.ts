@@ -1215,7 +1215,7 @@ describe('the settings field', () => {
   it('asks for the identities with the free form, and reads their answer', () => {
     expect(buildIdentitiesBody()).toEqual(fixture('wire-identities-request.json'));
     expect(parseIdentities(fixture('wire-identities.json'))).toMatchObject({
-      sources: [{ id: 'eververb', label: "EverVerb's tools" }],
+      sources: [{ id: 'tenjin', label: "Tenjin's tools" }],
       services: expect.arrayContaining([
         expect.objectContaining({ id: 'exa-search', providers: ['exa'], task: 'web research' }),
       ]),
@@ -1290,7 +1290,7 @@ describe('the accounts wire', () => {
       // Without their vaults, the same descriptors connect nothing.
       for (const { id } of accounts) await rm(join(data, 'sources', `${id}.json`));
       const bare = personalSettings(router, data).wire;
-      expect(bare.status === 'ok' && bare.settings.sources).toEqual(['eververb']);
+      expect(bare.status === 'ok' && bare.settings.sources).toEqual(['tenjin']);
     } finally {
       await rm(data, { recursive: true, force: true });
     }
@@ -1338,7 +1338,7 @@ describe('the accounts wire', () => {
       (d: Json) => ((((spec(d).mcp as Json).next as Json).poll as Json).tool = 'call-actor'),
     ],
     ['an account spec without requires mcp', (d: Json) => (spec(d).requires = [])],
-    ['an account spec on eververb', (d: Json) => (spec(d).source = 'eververb')],
+    ['an account spec on tenjin', (d: Json) => (spec(d).source = 'tenjin')],
   ])('refuses %s', (_, breakIt) => {
     const answer = structuredClone(fixture('wire-hook-execute-account.json'));
     breakIt(answer.decision as Json);
@@ -1397,7 +1397,7 @@ describe('the accounts wire', () => {
     const read = parseIdentities(fixture('wire-identities-mcp.json'));
     expect(read).toBeDefined();
     const sources = read!.sources;
-    expect(sources.find(({ id }) => id === 'eververb')?.connectable).toBeUndefined();
+    expect(sources.find(({ id }) => id === 'tenjin')?.connectable).toBeUndefined();
     expect(sources.find(({ id }) => id === 'apify')?.connectable).toMatchObject({
       mcpUrl: 'https://mcp.apify.com',
       signIn: ['oauth', 'key'],

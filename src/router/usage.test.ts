@@ -57,7 +57,7 @@ describe('usage', () => {
       [
         row('2026-10-01T10:00:00.000Z', {}),
         row('2026-10-22T10:00:00.000Z', {}),
-        row('2026-10-23T10:00:00.000Z', { source: 'eververb' }),
+        row('2026-10-23T10:00:00.000Z', { source: 'tenjin' }),
         row('2026-10-23T11:00:00.000Z', { amountAtomic: '3000' }),
         // Signed, and never used: the chain says so, so nothing left the balance.
         row('2026-10-23T11:30:00.000Z', { amountAtomic: '50000', settlement: 'not_charged' }),
@@ -88,9 +88,9 @@ describe('usage', () => {
     expect(result.data).toMatchObject({
       totals: { balanceCalls: 3, accountCalls: 2 },
       days: [
-        { day: '2026-10-23', source: 'eververb', calls: 2 },
+        { day: '2026-10-23', source: 'tenjin', calls: 2 },
         { day: '2026-10-23', source: 'apify', calls: 2, billedTo: 'account' },
-        { day: '2026-10-22', source: 'eververb', calls: 1 },
+        { day: '2026-10-22', source: 'tenjin', calls: 1 },
       ],
     });
     const day = await runRouterUsage(ctx(), { since: '24h' }, { now: () => NOW });
@@ -128,7 +128,7 @@ describe('usage', () => {
     expect(result.data).toMatchObject({
       totals: { balanceCalls: 1, accountCalls: 1, mayHaveChargedCalls: 2 },
       days: [
-        { source: 'eververb', calls: 1 },
+        { source: 'tenjin', calls: 1 },
         { source: 'apify', calls: 1, billedTo: 'account' },
         { source: 'apify', calls: 2, mayHaveCharged: 'account' },
       ],
