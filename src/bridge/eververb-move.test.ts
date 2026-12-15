@@ -365,6 +365,21 @@ describe('installs that do not move by themselves', () => {
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(/updates are off here/);
   });
 
+  it('reads `update.mode` as the background update does: a bad file is never consent', async () => {
+    const { m, ctx, deps } = setup();
+    // `off` beside another key the config schema refuses, and a file that does not parse.
+    for (const text of [
+      JSON.stringify({ update: { mode: 'off' }, router: { enabled: 'nope' } }),
+      '{not json',
+    ]) {
+      await writeFile(join(dataDir, 'config.json'), text);
+      for (const trigger of ['interactive', 'manual'] as const) {
+        await expect(runEververbMove(ctx, trigger, deps)).resolves.toEqual({ outcome: 'off' });
+      }
+    }
+    expect(m.calls).toEqual([]);
+  });
+
   it.each([
     [
       'with no runtime',

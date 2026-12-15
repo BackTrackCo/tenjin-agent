@@ -71,7 +71,7 @@ export function maybeAutoUpdate(o: {
     if (env.TENJIN_NO_UPDATE_CHECK === '1') return;
     const home = o.home ?? homedir();
     if (!isDefaultDataDir(o.dataDir, home)) return;
-    if (!autoMode(o.dataDir)) return;
+    if (storedUpdateMode(o.dataDir) !== 'auto') return;
 
     const root = runtimeDir(o.dataDir);
     const state = readRuntimeState(root);
@@ -122,19 +122,23 @@ export function maybeAutoUpdate(o: {
 
 /**
  * `update.mode` as stored, read without the config schema: absent (the
- * default) or `auto` runs; `nudge` and `off` were typed by the person, and an
- * unparsable file is not read as consent. A missing file is the default.
+ * default) or `auto` runs; `nudge` and `off` were typed by the person, and a
+ * file that cannot be read or parsed is not read as consent. A missing file is
+ * the default.
  */
-function autoMode(dataDir: string): boolean {
+export function storedUpdateMode(dataDir: string): 'auto' | 'nudge' | 'off' {
   let text: string;
   try {
     text = readFileSync(configPath(dataDir), 'utf8');
-  } catch {
-    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'auto' : 'off';
   }
-  const raw = JSON.parse(text) as { update?: { mode?: unknown } } | null;
-  const mode = raw?.update?.mode;
-  return mode === undefined || mode === 'auto';
+  try {
+    const mode = (JSON.parse(text) as { update?: { mode?: unknown } } | null)?.update?.mode;
+    return mode === undefined || mode === 'auto' ? 'auto' : mode === 'nudge' ? 'nudge' : 'off';
+  } catch {
+    return 'off';
+  }
 }
 
 /** The last run's record, or null when there is none or it is unreadable. */

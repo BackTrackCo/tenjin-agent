@@ -3,8 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { CommandContext } from '../context';
-import { TLS_OFF } from '../lib/auto-update';
-import { loadRawConfig } from '../lib/config';
+import { storedUpdateMode, TLS_OFF } from '../lib/auto-update';
 import { LockTimeoutError, withRuntimeLock } from '../lib/lock';
 import { emitNotice, sanitizeForTerminal } from '../lib/output';
 import { runtimeDir } from '../lib/paths';
@@ -107,10 +106,6 @@ async function tenjinSetUp(dataDir: string, env: NodeJS.ProcessEnv, home: string
   return hosts.includes('claude') && (await installRecords(dataDir, env, home)).length > 0;
 }
 
-/** `update.mode`, as the background update reads it. */
-const updateModeOf = async (dataDir: string) =>
-  (await loadRawConfig(dataDir).catch(() => null))?.update?.mode ?? 'auto';
-
 /**
  * WHY THIS INSTALL CANNOT MOVE, said so a person can act on it, or null when
  * it can. Asked by every attempt and by `tenjin doctor`.
@@ -191,7 +186,7 @@ export async function runEververbMove(
       return { outcome: 'blocked', reason: TLS_OFF };
     }
     if (hasMoved(ctx.dataDir)) return { outcome: 'already' };
-    const mode = await updateModeOf(ctx.dataDir);
+    const mode = storedUpdateMode(ctx.dataDir);
     if (mode === 'off' || (mode === 'nudge' && trigger !== 'manual')) return { outcome: 'off' };
     const blocker = await moveBlocker(ctx.dataDir, env, home);
     if (blocker !== null) return { outcome: 'blocked', reason: blocker };
@@ -314,7 +309,7 @@ export async function moveDoctorLine(
   home: string = homedir(),
 ): Promise<string | null> {
   if (hasMoved(dataDir)) return MOVED_LINE;
-  const mode = await updateModeOf(dataDir);
+  const mode = storedUpdateMode(dataDir);
   if (mode === 'off') {
     return 'EverVerb: Tenjin is now EverVerb, and updates are off here, so this install does not move. Turn them on with `tenjin config set update.mode auto`.';
   }
