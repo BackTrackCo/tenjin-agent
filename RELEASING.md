@@ -48,19 +48,17 @@ For each docs or agent-instruction change, the author names the behavior/source 
 ## Release
 
 Publishing to npm uses Changesets and npm Trusted Publishing (OIDC), driven by
-the two-job `workflow_dispatch`-only `.github/workflows/release.yml`, adapted from
-the house template (`BackTrackCo/x402r-sdk`). Nothing auto-fires from a push or a
-tag: a maintainer clicks Run workflow at each step.
+the two-job `workflow_dispatch`-only `.github/workflows/release.yml`. Nothing
+auto-fires from a push or a tag: a maintainer clicks Run workflow at each step.
 
 **Moving the Node pin.** EverVerb's runtime downloads the Node that
 `package.json` `eververbRuntime.node` pins, checked against the sha256 recorded
-there. To move it, run `node scripts/pin-node.mjs <24.x.y>` and commit the
-result before the release PR. It needs `gpg` (for `gpgv`) and refuses, writing
-nothing, unless Node's `SHASUMS256.txt` signature verifies against the release
-keys it pins. It runs at release time only, never in CI or during install.
-Before each release, check nodejs.org for a newer Node 24 security release;
-when there is one, run `node scripts/pin-node.mjs <24.x.y>` and commit it
-before the release PR. Auto-update then delivers that Node with the release.
+there. Before each release, check nodejs.org for a newer Node 24 security
+release; when there is one, run `node scripts/pin-node.mjs <24.x.y>` and commit
+the result before the release PR. Auto-update then delivers that Node with the
+release. The script needs `gpg` (for `gpgv`) and refuses, writing nothing,
+unless Node's `SHASUMS256.txt` signature verifies against the release keys it
+pins. It runs at release time only, never in CI or during install.
 
 **Version grammar.** Versions must be `X.Y.Z` or `X.Y.Z-alpha.N`, the only
 shapes installed runtimes read on `latest` (`VERSION_RE` in

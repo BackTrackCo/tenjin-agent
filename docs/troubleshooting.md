@@ -25,13 +25,13 @@ It checks that the passphrase opens this wallet, saves it the way `eververb wall
 
 ### Remove a wrong `TENJIN_WALLET_PASSPHRASE`
 
-Only when a message says the variable is wrong (`TENJIN_WALLET_PASSPHRASE is set but wrong; remove it.`, or repair's own line), remove it from the environment Claude Code starts from, and delete the line that exports it from your shell startup file (repair names the file and line). When the reason is `TENJIN_WALLET_PASSPHRASE is set but does not open the wallet`, run `eververb wallet repair` first: no saved passphrase opens the wallet until it does.
+Only when a message says the variable is wrong (`TENJIN_WALLET_PASSPHRASE is set but wrong; remove it.`, or repair's own line), remove it from the environment Claude Code starts from, and delete the line that exports it from your shell startup file (repair names the file and line). For `TENJIN_WALLET_PASSPHRASE is set but does not open the wallet`, run `eververb wallet repair` first.
 
 ```bash
 unset TENJIN_WALLET_PASSPHRASE
 ```
 
-Then quit Claude Code fully and start a new session from that shell: a running Claude Code keeps the environment it started with. A correct variable still wins: it is used before any saved passphrase, so leave one that works.
+Then quit Claude Code fully and start a new session from that shell: a running Claude Code keeps the environment it started with. A correct variable is used before any saved passphrase, so leave one that works.
 
 ### A lost passphrase
 
