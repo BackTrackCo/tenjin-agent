@@ -257,6 +257,19 @@ export function chainReader(rpcUrl: string, fetchFn?: typeof fetch): ChainRead {
     }).readContract(args as Parameters<ReturnType<typeof createPublicClient>['readContract']>[0]);
 }
 
+/** The chain's latest block: its number, and its time in seconds. */
+export type LatestBlockRead = (timeoutMs: number) => Promise<{ number: bigint; timestamp: bigint }>;
+
+/** The production {@link LatestBlockRead}: one RPC request, no retry. */
+export function latestBlockReader(rpcUrl: string): LatestBlockRead {
+  return async (timeoutMs) => {
+    const block = await createPublicClient({
+      transport: http(rpcUrl, { timeout: timeoutMs, retryCount: 0 }),
+    }).getBlock({ blockTag: 'latest' });
+    return { number: block.number, timestamp: block.timestamp };
+  };
+}
+
 /** The refund journal checks the configured chain and expires unused funding authorizations. */
 export function chainRefundReads(rpcUrl: string) {
   const client = (timeout: number) =>

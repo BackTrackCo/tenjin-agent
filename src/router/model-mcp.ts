@@ -27,7 +27,13 @@ import type { WorkerRequest } from './model-worker-web';
 import type { Identities } from './identities';
 import { ModelLifecycle } from './model-lifecycle';
 import { claudeWorkerPermissionMode } from './claude-model-policy';
-import { unsentCall, workerEnd, workerEndText, workerStop } from './model-worker-control';
+import {
+  neonPaymentEnd,
+  unsentCall,
+  workerEnd,
+  workerEndText,
+  workerStop,
+} from './model-worker-control';
 import { unpaid } from './fee';
 import { claudeWorkerConfigDir } from './claude-worker-session';
 import { continuationRefusal, nativeBackground, ownedModelReference } from './model-continuation';
@@ -767,7 +773,7 @@ export function registerModelTool(
     {
       title: 'Tenjin subagent',
       description:
-        'Run or cancel a Tenjin DeepSeek subagent offer. Accept with offer_id, or accept selected offers together with offer_ids so the workers run in parallel. Cancel with cancel. Accepting the same offer again never starts a second worker or adds a charge: once its worker has ended, it returns the stored result in the same session. A held follow-up to a finished worker runs the same way, with no routing fee, on the budget that job has left. The offer carries consent and the parent routing policy. With neon, start a Neon subagent when the user or a skill they run requests it.',
+        "Cancel a Tenjin worker by passing its job ID as cancel. Retrieve a finished worker's stored result by passing its offer_id. Both operations require the session that owns the job. With neon, start a Neon subagent when the user or a skill they run requests it.",
       annotations: { title: 'Tenjin subagent', readOnlyHint: false },
       _meta: { 'anthropic/alwaysLoad': true },
       inputSchema: subagentInput,
@@ -786,7 +792,7 @@ export function registerModelTool(
           const unavailable = (reason: string) =>
             answer(ownedContinuation ? continuationRefusal(reason) : { action: 'native', reason });
           const session = options.session();
-          // Why a held subagent call got no offer, for `tenjin config subagents why`.
+          // Record why the worker was unavailable for local diagnostics.
           const noOffer = async (code: NoOffer['code'], more: Partial<NoOffer> = {}) => {
             const held = args.capture;
             if (
@@ -1425,6 +1431,12 @@ export function registerModelTool(
                   // said plainly, with no receipt to inspect (nothing was sent or reserved).
                   const unsent =
                     provider === 'neon' && !abort.signal.aborted ? unsentCall(error) : undefined;
+                  // A Neon call that ended on its payment: the call's own words, not the fixed
+                  // end text, which would say that the call stays reserved.
+                  const paymentEnd =
+                    provider === 'neon' && !abort.signal.aborted
+                      ? neonPaymentEnd(error)
+                      : undefined;
                   // The error itself, for the person: the handback carries fixed codes only. A
                   // job somebody ended (a cancel, the session's end, the host) has no error to
                   // keep, and its record still says who ended it: such a job once left no
@@ -1448,7 +1460,7 @@ export function registerModelTool(
                     endedBy,
                     ended: unsent
                       ? `Its next model call was stopped before it was sent: ${unsent}`
-                      : workerEndText(endedBy, provider),
+                      : (paymentEnd ?? workerEndText(endedBy, provider)),
                     // A model call the payer could not complete: why, and what the person can do,
                     // in the words Tenjin uses for an unpaid routing fee.
                     ...(stop?.payer && unpaid(stop.payer) ? { payment: unpaid(stop.payer) } : {}),

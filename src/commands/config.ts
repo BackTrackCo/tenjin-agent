@@ -96,7 +96,7 @@ const KEY_DESCRIPTIONS: Record<string, string> = {
   'update.mode':
     "auto=update in the background where Tenjin's runtime is set up (else as nudge), nudge=report a newer version (stderr line, JSON envelope, hook output), off=neither report nor ask npm",
   'router.enabled':
-    'false stops every router hook and the request tool; --project sets it for this repository, --project --local for you alone in it',
+    'false stops every router hook; --project sets it for this repository, --project --local for you alone in it',
   'router.context':
     'session=a hook packet carries up to six prior messages, turn=the current turn only; --project and --local as for router.enabled',
   'router.improve':
@@ -128,13 +128,11 @@ function isRouterKey(key: string): key is RouterConfigKey {
 /** The list/get shape for a router key, with the file that set it. */
 function renderRouterSetting(key: RouterConfigKey, settings: RouterSettings): RenderedSetting {
   const { value, source, path } =
-    key === 'router.subagents'
-      ? settings.subagents
-      : key === 'router.enabled'
-        ? settings.enabled
-        : key === 'router.context'
-          ? settings.context
-          : settings.improve;
+    key === 'router.enabled'
+      ? settings.enabled
+      : key === 'router.context'
+        ? settings.context
+        : settings.improve;
   return { value, source, ...(path !== undefined ? { path } : {}) };
 }
 
@@ -271,8 +269,8 @@ function listingLines(
   if (!enabled.value) {
     lines.push(
       enabled.source === 'project' || enabled.source === 'local'
-        ? `○ Tenjin is paused here by ${enabled.path ?? 'a project file'}, so none of this applies`
-        : '○ Tenjin is paused, so none of this applies: tenjin config set router.enabled true',
+        ? `○ Tenjin is paused here by ${enabled.path ?? 'a project file'}`
+        : '○ Tenjin is paused: tenjin config set router.enabled true',
       '',
     );
   }
@@ -430,11 +428,7 @@ async function setExperimentalKey(
 
 /** The router keys a project file may carry: both only ever tighten. */
 type ProjectRouterKey = Exclude<RouterConfigKey, 'router.improve'>;
-const PROJECT_ROUTER_KEYS: readonly ProjectRouterKey[] = [
-  'router.enabled',
-  'router.context',
-  'router.subagents',
-];
+const PROJECT_ROUTER_KEYS: readonly ProjectRouterKey[] = ['router.enabled', 'router.context'];
 
 function isProjectRouterKey(key: string): key is ProjectRouterKey {
   return (PROJECT_ROUTER_KEYS as readonly string[]).includes(key);
@@ -492,8 +486,7 @@ async function setRouterKey(
   ctx: CommandContext,
   project: { local: boolean } | undefined,
 ): Promise<CommandResult> {
-  const field =
-    key === 'router.enabled' ? 'enabled' : key === 'router.subagents' ? 'subagents' : 'context';
+  const field = key === 'router.enabled' ? 'enabled' : 'context';
   const parsed = field !== 'context' ? parseBoolean(value) : parseRouterContext(value);
   let written: RenderedSetting;
   if (project === undefined) {
@@ -537,7 +530,7 @@ function parseRouterContext(value: string): RouterContext {
  */
 async function persistProjectRouter(
   path: string,
-  field: 'enabled' | 'context' | 'subagents',
+  field: 'enabled' | 'context',
   value: boolean | RouterContext,
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true, mode: 0o755 });
@@ -557,7 +550,7 @@ async function persistProjectRouter(
 
 async function mergeProjectRouter(
   path: string,
-  field: 'enabled' | 'context' | 'subagents',
+  field: 'enabled' | 'context',
   value: boolean | RouterContext,
 ): Promise<void> {
   // Through the one parser: a file that is not an object, or whose block is
@@ -638,6 +631,18 @@ export async function persistRouterDefaults(
     return next;
   });
   return result;
+}
+
+/**
+ * `tenjin install --no-router`: write `router.enabled false` in the same locked
+ * merge every set uses. Only false is ever written here; an install without
+ * the flag, and `--refresh`, leave a saved value as it is.
+ */
+export async function persistRouterEnabledOff(dir: string): Promise<void> {
+  await persist(dir, (existing) => ({
+    ...existing,
+    router: { ...existing.router, enabled: false },
+  }));
 }
 
 /** The effective settings: the global file, `--base-url` and the env. */

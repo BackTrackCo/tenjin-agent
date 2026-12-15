@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../package.json';
-import { persistRouterDefaults } from '../commands/config';
+import { persistRouterDefaults, persistRouterEnabledOff } from '../commands/config';
 import { versionFreeEntry } from '../commands/update';
 import type { WalletDeps, WalletOutcome } from '../commands/install-wallet';
 import { autoUpdateLine } from '../lib/auto-update';
@@ -43,6 +43,7 @@ import {
   walletLines,
   CAPABILITY_LINES,
   DISCLOSURE,
+  personNext,
   receiptTail,
   spendStepFor,
   withTermsRelay,
@@ -51,10 +52,9 @@ import {
 } from './install';
 import { EVENT_LABEL, rowsOf, trustCodexHooks, type ListedHook } from '../lib/codex-trust';
 import { readInstalledHosts, withNote } from './hosts';
-import { captureNewInstall, reserveNewInstall } from './new-install';
 import { CODEX_MCP_HOOKS_VERSION, renderCodexHooks } from './plugin-files';
 import { shownLimits } from './spend-question';
-import { fundStep, type FundingDeps } from './install-funding';
+import { fundStep, namedFund, type FundingDeps } from './install-funding';
 import { underAgentHarness } from '../lib/session';
 import { SUGGESTED_FUND_USD } from './fee';
 
@@ -76,6 +76,10 @@ export interface CodexArgs {
   maxAutoSpend?: string;
   /** `--session-budget`: the daily limit in USD, or none. */
   sessionBudget?: string;
+  /** `--fund <usd>`: the amount of the funding step, as for the Claude install. */
+  fundUsd?: string;
+  /** `--no-router`: write `router.enabled false`, as for the Claude install. */
+  noRouter?: boolean;
 }
 
 export interface CodexRun {
@@ -85,10 +89,7 @@ export interface CodexRun {
 }
 
 export interface CodexSetupDeps
-  extends
-    WalletDeps,
-    FundingDeps,
-    Pick<RouterInstallDeps, 'promptLimits' | 'promptAmount' | 'newInstall'> {
+  extends WalletDeps, FundingDeps, Pick<RouterInstallDeps, 'promptLimits' | 'promptAmount'> {
   /** One `codex` command, recorded in tests. */
   run?: (args: string[]) => Promise<CodexRun>;
   /** Codex's merged config (`config/read`), or null when it could not be read. */
@@ -357,13 +358,13 @@ export async function runCodexInstall(
   ctx: CommandContext,
   deps: CodexSetupDeps = {},
 ): Promise<CommandResult> {
-  const newInstall = deps.newInstall ?? (await captureNewInstall(ctx.dataDir));
   userScopeOnly(args);
   const run = deps.run ?? runCodex;
   const home = deps.homeDir ?? homedir();
   assertPluginInstallation(ctx.dataDir, home, deps.env ?? process.env);
   const config = await loadRawConfig(ctx.dataDir);
   const named = namedLimits(args);
+  const fundUsd = namedFund(args);
   const humanOutput = ctx.flags.json === true ? false : (deps.isInteractive ?? ctx.io.isTTY);
   const canPrompt = humanOutput && (deps.isInteractive ?? Boolean(process.stdin.isTTY));
   // The Claude install's spend model: `--yes` takes the defaults, the two
@@ -380,18 +381,6 @@ export async function runCodexInstall(
         : canPrompt && unasked
           ? await approveLimits(deps)
           : {};
-  const initialCodexConfig = newInstall.absent
-    ? await (deps.config ?? (() => readCodexConfig(process.cwd(), 3_000)))()
-    : undefined;
-  await reserveNewInstall(
-    newInstall,
-    !newInstall.absent ||
-      (initialCodexConfig !== null &&
-        typeof initialCodexConfig === 'object' &&
-        !Array.isArray(initialCodexConfig) &&
-        at(initialCodexConfig, 'plugins', CODEX_PLUGIN) === undefined &&
-        at(initialCodexConfig, 'marketplaces', CODEX_MARKETPLACE) === undefined),
-  );
   const rt = await (deps.runtime ?? defaultRuntime)({
     dataDir: ctx.dataDir,
     home,
@@ -409,6 +398,7 @@ export async function runCodexInstall(
     false,
   );
   const spend = await persistRouterDefaults(ctx.dataDir, false, limits, named.keys);
+  if (args.noRouter === true) await persistRouterEnabledOff(ctx.dataDir);
   const fromRuntime = runtimeHosts(rt);
   const hosts =
     rt.state === 'skipped'
@@ -422,9 +412,7 @@ export async function runCodexInstall(
   const tooOld = version !== null && !atLeast(version, CODEX_MCP_HOOKS_VERSION);
   let next: string = CODEX_TOO_OLD;
   if (!tooOld) {
-    const codexConfig =
-      initialCodexConfig ??
-      (await (deps.config ?? (() => readCodexConfig(process.cwd(), 3_000)))());
+    const codexConfig = await (deps.config ?? (() => readCodexConfig(process.cwd(), 3_000)))();
     await addPlugin(
       run,
       hosts,
@@ -443,6 +431,7 @@ export async function runCodexInstall(
   const install = [
     `${continuationCommand(rt)} install`,
     ...(args.noWallet ? ['--no-wallet'] : []),
+    ...(fundUsd !== undefined ? ['--fund', fundUsd] : []),
   ].join(' ');
   const spendAsk: QuestionStep | undefined =
     !canPrompt && !answered && unasked ? spendStepFor(install) : undefined;
@@ -453,7 +442,8 @@ export async function runCodexInstall(
           wallet,
           settings.rpcUrl,
           deps,
-          `${continuationCommand(rt)} fund ${SUGGESTED_FUND_USD}`,
+          `${continuationCommand(rt)} fund ${fundUsd ?? SUGGESTED_FUND_USD}`,
+          fundUsd !== undefined,
         )
       : undefined;
   const nextSteps = [
@@ -463,8 +453,6 @@ export async function runCodexInstall(
   if (asksAgent && nextSteps.length > 0)
     next = `Follow the instructions in nextSteps, then ${next}`;
   if (asksAgent && !tooOld) next = withTermsRelay(next);
-  newInstall.completed.push(!tooOld);
-  newInstall.continueWith ??= install;
   return {
     data: {
       plugin: CODEX_PLUGIN,
@@ -493,7 +481,11 @@ export async function runCodexInstall(
           ]
         : []),
     ],
-    humanTail: receiptTail(ctx, policy, next),
+    humanTail: receiptTail(
+      ctx,
+      policy,
+      personNext(next, funding?.step, canPrompt && args.yes === true),
+    ),
   };
 }
 

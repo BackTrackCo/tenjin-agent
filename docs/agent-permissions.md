@@ -6,9 +6,7 @@ Your agent can also browse and choose an operation directly. Browsing, reading a
 
 ## Install and activate
 
-Ask your agent to install Tenjin from tenjin.sh, or follow the [terminal instructions](../README.md#install). Setup links the Terms and the Privacy Policy, which says what is shared, lets you accept or customize spending limits, and on a fresh install asks whether to turn on DeepSeek subagents. It then offers **Add funds**, which opens the fund page in your browser to pay or enter a code; the terminal or your agent waits and carries on when the money lands. **Not now** skips funding; your agent asks when a task first needs a paid tool. `--yes` accepts setup and spending defaults. DeepSeek subagents and checkout each require their own choice.
-
-Turning on DeepSeek subagents during fresh setup turns them on in any workspace. Each job costs up to your per-call spend limit, within your daily budget. Claude accepts or declines each offer. Existing users and saved off choices keep their behavior through updates and refreshes. Use `tenjin config subagents off` to turn them off and `tenjin config subagents on` to turn them on. [Scope, sharing and worker controls →](./subagents.md)
+Ask your agent to install Tenjin from tenjin.sh, or follow the [terminal instructions](../README.md#install). Setup links to the Terms and the Privacy Policy. It asks you to accept or customize spending limits. It then offers **Add funds**, which opens the fund page in your browser to pay or enter a code; the terminal or your agent waits and carries on when the money lands. **Not now** skips funding; your agent asks when a task first needs a paid tool. `--yes` accepts setup and spending defaults. Checkout requires its own choice.
 
 Use the activation step the installer returns:
 
@@ -26,34 +24,32 @@ Claude Code requires 2.1.287+. Codex routing hooks require 0.149.0+. Installatio
 
 ## When your agent runs the install
 
-The agent installs for its current host, relays any unanswered spending or subagent choice, and runs the setup commands itself. It reads `next` and `nextSteps` from the compact result. `tenjin install --json` retains full diagnostics.
+The agent installs for its current host, relays any unanswered spending choice, and runs the setup commands itself. It reads `next` and `nextSteps` from the compact result. `tenjin install --json` retains full diagnostics.
 
-When you choose **Add funds**, the agent runs `tenjin fund 5`, which opens the fund page in your browser. Opening it moves no money; you confirm any payment there. The agent then runs `tenjin balance --wait` in the background and continues when the money lands, so you never come back to tell it you are done. If you skip funding, the agent continues with available tools and asks when a task first needs a paid tool, saying what the tool is and what it costs. It asks at most once a session. An unknown balance or unconfirmed arrival does not justify another payment: running `tenjin fund` again while a payment is on its way waits on that payment instead of opening a second checkout. If you have an event or promo code, the agent runs `tenjin fund` and you type the code yourself under **Have a code?** on that page, never in chat; the agent waits with `tenjin balance --wait` the same way.
+`tenjin install --fund <usd>` sets the amount of the funding step, and that step comes back even when the wallet already has a balance; it answers no question and writes no limit. With your answer to the spend question, the agent passes both: `tenjin install --yes --fund 5` for the default limits, or `tenjin install --max-auto-spend 0.50 --session-budget 10 --fund 5` for your own. With `--fund` alone, the spend question comes first, and its answers keep `--fund`.
 
-A spend limit that is used up is not a funding problem. The agent says the limit is reached, that your balance is fine, and how to raise the limit; it never opens checkout for it.
+When you choose **Add funds**, the agent runs `tenjin fund 5`, which opens the fund page in your browser. Opening it moves no money; you confirm any payment there. The agent then waits with `tenjin balance --wait` in the background and carries on when the money lands, so you never come back to say you are done. For an event or promo code, the agent runs `tenjin fund` and you type the code yourself under **Have a code?** on that page, never in chat. An unknown balance or unconfirmed arrival does not justify another payment: running `tenjin fund` again while a payment is on its way waits on it instead of opening a second checkout.
 
-If the host denies opening checkout, the agent may explain it and ask once to retry the same command. Another refusal or managed deny stops the action; it never changes permissions to get through.
+If you skip funding, the agent carries on and asks, at most once a session, when a task first needs a paid tool, naming the tool and what it costs. A used-up spend limit is not a funding problem: the agent says the limit is reached, that your balance is fine and how to raise the limit, and never opens checkout for it. If the host denies opening checkout, the agent may explain and ask once to retry the same command. Another refusal or a managed deny stops the action; the agent never changes permissions to get through.
 
 Installation and the first task add no optional retention or second-host questionnaire. If another supported agent is detected and is not set up yet, installation shows one informational line about adding Tenjin there. You can also use `tenjin install --harness claude` or `tenjin install --harness codex`.
 
 ## What bounds a payment
 
-| Control             | Default and meaning                                                                                                                                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessionBudget`     | $5 automatic spending shared across chats. Resets 24 hours after its window starts, not on a new chat. Zero blocks automatic payments; `none` removes this ceiling.                                                          |
-| `maxAutoSpend`      | $1.00 by default for one call's total, including multiple takes or comparison options. Accepts any non-negative USD amount with up to 6 decimal places; `0` blocks positive automatic payments. Saved limits stay unchanged. |
-| Wallet balance      | No payment can exceed available funds.                                                                                                                                                                                       |
-| `allowlistCreators` | Optional restriction on which hosts may be paid. It is separate from harness permission to call a tool.                                                                                                                      |
+| Control             | Default and meaning                                                                                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessionBudget`     | $5 automatic spending shared across chats. Resets 24 hours after its window starts, not on a new chat. Zero blocks automatic payments; `none` removes this ceiling.                     |
+| `maxAutoSpend`      | $1.00 by default for one call's total, including multiple takes or comparison options. Any non-negative USD amount with up to 6 decimal places; `0` blocks positive automatic payments. |
+| Wallet balance      | No payment can exceed available funds.                                                                                                                                                  |
+| `allowlistCreators` | Optional restriction on which hosts may be paid. It is separate from harness permission to call a tool.                                                                                 |
 
-Ordinary spending defaults apply before any answer. Where DeepSeek subagents are on, a job's cap is your per-call spend limit. Explicit amount flags replace the named ordinary spending limits. Existing zero, unlimited and custom settings are preserved. Project settings can only tighten routing/context sharing; they cannot change wallet spending limits.
-
-A DeepSeek job's cap covers its routing, inference and web searches together. It is your per-call spend limit as it stands at each offer, or a lower ceiling you named with `--max-job`, so a job never costs more than one call may; the daily budget still applies, and a per-call limit of zero stops jobs. A worker's web search runs inside its model call, paid as tokens with no search charge; a page its WebFetch could not fetch is read through Exa for $0.001, paid like any lookup, within your per-call limit and daily budget too. [Quotes and cumulative job limits →](./subagents.md#charges-and-limits)
+Ordinary spending defaults apply before any answer. Explicit amount flags replace the named ordinary spending limits. Existing zero, unlimited and custom settings are preserved. Project settings can only tighten routing/context sharing; they cannot change wallet spending limits.
 
 Changing global limits is a normal config write: the CLI does not distinguish a person from an agent. Your host's permissions and filesystem access protect those writes. Authorize limit changes deliberately; the request tool itself cannot raise them.
 
 A routing decision and a provider call are separate charges. Routing fees vary by answer. Routing funds are deposited in bounded amounts and counted toward automatic spending once; fees drawn from that deposit are not counted again. Unused routing funds remain yours. [How a deposit is sized and counted →](./router-reference.md#routing-fee-and-deposit)
 
-A call over its automatic allowance pays nothing and returns `needs_approval`. Supported Claude Code versions offer a host-enforced approval prompt for that exact quote; an approved call is manual spending outside the automatic budget, still bounded by the balance. Codex and other hosts without that approval facility refuse the call. The approval does not change your configured limits.
+A call over its automatic allowance pays nothing and returns `needs_approval`. Claude Code offers a host-enforced approval prompt for that exact quote; an approved call is manual spending outside the automatic budget, still bounded by the balance, and does not change your limits. Codex and other hosts without that prompt refuse the call.
 
 `tenjin pay <url>` is a separate, user-consented payment path. It requires consent for every positive payment and does not use the automatic limits. It must never be an agent's workaround for a refused router call. [Direct-payment contract →](./router-reference.md#direct-payments)
 
@@ -74,9 +70,9 @@ Do not broadly allow `Bash(tenjin:*)`, `wallet`, or `config`. Wallet repair, tra
 
 ## Your settings: what Tenjin offers on its own
 
-Ask your assistant to prefer, block, limit or reset what Tenjin uses, or to run its picks automatically, and it changes your settings with `tenjin config` operations. Each answers with what it saved, what it covers and the command that undoes it; `tenjin config --help` lists them, `tenjin config names <word>` finds the exact name a rule takes, and the request tool's server instructions point a fresh session there. The settings live in `~/.tenjin/config.json` on this machine and are not synced; a project's `.tenjin/config.json` cannot add a rule or turn on automatic use. Showing, unblocking, resetting and pausing work offline. [Every operation →](./router-reference.md#your-settings)
+Ask your assistant to prefer, block, limit or reset what Tenjin uses, or to run its picks automatically, and it changes your settings with `tenjin config` operations. Each answers with what it saved, what it covers and the command that undoes it. `tenjin config names <word>` finds the exact name a rule takes. The settings live in `~/.tenjin/config.json` on this machine and are not synced; a project's `.tenjin/config.json` cannot add a rule or turn on automatic use. [Every operation →](./router-reference.md#your-settings)
 
-Every routing call carries the saved rules, and Tenjin's router applies them to what it offers and picks on its own: a blocked tool is never offered, and nothing says so. You or your assistant can still ask for any tool by name, and it runs whatever the rules say. Before any call runs, this CLI checks that the offer was decided under the rules saved now; a rule changed since, in any terminal, refuses the call before any provider request or signature, and your assistant asks again.
+Tenjin's router applies the saved rules to what it offers and picks on its own: a blocked tool is never offered, and nothing says so. You or your assistant can still ask for any tool by name, and it runs whatever the rules say. If a rule changes between an offer and its call, in any terminal, or the router does not confirm your rules, the call is refused before any provider request or signature, and your assistant asks again.
 
 These narrow rules let your assistant read your settings, look up the names a rule takes, block something, or reorder what is already allowed, without a prompt each time:
 
@@ -112,9 +108,7 @@ Bash(tenjin usage:*)
 
 ## What the hooks send
 
-Routing sends the current prompt and at most six earlier messages, bounded to 16 KiB after known-secret masking. It excludes tool-result bodies and harness metadata. Search terms, URLs, delegated tasks, questions and your answers can also be routed with that context. Shortfall reports include status, size or error, never the fetched page or search results. Pasted text may be marked separately, but still reaches the router. Known-secret masking reduces exposure; it cannot identify every secret. This masking applies to routing. A DeepSeek worker you turn on forwards what it reads to Tenjin and DeepSeek unmasked, removing only the job's own tokens and your wallet key and passphrase: see [DeepSeek subagents](./subagents.md#what-goes-where-and-when).
-
-With DeepSeek subagents on, the held assignment and parent context go to Tenjin and TypeSafe before the parent accepts, in a request of at most 16 KB that drops the oldest context first and never cuts the assignment. After the parent accepts, Tenjin and DeepSeek receive the accepted assignment, the instructions Claude Code loads for the worker as it does for a native subagent (your CLAUDE.md, rules and the files under `~/.claude`), and the job's tool results. A worker's web searches run inside the DeepSeek call; the address of a public page its WebFetch could not fetch goes to Exa. Model replies can be replayed for 24 hours; financial and continuation metadata persist. [DeepSeek disclosure and retention →](./subagents.md#data-and-permissions)
+Routing sends the current prompt and at most six earlier messages, bounded to 16 KiB after known-secret masking. It excludes tool-result bodies and harness metadata. Search terms, URLs, delegated tasks, questions and your answers can also be routed with that context. Shortfall reports include status, size or error, never the fetched page or search results. Pasted text may be marked separately, but still reaches the router. Known-secret masking reduces exposure; it cannot identify every secret. This masking applies to routing.
 
 For a turn containing links, Tenjin reads the repository's Git remote hosts locally to mark matching links as your own, so the router can leave them to native tools. It sends those already-present links with that classification, not the Git config or remote credentials.
 
@@ -136,8 +130,6 @@ Run `tenjin wallet repair` yourself in a terminal when the saved passphrase is m
 
 Codex support is experimental. It shares the wallet, limits and request executor, but activation and permission behavior differ.
 
-DeepSeek subagents run on Claude Code only. Codex runs its own subagents natively and Tenjin offers none of them to DeepSeek.
-
 Installation uses Codex's plugin commands and trusts only Tenjin's own hook rows through Codex's configuration API. It leaves hooks you disabled off. If trust cannot be saved, approve the hooks in `/hooks`.
 
 The request permission hook permits calls under your spending policy, including with `approval_policy = "never"`. It also overrides `approval_mode = "prompt"` for this tool. Disable that one hook in `/hooks` to require your host's approval; with approvals forbidden, the call is refused. Internal model calls to the hook tool remain denied. [Host details →](./router-reference.md#host-integration)
@@ -148,4 +140,4 @@ Tenjin runs from its own verified runtime, so changing system Node does not stop
 
 `tenjin uninstall` removes the applicable project or user integration and keeps the wallet, spend ledger and config. `--all` removes all installations; the shared runtime is removed only when none remain. For npm installations, uninstall Tenjin before `npm uninstall -g tenjin-cli`.
 
-To disable all Tenjin routing and request-tool traffic, use `tenjin config set router.enabled false`. A repository's disabled setting cannot be loosened by a child directory. This is a full-off privacy control, not a manual-only mode.
+`tenjin config set router.enabled false` stops Tenjin's offers and their routing fee. Calls your agent makes still work, under the same spend limits. A repository's disabled setting cannot be loosened by a child directory.

@@ -1,8 +1,8 @@
 import { computeChannelId } from '@x402/evm/batch-settlement/client';
 import { encodePaymentRequiredHeader } from '@x402/core/http';
-import { getAddress } from 'viem';
+import { encodeAbiParameters, getAddress } from 'viem';
 import { expect, it, vi } from 'vitest';
-import { channelConfigOf } from './neon-withdraw';
+import { channelConfigOf, withdrawChain } from './neon-withdraw';
 import type { NeonTerms } from './neon-terms';
 
 const TERMS: NeonTerms = {
@@ -90,4 +90,52 @@ it('refuses a saved config for another wallet, and falls back to the live 402 on
   // The probe of an older record is bounded: a seller that never answers cannot hold it.
   expect((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].signal).toBeDefined();
   expect(live.config.withdrawDelay).toBe(1200);
+});
+
+// Review finding (greptile-apps): the proof that a retired channel is finished is read on chain,
+// and its time must be the chain's own at the very block the balance was read at. A balance read
+// at another block than the time could miss a deposit that landed in between.
+it('reads the channel, its pending withdrawal and the time all at one block', async () => {
+  const tags: unknown[] = [];
+  const rpcFetch: typeof fetch = async (_input, init) => {
+    const call = JSON.parse(String(init?.body)) as {
+      id: number;
+      method: string;
+      params: unknown[];
+    };
+    const answer = (result: unknown) =>
+      new Response(JSON.stringify({ jsonrpc: '2.0', id: call.id, result }), {
+        headers: { 'content-type': 'application/json' },
+      });
+    if (call.method === 'eth_getBlockByNumber')
+      return answer({
+        number: '0x10',
+        timestamp: '0x6553f100',
+        hash: `0x${'1'.repeat(64)}`,
+        parentHash: `0x${'0'.repeat(64)}`,
+        transactions: [],
+      });
+    if (call.method === 'eth_call') {
+      tags.push(call.params[1]);
+      return answer(
+        encodeAbiParameters([{ type: 'uint128' }, { type: 'uint128' }], [428_100n, 428_100n]),
+      );
+    }
+    throw new Error(`unexpected ${call.method}`);
+  };
+  const chain = withdrawChain({
+    signer,
+    rpcUrl: 'https://rpc.example',
+    fetchImpl: async () => {
+      throw new Error('the saved config needs no seller');
+    },
+    rpcFetch,
+  });
+  const seen = await chain.channel(TERMS, saved);
+  expect(seen).toMatchObject({
+    balanceAtomic: 428_100n,
+    claimedAtomic: 428_100n,
+    nowS: 0x6553f100,
+  });
+  expect(tags).toEqual(['0x10', '0x10']);
 });

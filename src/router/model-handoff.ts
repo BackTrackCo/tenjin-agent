@@ -44,7 +44,6 @@ import {
   type NeonEffort,
 } from './neon-chat';
 import { neonJobLabel, neonTermsSchema, workerNameOf, type NeonTerms } from './neon-terms';
-import { NEON_CHANNEL_DEPOSIT_CAP_ATOMIC } from './neon-seller';
 import { neonFirstCallApproval, neonRevisionApproval } from './neon-approve';
 import { neonFirstCallNeedAtomic, neonJobRoom, neonNextCallNeedAtomic } from './neon-transport';
 import { neonLimits, neonShortfall } from './neon-room';
@@ -69,8 +68,6 @@ import { callLimitSchema } from './model-pace';
 const continuationPolicy = (name: string) =>
   `This follow-up continues a ${name} worker that was already accepted, with its history. It is not a new offer, and its suitability is not judged again. Binding restrictions apply to its text as to any assignment: an explicit instruction of the person that restricts this worker's model, privacy, disclosure or paid inference still binds, and plan authoring and substantive plan review stay native. Where the follow-up would break one of those, cancel it and do that work natively. It carries no permission: the worker keeps its permission mode, rules and sandbox, and only the person can approve what those ask about. Never retry a Tenjin worker handle through native tools; a fresh native assignment requires its own complete context.`;
 
-export const MODEL_BRIEF_GUIDANCE =
-  'Copy complete assignments verbatim, including the final line, literal commands and output format. Add only missing known context. Preserve all binding details, actors and scope; never truncate. Add no model/routing advice. Compare the full assignment with the source before calling.';
 export const modelOfferSchema = z.object({
   schemaVersion: z.literal(1),
   action: z.literal('model'),
@@ -425,7 +422,9 @@ export class ModelHandoff {
       return refuse('The job id is not well formed. Nothing was sent and nothing was charged.');
     const settings = await this.currentConsent(session.cwd, 'neon');
     if (!settings)
-      return refuse('Tenjin is switched off here. Nothing was sent and nothing was charged.');
+      return refuse(
+        'The working directory no longer exists or cannot be read. Nothing was sent and nothing was charged.',
+      );
     if (!claudeWorkerPermissionMode(session.claudePermissionMode))
       return refuse(
         `A Neon worker cannot run in this session's permission mode (${modeName(session.claudePermissionMode)}).`,
@@ -467,17 +466,12 @@ export class ModelHandoff {
     // draft and the row's price rule, and met against the per-call limit, the job's ceiling and
     // the day's budget by the one rule the transport also uses (neon-room.ts). Where a grant can
     // carry it, the answer is the quote and the `approve` call, and the queued job does not run
-    // before that yes; where none can (more than one channel deposit holds), it is refused.
+    // before that yes.
     const need = neonFirstCallNeedAtomic(terms, Buffer.byteLength(input.prompt));
-    const shortfall = neonShortfall(
-      need,
-      await neonLimits({ dataDir: this.options.dataDir }, NEON_CHANNEL_DEPOSIT_CAP_ATOMIC),
-      { jobLeftAtomic: settings.maxJobAtomic, approvedLeftAtomic: 0n },
-    );
-    if (shortfall && 'impossible' in shortfall)
-      return refuse(
-        'This draft is larger than one Neon call can carry (more than one channel deposit holds). Nothing was sent and nothing was charged. Send a shorter draft.',
-      );
+    const shortfall = neonShortfall(need, await neonLimits({ dataDir: this.options.dataDir }), {
+      jobLeftAtomic: settings.maxJobAtomic,
+      approvedLeftAtomic: 0n,
+    });
     const native = {
       prompt: input.prompt,
       ...(input.description !== undefined ? { description: input.description } : {}),
@@ -503,6 +497,7 @@ export class ModelHandoff {
           neonEffort: effort as NeonEffort,
           // No routing call was paid: the job starts with nothing spent.
           routingAuthorizedAtomic: '0',
+          // The model's own limit: the person's limits step each turn down to what they leave.
           maxOutputTokens: NEON_TURN_MAX_TOKENS,
           claudePermissionMode: session.claudePermissionMode,
           claudeWorkspace: worker.claudeWorkspace,
@@ -592,15 +587,7 @@ export class ModelHandoff {
       const needed =
         need > neonMinimumJobAtomic(terms.data) ? need : neonMinimumJobAtomic(terms.data);
       // The same rule as the transport's, over the job's budget and its unused approval alike.
-      const shortfall = neonShortfall(
-        needed,
-        await neonLimits({ dataDir }, NEON_CHANNEL_DEPOSIT_CAP_ATOMIC),
-        room,
-      );
-      if (shortfall && 'impossible' in shortfall)
-        return continuationRefusal(
-          'The next call is larger than one Neon call can carry (more than one channel deposit holds). Nothing was sent.',
-        );
+      const shortfall = neonShortfall(needed, await neonLimits({ dataDir }), room);
       if (shortfall)
         return neonRevisionApproval(
           dataDir,

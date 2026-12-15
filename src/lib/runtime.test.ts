@@ -1155,9 +1155,11 @@ describe('setupRuntime', () => {
   });
 
   it.skipIf(!POSIX)(
-    'activates a first runtime, then reports it current on the next run',
+    'creates a private data directory on first activation, then reports the runtime current',
     async () => {
+      expect(existsSync(dataDir)).toBe(false);
       const first = await setup('0.1.0-alpha.32');
+      expect(statSync(dataDir).mode & 0o777).toBe(0o700);
       expect(first).toMatchObject({
         state: 'active',
         cli: '0.1.0-alpha.32',

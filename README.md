@@ -72,9 +72,7 @@ npm install -g tenjin-cli
 tenjin install
 ```
 
-Setup asks about spending limits and, on a fresh install, whether to turn on DeepSeek subagents. It then offers **Add funds**, which opens the fund page in your browser to pay or enter a code; Tenjin carries on as soon as the money lands. With **Not now**, your agent asks when a task first needs a paid tool. Follow the activation step.
-
-DeepSeek subagents are off by default. Turn them on during setup or with `tenjin config subagents on`, and Tenjin can offer DeepSeek V4.1 Flash for eligible Claude Code subagent jobs; Claude accepts or declines each one. A job costs up to your per-call limit ($1 by default), within your daily budget. Existing users keep their settings. Turn them off with `tenjin config subagents off`. [Sharing, charges and controls →](./docs/subagents.md)
+Setup asks about spending limits. It then offers **Add funds**, which opens the fund page in your browser to pay or enter a code; Tenjin carries on as soon as the money lands. With **Not now**, your agent asks when a task first needs a paid tool. Follow the activation step.
 
 Claude Code is supported; Codex is experimental. [Supported systems, setup and permissions →](./docs/agent-permissions.md)
 
@@ -152,7 +150,7 @@ Calls on your own account bill its plan, not your Tenjin balance. [Your own acco
 
 ## Privacy and help
 
-Routing sends relevant task context to Tenjin, with known secrets masked. Tool-result bodies are excluded. The wallet key stays local, also for a DeepSeek worker, which masks nothing else it reads and forwards to Tenjin and DeepSeek; only its job's tokens and your wallet key and passphrase are removed. [What is sent and retained →](./docs/agent-permissions.md#what-the-hooks-send)
+Routing sends relevant task context to Tenjin, with known secrets masked. Tool-result bodies are excluded. The wallet key stays local. [What is sent and retained →](./docs/agent-permissions.md#what-the-hooks-send)
 
 - [Setup and permissions](./docs/agent-permissions.md): installation, activation, spending and sharing.
 - [Troubleshooting](./docs/troubleshooting.md): a failed install, locked wallet or missing tool.

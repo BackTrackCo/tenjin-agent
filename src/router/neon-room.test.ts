@@ -1,11 +1,9 @@
 import { expect, it } from 'vitest';
 import { neonRoom, neonShortfall, type NeonLimits } from './neon-room';
 
-const CAP = 500_000n;
 const limits = (over: Partial<NeonLimits> = {}): NeonLimits => ({
   perCallAtomic: 20_000n,
   dayLeftAtomic: null,
-  depositCapAtomic: CAP,
   ...over,
 });
 
@@ -42,13 +40,15 @@ it('lets a call that fits the limits through, and asks about one over any single
   expect(short).toMatchObject({ grantAtomic: 5_000n });
 });
 
-it('refuses outright what no channel could hold', () => {
-  expect(
-    neonShortfall(600_000n, limits({ perCallAtomic: 2_000_000n }), {
-      jobLeftAtomic: 9_000_000n,
-      approvedLeftAtomic: 0n,
-    }),
-  ).toEqual({ impossible: true });
+// Owner ruling (A1igator): no US$0.50 constant of ours bounds a channel, so no call is refused as
+// too large for one. A call inside the limits runs, and one over them is asked about.
+it('bounds a call by the person limits and the job only, never by a channel constant', () => {
+  const job = { jobLeftAtomic: 9_000_000n, approvedLeftAtomic: 0n };
+  expect(neonRoom(limits({ perCallAtomic: 2_000_000n }), job).room).toBe(2_000_000n);
+  expect(neonShortfall(600_000n, limits({ perCallAtomic: 2_000_000n }), job)).toBeNull();
+  expect(neonShortfall(3_000_000n, limits({ perCallAtomic: 2_000_000n }), job)).toMatchObject({
+    grantAtomic: 3_000_000n,
+  });
 });
 
 // A later call does not ride on an old approval: once it is spent, the room is the limits again.

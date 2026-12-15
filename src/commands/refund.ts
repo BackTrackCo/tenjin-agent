@@ -8,6 +8,7 @@ import { BatchSeller } from '../router/neon-seller';
 import { NeonRefunds, type ChannelEntry, type WithdrawChain } from '../router/neon-refund';
 import { withdrawChain } from '../router/neon-withdraw';
 import { ModelJobStore } from '../router/model-job';
+import { resolveNeonVoucherCalls } from '../router/neon-transport';
 import { chainReader } from '../router/routing-payer';
 
 const dollars = (atomic: string) => `$${toMoney(atomic).usd}`;
@@ -51,6 +52,8 @@ export async function runRefund(
       dataDir: ctx.dataDir,
       // A channel a Neon job in another session still pays from is left alone.
       live: (jobId) => new ModelJobStore(ctx.dataDir).runnerLive(jobId),
+      // A retired channel the chain shows finished resolves the vouchers its jobs left unknown.
+      resolve: (finished) => resolveNeonVoucherCalls(ctx.dataDir, finished),
       payer: (terms, salt) =>
         new BatchSeller({
           dataDir: ctx.dataDir,

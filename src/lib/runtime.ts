@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { RuntimeLaunch } from '../router/plugin-files';
 import { proxyNodeStep, proxySkipped } from './env-proxy';
@@ -270,6 +271,8 @@ export async function setupRuntime(o: {
     }
     const next = { cli: o.version, node: pin.version };
 
+    // Staging can create the data directory before the wallet and config writers run.
+    await mkdir(o.dataDir, { recursive: true, mode: 0o700 });
     // A runtime build setting itself up is already in place.
     if (build === null || build.cli !== o.version || resolve(build.root) !== resolve(root)) {
       const stage = await within(stageSelf(root, packageRoot!), left(REFRESH_BUDGET_MS));

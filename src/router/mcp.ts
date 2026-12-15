@@ -3,7 +3,7 @@ import { isModelWorkerProcess } from './model-worker-context';
 import { registerModelTool, stopModelWorkers } from './model-mcp';
 import { ModelTransport } from './model-transport';
 import { runNeonApprove } from './neon-approve';
-import { lookupNeonTerms } from './neon-terms';
+import { lookupNeonTerms, NEON_CLASSIFIER_ROW_ID } from './neon-terms';
 import { NeonTransport } from './neon-transport';
 import type { ModelSession } from './model-handoff';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -44,6 +44,7 @@ import {
   chainRefundReads,
   chainReader,
   DETACHED_CEILING_MS,
+  latestBlockReader,
   RoutingPayer,
   TOP_UP_TIMEOUT_MS,
   type RoutingPayerDeps,
@@ -371,7 +372,18 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
           ctx,
           provider,
           readContract: chainReader(settings.rpcUrl),
+          readLatestBlock: latestBlockReader(settings.rpcUrl),
           authorizer: opts.handlerDeps?.authorizer ?? resolveSpendAuthorizer(ctx, settings.policy),
+          // The classifier's own row, looked up at a job's first side request.
+          sideTerms: () =>
+            lookupNeonTerms(
+              {
+                ctx,
+                baseUrl: settings.baseUrl,
+                ...(fetchImpl !== undefined ? { fetchImpl } : {}),
+              },
+              NEON_CLASSIFIER_ROW_ID,
+            ),
           ...(fetchImpl !== undefined ? { fetchImpl } : {}),
         });
       },
@@ -1007,7 +1019,8 @@ async function createRouterMcp(
  * router is on for this directory, a routing channel that cannot cover the
  * next fee (a new one included) is funded once the prewarm unlock settles, so
  * the first prompt finds it ready rather than meeting the deposit. Where it is
- * off nothing is sent, and no money is set aside for routing nobody uses.
+ * off the start-up skips it: no deposit is made before the first paid call,
+ * which funds the channel itself, the agent's `{query}` calls included.
  */
 async function topUpAtStart(
   ctx: CommandContext,

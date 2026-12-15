@@ -17,7 +17,7 @@ describe('the spend question', () => {
 
   it('asks how much the agent may spend, with the fee terms', () => {
     expect(spendChoiceQuestion()).toBe(
-      `How much can your agent spend from its balance? Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately. Routing top-ups count toward your limits.`,
+      `Tenjin pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance? Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately. Routing top-ups count toward your limits.`,
     );
   });
 
