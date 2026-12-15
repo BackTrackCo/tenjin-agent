@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 import { buildProgram, main } from './cli';
 import { PERMISSIONS_DOC_URL } from './lib/permissions';
+import { BUILT_IN_SOURCE } from './router/settings-wire';
 import { captureIo } from './context-test-utils';
 
 // The dispatcher runs the update check and the skills self-heal after every
@@ -80,6 +81,13 @@ describe('main', () => {
       await main(['config', operation, '--help'], leaf.io);
       expect(leaf.stdout(), operation).toContain('Find names: eververb config names <word>');
     }
+  });
+
+  it('names the source id that `block --source` takes for the built-in tools', async () => {
+    const leaf = captureIo();
+    await main(['config', 'block', '--help'], leaf.io);
+    const named = /or (\S+) for EverVerb's own tools/.exec(leaf.stdout())?.[1];
+    expect(named).toBe(BUILT_IN_SOURCE);
   });
 
   // commander reads `config blok` as an operand of `config`, which would

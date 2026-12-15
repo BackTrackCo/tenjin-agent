@@ -47,9 +47,9 @@ export interface PaidRecord {
   provider: string;
   /** The service's display name, when its decision or spec carried one. */
   label?: string;
-  /** Who the call ran through: `eververb` for EverVerb's own tools, or the id of
+  /** Who the call ran through: `tenjin` for EverVerb's own tools, or the id of
    *  the connected account that ran it (plan 37). Rows from before have none
-   *  and read as `eververb`. */
+   *  and read as `tenjin`. */
   source?: string;
   /** `swap`: the call answered a native search or fetch in place, which
    *  nobody was asked about separately. */

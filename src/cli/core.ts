@@ -712,7 +712,7 @@ const TARGET_FLAGS: Record<TargetKind, string> = {
   provider: 'a provider, such as exa (repeatable)',
   seller: 'who sells the call, such as stableenrich (repeatable)',
   service: 'one service, such as exa-search (repeatable)',
-  source: "one of your accounts, or eververb for EverVerb's own tools (repeatable)",
+  source: "one of your accounts, or tenjin for EverVerb's own tools (repeatable)",
 };
 
 /**
