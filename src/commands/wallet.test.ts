@@ -301,7 +301,7 @@ describe('runWalletCreate', () => {
   // replacing archives the outgoing wallet instead of overwriting its passphrase.
   it('--replace archives the outgoing wallet: entry preserved, keystore parked, still decryptable', async () => {
     vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
-    const { exec, entries } = fakeKeychain();
+    const { exec, entries } = fakeKeychain({ wallet: 'legacy-untouched-pass' });
     const opts = { passphrase: { platform: 'darwin' as NodeJS.Platform, isTTY: false, exec } };
 
     const firstRes = await runWalletCreate(makeCtx(), opts);
@@ -315,9 +315,11 @@ describe('runWalletCreate', () => {
       replaced?: { address: string; archivedWalletPath: string; passphrasePreserved: string };
     };
     expect(second.address.toLowerCase()).not.toBe(firstAccount);
-    // The old entry survives byte-identical and the new wallet has its own entry.
+    // The old entry survives byte-identical, the new wallet has its own entry,
+    // and an unrelated legacy slot belonging to some other wallet is untouched.
     expect(entries.get(firstAccount)).toBe(firstPass);
     expect(entries.get(second.address.toLowerCase())).toBeDefined();
+    expect(entries.get('wallet')).toBe('legacy-untouched-pass');
     // Exactly one wallet is active — the new one.
     expect((await readStored()).address).toBe(second.address);
     // The replaced wallet is reported: where its keystore went and that the
@@ -364,6 +366,33 @@ describe('runWalletCreate', () => {
     });
     expect(entries.size).toBe(1);
     expect(entries.get(account)).toBe('not-the-passphrase');
+  });
+
+  it('--replace re-keys a legacy shared slot under the outgoing address before switching', async () => {
+    vi.stubEnv('TENJIN_WALLET_PASSPHRASE', '');
+    // Build a wallet, then relocate its generated passphrase into the legacy
+    // shared slot — the exact layout of a pre-per-wallet install.
+    const seed = fakeKeychain();
+    const firstRes = await runWalletCreate(makeCtx(), {
+      passphrase: { platform: 'darwin', isTTY: false, exec: seed.exec },
+    });
+    const firstAccount = (firstRes.data as { address: string }).address.toLowerCase();
+    const pass = seed.entries.get(firstAccount) as string;
+    // A pre-per-wallet install also predates the sidecar.
+    await rm(passphraseRecordPath(dataDir));
+    const { exec, entries } = fakeKeychain({ wallet: pass }); // legacy slot only
+
+    const secondRes = await runWalletCreate(makeCtx(), {
+      replace: true,
+      passphrase: { platform: 'darwin', isTTY: false, exec },
+    });
+    const secondAccount = (secondRes.data as { address: string }).address.toLowerCase();
+    // The legacy slot became the OLD wallet's own entry (the archive of record),
+    // the new wallet wrote its own, and the shared slot is retired.
+    expect(entries.get(firstAccount)).toBe(pass);
+    expect(entries.has('wallet')).toBe(false);
+    expect(entries.get(secondAccount)).toBeDefined();
+    expect(entries.size).toBe(2);
   });
 
   it('--replace with the env passphrase archives the keystore and reports env as the durable copy', async () => {

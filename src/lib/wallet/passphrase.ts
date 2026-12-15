@@ -2,7 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { CliError } from '../errors';
 import { readPassphraseRecord } from '../passphrase-record';
-import { dataDir, passphraseBlobPathFor, passphraseFilePathFor } from '../paths';
+import {
+  dataDir,
+  passphraseBlobPath,
+  passphraseBlobPathFor,
+  passphraseFilePathFor,
+} from '../paths';
 import {
   KEYCHAIN_SERVICE,
   StoreExecError,
@@ -62,10 +67,18 @@ export {
  * else no plaintext is written to disk (the Windows blob is DPAPI-encrypted, not
  * the passphrase itself).
  *
- * Durable entries are PER WALLET (account = lowercase address). Where each
- * wallet's passphrase went is recorded in the sidecar
- * (`src/lib/passphrase-record.ts`), so a recorded wallet reads exactly one store.
+ * Durable entries are PER WALLET (account = lowercase address); the legacy
+ * shared slot is only ever read, for migration (#32). Where each wallet's
+ * passphrase went is recorded in the sidecar (`src/lib/passphrase-record.ts`),
+ * so a recorded wallet reads exactly one store.
  */
+
+/**
+ * The pre-per-wallet shared slot (service `tenjin-cli`, account `wallet`) that
+ * every create used to `-U`-overwrite. Never written anymore; read only as a
+ * migration fallback and removed only after a verified per-address copy exists.
+ */
+const LEGACY_ACCOUNT = 'wallet';
 
 /** A lowercase 0x-prefixed 20-byte hex address — the per-wallet store account. */
 const ACCOUNT_ADDRESS_RE = /^0x[0-9a-f]{40}$/;
@@ -87,6 +100,13 @@ export type PassphraseSource = 'env' | DurableStore | 'prompt';
 export interface ResolvedPassphrase {
   passphrase: string;
   source: PassphraseSource;
+  /**
+   * Present ONLY when the passphrase came from the legacy shared slot. Call it
+   * strictly AFTER proving the passphrase decrypts this wallet's keystore; it
+   * re-keys the slot per migrateLegacyEntry's contract. On a decrypt failure
+   * do NOT call it — surface the ambiguity and leave the legacy entry alone.
+   */
+  migrateLegacy?: () => Promise<boolean>;
   /** true when the sidecar named the store that served it. */
   recorded?: boolean;
 }
@@ -161,14 +181,18 @@ function timeoutsOf(deps: PassphraseDeps): StoreTimeouts {
 
 /**
  * WHERE A WALLET'S PASSPHRASE LIVES in each OS store: per-wallet accounts are
- * the lowercase address (the keychain writer takes nothing else), and the
- * DPAPI blob and plain file are named for it.
+ * the lowercase address (the keychain writer takes nothing else), the DPAPI
+ * blob and plain file are named for it, and the legacy shared slot's blob is
+ * the one pre-per-wallet file.
  */
 function walletSlot(deps: PassphraseDeps): SecretSlot {
   return {
     accountRe: ACCOUNT_ADDRESS_RE,
     label: (account) => `tenjin-cli wallet ${account}`,
-    blobPath: (account) => passphraseBlobPathFor(account, deps.dir),
+    blobPath: (account) =>
+      account === LEGACY_ACCOUNT
+        ? passphraseBlobPath(deps.dir)
+        : passphraseBlobPathFor(account, deps.dir),
     filePath: (account) => passphraseFilePathFor(account, deps.dir),
   };
 }
@@ -207,15 +231,21 @@ export function readStoredPassphrase(
  * 1. `TENJIN_WALLET_PASSPHRASE`, unless `skipEnv` (the wrong-env fallthrough).
  * 2. A sidecar entry: read ONLY that store's per-address entry. There is no
  *    other-store fallback: the sidecar is the answer to "where did it go".
- * 3. No sidecar entry: the OS store per-address, then the 0600 file, then the
- *    prompt.
+ * 3. No sidecar entry (every wallet made before the sidecar existed): today's
+ *    order, so alpha.30 keychain users read exactly the same entry. The OS store
+ *    per-address, then the legacy slot (only when the OS store exists), then the
+ *    0600 file, then the prompt.
  *
  * A store that is LOCKED stops the chain, recorded or not: falling through to
- * the prompt would answer "did the keychain say no?" with a guess. At a TTY the
- * person is asked instead; elsewhere it throws `keychain_locked`, whose fix is
- * to unlock the keychain, never plaintext (S3).
+ * the legacy slot or the prompt would answer "did the keychain say no?" with a
+ * guess. At a TTY the person is asked instead; elsewhere it throws
+ * `keychain_locked`, whose fix is to unlock the keychain, never plaintext (S3).
+ * A locked LEGACY slot still lets the file be read, but a file miss after it is
+ * `keychain_locked` too, never `passphrase_missing`.
  *
- * Reads pass `deps.readDeadlineMs` when it is set (verify only) and no deadline
+ * A legacy hit carries a `migrateLegacy` handle the caller invokes only after
+ * proving the passphrase decrypts this wallet (see ResolvedPassphrase). Reads
+ * pass `deps.readDeadlineMs` when it is set (verify only) and no deadline
  * otherwise (B3).
  */
 export async function resolvePassphrase(
@@ -249,6 +279,11 @@ export async function resolvePassphrase(
   }
 
   const store = storeFor(deps);
+  // A legacy slot that holds an entry but did not answer. The 0600 file is
+  // still read (it may hold this wallet's passphrase, and the shared legacy
+  // slot may hold another wallet's), but if it misses too the answer is
+  // `keychain_locked`, never a definite `passphrase_missing` (Unknown never blocks).
+  let legacyLocked: { source: DurableStore; detail: string } | null = null;
   if (store !== null) {
     const own = await store.read(account, readOpts);
     if (own.kind === 'hit') return { passphrase: own.value, source: store.source };
@@ -256,13 +291,86 @@ export async function resolvePassphrase(
       if (canPrompt(deps)) return prompted();
       throw storeLockedError(store.source, account, own.detail, deps.dir, false);
     }
+    if (own.kind === 'miss') {
+      const legacy = await store.read(LEGACY_ACCOUNT, readOpts);
+      if (legacy.kind === 'hit') {
+        return {
+          passphrase: legacy.value,
+          source: store.source,
+          migrateLegacy: () => migrateLegacyEntry(legacyOps(store, deps), account, legacy.value),
+        };
+      }
+      if (legacy.kind === 'locked') legacyLocked = { source: store.source, detail: legacy.detail };
+    }
   }
 
   const file = await fileStore(deps).read(account);
   if (file.kind === 'hit') return { passphrase: file.value, source: 'file' };
 
   if (canPrompt(deps)) return prompted();
+  if (legacyLocked !== null) {
+    throw storeLockedError(
+      legacyLocked.source,
+      LEGACY_ACCOUNT,
+      legacyLocked.detail,
+      deps.dir,
+      false,
+    );
+  }
   throw noPassphraseError();
+}
+
+/** The three store operations a legacy migration makes, each under the store write bound. */
+interface LegacyOps {
+  copy(account: string, value: string): Promise<boolean>;
+  readBack(account: string): Promise<string | null>;
+  removeLegacy(): Promise<boolean>;
+}
+
+/**
+ * The legacy migration on the store API (S10). Each call passes the store WRITE
+ * bound (`writeMs`): a migration is a write and its check, not a signing read,
+ * and a killed read-back is not a hit, so the legacy slot stays. Nothing here
+ * writes the sidecar: only create, repair and `--replace` do.
+ */
+function legacyOps(store: OsStore, deps: PassphraseDeps): LegacyOps {
+  const timeoutMs = timeoutsOf(deps).writeMs;
+  return {
+    async copy(account, value) {
+      if (store.storable !== undefined && !store.storable(value)) return false;
+      try {
+        await store.store(account, value, { timeoutMs });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async readBack(account) {
+      const got = await store.read(account, { timeoutMs });
+      return got.kind === 'hit' ? got.value : null;
+    },
+    removeLegacy: () => store.remove(LEGACY_ACCOUNT, { timeoutMs }),
+  };
+}
+
+/**
+ * Re-key the legacy shared slot under the owning wallet's own account: copy
+ * first, verify the copy reads back byte-identical, and only then remove the
+ * legacy entry. A failed copy or verify returns false with the legacy entry
+ * still in place — the invariant is that at every step at least one durable
+ * copy of the passphrase exists. The removal itself is best-effort: once the
+ * copy has verified, a legacy entry that refuses to delete is redundant, not
+ * unsafe (per-address reads win from then on), so it never fails the migration.
+ */
+async function migrateLegacyEntry(
+  ops: LegacyOps,
+  account: string,
+  passphrase: string,
+): Promise<boolean> {
+  if (!(await ops.copy(account, passphrase))) return false;
+  if ((await ops.readBack(account)) !== passphrase) return false;
+  await ops.removeLegacy();
+  return true;
 }
 
 /** storeDurablyDetailed's outcome with the classified reason behind it, for the message. */
@@ -469,7 +577,7 @@ export async function probeDurableStore(
  * generating it and persisting the encrypted key: a generated secret that is
  * not proven stored refuses the create. An env secret is still the user's to
  * keep, so its create goes ahead with `durable: false`. This path never touches
- * any other wallet's entry.
+ * the legacy shared slot or any other wallet's entry.
  */
 export async function resolvePassphraseForCreate(
   deps: PassphraseDeps,

@@ -8,6 +8,8 @@ import type { Hex } from 'viem';
 import { CliError } from '../errors';
 import {
   archivedWalletPath,
+  passphraseBlobPath,
+  passphraseBlobPathFor,
   passphraseFilePathFor,
   passphraseRecordPath,
   walletPath,
@@ -197,16 +199,157 @@ describe('createLocalProvider.getSigner', () => {
       passphrase: { platform: 'darwin', isTTY: false, exec },
     });
     expect((await provider.getSigner()).address).toBe(address);
-    // The send/buy signing path looks up the entry keyed by this wallet's address.
+    // The send/buy signing path looks up the entry keyed by this wallet's
+    // address — never the legacy shared constant.
     expect(accountsQueried).toEqual([address.toLowerCase()]);
   });
 
-  it('preserves KDF cancellation without writing to the store', async () => {
+  it('migrates a legacy shared keychain entry to the wallet address after a PROVEN decrypt', async () => {
+    // Legacy slot passphrases were always machine-generated base64url (that is
+    // what the old create stored); use the same shape here.
+    const legacyPass = 'legacy-base64url-passphrase_0123456789';
+    const key = generatePrivateKey();
+    const address = privateKeyToAccount(key).address;
+    const account = address.toLowerCase();
+    await writeWalletRecord(dataDir, await encryptedRecord(key, legacyPass));
+    // A single-slot install: only the legacy entry exists, holding the right passphrase.
+    const entries = new Map<string, string>([['wallet', legacyPass]]);
+    const exec: ExecFn = async (file, args, stdin) => {
+      expect(file).toBe('security');
+      if (args[0] === '-i') {
+        const m = stdin?.match(/^add-generic-password -s tenjin-cli -a (\S+) -w '([^']*)'\n$/);
+        if (!m) throw new Error(`unexpected payload: ${String(stdin)}`);
+        if (entries.has(m[1] as string)) throw new StoreExecError('security', { code: 45 });
+        entries.set(m[1] as string, m[2] as string);
+        return { stdout: '', stderr: '' };
+      }
+      const acct = args[args.indexOf('-a') + 1] as string;
+      if (args[0] === 'find-generic-password') {
+        const v = entries.get(acct);
+        if (v === undefined) throw notFound();
+        return { stdout: `${v}\n`, stderr: '' };
+      }
+      if (args[0] === 'delete-generic-password') {
+        if (!entries.delete(acct)) throw notFound();
+        return { stdout: '', stderr: '' };
+      }
+      throw new Error(`unexpected security call: ${args.join(' ')}`);
+    };
+    const provider = createLocalProvider({
+      dir: dataDir,
+      env: {},
+      passphrase: { platform: 'darwin', isTTY: false, exec },
+    });
+    expect((await provider.getSigner()).address).toBe(address);
+    // Re-keyed: per-address entry holds the passphrase, the legacy slot is gone.
+    expect(entries.get(account)).toBe(legacyPass);
+    expect(entries.has('wallet')).toBe(false);
+  });
+
+  it('surfaces ambiguity when the legacy entry does NOT decrypt this wallet, leaving it untouched', async () => {
+    const key = generatePrivateKey();
+    await writeWalletRecord(dataDir, await encryptedRecord(key)); // KNOWN_PASSPHRASE
+    // The legacy slot holds SOME OTHER wallet's passphrase (the post-overwrite reality).
+    const entries = new Map<string, string>([['wallet', 'someone-elses-passphrase']]);
+    const deletes: string[] = [];
+    const exec: ExecFn = async (file, args) => {
+      expect(file).toBe('security');
+      if (args[0] === 'delete-generic-password') {
+        deletes.push(args.join(' '));
+        return { stdout: '', stderr: '' };
+      }
+      if (args[0] === 'find-generic-password') {
+        const v = entries.get(args[args.indexOf('-a') + 1] as string);
+        if (v === undefined) throw notFound();
+        return { stdout: `${v}\n`, stderr: '' };
+      }
+      throw new Error(`unexpected write during an ambiguous legacy read: ${args.join(' ')}`);
+    };
+    const provider = createLocalProvider({
+      dir: dataDir,
+      env: {},
+      passphrase: { platform: 'darwin', isTTY: false, exec },
+    });
+    const err = (await provider.getSigner().catch((e) => e)) as CliError;
+    expect(err.code).toBe('WALLET_INVALID_KEY');
+    expect(err.message).toContain('legacy shared passphrase entry');
+    expect(err.fix).toContain('left untouched');
+    // The ambiguous legacy entry was neither migrated nor deleted.
+    expect(deletes).toEqual([]);
+    expect(entries.get('wallet')).toBe('someone-elses-passphrase');
+  });
+
+  it('migrates a legacy Secret Service entry (linux) end to end through the provider', async () => {
+    const legacyPass = 'legacy-secret-service-pass';
+    const key = generatePrivateKey();
+    const address = privateKeyToAccount(key).address;
+    await writeWalletRecord(dataDir, await encryptedRecord(key, legacyPass));
+    const entries = new Map<string, string>([['wallet', legacyPass]]);
+    const exec: ExecFn = async (file, args, stdin) => {
+      expect(file).toBe('secret-tool');
+      const account = args[args.indexOf('account') + 1] as string;
+      if (args[0] === 'lookup') {
+        const v = entries.get(account);
+        if (v === undefined) throw secretMiss();
+        return { stdout: v, stderr: '' };
+      }
+      if (args[0] === 'store') {
+        entries.set(account, stdin ?? '');
+        return { stdout: '', stderr: '' };
+      }
+      if (args[0] === 'clear') {
+        if (!entries.delete(account)) throw secretMiss();
+        return { stdout: '', stderr: '' };
+      }
+      throw new Error(`unexpected secret-tool call: ${args.join(' ')}`);
+    };
+    const provider = createLocalProvider({
+      dir: dataDir,
+      env: {},
+      passphrase: { platform: 'linux', isTTY: false, exec },
+    });
+    expect((await provider.getSigner()).address).toBe(address);
+    expect(entries.get(address.toLowerCase())).toBe(legacyPass);
+    expect(entries.has('wallet')).toBe(false);
+  });
+
+  it('migrates a legacy DPAPI blob (win32) end to end through the provider', async () => {
+    const legacyPass = 'legacy-dpapi-provider-pass';
+    const key = generatePrivateKey();
+    const address = privateKeyToAccount(key).address;
+    await writeWalletRecord(dataDir, await encryptedRecord(key, legacyPass));
+    // The pre-per-wallet layout: only the shared blob exists (fake DPAPI = base64).
+    await writeFile(
+      passphraseBlobPath(dataDir),
+      Buffer.from(legacyPass, 'utf8').toString('base64'),
+    );
+    const fakeDpapi: ExecFn = async (file, args, stdin) => {
+      expect(file).toBe('powershell.exe');
+      const script = args[args.length - 1] ?? '';
+      if (script.includes('Unprotect')) {
+        return { stdout: Buffer.from((stdin ?? '').trim(), 'base64').toString('utf8'), stderr: '' };
+      }
+      return { stdout: Buffer.from(stdin ?? '', 'utf8').toString('base64'), stderr: '' };
+    };
+    const provider = createLocalProvider({
+      dir: dataDir,
+      env: {},
+      passphrase: { platform: 'win32', isTTY: false, exec: fakeDpapi },
+    });
+    expect((await provider.getSigner()).address).toBe(address);
+    // Re-keyed: the per-wallet blob decodes to the passphrase, the legacy blob is gone.
+    const migrated = await readFile(passphraseBlobPathFor(address.toLowerCase(), dataDir), 'utf8');
+    expect(Buffer.from(migrated.trim(), 'base64').toString('utf8')).toBe(legacyPass);
+    await expect(stat(passphraseBlobPath(dataDir))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('preserves KDF cancellation without migrating a legacy credential', async () => {
     const key = generatePrivateKey();
     const record = await encryptedRecord(key);
     await writeWalletRecord(dataDir, record);
     const exec = vi.fn<ExecFn>(async (_file, args) => {
       if (args[0] !== 'find-generic-password') throw new Error('unexpected store mutation');
+      if (args[args.indexOf('-a') + 1] !== 'wallet') throw notFound();
       return { stdout: KNOWN_PASSPHRASE, stderr: '' };
     });
     const provider = createLocalProvider({
@@ -216,7 +359,7 @@ describe('createLocalProvider.getSigner', () => {
       derivation: { signal: AbortSignal.abort() },
     });
     await expect(provider.getSigner()).rejects.toMatchObject({ name: 'AbortError' });
-    expect(exec).toHaveBeenCalledTimes(1);
+    expect(exec).toHaveBeenCalledTimes(2);
     expect(exec.mock.calls.every((call) => call[1][0] === 'find-generic-password')).toBe(true);
   });
 
@@ -315,6 +458,57 @@ describe('verifyLocalWallet', () => {
   // The exact state #70 was reported from: a pre-per-address wallet whose shared
   // keychain slot was clobbered by a later create. The wallet is unopenable and
   // the address it publishes under can no longer sign.
+  it('names the legacy shared slot when that is the only passphrase and it fails', async () => {
+    const key = generatePrivateKey();
+    await writeWalletRecord(dataDir, await encryptedRecord(key)); // KNOWN_PASSPHRASE
+    const entries = new Map<string, string>([['wallet', 'someone-elses-passphrase']]);
+    const calls: string[] = [];
+    const exec: ExecFn = async (file, args) => {
+      calls.push(args.join(' '));
+      expect(file).toBe('security');
+      if (args[0] !== 'find-generic-password') throw new Error(`unexpected: ${args.join(' ')}`);
+      const v = entries.get(args[args.indexOf('-a') + 1] as string);
+      if (v === undefined) throw notFound();
+      return { stdout: `${v}\n`, stderr: '' };
+    };
+    const v = await verifyLocalWallet({
+      dir: dataDir,
+      env: {},
+      passphrase: { platform: 'darwin', isTTY: false, exec },
+    });
+    expect(v.status).toBe('broken');
+    expect(v.detail).toContain('legacy shared entry');
+    // A diagnostic that re-keys the credential store is not a diagnostic: the
+    // migration stays with the first real signing, which is where the decrypt
+    // that PROVES ownership happens.
+    expect(calls.filter((c) => !c.startsWith('find-generic-password'))).toEqual([]);
+  });
+
+  // Windows keeps a DPAPI-encrypted file per wallet, not a service/account entry,
+  // so the remediation must not send that operator hunting for a keychain item
+  // their machine has never had.
+  it('names the DPAPI file, not a service/account entry, on the win32 legacy path', async () => {
+    const key = generatePrivateKey();
+    await writeWalletRecord(dataDir, await encryptedRecord(key)); // KNOWN_PASSPHRASE
+    // Only the LEGACY shared blob exists, and it holds another wallet's passphrase.
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(passphraseBlobPath(dataDir), 'ciphertext');
+    const exec: ExecFn = async () => ({ stdout: 'someone-elses-passphrase\n', stderr: '' });
+
+    const v = await verifyLocalWallet({
+      dir: dataDir,
+      env: {},
+      passphrase: { platform: 'win32', isTTY: false, exec },
+    });
+    expect(v.status).toBe('broken');
+    expect(v.detail).toContain('legacy shared DPAPI passphrase file');
+    expect(v.detail).not.toContain('service tenjin-cli');
+    expect(v).toHaveProperty('fix');
+    expect((v as { fix: string }).fix).toContain('DPAPI-protected passphrase file');
+  });
+
+  // The read deadline belongs to this read-only path and nowhere else (B3):
+  // signing never kills a store read, so an OS unlock dialog stays up.
   it('is the only place in this module that sets a store read deadline', async () => {
     const src = await readFile(fileURLToPath(new URL('./local.ts', import.meta.url)), 'utf8');
     expect(src.match(/readDeadlineMs:/g)).toHaveLength(1);
@@ -598,6 +792,23 @@ describe('signing throw sites carry details.unlock', () => {
     );
   });
 
+  it('the legacy slot that does not decrypt: passphrase_wrong, legacy', async () => {
+    await seedWallet();
+    const store = keychain({ wallet: 'someone-elses' });
+    const err = (await createLocalProvider({
+      dir: dataDir,
+      env: {},
+      passphrase: { platform: 'darwin', isTTY: false, exec: store.exec },
+    })
+      .getSigner()
+      .catch((e) => e)) as CliError;
+    expect(classifyUnlockError(err)).toMatchObject({
+      reason: 'passphrase_wrong',
+      source: 'legacy',
+    });
+    assertPersonFix(err.fix);
+  });
+
   it('a tampered file and an invalid env key carry wallet_corrupt and env_key_invalid', async () => {
     const key = generatePrivateKey();
     const other = privateKeyToAccount(generatePrivateKey()).address;
@@ -673,6 +884,17 @@ describe('verifyLocalWallet reasons', () => {
     assertPersonFix((v as { fix: string }).fix);
   });
 
+  it('legacy wrong: broken passphrase_wrong', async () => {
+    await seedWallet();
+    const v = await verifyLocalWallet({
+      dir: dataDir,
+      env: {},
+      passphrase: darwin(keychain({ wallet: 'nope' }).exec),
+    });
+    expect(v).toMatchObject({ status: 'broken', reason: 'passphrase_wrong' });
+    assertPersonFix((v as { fix: string }).fix);
+  });
+
   it('mismatch: broken wallet_corrupt', async () => {
     const key = generatePrivateKey();
     const other = privateKeyToAccount(generatePrivateKey()).address;
@@ -681,7 +903,7 @@ describe('verifyLocalWallet reasons', () => {
     expect(v).toMatchObject({ status: 'broken', reason: 'wallet_corrupt' });
   });
 
-  it('verified sources: passphrase-env, the store, key-env', async () => {
+  it('verified sources: passphrase-env, the store, legacy, key-env', async () => {
     const { account } = await seedWallet();
     expect(await verifyLocalWallet(envPass(KNOWN_PASSPHRASE))).toMatchObject({
       source: 'passphrase-env',
@@ -693,6 +915,13 @@ describe('verifyLocalWallet reasons', () => {
         passphrase: darwin(keychain({ [account]: KNOWN_PASSPHRASE }).exec),
       }),
     ).toMatchObject({ status: 'verified', source: 'keychain' });
+    expect(
+      await verifyLocalWallet({
+        dir: dataDir,
+        env: {},
+        passphrase: darwin(keychain({ wallet: KNOWN_PASSPHRASE }).exec),
+      }),
+    ).toMatchObject({ status: 'verified', source: 'legacy' });
     expect(
       await verifyLocalWallet({ dir: dataDir, env: { TENJIN_WALLET_KEY: generatePrivateKey() } }),
     ).toMatchObject({ status: 'verified', source: 'key-env' });

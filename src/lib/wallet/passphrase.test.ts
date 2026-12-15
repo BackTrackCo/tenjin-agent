@@ -3,7 +3,12 @@ import { chmod, mkdir, mkdtemp, rm, readFile, stat, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { CliError } from '../errors';
-import { passphraseBlobPathFor, passphraseFilePathFor } from '../paths';
+import {
+  passphraseBlobPath,
+  passphraseBlobPathFor,
+  passphraseFilePathFor,
+  passphraseRecordPath,
+} from '../paths';
 import { readPassphraseRecord, writePassphraseRecord } from '../passphrase-record';
 import {
   FILE_STORE_FAILED_FIX,
@@ -76,6 +81,7 @@ const ACCOUNT = ADDRESS.toLowerCase();
 /** A second wallet standing in for a previously created one. */
 const OTHER_ADDRESS = '0x00000000219ab540356cBB839Cbe05303d7705Fa';
 const OTHER_ACCOUNT = OTHER_ADDRESS.toLowerCase();
+const LEGACY_ACCOUNT = 'wallet';
 
 /** The first recorded call, asserted present (satisfies noUncheckedIndexedAccess). */
 function first(calls: ExecCall[]): ExecCall {
@@ -182,7 +188,7 @@ describe('resolvePassphrase — env and platform selection', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('falls through a store miss to the interactive prompt', async () => {
+  it('falls through a store miss (own entry AND legacy) to the interactive prompt', async () => {
     const { exec, calls } = recordingExec(() => notFound()); // keychain misses
     const prompt: PromptFn = async () => 'typed-pass';
     const res = await resolvePassphrase(
@@ -190,8 +196,8 @@ describe('resolvePassphrase — env and platform selection', () => {
       ADDRESS,
     );
     expect(res).toEqual({ passphrase: 'typed-pass', source: 'prompt' });
-    // The per-address entry was tried before prompting.
-    expect(calls).toHaveLength(1);
+    // Both the per-address entry and the legacy slot were tried before prompting.
+    expect(calls).toHaveLength(2);
   });
 
   it('skipEnv passes over TENJIN_WALLET_PASSPHRASE to the saved passphrase', async () => {
@@ -211,11 +217,12 @@ describe('resolvePassphrase — env and platform selection', () => {
   });
 });
 
-// A wallet with no sidecar entry reads its own entry, then the prompt.
-describe('resolvePassphrase with no sidecar entry', () => {
-  it('reads the per-address entry, then prompts after a miss', async () => {
+// Checklist item 1: an alpha.30 keychain user upgrades with no sidecar, and must
+// read exactly the entry they always read, in exactly the same order.
+describe('no sidecar resolves exactly as before', () => {
+  it('no sidecar resolves exactly as before', async () => {
     // The per-address hit.
-    const own = fakeKeychain({ [ACCOUNT]: 'own-pass' });
+    const own = fakeKeychain({ [ACCOUNT]: 'own-pass', [LEGACY_ACCOUNT]: 'legacy-pass' });
     const hit = await resolvePassphrase(
       { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec: own.exec },
       ADDRESS,
@@ -223,7 +230,22 @@ describe('resolvePassphrase with no sidecar entry', () => {
     expect(hit).toEqual({ passphrase: 'own-pass', source: 'keychain' });
     expect(own.calls.map((c) => c.args[c.args.indexOf('-a') + 1])).toEqual([ACCOUNT]);
 
-    // The prompt, after the miss.
+    // The legacy hit, with its migration handle and nothing migrated yet.
+    const legacy = fakeKeychain({ [LEGACY_ACCOUNT]: 'legacy-pass' });
+    const fromLegacy = await resolvePassphrase(
+      { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec: legacy.exec },
+      ADDRESS,
+    );
+    expect(fromLegacy.passphrase).toBe('legacy-pass');
+    expect(fromLegacy.source).toBe('keychain');
+    expect(fromLegacy.migrateLegacy).toBeDefined();
+    expect(legacy.calls.map((c) => c.args[c.args.indexOf('-a') + 1])).toEqual([
+      ACCOUNT,
+      LEGACY_ACCOUNT,
+    ]);
+    expect(legacy.entries.has(ACCOUNT)).toBe(false);
+
+    // The prompt, after both misses.
     const empty = fakeKeychain();
     const prompted = await resolvePassphrase(
       {
@@ -237,7 +259,7 @@ describe('resolvePassphrase with no sidecar entry', () => {
       ADDRESS,
     );
     expect(prompted).toEqual({ passphrase: 'typed', source: 'prompt' });
-    expect(empty.calls).toHaveLength(1);
+    expect(empty.calls).toHaveLength(2);
   });
 
   it('a locked per-address read stops the chain: keychain_locked headless, the prompt at a TTY', async () => {
@@ -251,7 +273,7 @@ describe('resolvePassphrase with no sidecar entry', () => {
       unlock: { reason: 'keychain_locked', source: 'keychain' },
     });
     expect(err.fix).toBe(KEYCHAIN_LOCKED_FIX);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(1); // the legacy slot was not read
 
     const prompt = vi.fn(async () => 'typed');
     const res = await resolvePassphrase(
@@ -262,7 +284,47 @@ describe('resolvePassphrase with no sidecar entry', () => {
     expect(prompt).toHaveBeenCalledOnce();
   });
 
-  it('the file store is consulted after the OS store and before the prompt', async () => {
+  it('a locked legacy slot after a per-address miss is keychain_locked, never passphrase_missing', async () => {
+    const lockedLegacy = recordingExec((call) =>
+      call.args.includes(LEGACY_ACCOUNT)
+        ? exited(
+            'security',
+            36,
+            'security: SecKeychainSearchCopyNext: User interaction is not allowed.',
+          )
+        : notFound(),
+    );
+    const err = (await resolvePassphrase(
+      { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec: lockedLegacy.exec },
+      ADDRESS,
+    ).catch((e) => e)) as CliError;
+    expect(err).toBeInstanceOf(CliError);
+    expect(err.details).toMatchObject({
+      unlock: { reason: 'keychain_locked', source: 'keychain' },
+    });
+    expect(err.fix).toBe(KEYCHAIN_LOCKED_FIX);
+    expect(lockedLegacy.calls).toHaveLength(2);
+
+    // A killed legacy read (verify's deadline) is the same unknown.
+    const killedLegacy = recordingExec((call) =>
+      call.args.includes(LEGACY_ACCOUNT) ? killedErr('security') : notFound(),
+    );
+    const killed = (await resolvePassphrase(
+      { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec: killedLegacy.exec },
+      ADDRESS,
+    ).catch((e) => e)) as CliError;
+    expect(killed.details).toMatchObject({ unlock: { reason: 'keychain_locked' } });
+
+    // The 0600 file is still read, and a hit there wins.
+    await writeFile(passphraseFilePathFor(ACCOUNT, tmp), 'file-pass\n', { mode: 0o600 });
+    const fromFile = await resolvePassphrase(
+      { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec: lockedLegacy.exec },
+      ADDRESS,
+    );
+    expect(fromFile).toEqual({ passphrase: 'file-pass', source: 'file' });
+  });
+
+  it('the file store is consulted after legacy and before the prompt', async () => {
     await writeFile(passphraseFilePathFor(ACCOUNT, tmp), 'file-pass\n', { mode: 0o600 });
     const { exec, calls } = recordingExec(() => notFound());
     const res = await resolvePassphrase(
@@ -270,7 +332,7 @@ describe('resolvePassphrase with no sidecar entry', () => {
       ADDRESS,
     );
     expect(res).toEqual({ passphrase: 'file-pass', source: 'file' });
-    expect(calls).toHaveLength(1); // own entry, then the file
+    expect(calls).toHaveLength(2); // own entry, then legacy, then the file
   });
 
   it('noPassphraseError keeps its message and sends the person to repair', async () => {
@@ -299,7 +361,7 @@ describe('resolvePassphrase with a sidecar entry', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('a recorded keychain whose read is killed throws keychain_locked; the file is not read', async () => {
+  it('a recorded keychain whose read is killed throws keychain_locked; legacy and file are not read', async () => {
     await writePassphraseRecord(tmp, ACCOUNT, { store: 'keychain', by: 'create' });
     await writeFile(passphraseFilePathFor(ACCOUNT, tmp), 'file-pass', { mode: 0o600 });
     const { exec, calls } = recordingExec(() => killedErr('security'));
@@ -386,6 +448,7 @@ describe('macOS keychain backend', () => {
     );
     expect(add.args.some((a) => a.includes(res.passphrase))).toBe(false);
     expect(entries.get(ACCOUNT)).toBe(res.passphrase);
+    expect(entries.has(LEGACY_ACCOUNT)).toBe(false); // create never touches the legacy slot
   });
 
   it('an env value outside base64url goes as -X <utf8 hex>, never inside quotes', async () => {
@@ -406,6 +469,125 @@ describe('macOS keychain backend', () => {
       `add-generic-password -s tenjin-cli -a ${ACCOUNT} -X 7061737320776f726421\n`,
     );
     expect(entries.get(ACCOUNT)).toBe('pass word!');
+  });
+});
+
+describe('legacy shared-slot migration (S10)', () => {
+  it('copies under the own account, reads it back, THEN removes the legacy slot, each under writeMs', async () => {
+    const legacyPass = 'legacy-migration-pass';
+    const { exec, entries, calls } = fakeKeychain({ [LEGACY_ACCOUNT]: legacyPass });
+    const res = await resolvePassphrase(
+      { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec },
+      ADDRESS,
+    );
+    expect(res.passphrase).toBe(legacyPass);
+    expect(res.migrateLegacy).toBeDefined();
+    // Nothing has been migrated yet — resolution alone never mutates the store.
+    expect(entries.get(LEGACY_ACCOUNT)).toBe(legacyPass);
+    expect(entries.has(ACCOUNT)).toBe(false);
+    // The READS that served signing carry no deadline (B3).
+    expect(calls.every((c) => c.opts?.timeoutMs === undefined)).toBe(true);
+
+    const before = calls.length;
+    await expect(res.migrateLegacy?.()).resolves.toBe(true);
+    expect(entries.get(ACCOUNT)).toBe(legacyPass);
+    expect(entries.has(LEGACY_ACCOUNT)).toBe(false);
+    const migration = calls.slice(before);
+    expect(kinds(migration)).toEqual(['add', 'find-generic-password', 'delete-generic-password']);
+    expect(migration.every((c) => c.opts?.timeoutMs === STORE_TIMEOUTS.writeMs)).toBe(true);
+    // A migration never writes the sidecar.
+    await expect(stat(passphraseRecordPath(tmp))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('keeps the legacy entry when the copy cannot be verified', async () => {
+    const { exec, calls } = recordingExec((call) => {
+      if (call.args[0] === '-i') return { stdout: '' }; // add "succeeds"
+      if (call.args[0] === 'find-generic-password') {
+        const account = call.args[call.args.indexOf('-a') + 1];
+        if (account === LEGACY_ACCOUNT) return { stdout: 'legacy-pass\n' };
+        return notFound(); // per-address read-back always misses
+      }
+      return new Error(`unexpected: ${call.args.join(' ')}`);
+    });
+    const res = await resolvePassphrase(
+      { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec },
+      ADDRESS,
+    );
+    await expect(res.migrateLegacy?.()).resolves.toBe(false);
+    expect(calls.every((c) => c.args[0] !== 'delete-generic-password')).toBe(true);
+  });
+
+  it('keeps the legacy entry when the copy write itself fails', async () => {
+    const { exec, calls } = recordingExec((call) => {
+      if (call.args[0] === '-i') return exited('security', 45);
+      if (call.args[0] === 'find-generic-password') {
+        const account = call.args[call.args.indexOf('-a') + 1];
+        if (account === LEGACY_ACCOUNT) return { stdout: 'legacy-pass\n' };
+        return notFound();
+      }
+      return new Error(`unexpected: ${call.args.join(' ')}`);
+    });
+    const res = await resolvePassphrase(
+      { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec },
+      ADDRESS,
+    );
+    await expect(res.migrateLegacy?.()).resolves.toBe(false);
+    expect(calls.every((c) => c.args[0] !== 'delete-generic-password')).toBe(true);
+  });
+
+  it('keeps the legacy entry when the read-back differs, or is killed', async () => {
+    for (const readBack of [{ stdout: 'something-else\n' }, killedErr('security')]) {
+      let wrote = false;
+      const { exec, calls } = recordingExec((call) => {
+        if (call.args[0] === '-i') {
+          wrote = true;
+          return { stdout: '' };
+        }
+        const account = call.args[call.args.indexOf('-a') + 1];
+        if (account === LEGACY_ACCOUNT) return { stdout: 'legacy-pass\n' };
+        return wrote ? readBack : notFound();
+      });
+      const res = await resolvePassphrase(
+        { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec },
+        ADDRESS,
+      );
+      await expect(res.migrateLegacy?.()).resolves.toBe(false);
+      expect(calls.every((c) => c.args[0] !== 'delete-generic-password')).toBe(true);
+    }
+  });
+
+  it('a failed legacy REMOVAL does not fail the migration: the verified copy is the archive', async () => {
+    const stored = new Map<string, string>([[LEGACY_ACCOUNT, 'legacy-pass']]);
+    const { exec } = recordingExec((call) => {
+      if (call.args[0] === '-i') {
+        const m = call.stdin?.match(/-a (\S+) -w '([^']*)'/);
+        stored.set(m?.[1] as string, m?.[2] as string);
+        return { stdout: '' };
+      }
+      if (call.args[0] === 'find-generic-password') {
+        const value = stored.get(call.args[call.args.indexOf('-a') + 1] as string);
+        return value !== undefined ? { stdout: `${value}\n` } : notFound();
+      }
+      return exited('security', 1); // delete-generic-password fails
+    });
+    const res = await resolvePassphrase(
+      { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec },
+      ADDRESS,
+    );
+    await expect(res.migrateLegacy?.()).resolves.toBe(true);
+    expect(stored.get(ACCOUNT)).toBe('legacy-pass');
+    expect(stored.get(LEGACY_ACCOUNT)).toBe('legacy-pass');
+  });
+
+  it('a test override of writeMs reaches the migration calls', async () => {
+    const { exec, calls } = fakeKeychain({ [LEGACY_ACCOUNT]: 'legacy-pass' });
+    const res = await resolvePassphrase(
+      { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec, timeouts: { writeMs: 1234 } },
+      ADDRESS,
+    );
+    const before = calls.length;
+    await res.migrateLegacy?.();
+    expect(calls.slice(before).every((c) => c.opts?.timeoutMs === 1234)).toBe(true);
   });
 });
 
@@ -647,7 +829,7 @@ describe('toStoreOutcome (S1)', () => {
 describe('deadlines (B3, S9)', () => {
   it('signing reads pass no timeoutMs, at a TTY or not, the skipEnv fallback included', async () => {
     for (const isTTY of [false, true]) {
-      const { exec, calls } = fakeKeychain({ [ACCOUNT]: 'own' });
+      const { exec, calls } = fakeKeychain({ [LEGACY_ACCOUNT]: 'legacy' });
       await resolvePassphrase({ env: {}, dir: tmp, platform: 'darwin', isTTY, exec }, ADDRESS);
       await resolvePassphrase(
         { env: { TENJIN_WALLET_PASSPHRASE: 'x' }, dir: tmp, platform: 'darwin', isTTY, exec },
@@ -660,12 +842,12 @@ describe('deadlines (B3, S9)', () => {
   });
 
   it('readDeadlineMs reaches every read in the chain', async () => {
-    const { exec, calls } = fakeKeychain({ [ACCOUNT]: 'own' });
+    const { exec, calls } = fakeKeychain({ [LEGACY_ACCOUNT]: 'legacy' });
     await resolvePassphrase(
       { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec, readDeadlineMs: 5000 },
       ADDRESS,
     );
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     expect(calls.every((c) => c.opts?.timeoutMs === 5000)).toBe(true);
   });
 
@@ -1127,6 +1309,7 @@ describe('resolvePassphraseForCreate (never prompts, Q1)', () => {
   it('create with existing wallets present writes ONLY its own entry and overwrites nothing', async () => {
     const { exec, entries, calls } = fakeKeychain({
       [OTHER_ACCOUNT]: 'other-wallet-pass',
+      [LEGACY_ACCOUNT]: 'legacy-pass',
     });
     const res = await resolvePassphraseForCreate(
       { env: {}, dir: tmp, platform: 'darwin', isTTY: false, exec },
@@ -1134,6 +1317,7 @@ describe('resolvePassphraseForCreate (never prompts, Q1)', () => {
     );
     expect(entries.get(ACCOUNT)).toBe(res.passphrase);
     expect(entries.get(OTHER_ACCOUNT)).toBe('other-wallet-pass');
+    expect(entries.get(LEGACY_ACCOUNT)).toBe('legacy-pass');
     expect(calls.every((c) => c.args[0] !== 'delete-generic-password')).toBe(true);
   });
 
@@ -1172,12 +1356,28 @@ describe('Windows DPAPI backend', () => {
 
     const blob = await readFile(passphraseBlobPathFor(ACCOUNT, tmp), 'utf8');
     expect(blob).toBe(Buffer.from(created.passphrase, 'utf8').toString('base64'));
+    await expect(stat(passphraseBlobPath(tmp))).rejects.toMatchObject({ code: 'ENOENT' });
 
     const read = await resolvePassphrase(
       { env: {}, dir: tmp, platform: 'win32', isTTY: false, exec: fakeDpapi },
       ADDRESS,
     );
     expect(read).toEqual({ passphrase: created.passphrase, source: 'dpapi' });
+  });
+
+  it('legacy blob fallback: served with a migration that re-keys the file and removes the old blob', async () => {
+    const legacyPass = 'legacy-dpapi-pass';
+    await writeFile(passphraseBlobPath(tmp), Buffer.from(legacyPass, 'utf8').toString('base64'));
+
+    const res = await resolvePassphrase(
+      { env: {}, dir: tmp, platform: 'win32', isTTY: false, exec: fakeDpapi },
+      ADDRESS,
+    );
+    expect(res.passphrase).toBe(legacyPass);
+    await expect(res.migrateLegacy?.()).resolves.toBe(true);
+    const migrated = await readFile(passphraseBlobPathFor(ACCOUNT, tmp), 'utf8');
+    expect(Buffer.from(migrated.trim(), 'base64').toString('utf8')).toBe(legacyPass);
+    await expect(stat(passphraseBlobPath(tmp))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('read miss: a missing blob file is a miss WITHOUT spawning PowerShell', async () => {
@@ -1218,7 +1418,7 @@ describe('desktop-Linux secret-service backend', () => {
     expect(call.args).toContain(ACCOUNT);
   });
 
-  it('read: secret-tool not installed (ENOENT) is absent', async () => {
+  it('read: secret-tool not installed (ENOENT) is absent, so the legacy slot is skipped', async () => {
     const { exec, calls } = recordingExec(() => enoent('secret-tool'));
     await expect(
       resolvePassphrase({ env: {}, dir: tmp, platform: 'linux', isTTY: false, exec }, ADDRESS),

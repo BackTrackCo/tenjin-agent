@@ -111,6 +111,16 @@ export function updateCheckPath(dir: string = dataDir()): string {
 }
 
 /**
+ * Where the LEGACY (pre-per-wallet) Windows DPAPI passphrase blob lives. The
+ * file holds a DPAPI CurrentUser ciphertext, not the passphrase in plaintext.
+ * New writes go to the per-wallet path below; this one is only read as a
+ * migration fallback and removed after a verified per-wallet copy exists.
+ */
+export function passphraseBlobPath(dir: string = dataDir()): string {
+  return join(dir, 'passphrase.dpapi');
+}
+
+/**
  * The per-wallet Windows DPAPI passphrase blob: one file per wallet address
  * (lowercase), so creating a new wallet never clobbers an old wallet's blob.
  * Only ever written on win32; other platforms use their own OS store.
