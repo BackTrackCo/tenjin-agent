@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { CommandContext } from '../context';
+import { TLS_OFF } from '../lib/auto-update';
 import { loadRawConfig } from '../lib/config';
 import { LockTimeoutError, withRuntimeLock } from '../lib/lock';
 import { emitNotice, sanitizeForTerminal } from '../lib/output';
@@ -183,6 +184,12 @@ export async function runEververbMove(
     // so its own children start nothing.
     if (trigger === 'interactive' && env.TENJIN_NO_UPDATE_CHECK === '1') {
       return { outcome: 'blocked' };
+    }
+    // Not by itself with TLS certificate checks off, as the background update
+    // refuses too: anyone on the network path could then answer for the
+    // registry, the attestations and the tarball alike.
+    if (trigger === 'interactive' && env.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
+      return { outcome: 'blocked', reason: TLS_OFF };
     }
     if (hasMoved(ctx.dataDir)) return { outcome: 'already' };
     const mode = await updateModeOf(ctx.dataDir);

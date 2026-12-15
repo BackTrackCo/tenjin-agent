@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captureCtx } from '../context-test-utils';
 import type { CommandContext } from '../context';
+import { TLS_OFF } from '../lib/auto-update';
 import { withRuntimeLock } from '../lib/lock';
 import { runHookKind } from '../router/hook-command';
 import type { HookDeps } from '../router/hooks';
@@ -373,5 +374,19 @@ describe('installs that do not move by themselves', () => {
     );
     expect(m.calls).toEqual([]);
     expect(await moveDoctorLine(dataDir, optOut, home)).toMatch(/Run `tenjin update` to move it/);
+  });
+
+  it('never moves by itself with TLS certificate checks off, but `tenjin update` still does', async () => {
+    const { m, ctx, deps } = setup();
+    const tlsOff = { ...deps, env: { NODE_TLS_REJECT_UNAUTHORIZED: '0' } };
+
+    await expect(runEververbMove(ctx, 'interactive', tlsOff)).resolves.toEqual({
+      outcome: 'blocked',
+      reason: TLS_OFF,
+    });
+    expect(m.calls).toEqual([]);
+
+    await expect(runEververbMove(ctx, 'manual', tlsOff)).resolves.toEqual({ outcome: 'moved' });
+    expect(m.calls).toContain('install');
   });
 });
