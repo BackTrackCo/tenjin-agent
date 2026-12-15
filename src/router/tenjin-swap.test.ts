@@ -1,4 +1,14 @@
-import { chmod, lstat, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import pkg from '../../package.json';
@@ -277,6 +287,24 @@ describe('eververb install where Tenjin is set up', () => {
     expect(await callLines()).toEqual([]);
     await expectTenjinKept();
     expect(await exists(join(data, 'installed-hosts.json'))).toBe(true);
+  });
+
+  it.each([
+    ['a comment on the line', `disallowedTools: ${TENJIN} # no paid calls`],
+    ['a comment among its items', `disallowedTools:\n  # paid\n  - ${TENJIN}`],
+    ['a bracketed list over several lines', `disallowedTools: [\n  ${TENJIN}\n]`],
+    ['a quoted value', `disallowedTools: "${TENJIN}"`],
+  ])("refuses before anything is written when an agent's tool list has %s", async (_, list) => {
+    const agent = `---\nname: guarded\n${list}\n---\nNo paid lookups.\n`;
+    await writeFile(join(cfg, 'agents', 'guarded.md'), agent);
+    const err = await swap().catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(CliError);
+    expect((err as CliError).message).toContain(await realpath(join(cfg, 'agents', 'guarded.md')));
+    expect((err as CliError).message).toMatch(/Nothing was changed\.$/);
+    expect(await callLines()).toEqual([]);
+    expect(await readFile(join(cfg, 'agents', 'guarded.md'), 'utf8')).toBe(agent);
+    await expectTenjinKept();
   });
 
   it("clears Tenjin's marketplace from the project settings of a project install", async () => {

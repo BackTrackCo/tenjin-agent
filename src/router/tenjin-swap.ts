@@ -225,6 +225,12 @@ async function filesToRename(
         `Rename ${TENJIN_TOOLS} to ${TOOL_PREFIX} in ${path} by hand, or make it writable, then run \`eververb install\` again.`,
       );
     }
+    if (!path.endsWith('.json') && uneditableList(text)) {
+      throw new SwapRefused(
+        `${path} names Tenjin's tools in a \`tools\` or \`disallowedTools\` list written with a comment, in quotes or over several lines, which this cannot edit`,
+        `Write that list on one line or as \`- item\` lines, with no comment and no quotes, then run \`eververb install\` again.`,
+      );
+    }
     files.add(path);
   }
   return [...files];
@@ -464,6 +470,34 @@ function editAgentLists(text: string, edit: (entries: string[]) => string[]): st
     changed = true;
   }
   return changed ? lines.join('\n') : null;
+}
+
+/**
+ * Whether an agent file names Tenjin's tools in a `tools` or `disallowedTools`
+ * value that {@link editAgentLists} cannot edit: a one-line value with a
+ * comment or in quotes, a value that goes on over more lines (a bracketed
+ * list), or an entry past a comment among `- item` lines. After a failed swap
+ * such a list would name only one of the two routers.
+ */
+function uneditableList(text: string): boolean {
+  const lines = text.split('\n').map((line) => line.replace(/\r$/, ''));
+  if (lines[0]?.trim() !== '---') return false;
+  for (let i = 1; i < lines.length && lines[i]!.trim() !== '---'; i++) {
+    const value = /^(?:tools|disallowedTools)\s*:\s*(.*?)\s*$/.exec(lines[i]!)?.[1];
+    if (value === undefined) continue;
+    // The value's lines run on to the next key or the end of the frontmatter.
+    let end = i + 1;
+    while (end < lines.length && lines[end]!.trim() !== '---' && !/^[^\s#\-\]]/.test(lines[end]!))
+      end++;
+    if (!lines.slice(i, end).some((line) => line.includes(TENJIN_TOOLS))) continue;
+    let read = i + 1;
+    if (value === '') while (read < end && /^\s*-\s+\S/.test(lines[read]!)) read++;
+    const past = lines.slice(read, end).filter((line) => !/^\s*(#|$)/.test(line));
+    if (value === '' ? past.some((line) => line.includes(TENJIN_TOOLS)) : past.length > 0)
+      return true;
+    if (/^['"#]|\s#/.test(value)) return true;
+  }
+  return false;
 }
 
 /** Each renamed file as it was, where it still holds exactly what the rename wrote. */
