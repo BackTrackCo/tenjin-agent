@@ -350,6 +350,19 @@ describe('installs that do not move by themselves', () => {
     expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('moved');
   });
 
+  it('doctor shows a failed `tenjin update` before the nudge and opt-out lines', async () => {
+    const { m, ctx, deps } = setup();
+    await writeFile(join(dataDir, 'config.json'), JSON.stringify({ update: { mode: 'nudge' } }));
+    m.failAt = 'install';
+    expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('failed');
+
+    const failed =
+      'EverVerb: the move failed at 2026-12-13 09:00 UTC: install broke. Tenjin keeps working; run `tenjin update` to try again.';
+    expect(await moveDoctorLine(dataDir, {}, home)).toBe(failed);
+    await rm(join(dataDir, 'config.json'));
+    expect(await moveDoctorLine(dataDir, { TENJIN_NO_UPDATE_CHECK: '1' }, home)).toBe(failed);
+  });
+
   it('`tenjin update` moves by itself, so no command tries the move after it', () => {
     for (const command of ['update', 'install', 'uninstall', 'doctor']) {
       expect(movesAfter(command)).toBe(false);
