@@ -48,19 +48,17 @@ For each docs or agent-instruction change, the author names the behavior/source 
 ## Release
 
 Publishing to npm uses Changesets and npm Trusted Publishing (OIDC), driven by
-the two-job `workflow_dispatch`-only `.github/workflows/release.yml`, adapted from
-the house template (`BackTrackCo/x402r-sdk`). Nothing auto-fires from a push or a
-tag: a maintainer clicks Run workflow at each step.
+the two-job `workflow_dispatch`-only `.github/workflows/release.yml`. Nothing
+auto-fires from a push or a tag: a maintainer clicks Run workflow at each step.
 
 **Moving the Node pin.** Tenjin's runtime downloads the Node that
 `package.json` `tenjinRuntime.node` pins, checked against the sha256 recorded
-there. To move it, run `node scripts/pin-node.mjs <24.x.y>` and commit the
-result before the release PR. It needs `gpg` (for `gpgv`) and refuses, writing
-nothing, unless Node's `SHASUMS256.txt` signature verifies against the release
-keys it pins. It runs at release time only, never in CI or during install.
-Before each release, check nodejs.org for a newer Node 24 security release;
-when there is one, run `node scripts/pin-node.mjs <24.x.y>` and commit it
-before the release PR. Auto-update then delivers that Node with the release.
+there. Before each release, check nodejs.org for a newer Node 24 security
+release; when there is one, run `node scripts/pin-node.mjs <24.x.y>` and commit
+the result before the release PR. Auto-update then delivers that Node with the
+release. The script needs `gpg` (for `gpgv`) and refuses, writing nothing,
+unless Node's `SHASUMS256.txt` signature verifies against the release keys it
+pins. It runs at release time only, never in CI or during install.
 
 **Version grammar.** Versions must be `X.Y.Z` or `X.Y.Z-alpha.N`, the only
 shapes installed runtimes read on `latest` (`VERSION_RE` in
@@ -118,18 +116,17 @@ To cut a release (two clicks):
    job builds, runs the check suite plus `pnpm audit` plus the packed-artifact
    and installer smokes as a pre-publish gate, then `changeset publish` ships
    `tenjin-cli` with provenance and creates the GitHub release, which carries
-   the release notes only. Publishes land on the `latest` dist-tag only because
-   every version published so far is an alpha. In pre mode, the pinned
-   changesets (`getReleaseTag` in `@changesets/cli`) publishes to `latest`
-   while every published version's prerelease id equals `.changeset/pre.json`'s
-   `"tag"`, and to that tag otherwise. So `changeset pre enter beta` would
-   publish to a `beta` tag, and once a plain `X.Y.Z` has shipped, a later
-   `changeset pre enter alpha` publishes to `alpha`, not `latest`. The CLI
-   updater resolves against `latest` alone, so publish tagging and
-   `src/lib/update-check.ts` must change together.
+   the release notes only. Publishes land on `latest` only because every
+   published version so far is an alpha: in pre mode, the pinned changesets
+   (`getReleaseTag` in `@changesets/cli`) publishes to `latest` while every
+   published version's prerelease id equals `.changeset/pre.json`'s `"tag"`,
+   and to that tag otherwise. So `changeset pre enter beta` would publish to
+   `beta`, and after a plain `X.Y.Z` ships, `changeset pre enter alpha`
+   publishes to `alpha`. The CLI updater reads `latest` alone, so publish
+   tagging and `src/lib/update-check.ts` must change together.
    To publish without moving `latest`, give click 2 a `dist-tag` other than
-   `latest` (and other than the prerelease id). No updater sees that release
-   until an owner runs `npm dist-tag add tenjin-cli@<version> latest`.
+   `latest` and the prerelease id. No updater sees that release until an owner
+   runs `npm dist-tag add tenjin-cli@<version> latest`.
 
 **Installers.** tenjin.sh builds `install.sh` and `install.ps1` from npm's
 `latest`, with no copy of its own: it requires that version's npm provenance to
@@ -159,8 +156,8 @@ token, so there is **no `NPM_TOKEN`** to store or rotate.
 
 **What the updater trusts.** `tenjin update` and the background auto-update
 install a release only when its npm provenance names exactly
-`BackTrackCo/tenjin-agent` (or `BackTrackCo/eververb-cli`, this repository's
-name after the EverVerb rename), `.github/workflows/release.yml` and
+`BackTrackCo/tenjin-agent` or `BackTrackCo/eververb-cli` (this repository after
+the rename), `.github/workflows/release.yml` and
 `refs/heads/main` (`RELEASE_WORKFLOW` in `src/lib/runtime-provenance.ts`), whether the
 update downloads it into the runtime or has npm install it (an npm mirror the
 user configured is outside that check). Every CLI since that check shipped
