@@ -117,7 +117,8 @@ export type UpdateSpawn = (
      *  `TENJIN_DATA_DIR` the refresh pass sets. Absent means inherit unchanged. */
     env?: Record<string, string>;
   },
-  onOutput: (chunk: string) => void,
+  /** Each chunk, with the stream it came on. */
+  onOutput: (chunk: string, stream?: 'stdout' | 'stderr') => void,
 ) => Promise<SpawnResult>;
 
 /** What to spawn for one manager: a command and any argv that must precede its own. */
@@ -1096,8 +1097,8 @@ export const spawnCapture: UpdateSpawn = (cmd, args, opts, onOutput) =>
       timedOut = true;
       child.kill('SIGKILL');
     }, opts.timeoutMs);
-    child.stdout?.on('data', (chunk: Buffer) => onOutput(chunk.toString()));
-    child.stderr?.on('data', (chunk: Buffer) => onOutput(chunk.toString()));
+    child.stdout?.on('data', (chunk: Buffer) => onOutput(chunk.toString(), 'stdout'));
+    child.stderr?.on('data', (chunk: Buffer) => onOutput(chunk.toString(), 'stderr'));
     child.on('error', (cause) => {
       clearTimeout(timer);
       res({ kind: 'start-failed', cause });

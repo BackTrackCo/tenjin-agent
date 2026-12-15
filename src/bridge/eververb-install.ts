@@ -4,6 +4,7 @@ import { spawnCapture, type UpdateSpawn } from '../commands/update';
 import { stageTarball } from '../lib/runtime-place';
 import type { ReleaseSource } from '../lib/runtime-provenance';
 import { fetchDistTags } from '../lib/update-check';
+import { sentence } from './eververb-moved';
 
 /**
  * THE MOVE TO EVERVERB, ITS ONE ACTION: `eververb` from npm, checked against
@@ -31,6 +32,8 @@ const STAGE_TIMEOUT_MS = 120_000;
  */
 const INSTALL_TIMEOUT_MS = 15 * 60_000;
 const TAIL = 600;
+/** Its JSON result is one small object; more than this is not one. */
+const STDOUT_LIMIT = 64 * 1024;
 
 /** An `eververb` to run: the Node that runs it and its entry script. */
 export interface Launch {
@@ -75,9 +78,26 @@ export async function stageEververb(
 }
 
 /**
+ * What a failed `eververb install` says in its JSON result (with no terminal,
+ * it prints one): its error's message and fix. Null when stdout is not that.
+ */
+function failureOf(stdout: string): string | null {
+  try {
+    const { error } = JSON.parse(stdout) as { error?: { message?: unknown; fix?: unknown } };
+    if (typeof error?.message !== 'string') return null;
+    return typeof error.fix === 'string'
+      ? `${sentence(error.message)} ${error.fix}`
+      : error.message;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * `eververb install`, with no arguments and no terminal: it swaps every Tenjin
  * setup on the machine for EverVerb's and exits 0 only once EverVerb is set up
- * and Tenjin's plugin is gone. Throws with the tail of its output otherwise.
+ * and Tenjin's plugin is gone. Otherwise throws with its JSON result's message
+ * and fix, or, when it printed no such result, the tail of its output.
  */
 export async function installEververb(
   launch: Launch,
@@ -85,15 +105,19 @@ export async function installEververb(
   deps: { spawn?: UpdateSpawn } = {},
 ): Promise<void> {
   let tail = '';
+  let stdout = '';
   const outcome = await (deps.spawn ?? spawnCapture)(
     launch.node,
     [launch.entry, 'install'],
     { cwd: home, timeoutMs: INSTALL_TIMEOUT_MS },
-    (chunk) => {
+    (chunk, stream) => {
       tail = (tail + chunk).slice(-TAIL);
+      if (stream === 'stdout' && stdout.length < STDOUT_LIMIT) stdout += chunk;
     },
   );
   if (outcome.kind === 'exit' && outcome.code === 0) return;
+  const failure = failureOf(stdout);
+  if (failure !== null) throw new Error(`\`eververb install\` failed: ${failure}`);
   const how =
     outcome.kind === 'exit'
       ? `exited ${outcome.code}`

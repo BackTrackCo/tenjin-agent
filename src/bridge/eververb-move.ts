@@ -10,7 +10,7 @@ import { runtimeDir } from '../lib/paths';
 import { readRuntimeState } from '../lib/runtime-layout';
 import { writePrivate } from '../router/store-files';
 import type { Launch } from './eververb-install';
-import { hasMoved, MOVE_DIR, MOVED_LINE, movedMarkerPath } from './eververb-moved';
+import { hasMoved, MOVE_DIR, MOVED_LINE, movedMarkerPath, sentence } from './eververb-moved';
 
 /**
  * THE MOVE TO EVERVERB. Tenjin's last release moves each install to EverVerb
@@ -50,7 +50,8 @@ const DAY_MS = 24 * 60 * 60_000;
  * minutes would let a second attempt start while the first still installs.
  */
 const MOVE_LOCK_STALE_MS = 60 * 60_000;
-const REASON_LIMIT = 300;
+/** Room for `eververb install`'s error message and its fix, whole. */
+const REASON_LIMIT = 600;
 
 const moveDir = (dataDir: string) => join(dataDir, MOVE_DIR);
 const attemptPath = (dataDir: string) => join(moveDir(dataDir), 'attempt.json');
@@ -94,9 +95,6 @@ function reasonOf(err: unknown): string {
   return sanitizeForTerminal(text).replace(/\s+/g, ' ').trim().slice(0, REASON_LIMIT);
 }
 
-/** `reason` as a sentence, so the next one does not run into it. */
-const sentence = (reason: string) => (/[.!?]$/.test(reason) ? reason : `${reason}.`);
-
 /** Whether Tenjin is set up for an agent: Codex, or a plugin install Claude Code records. */
 async function tenjinSetUp(dataDir: string, env: NodeJS.ProcessEnv, home: string) {
   const [{ recordedHosts }, { installRecords }] = await Promise.all([
@@ -108,23 +106,23 @@ async function tenjinSetUp(dataDir: string, env: NodeJS.ProcessEnv, home: string
   return hosts.includes('claude') && (await installRecords(dataDir, env, home)).length > 0;
 }
 
+/** `update.mode`, as the background update reads it. */
+const updateModeOf = async (dataDir: string) =>
+  (await loadRawConfig(dataDir).catch(() => null))?.update?.mode ?? 'auto';
+
 /**
- * WHY THIS INSTALL DOES NOT MOVE, said so a person can act on it, or null
- * when it may. Asked by every attempt and by `tenjin doctor`.
+ * WHY THIS INSTALL CANNOT MOVE, said so a person can act on it, or null when
+ * it can. Asked by every attempt and by `tenjin doctor`.
  */
 export async function moveBlocker(
   dataDir: string,
   env: NodeJS.ProcessEnv,
   home: string,
-): Promise<{ off: true } | { reason: string } | null> {
-  const mode = (await loadRawConfig(dataDir).catch(() => null))?.update?.mode ?? 'auto';
-  if (mode === 'off') return { off: true };
+): Promise<string | null> {
   if (readRuntimeState(runtimeDir(dataDir)) === null) {
-    return { reason: 'Tenjin has no runtime here. Run `tenjin install`; the move follows.' };
+    return 'Tenjin has no runtime here. Run `tenjin install`; the move follows.';
   }
-  if (!(await tenjinSetUp(dataDir, env, home))) {
-    return { reason: 'Tenjin is not set up for any agent here.' };
-  }
+  if (!(await tenjinSetUp(dataDir, env, home))) return 'Tenjin is not set up for any agent here.';
   return null;
 }
 
@@ -164,10 +162,11 @@ async function realSteps(ctx: CommandContext, home: string): Promise<MoveSteps> 
 }
 
 /**
- * Try the move once, as `trigger` asks: the background run waits a day after
- * any attempt and takes only a release a day old; an interactive command
- * waits a day after a failure; `tenjin update`, run by hand, waits for
- * neither. Never throws.
+ * Try the move once, as `trigger` asks and `update.mode` allows: only `auto`
+ * moves by itself; `nudge` moves only for `tenjin update` run by hand; `off`
+ * never moves. The background run waits a day after any attempt and takes
+ * only a release a day old; an interactive command waits a day after a
+ * failure; `tenjin update`, run by hand, waits for neither. Never throws.
  */
 export async function runEververbMove(
   ctx: CommandContext,
@@ -186,10 +185,10 @@ export async function runEververbMove(
       return { outcome: 'blocked' };
     }
     if (hasMoved(ctx.dataDir)) return { outcome: 'already' };
+    const mode = await updateModeOf(ctx.dataDir);
+    if (mode === 'off' || (mode === 'nudge' && trigger !== 'manual')) return { outcome: 'off' };
     const blocker = await moveBlocker(ctx.dataDir, env, home);
-    if (blocker !== null) {
-      return 'off' in blocker ? { outcome: 'off' } : { outcome: 'blocked', reason: blocker.reason };
-    }
+    if (blocker !== null) return { outcome: 'blocked', reason: blocker };
     const before = await readAttempt(ctx.dataDir);
     if (before !== null && trigger !== 'manual') {
       const recent = now() - before.attemptedAt < DAY_MS;
@@ -301,14 +300,17 @@ export async function moveDoctorLine(
   home: string = homedir(),
 ): Promise<string | null> {
   if (hasMoved(dataDir)) return MOVED_LINE;
+  const mode = await updateModeOf(dataDir);
+  if (mode === 'off') {
+    return 'EverVerb: Tenjin is now EverVerb, and updates are off here, so this install does not move. Turn them on with `tenjin config set update.mode auto`.';
+  }
+  const blocker = await moveBlocker(dataDir, env, home).catch(() => null);
+  if (blocker !== null) return `EverVerb: this install does not move by itself. ${blocker}`;
   if (env.TENJIN_NO_UPDATE_CHECK === '1') {
     return 'EverVerb: Tenjin is now EverVerb, and TENJIN_NO_UPDATE_CHECK=1 keeps this install from moving by itself. Run `tenjin update` to move it.';
   }
-  const blocker = await moveBlocker(dataDir, env, home).catch(() => null);
-  if (blocker !== null) {
-    return 'off' in blocker
-      ? 'EverVerb: Tenjin is now EverVerb, and updates are off here, so this install does not move. Turn them on with `tenjin config set update.mode auto`.'
-      : `EverVerb: this install does not move by itself. ${blocker.reason}`;
+  if (mode === 'nudge') {
+    return 'EverVerb: Tenjin is now EverVerb, and `update.mode nudge` keeps this install from moving by itself. Run `tenjin update` to move it.';
   }
   const attempt = await readAttempt(dataDir);
   if (attempt === null) return null;

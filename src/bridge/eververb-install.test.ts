@@ -107,7 +107,7 @@ describe('`eververb install`', () => {
     ]);
   });
 
-  it("fails with the tail of EverVerb's own output", async () => {
+  it("fails with the tail of EverVerb's own output when it prints no JSON result", async () => {
     const spawn: UpdateSpawn = async (_c, _a, _o, onOutput) => {
       onOutput('Setting up EverVerb...\nClaude Code could not install the plugin\n');
       return { kind: 'exit', code: 1 };

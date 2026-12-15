@@ -10,7 +10,7 @@ import { withRuntimeLock } from '../lib/lock';
 import { runHookKind } from '../router/hook-command';
 import type { HookDeps } from '../router/hooks';
 import { eververbRegistry } from './bridge-test-utils';
-import { stageEververb } from './eververb-install';
+import { installEververb, stageEververb } from './eververb-install';
 import {
   moveAfterCommand,
   moveDoctorLine,
@@ -21,7 +21,7 @@ import {
   readMarker,
   runEververbMove,
 } from './eververb-move';
-import { movedHookResponse } from './eververb-moved';
+import { movedHookResponse, moveTriggerFor } from './eververb-moved';
 
 /**
  * THE MOVE: `eververb install`, run once its provenance check passes, under a
@@ -194,6 +194,40 @@ describe.skipIf(!POSIX)("EverVerb's provenance", () => {
   });
 });
 
+describe('a failed `eververb install`', () => {
+  it('is told by its JSON result: the error and its fix, whole, not the raw output', async () => {
+    const { ctx, deps, stderr } = setup({ isTTY: true });
+    // With no terminal, EverVerb prints its result as JSON, after its own notices.
+    const message = `Tenjin was not fully replaced: Tenjin's plugin could not be removed from Claude Code (user scope) (claude plugin uninstall: ${'x'.repeat(250)}). EverVerb is set up beside it, and your permission rules name both.`;
+    const fix = 'Run `eververb install` again.';
+    const result = {
+      schemaVersion: 1,
+      command: 'install',
+      ok: false,
+      error: { code: 'REFUSED', message, fix },
+    };
+    const script = join(home, 'eververb.js');
+    await writeFile(
+      script,
+      `process.stderr.write('Wrote ~/.claude/settings.json\\n');
+process.stdout.write(${JSON.stringify(`${JSON.stringify(result, null, 2)}\n`)});
+process.exitCode = 3;`,
+    );
+    deps.steps.install = () =>
+      installEververb({ node: process.execPath, entry: script, version: '1.0.0' }, home);
+
+    await moveAfterCommand(ctx, 'manual', false, deps);
+
+    const reason = `\`eververb install\` failed: ${message} ${fix}`;
+    expect(stderr()).toContain(
+      `Tenjin did not move to EverVerb: ${reason} \`tenjin doctor\` shows this until it moves.`,
+    );
+    expect(await moveDoctorLine(dataDir, {}, home)).toBe(
+      `EverVerb: the move failed at 2026-12-13 09:00 UTC: ${reason} Tenjin keeps working and tries again a day later.`,
+    );
+  });
+});
+
 describe('when the move runs', () => {
   it("a live attempt keeps its lock past the runtime lock's 10 minutes", async () => {
     const { m, ctx, deps } = setup();
@@ -272,6 +306,28 @@ describe('when the move runs', () => {
 });
 
 describe('installs that do not move by themselves', () => {
+  it('with `update.mode nudge`, moves only for `tenjin update` run by hand, and doctor says so', async () => {
+    const { m, ctx, deps } = setup();
+    await writeFile(join(dataDir, 'config.json'), JSON.stringify({ update: { mode: 'nudge' } }));
+    expect((await runEververbMove(ctx, 'interactive', deps)).outcome).toBe('off');
+    expect((await runEververbMove(ctx, 'background', deps)).outcome).toBe('off');
+    expect(m.calls).toEqual([]);
+    expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
+      /`update.mode nudge` keeps this install from moving by itself\. Run `tenjin update` to move it\.$/,
+    );
+    expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('moved');
+  });
+
+  it('`tenjin update --check` tries no move; `tenjin update` by hand is the manual one', () => {
+    expect(moveTriggerFor('update', { check: true })).toBeNull();
+    expect(moveTriggerFor('update', { background: true })).toBeNull();
+    for (const command of ['install', 'uninstall', 'doctor']) {
+      expect(moveTriggerFor(command, {})).toBeNull();
+    }
+    expect(moveTriggerFor('update', {})).toBe('manual');
+    expect(moveTriggerFor('balance', {})).toBe('interactive');
+  });
+
   it('never moves with updates off, and doctor says how to turn them on', async () => {
     const { m, ctx, deps } = setup();
     await writeFile(join(dataDir, 'config.json'), JSON.stringify({ update: { mode: 'off' } }));

@@ -20,6 +20,24 @@ export function hasMoved(dataDir: string): boolean {
   return existsSync(movedMarkerPath(dataDir));
 }
 
+/**
+ * The move a command run at a terminal tries after it: `tenjin update` by
+ * hand is `manual`; any other command is `interactive`. `update --check`,
+ * the background update (which tries it itself), and the commands that set
+ * up, remove or check the install try none.
+ */
+export function moveTriggerFor(
+  command: string,
+  opts: { check?: unknown; background?: unknown },
+): 'interactive' | 'manual' | null {
+  if (opts.background === true || ['install', 'uninstall', 'doctor'].includes(command)) return null;
+  if (command === 'update') return opts.check === true ? null : 'manual';
+  return 'interactive';
+}
+
+/** `text` as a sentence, so the next one does not run into it. */
+export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
 /** The events whose answer can carry a line for the agent. */
 const CONTEXT_EVENTS = new Set(['UserPromptSubmit', 'PostToolUse']);
 

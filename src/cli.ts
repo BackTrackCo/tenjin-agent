@@ -1,6 +1,7 @@
 import { Command, CommanderError, Option } from 'commander';
 import { z } from 'zod';
 import pkg from '../package.json';
+import { moveTriggerFor } from './bridge/eververb-moved';
 import { CliError } from './lib/errors';
 import { dataDir } from './lib/paths';
 import { noteBaseUrlFlag } from './lib/install-identity';
@@ -198,20 +199,12 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
     if (command !== 'update' && !refreshRun) {
       await maybeUpdate({ dir: dataDir(process.env), io, json });
     }
-    // THE MOVE TO EVERVERB (src/bridge), after any command a person ran at a
-    // terminal, except the ones that set up, remove or check the install, and
-    // the background update, which tries it itself.
-    const opts = cmd.optsWithGlobals();
-    if (
-      ctx !== undefined &&
-      io.isTTY &&
-      !json &&
-      !['install', 'uninstall', 'doctor'].includes(command) &&
-      opts.background !== true
-    ) {
-      const manual = command === 'update' && opts.check !== true;
+    // THE MOVE TO EVERVERB (src/bridge), after a command a person ran at a
+    // terminal; `moveTriggerFor` names the commands that try none.
+    const trigger = moveTriggerFor(command, cmd.optsWithGlobals());
+    if (ctx !== undefined && io.isTTY && !json && trigger !== null) {
       const { moveAfterCommand } = await import('./bridge/eververb-move');
-      await moveAfterCommand(ctx, manual ? 'manual' : 'interactive', json);
+      await moveAfterCommand(ctx, trigger, json);
     }
   };
 
