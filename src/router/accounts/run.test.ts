@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testCtx } from '../../context-test-utils';
 import {
   buildPaymentRequired,
@@ -17,6 +17,7 @@ import { readPaidRecords, type MediaTransport } from '../paid';
 import { acceptsFor, type AccountOfferSpec, type OfferSpec } from '../decision';
 import { personalSettingsAt } from '../settings';
 import { storeAccountOffer } from '../specs';
+import { runOperation } from '../operation-run';
 import { runRequestTool, type RequestToolDeps } from '../tool';
 import { AccountRefused, AccountLimited, type AccountCallResult } from './client';
 import { fakeAccountServer, fakeKeychain } from './test-support';
@@ -59,6 +60,11 @@ const LEAD: AccountOfferSpec = {
   },
 };
 const FAL_LEAD: AccountOfferSpec = { ...FAL.spec, id: FAL.id };
+
+vi.mock('../operation-run', async (original) => {
+  const real = await original<typeof import('../operation-run')>();
+  return { ...real, runOperation: vi.fn(real.runOperation) };
+});
 
 const ROUTER = 'https://router.example.test';
 const ISSUER = 'https://auth.example.test';
@@ -940,6 +946,40 @@ describe('when the account refuses', () => {
     expect(again.summary).toContain("Tenjin's own tool already ran this job");
     expect(String(again.envelope.nextStep)).toContain(`request({job: "${FITTING.id}"})`);
     expect(session.tools()).toEqual(['call-actor']);
+  });
+
+  it('keeps the receipt and cost of a stop on changed fields after the fee was paid', async () => {
+    // The user's own choice for this account ran Tenjin's task, which paid its
+    // routing fee and then stopped on the service's new fields. That stop is
+    // the answer: never "nothing charged", with the current fields kept.
+    await settings([{ ...APIFY_ACCOUNT, onRefusal: 'tenjin' }]);
+    await signedIn(APIFY_ACCOUNT, { state: 'expired' });
+    await offered(LEAD);
+    const stopped = {
+      isError: false,
+      summary: 'The service now takes these fields: query, region.',
+      envelope: {
+        status: 'needs_input',
+        reason: 'The service now takes these fields: query, region.',
+        cost: ['routing fee 0.003 USD'],
+        receipt: { routingFee: { paid: true } },
+      },
+    };
+    vi.mocked(runOperation).mockResolvedValueOnce(stopped as never);
+    const router = { ...read<Record<string, unknown>>('wire-operation-offer.json') };
+    const { fetchImpl } = network(undefined, { ...router, settingsHash: await hashNow() });
+    const result = await runRequestTool(
+      { id: LEAD.id, input: INPUT },
+      deps(fetchImpl, account({})),
+    );
+    expect(runOperation).toHaveBeenCalledTimes(1);
+    expect(result.envelope).toMatchObject({
+      status: 'needs_input',
+      cost: ['routing fee 0.003 USD'],
+      receipt: { routingFee: { paid: true } },
+    });
+    expect(result.summary).toContain('now takes these fields: query, region');
+    expect(JSON.stringify(result.envelope)).not.toContain('nothing charged');
   });
 
   it('with the opt-in and other inputs, hands the agent the offer’s spec to run now', async () => {
