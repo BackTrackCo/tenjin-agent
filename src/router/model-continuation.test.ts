@@ -30,7 +30,7 @@ it('reserves malformed, ambiguous and unstarted handles instead of falling throu
     { to: handle, recipient: handle, message: 'Continue' },
     { to: handle, message: 'Continue', content: 'Different' },
     { to: 'eververb-worker-bad', message: 'Continue' },
-    { to: 'tenjin-offer-' + randomUUID(), message: 'Continue' },
+    { to: 'eververb-offer-' + randomUUID(), message: 'Continue' },
   ])
     expect(ownedModelReference(input, 'SendMessage')).toMatchObject({
       owned: true,
