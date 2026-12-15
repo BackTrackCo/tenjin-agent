@@ -318,20 +318,22 @@ describe('when the move runs', () => {
     expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('moved');
   });
 
-  it('in the background, waits for a release a day old; a command does not', async () => {
+  it('on every trigger, waits for a release a day old, and `tenjin update` says why', async () => {
     const { m, ctx, deps } = setup();
     m.tooNew = 'eververb 1.0.0 was published under 24 hours ago';
 
-    await expect(runEververbMove(ctx, 'background', deps)).resolves.toEqual({
-      outcome: 'waiting',
-      reason: m.tooNew,
-    });
+    for (const trigger of ['background', 'interactive', 'manual'] as const) {
+      await rm(join(dataDir, 'eververb-move'), { recursive: true, force: true });
+      await expect(runEververbMove(ctx, trigger, deps)).resolves.toEqual({
+        outcome: 'waiting',
+        reason: m.tooNew,
+      });
+    }
     expect(m.calls).not.toContain('install');
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(/the move waits \(eververb 1.0.0/);
-
-    m.calls.length = 0;
-    expect((await runEververbMove(ctx, 'interactive', deps)).outcome).toBe('moved');
-    expect(m.calls).not.toContain('tooNew');
+    expect((await moveByHand(ctx, deps)).line).toBe(
+      `Tenjin did not move to EverVerb: ${m.tooNew}. \`tenjin doctor\` shows this until it moves.`,
+    );
   });
 });
 

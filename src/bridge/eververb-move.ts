@@ -165,9 +165,8 @@ async function realSteps(ctx: CommandContext, home: string): Promise<MoveSteps> 
 /**
  * Try the move once, as `trigger` asks and `update.mode` allows: only `auto`
  * moves by itself; `nudge` moves only for `tenjin update` run by hand; `off`
- * never moves. The background run waits a day after any attempt and takes
- * only a release a day old; an interactive command waits a day after a
- * failure; `tenjin update`, run by hand, waits for neither. Never throws.
+ * never moves. Every trigger takes only a release a day old; all but
+ * `tenjin update` run by hand also wait a day after any attempt. Never throws.
  */
 export async function runEververbMove(
   ctx: CommandContext,
@@ -197,15 +196,12 @@ export async function runEververbMove(
     const blocker = await moveBlocker(ctx.dataDir, env, home);
     if (blocker !== null) return { outcome: 'blocked', reason: blocker };
     const before = await readAttempt(ctx.dataDir);
-    if (before !== null && trigger !== 'manual') {
-      const recent = now() - before.attemptedAt < DAY_MS;
-      if (recent && (trigger === 'background' || before.outcome === 'failed')) {
-        return { outcome: 'waiting', reason: before.reason };
-      }
+    if (before !== null && trigger !== 'manual' && now() - before.attemptedAt < DAY_MS) {
+      return { outcome: 'waiting', reason: before.reason };
     }
     return await withRuntimeLock(
       moveDir(ctx.dataDir),
-      () => attemptMove(ctx, trigger, { home, now, steps: deps.steps, onStart: deps.onStart }),
+      () => attemptMove(ctx, { home, now, steps: deps.steps, onStart: deps.onStart }),
       { lockWaitMs: 0, staleMs: MOVE_LOCK_STALE_MS },
     );
   } catch (err) {
@@ -216,7 +212,6 @@ export async function runEververbMove(
 
 async function attemptMove(
   ctx: CommandContext,
-  trigger: MoveTrigger,
   o: {
     home: string;
     now: () => number;
@@ -235,10 +230,9 @@ async function attemptMove(
   const root = stageRoot(dataDir);
   try {
     const version = await steps.latest();
-    if (trigger === 'background') {
-      const tooNew = await steps.tooNew(version);
-      if (tooNew !== null) return await record('waiting', tooNew);
-    }
+    // A day for a bad release to be pulled, on every trigger.
+    const tooNew = await steps.tooNew(version);
+    if (tooNew !== null) return await record('waiting', tooNew);
     o.onStart?.();
     const launch = await steps.stage(root, version);
     await steps.install(launch);
@@ -300,8 +294,7 @@ export async function moveByHand(
   if (result.outcome === 'moved' || result.outcome === 'already') {
     return { moved: true, line: MOVED_LINE };
   }
-  const failed = result.outcome === 'failed' || result.outcome === 'blocked';
-  return failed && result.reason !== undefined
+  return result.reason !== undefined
     ? { moved: false, line: didNotMove(result.reason) }
     : { moved: false };
 }
