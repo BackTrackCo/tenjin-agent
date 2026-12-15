@@ -72,7 +72,7 @@ Do not broadly allow `Bash(tenjin:*)`, `wallet`, or `config`. Wallet repair, tra
 
 Ask your assistant to prefer, block, limit or reset what Tenjin uses, or to run its picks automatically, and it changes your settings with `tenjin config` operations. Each answers with what it saved, what it covers and the command that undoes it. `tenjin config names <word>` finds the exact name a rule takes. The settings live in `~/.tenjin/config.json` on this machine and are not synced; a project's `.tenjin/config.json` cannot add a rule or turn on automatic use. [Every operation →](./router-reference.md#your-settings)
 
-Tenjin's router applies the saved rules to what it offers and picks on its own: a blocked tool is never offered, and nothing says so. You or your assistant can still ask for any tool by name, and it runs whatever the rules say. If a rule changes between an offer and its call, in any terminal, the call is refused before any provider request or signature, and your assistant asks again.
+Tenjin's router applies the saved rules to what it offers and picks on its own: a blocked tool is never offered, and nothing says so. You or your assistant can still ask for any tool by name, and it runs whatever the rules say. If a rule changes between an offer and its call, in any terminal, or the router does not confirm your rules, the call is refused before any provider request or signature, and your assistant asks again.
 
 These narrow rules let your assistant read your settings, look up the names a rule takes, block something, or reorder what is already allowed, without a prompt each time:
 

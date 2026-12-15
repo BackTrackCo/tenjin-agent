@@ -63,7 +63,7 @@ Each write answers with the changed rule, its scope, what is now in effect and t
 
 The rules and automatic use are personal settings in the global config: `config set` cannot write them and a project file cannot carry them. They govern what Tenjin picks for hook offers and for queries sent to the request tool. A tool the agent asks for by name (`{browse}`, `{tool}`, `{tool, query}`, a spec by its id) runs whatever they say; when they leave nothing to pick, the answer is the ordinary `native` one, with nothing said about them.
 
-Every routing call carries the saved rules, and the file is reread on every call, so a change needs no restart. Before any call runs, the CLI checks that its offer was decided under the rules saved now. If they changed, the call is refused before any provider request, signature or credential use, and the agent asks again. Rules this build cannot read refuse every call until `tenjin config reset --all`.
+Every routing call carries the saved rules, and the file is reread on every call, so a change needs no restart. Before any call runs, the CLI checks that its offer was decided under the rules saved now. If they changed, or the router's answer does not confirm them while any rule is saved, the call is refused before any provider request, signature or credential use, and the agent asks again. Rules this build cannot read refuse every call until `tenjin config reset --all`.
 
 ### Values
 
@@ -193,7 +193,7 @@ Claude Code's plugin registers the `router` MCP server and hooks that run Tenjin
 
 The plugin permits its request tool and denies model use of its internal hook tool. It authorizes no shell command. Its optional visual mod only reads existing state and results to draw tool rows; it grants no permissions and changes no prompts or config. See [subagent jobs](./subagents.md) for cancelling workers and reading stored results.
 
-Without a runnable Claude binary, a folder installation can register the same plugin. An older settings-based installation stays until the plugin has loaded; Tenjin then removes only its own entries and keeps unrelated hooks and settings. The switch needs a new session, so old and new servers never run together.
+Without a runnable Claude binary, a folder installation can register the same plugin. An older settings-based installation stays until the plugin has loaded; Tenjin then removes only its own entries and keeps unrelated hooks and settings. The switch needs a new session. Until the plugin has loaded once, both installations stay registered, and the old hook legs stay silent in any session the plugin serves.
 
 Codex uses its own plugin and trust APIs; [setup](./agent-permissions.md#codex) covers its hooks and approvals. Three MCP hook legs route the prompt and the calls before and after web tools; other hooks deny model use of the internal tool and permit the request tool under local spend controls. Trust is read back from Codex: Tenjin never invents trust hashes or enables unrelated hooks. A Codex too old for MCP hook calls keeps its earlier plugin and gets an upgrade instruction. A denied web search can be retried natively.
 
