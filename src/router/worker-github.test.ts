@@ -161,9 +161,7 @@ it("names every job's GitHub folder by each spelling of the temp folder, for the
 // be told from one a live job of another process still uses, so it stayed for good.
 it('names the process that made the job folder, and removes the folder on close', async () => {
   prepared = await prepareWorkerGithub({}, { run: runner() });
-  const marker = JSON.parse(
-    await readFile(join(prepared.directory, 'eververb-owner.json'), 'utf8'),
-  );
+  const marker = JSON.parse(await readFile(join(prepared.directory, 'tenjin-owner.json'), 'utf8'));
   expect(marker.pid).toBe(process.pid);
   const { directory } = prepared;
   await prepared.close();

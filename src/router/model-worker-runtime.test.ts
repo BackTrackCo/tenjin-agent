@@ -1770,7 +1770,7 @@ it.skipIf(process.platform === 'win32')(
     const config = join(base, 'claude');
     const target = join(base, 'agents', 'skills', 'linked');
     // Another job's temp folder: `allowRead` would open it again under its `denyRead`.
-    const jobFolder = await actual.realpath(await mkdtemp('/tmp/eververb-job-'));
+    const jobFolder = await actual.realpath(await mkdtemp('/tmp/tenjin-job-'));
     vi.stubEnv('CLAUDE_CONFIG_DIR', config);
     try {
       await mkdir(join(config, 'skills'), { recursive: true });
@@ -3017,8 +3017,8 @@ it("keeps other jobs' temp, GitHub and settings folders closed when this job's o
   await runModelWorker(job, options());
   const { denyRead = [] } =
     given(vi.mocked(query).mock.calls.at(-1)![0].options).sandbox?.filesystem ?? {};
-  expect(denyRead.some((glob) => /\/eververb-job-\*$/.test(glob))).toBe(true);
-  expect(denyRead.some((glob) => /\/eververb-worker-\*$/.test(glob))).toBe(true);
+  expect(denyRead.some((glob) => /\/tenjin-job-\*$/.test(glob))).toBe(true);
+  expect(denyRead.some((glob) => /\/tenjin-worker-\*$/.test(glob))).toBe(true);
 });
 
 it('leaves a credential command and a push to the permission flow of the mode', async () => {
@@ -3687,7 +3687,7 @@ function failDeletes(count: number) {
   const actual = vi.mocked(rm).getMockImplementation()!;
   let left = count;
   vi.mocked(rm).mockImplementation(async (path, ...rest) => {
-    if (String(path).includes('eververb-worker-settings-') && left-- > 0)
+    if (String(path).includes('tenjin-worker-settings-') && left-- > 0)
       throw Object.assign(new Error('directory not empty'), { code: 'ENOTEMPTY' });
     return actual(path, ...rest);
   });
@@ -3755,8 +3755,8 @@ it("removes the job's GitHub and temp folders when its start fails before the wo
   vi.mocked(prepareClaudeWorkerTemp).mockImplementationOnce(async () => {
     controller.abort(new Error('cancelled while starting'));
     return {
-      directory: '/tmp/eververb-job-fixture',
-      scratchpad: '/tmp/eververb-job-fixture/claude-501',
+      directory: '/tmp/tenjin-job-fixture',
+      scratchpad: '/tmp/tenjin-job-fixture/claude-501',
       shared: [],
       others: [],
       close,

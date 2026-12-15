@@ -9,22 +9,22 @@ import { pidAlive } from '../lib/lock';
 /**
  * THE FOLDERS A DEEPSEEK JOB LEAVES ON DISK, and how they go.
  *
- * - `eververb-worker-settings-*` (system temp): the worker's flag settings file, which holds the
+ * - `tenjin-worker-settings-*` (system temp): the worker's flag settings file, which holds the
  *   job's bridge token and GitHub token (`claude-worker-process`).
- * - `eververb-worker-*` (system temp): the job's gh config, caches, run logs and gitconfig
- *   (`worker-github`); `eververb-worker-cancel-*` is the Windows launcher's stop file.
- * - `/tmp/eververb-job-*`: the job's commands' output and its scratchpad (`claude-worker-session`).
+ * - `tenjin-worker-*` (system temp): the job's gh config, caches, run logs and gitconfig
+ *   (`worker-github`); `tenjin-worker-cancel-*` is the Windows launcher's stop file.
+ * - `/tmp/tenjin-job-*`: the job's commands' output and its scratchpad (`claude-worker-session`).
  *
  * Each job removes its own once its child has exited ({@link removeJobFolder}), also when its
  * end is an error or a cancel. A crash or a kill of `eververb mcp` cannot run
  * that, so each folder carries {@link JOB_FOLDER_MARKER} (the process that made it) and
  * `eververb mcp` sweeps stale ones at start ({@link sweepJobFolders}).
  */
-export const JOB_FOLDER_MARKER = 'eververb-owner.json';
+export const JOB_FOLDER_MARKER = 'tenjin-owner.json';
 
 /** Folder names a job makes, by the random six characters `mkdtemp` adds. */
 const JOB_FOLDER_NAME =
-  /^(?:eververb-worker-settings-|eververb-worker-cancel-|eververb-worker-|eververb-job-)[A-Za-z0-9]{6}$/;
+  /^(?:tenjin-worker-settings-|tenjin-worker-cancel-|tenjin-worker-|tenjin-job-)[A-Za-z0-9]{6}$/;
 
 /**
  * A folder whose owner looks gone is left this long after the owner's last sign of life (its

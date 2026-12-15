@@ -226,6 +226,6 @@ it('removes the settings folder after a failed delete, and a delete that keeps f
   expect(stuck.outcome).toEqual({ successful: true });
   // Left for the next `eververb mcp`'s sweep, which finds its marker.
   expect(existsSync(stuck.folder)).toBe(true);
-  expect(existsSync(`${stuck.folder}/eververb-owner.json`)).toBe(true);
+  expect(existsSync(`${stuck.folder}/tenjin-owner.json`)).toBe(true);
   rmSync(stuck.folder, { recursive: true, force: true });
 });

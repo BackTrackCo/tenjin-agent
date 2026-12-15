@@ -5,7 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { markJobFolder, removeJobFolder } from './job-folders';
 
 /** Also the start of every other per-job folder name in the temp folder (`WorkerGithub.others`). */
-const GITHUB_PREFIX = 'eververb-worker-';
+const GITHUB_PREFIX = 'tenjin-worker-';
 
 /**
  * Hosts a DeepSeek worker's sandboxed commands reach without asking. Anything else is
@@ -37,7 +37,7 @@ export type WorkerGithub = {
   /** Per-job directory; the worker's sandbox may read and write it. Removed by close. */
   directory: string;
   /**
-   * Every job's folder that EverVerb makes in the temp folder (`eververb-worker-*`), by each
+   * Every job's folder that EverVerb makes in the temp folder (`tenjin-worker-*`), by each
    * spelling of it: this directory, which holds gh caches and run logs, and the folder of the
    * worker's settings file, which holds its bridge token and GitHub token
    * (`claude-worker-process`). The sandbox denies them all and re-allows this job's directory.

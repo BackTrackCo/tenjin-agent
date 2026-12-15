@@ -49,7 +49,7 @@ const sweep = (f: ProcessFacts) =>
   sweepJobFolders({ directories: [scratch], now, facts: f, changedAt: (stat) => stat.mtimeMs });
 
 it('marks a folder with the process that made it, readable by this user alone', async () => {
-  const path = join(scratch, 'eververb-worker-settings-AbCdEf');
+  const path = join(scratch, 'tenjin-worker-settings-AbCdEf');
   await mkdir(path);
   markJobFolder(path);
   const file = join(path, JOB_FOLDER_MARKER);
@@ -63,16 +63,16 @@ it('removes the folder of a job whose process is gone, in each of the three kind
   // Failure caught: a crash or a kill of `eververb mcp` left the job's settings folder, which
   // holds its bridge token and GitHub token, in the temp folder for good.
   const owner = { pid: 4_000_001, startedAt: now - 9 * HOUR };
-  const settings = await folder('eververb-worker-settings-AbCdEf', { ageMs: 3 * HOUR, owner });
-  const github = await folder('eververb-worker-Gh1234', { ageMs: 3 * HOUR, owner });
-  const temp = await folder('eververb-job-Tm5678', { ageMs: 3 * HOUR, owner });
+  const settings = await folder('tenjin-worker-settings-AbCdEf', { ageMs: 3 * HOUR, owner });
+  const github = await folder('tenjin-worker-Gh1234', { ageMs: 3 * HOUR, owner });
+  const temp = await folder('tenjin-job-Tm5678', { ageMs: 3 * HOUR, owner });
   const removed = await sweep(facts({ alive: () => false }));
   expect(removed.sort()).toEqual([github, settings, temp].sort());
   for (const path of [settings, github, temp]) expect(existsSync(path)).toBe(false);
 });
 
 it('leaves a folder whose owner is gone until it has been quiet for hours', async () => {
-  const young = await folder('eververb-worker-settings-Young1', {
+  const young = await folder('tenjin-worker-settings-Young1', {
     ageMs: 30 * 60_000,
     owner: { pid: 4_000_004, startedAt: now - HOUR },
   });
@@ -87,9 +87,9 @@ it('never removes the folder of a live owner in another process, whatever its st
   const live = { pid: 4_000_002, startedAt: now - 20 * HOUR };
   // Quiet for hours, as after a sleeping laptop.
   const paths = [
-    await folder('eververb-worker-settings-Live01', { ageMs: 5 * HOUR, owner: live }),
-    await folder('eververb-worker-Live02', { ageMs: 5 * HOUR, owner: live }),
-    await folder('eververb-job-Live03', { ageMs: 5 * HOUR, owner: live }),
+    await folder('tenjin-worker-settings-Live01', { ageMs: 5 * HOUR, owner: live }),
+    await folder('tenjin-worker-Live02', { ageMs: 5 * HOUR, owner: live }),
+    await folder('tenjin-job-Live03', { ageMs: 5 * HOUR, owner: live }),
   ];
   // A live pid is a live owner, whatever start time a clock step would make `ps` print.
   const removed = await sweep(facts({ alive: (pid) => pid === live.pid }));
@@ -99,7 +99,7 @@ it('never removes the folder of a live owner in another process, whatever its st
 
 it('keeps a live owner whose system clock moved between the mark and the sweep', async () => {
   const live = { pid: 4_000_007, startedAt: now - 3 * HOUR };
-  const path = await folder('eververb-worker-settings-Clock1', { ageMs: 0, owner: live });
+  const path = await folder('tenjin-worker-settings-Clock1', { ageMs: 0, owner: live });
   // The clock jumped forward ten days: the beat looks ancient, the owner still holds its pid
   // and started before that beat.
   expect(
@@ -123,7 +123,7 @@ it('keeps a live owner whose system clock moved between the mark and the sweep',
 });
 
 it('never takes a folder of its own process, however its owner reads', async () => {
-  const own = await folder('eververb-worker-settings-Own001', {
+  const own = await folder('tenjin-worker-settings-Own001', {
     ageMs: 3 * HOUR,
     owner: { pid: process.pid, startedAt: 1 },
   });
@@ -132,7 +132,7 @@ it('never takes a folder of its own process, however its owner reads', async () 
 });
 
 it('keeps a folder whose pid is held, even by a process that looks newer than the owner', async () => {
-  const held = await folder('eververb-worker-settings-Reuse1', {
+  const held = await folder('tenjin-worker-settings-Reuse1', {
     ageMs: 5 * HOUR,
     owner: { pid: 4_000_003, startedAt: now - 10 * HOUR },
   });
@@ -147,9 +147,9 @@ it.skipIf(process.platform === 'win32')(
     await writeFile(target, 'x');
     const old = new Date(now - 5 * HOUR);
     await utimes(target, old, old);
-    const linked = await folder('eververb-worker-settings-Link01', { ageMs: 5 * HOUR });
+    const linked = await folder('tenjin-worker-settings-Link01', { ageMs: 5 * HOUR });
     await symlink(target, join(linked, JOB_FOLDER_MARKER));
-    const big = await folder('eververb-worker-settings-Big001', { ageMs: 5 * HOUR });
+    const big = await folder('tenjin-worker-settings-Big001', { ageMs: 5 * HOUR });
     await writeFile(
       join(big, JOB_FOLDER_MARKER),
       JSON.stringify({ pid: 4_000_009, startedAt: 1, pad: 'x'.repeat(2000) }),
@@ -163,7 +163,7 @@ it.skipIf(process.platform === 'win32')(
 it('touches the marker while the owner runs, and stops once the folder is removed', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   try {
-    const path = join(scratch, 'eververb-worker-settings-Beat01');
+    const path = join(scratch, 'tenjin-worker-settings-Beat01');
     await mkdir(path);
     markJobFolder(path);
     const marker = join(path, JOB_FOLDER_MARKER);
@@ -180,9 +180,9 @@ it('touches the marker while the owner runs, and stops once the folder is remove
 it('treats a folder with no marker as stale only when unchanged for hours and named by no process', async () => {
   // The folders an older build left carry no marker.
   const old = JOB_FOLDER_STALE_MS + HOUR;
-  const left = await folder('eververb-worker-settings-Old001', { ageMs: old });
-  const named = await folder('eververb-worker-settings-Old002', { ageMs: old });
-  const young = await folder('eververb-worker-settings-Old003', { ageMs: 20 * 60_000 });
+  const left = await folder('tenjin-worker-settings-Old001', { ageMs: old });
+  const named = await folder('tenjin-worker-settings-Old002', { ageMs: old });
+  const young = await folder('tenjin-worker-settings-Old003', { ageMs: 20 * 60_000 });
   const removed = await sweep(
     facts({ commandLines: async () => `claude --settings ${join(named, 'settings.json')}\n` }),
   );
@@ -192,7 +192,7 @@ it('treats a folder with no marker as stale only when unchanged for hours and na
 });
 
 it('keeps a folder with no marker where the process list cannot be read', async () => {
-  const unlisted = await folder('eververb-worker-settings-Old004', {
+  const unlisted = await folder('tenjin-worker-settings-Old004', {
     ageMs: JOB_FOLDER_STALE_MS + HOUR,
   });
   expect(await sweep(facts({ commandLines: async () => undefined }))).toEqual([]);
@@ -201,11 +201,11 @@ it('keeps a folder with no marker where the process list cannot be read', async 
 
 it('touches only folders of the names a job makes, and never follows a link', async () => {
   const owner = { pid: 4_000_006, startedAt: now - 3 * HOUR };
-  const other = await folder('eververb-worker-views-xyz', { ageMs: 3 * HOUR, owner });
-  const similar = await folder('eververb-worker-AbCdEfG', { ageMs: 3 * HOUR, owner });
+  const other = await folder('tenjin-worker-views-xyz', { ageMs: 3 * HOUR, owner });
+  const similar = await folder('tenjin-worker-AbCdEfG', { ageMs: 3 * HOUR, owner });
   const target = await folder('keep-me', { ageMs: 3 * HOUR });
   const { symlink } = await import('node:fs/promises');
-  await symlink(target, join(scratch, 'eververb-job-Link01'));
+  await symlink(target, join(scratch, 'tenjin-job-Link01'));
   expect(await sweep(facts())).toEqual([]);
   for (const path of [other, similar, target]) expect(existsSync(path), path).toBe(true);
 });
@@ -217,7 +217,7 @@ it('never throws, also where the folder list cannot be read', async () => {
 });
 
 it('removes a folder, and says it could not rather than throwing', async () => {
-  const path = await folder('eververb-worker-settings-Rm0001', { ageMs: 0 });
+  const path = await folder('tenjin-worker-settings-Rm0001', { ageMs: 0 });
   expect(await removeJobFolder(path)).toBe(true);
   expect(existsSync(path)).toBe(false);
   expect(await removeJobFolder(path)).toBe(true);

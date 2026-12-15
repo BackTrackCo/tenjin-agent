@@ -120,8 +120,8 @@ export function claudeWorkerProcess(
     /** The settings, in a file only this user can read: its path, for the SDK's `settings`. */
     settingsFile(settings: Settings): string {
       if (closing) throw new Error('Claude worker is already draining');
-      // Named under `eververb-worker-`, which every worker's sandbox denies (`WorkerGithub.others`).
-      const folder = mkdtempSync(join(tmpdir(), 'eververb-worker-settings-'));
+      // Named under `tenjin-worker-`, which every worker's sandbox denies (`WorkerGithub.others`).
+      const folder = mkdtempSync(join(tmpdir(), 'tenjin-worker-settings-'));
       folders.push(folder);
       markJobFolder(folder);
       try {
@@ -150,7 +150,7 @@ export function claudeWorkerProcess(
         throw new Error('A Claude worker secret would be on its command line');
       const windows = o.windows;
       const cancelFolder = windows
-        ? mkdtempSync(join(tmpdir(), 'eververb-worker-cancel-'))
+        ? mkdtempSync(join(tmpdir(), 'tenjin-worker-cancel-'))
         : undefined;
       if (cancelFolder) markJobFolder(cancelFolder);
       const cancelFile = cancelFolder ? join(cancelFolder, 'stop') : undefined;

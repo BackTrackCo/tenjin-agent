@@ -348,12 +348,12 @@ it.skipIf(process.platform === 'win32')(
   "names every job's temp folder by each spelling of /tmp, for the sandbox to deny",
   async () => {
     links['/tmp'] = '/private/tmp';
-    links['/tmp/eververb-job-AbC123'] = '/private/tmp/eververb-job-AbC123';
+    links['/tmp/tenjin-job-AbC123'] = '/private/tmp/tenjin-job-AbC123';
     const made = (await prepareClaudeWorkerTemp({}))!;
-    expect(made.directory).toBe('/private/tmp/eververb-job-AbC123');
+    expect(made.directory).toBe('/private/tmp/tenjin-job-AbC123');
     const named = (path: string) =>
       made.others.some((glob) => glob.endsWith('*') && path.startsWith(glob.slice(0, -1)));
-    for (const other of ['/tmp/eververb-job-Zz9Yy8', '/private/tmp/eververb-job-Zz9Yy8'])
+    for (const other of ['/tmp/tenjin-job-Zz9Yy8', '/private/tmp/tenjin-job-Zz9Yy8'])
       expect(named(other), other).toBe(true);
   },
 );
