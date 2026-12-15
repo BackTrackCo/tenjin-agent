@@ -305,7 +305,11 @@ describe('runUpdate', () => {
         moveByHand: async () => ({ moved: false, line }),
       }),
     );
-    expect(result.data).toMatchObject({ updateAvailable: false, movedToEververb: false });
+    expect(result.data).toMatchObject({
+      updateAvailable: false,
+      movedToEververb: false,
+      notMovedReason: line,
+    });
     expect([...(result.humanLines ?? []), ...(result.humanTail ?? [])].at(-1)).toBe(line);
   });
 

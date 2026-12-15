@@ -205,7 +205,12 @@ export async function runUpdate(
     const result = await update(opts, ctx, deps);
     return {
       ...result,
-      data: { ...(result.data as object), movedToEververb: false },
+      data: {
+        ...(result.data as object),
+        movedToEververb: false,
+        // An agent's run prints no human lines, so the reason rides in the data too.
+        ...(move.line !== undefined ? { notMovedReason: move.line } : {}),
+      },
       humanTail: [...(result.humanTail ?? []), ...(move.line !== undefined ? [move.line] : [])],
     };
   }
