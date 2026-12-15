@@ -148,6 +148,25 @@ describe('a move that works', () => {
       movedHookResponse(dataDir, { ...event, session_id: 'other' }),
     ).resolves.not.toBeNull();
   });
+
+  it('a swap that set EverVerb up and then failed leaves Tenjin routing nothing, and tries again', async () => {
+    const { m, ctx, deps } = setup();
+    // `eververb install` records EverVerb's hosts once it is set up, then fails removing Tenjin.
+    m.onInstall = () => {
+      writeFileSync(join(dataDir, 'eververb-installed-hosts.json'), '{"hosts":["claude"]}');
+      throw new Error("Tenjin's plugin could not be removed");
+    };
+    expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('failed');
+    expect(await readMarker(dataDir)).toBeNull();
+
+    const event = { session_id: 'open', hook_event_name: 'UserPromptSubmit', prompt: 'find x' };
+    // Only the data dir: a leg that routed would need the rest and fail.
+    await expect(runHookKind('prompt', event, { dataDir } as unknown as HookDeps)).resolves.toEqual(
+      {
+        hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: MOVED_LINE },
+      },
+    );
+  });
 });
 
 describe.skipIf(!POSIX)("EverVerb's provenance", () => {

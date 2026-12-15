@@ -21,6 +21,16 @@ export function hasMoved(dataDir: string): boolean {
 }
 
 /**
+ * Whether Tenjin's hooks stand down: it has moved, or `eververb install` set
+ * EverVerb up here (#641 records its hosts in the data dir both share first)
+ * and has not finished. Either way EverVerb routes, so one prompt never pays
+ * two routing fees.
+ */
+export function eververbRoutes(dataDir: string): boolean {
+  return hasMoved(dataDir) || existsSync(join(dataDir, 'eververb-installed-hosts.json'));
+}
+
+/**
  * Whether a command run at a terminal tries the move after it. `tenjin update`
  * tries it itself, by hand or in the background; the commands that set up,
  * remove or check the install try none.
