@@ -59,8 +59,13 @@ export const ROUTING_FEE_TERMS =
 
 const DEFAULTS_USD = limitsUsd(ROUTER_DEFAULTS);
 
-/** The question, for the agent to put to the person as written. */
-export const SPEND_QUESTION = 'How much can your agent spend from its balance?';
+/** The question, for the agent to put to the person as written. It leads with what a card is charged for. */
+export const SPEND_QUESTION =
+  'Tenjin pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance?';
+
+/** What the defaults are: ceilings on the balance, not charges. */
+export const DEFAULTS_HINT =
+  'Ceilings on what you add, not charges. A day starts at your first paid call.';
 
 /** The recommended answer: the defaults, as amounts. */
 export const DEFAULTS_LABEL = `Up to $${DEFAULTS_USD.maxAutoSpend} a call and $${DEFAULTS_USD.sessionBudget} a day`;
@@ -75,6 +80,8 @@ export interface SpendOption {
   id: 'default' | 'custom';
   label: string;
   recommended: boolean;
+  /** One line under the label, in a terminal selector and in an agent's question. */
+  hint?: string;
   /** What to ask the person after they pick this option, before running `command`. */
   ask?: string[];
   /** The command the agent runs alone for this answer. */
@@ -88,7 +95,13 @@ export interface SpendOption {
  */
 export function spendOptions(install: string): SpendOption[] {
   return [
-    { id: 'default', label: DEFAULTS_LABEL, recommended: true, command: `${install} --yes` },
+    {
+      id: 'default',
+      label: DEFAULTS_LABEL,
+      recommended: true,
+      hint: DEFAULTS_HINT,
+      command: `${install} --yes`,
+    },
     {
       id: 'custom',
       label: 'Set my own limits',

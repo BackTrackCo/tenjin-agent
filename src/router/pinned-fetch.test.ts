@@ -90,3 +90,43 @@ it('follows no redirect and ends a reply that is too long', async () => {
   });
   await expect(long('https://seller.example/chat', { method: 'GET' })).rejects.toThrow(/too long/);
 });
+
+// A streamed Neon reply exists so that bytes flow while the model writes: gathering the body
+// first held every byte to the end, and the seller's edge cut a reply that sent none for 127 s.
+it('hands an event stream on as it arrives, and cuts it at its byte limit', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const source = Readable.from(
+    (async function* () {
+      yield Buffer.from('data: one\n\n');
+      await gate;
+      yield Buffer.from('data: two\n\n');
+    })(),
+  );
+  const transport = vi.fn(async () =>
+    Object.assign(source, {
+      statusCode: 200,
+      headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+    }),
+  );
+  const pinned = pinnedFetch({
+    destination: { resolveHostname: publicName },
+    transport: transport as never,
+  });
+  const response = await pinned('https://seller.example/chat', { method: 'POST', body: '{}' });
+  const reader = response.body!.getReader();
+  // The first frame is readable while the second has not been sent.
+  expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: one\n\n');
+  release();
+  expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: two\n\n');
+  expect((await reader.read()).done).toBe(true);
+
+  const capped = pinnedFetch({
+    destination: { resolveHostname: publicName },
+    maxStreamBytes: 4,
+    transport: (async () =>
+      reply(200, { 'content-type': 'text/event-stream' }, 'data: too long\n\n')) as never,
+  });
+  const long = await capped('https://seller.example/chat', { method: 'POST', body: '{}' });
+  await expect(long.text()).rejects.toThrow('too long');
+});

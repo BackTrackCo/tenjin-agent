@@ -62,6 +62,12 @@ export function secretHomePaths(home: string): string[] {
 export const CLAUDE_WORKER_READABLE = ['projects', 'history.jsonl'] as const;
 /** In the Claude config folder: the user's settings files, read as a native subagent reads them. */
 export const CLAUDE_WORKER_SETTINGS = ['settings.json', 'settings.local.json'] as const;
+/**
+ * In the Claude config folder: personal skills and the installed plugins' code, whose own
+ * scripts a skill tells the worker to run. Not `plugins` whole: its `data` folder holds the
+ * plugins' own state.
+ */
+export const CLAUDE_WORKER_SCRIPT_FOLDERS = [['skills'], ['plugins', 'cache']] as const;
 
 /** Native support files remain usable; credentials and cross-session state do not. */
 export function claudePrivatePaths(configDir: string): string[] {

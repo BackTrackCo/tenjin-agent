@@ -216,7 +216,7 @@ it('prunes a retired channel only on the proof that nothing is left in it', asyn
         pendingAtomic: answer.pending,
         initiatedAt: 0,
         delayS: 900,
-        nowS: 0,
+        nowS: 1_800_000_000,
       };
     },
     initiate: async () => '0x',
@@ -264,7 +264,8 @@ it('keeps a retired entry while an authorization can still arrive or a job is li
       pendingAtomic: 0n,
       initiatedAt: 0,
       delayS: 900,
-      nowS: 0,
+      // The chain's time follows the clock here: their difference has a test of its own.
+      nowS: Math.ceil(clock / 1000),
     }),
     initiate: async () => '0x',
     finalize: async () => '0x',
@@ -476,4 +477,110 @@ it('ends the job-end refund when its signal aborts, even if the payer ignores it
     payer: () => ({ refund: async () => ({ success: true, amount: '700' }) }),
   });
   expect((await again.retry())[0]).toMatchObject({ state: 'refunded', refundedAtomic: '700' });
+});
+
+// Live run 2026-12-09: a voucher-only call ended with a seller stream error and stayed unknown,
+// though the refund later returned the channel's whole remainder. Once a retired channel's
+// balance equals what the seller claimed, no voucher of it can be claimed for more, so the calls
+// its jobs left unknown can be resolved. Only on that proof, and the entry stays where the
+// resolution could not be written.
+it('hands a provably finished channel to the resolver before it forgets it, and keeps it where that fails', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-refund-'));
+  const asked: { channelId: string; claimedAtomic: bigint; jobIds: string[] }[] = [];
+  let resolves = false;
+  const refunds = new NeonRefunds({
+    dataDir: dir,
+    payer: () => ({ refund: async () => ({}) }),
+    resolve: async (finished) => {
+      asked.push(finished);
+      return resolves;
+    },
+  });
+  const seen = { balance: 1_070_423n, claimed: 428_100n };
+  const chain = {
+    channel: async () => ({
+      id: `0x${'c'.repeat(64)}`,
+      balanceAtomic: seen.balance,
+      claimedAtomic: seen.claimed,
+      pendingAtomic: 0n,
+      initiatedAt: 0,
+      delayS: 900,
+      nowS: 1_800_000_000,
+    }),
+    initiate: async () => '0x',
+    finalize: async () => '0x',
+  };
+  const { salt } = await refunds.open('job-long', TERMS);
+  await refunds.saveChannel(TERMS, salt, {
+    payer: '0x00000000000000000000000000000000000000c1',
+    receiverAuthorizer: '0x3721824a31197dcDD2984cF43b92B6cc8A87c0Fb',
+    withdrawDelay: 900,
+  });
+  await refunds.retire(TERMS, salt);
+  // Money still in the channel: nothing is proven, so nothing is asked.
+  expect(await refunds.prune(chain as never)).toBe(0);
+  expect(asked).toEqual([]);
+  // The refund returned the remainder: the balance is what was claimed.
+  seen.balance = 428_100n;
+  expect(await refunds.prune(chain as never)).toBe(0);
+  expect(asked).toEqual([
+    { channelId: `0x${'c'.repeat(64)}`, claimedAtomic: 428_100n, jobIds: ['job-long'] },
+  ]);
+  resolves = true;
+  expect(await refunds.prune(chain as never)).toBe(1);
+  expect(asked).toHaveLength(2);
+});
+
+// Review finding (greptile-apps): this machine's clock decided that every deposit authorization
+// of a retired channel had expired. Where it runs ahead of the chain, a top-up deposit signed for
+// the channel can still land after its remainder was refunded, and the seller can then claim the
+// voucher whose count was given back. So the chain's own time, at the block of the balance read,
+// decides it, and a read with no block time proves nothing.
+it("resolves and forgets a retired channel only once the chain's time passed its last deposit authorization", async () => {
+  dir = await mkdtemp(join(tmpdir(), 'neon-refund-'));
+  const asked: unknown[] = [];
+  // This machine's clock runs ten minutes ahead of the chain.
+  const chainS = 1_800_000_000;
+  const refunds = new NeonRefunds({
+    dataDir: dir,
+    payer: () => ({ refund: async () => ({}) }),
+    now: () => (chainS + 600) * 1000,
+    resolve: async (finished) => {
+      asked.push(finished);
+      return true;
+    },
+  });
+  const at = { nowS: chainS };
+  const chain = {
+    channel: async () => ({
+      id: `0x${'c'.repeat(64)}`,
+      balanceAtomic: 428_100n,
+      claimedAtomic: 428_100n,
+      pendingAtomic: 0n,
+      initiatedAt: 0,
+      delayS: 900,
+      nowS: at.nowS,
+    }),
+    initiate: async () => '0x',
+    finalize: async () => '0x',
+  };
+  const { salt } = await refunds.open('job-top-up', TERMS);
+  await refunds.saveChannel(TERMS, salt, {
+    payer: '0x00000000000000000000000000000000000000c1',
+    receiverAuthorizer: '0x3721824a31197dcDD2984cF43b92B6cc8A87c0Fb',
+    withdrawDelay: 900,
+  });
+  // A top-up deposit authorization valid until 5 minutes after the chain's time.
+  await refunds.retire(TERMS, salt, (chainS + 300) * 1000);
+  // By this machine's clock it expired; by the chain's it has not: nothing is resolved or forgotten.
+  expect(await refunds.prune(chain as never)).toBe(0);
+  expect(asked).toEqual([]);
+  // A read with no block time proves nothing either.
+  at.nowS = 0;
+  expect(await refunds.prune(chain as never)).toBe(0);
+  expect(asked).toEqual([]);
+  // At the authorization's expiry on the chain, the token refuses it: the channel is finished.
+  at.nowS = chainS + 300;
+  expect(await refunds.prune(chain as never)).toBe(1);
+  expect(asked).toHaveLength(1);
 });

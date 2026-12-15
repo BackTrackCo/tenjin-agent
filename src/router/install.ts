@@ -3,7 +3,12 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../package.json';
-import { persistRouterDefaults, persistRouterProject, type RouterLimits } from '../commands/config';
+import {
+  persistRouterDefaults,
+  persistRouterEnabledOff,
+  persistRouterProject,
+  type RouterLimits,
+} from '../commands/config';
 import { askText, selectOne } from '../lib/clack';
 import { CliError } from '../lib/errors';
 import { parseUsdToAtomic, toMoney } from '../lib/money';
@@ -56,6 +61,7 @@ import {
   type ListProcesses,
 } from './mcp-processes';
 import {
+  DEFAULTS_HINT,
   DEFAULTS_LABEL,
   limitsLine,
   ROUTER_DEFAULTS,
@@ -67,7 +73,7 @@ import {
 } from './spend-question';
 import { recordTermsTold } from './terms-notice';
 import { shQuote } from './plugin-files';
-import { fundStep, type FundingDeps } from './install-funding';
+import { fundStep, namedFund, type FundingDeps } from './install-funding';
 import { underAgentHarness } from '../lib/session';
 import { agentFixFor, REPAIR_CLAUSE, WALLET_REASONS } from './wallet-reasons';
 
@@ -132,12 +138,24 @@ export const CAPABILITY_LINES: readonly string[] = [
 export function receiptTail(ctx: CommandContext, policy: SpendPolicy, next: string): string[] {
   return [
     '',
-    `Limits    ${limitsLine(policy)}`,
+    `Limits    ${limitsLine(policy)}${policy.sessionBudgetAtomic === null ? '' : ' (a day starts at your first paid call)'}`,
     '',
     `Next: ${next}`,
     '',
     ...DISCLOSURE.map((line) => paint(ctx.io, 'dim', line)),
   ];
+}
+
+/**
+ * The `Next:` line a person reads in a terminal. When `--yes` skipped the funding
+ * question there, the funding step's command is said in plain words, because a
+ * terminal never prints `nextSteps`.
+ */
+export function personNext(next: string, fund: QuestionStep | undefined, unasked: boolean): string {
+  const command = fund?.options.find((option) => option.id === 'fund')?.command;
+  return unasked && command
+    ? `${next.replace(/\.$/, '')}. To add funds, run \`${command}\`.`
+    : next;
 }
 
 /**
@@ -205,6 +223,17 @@ export interface RouterInstallArgs {
    */
   maxAutoSpend?: string;
   sessionBudget?: string;
+  /**
+   * `--fund <usd>`: the amount of the funding step, which then comes back also for a
+   * wallet that already holds money. Nothing else changes. See {@link namedFund}.
+   */
+  fundUsd?: string;
+  /**
+   * `--no-router`: install with `router.enabled false`, which stops every hook
+   * offer. The request tool keeps working. An
+   * install without it leaves a saved value alone, as `--refresh` does.
+   */
+  noRouter?: boolean;
 }
 
 export interface RouterInstallDeps extends WalletDeps, FundingDeps {
@@ -380,6 +409,12 @@ export async function runRouterInstall(
   assertPluginInstallation(ctx.dataDir, home, env);
   const config = await loadRawConfig(ctx.dataDir); // Validate before any install writes; retired keys remain readable.
   const named = namedLimits(args);
+  const fundUsd = namedFund(args);
+  if (args.noRouter === true && args.refresh === true) {
+    throw new CliError('USAGE', "--no-router can't be used with --refresh.", {
+      fix: 'Run `tenjin config set router.enabled false`.',
+    });
+  }
   const cwd = deps.cwd ?? process.cwd();
   // An explicit --project wins, including for a project rooted at home.
   const project =
@@ -464,6 +499,7 @@ export async function runRouterInstall(
   }
 
   const spend = await persistRouterDefaults(ctx.dataDir, args.refresh === true, limits, named.keys);
+  if (args.noRouter === true) await persistRouterEnabledOff(ctx.dataDir);
   // Limits approved in this run were approved on today's routing terms, so
   // the first routing call does not tell them again (`terms-notice.ts`).
   if (args.refresh !== true && (answered || (canPrompt && unasked))) {
@@ -599,7 +635,8 @@ export async function runRouterInstall(
           wallet,
           effective.rpcUrl,
           deps,
-          `${command} fund ${SUGGESTED_FUND_USD}`,
+          `${command} fund ${fundUsd ?? SUGGESTED_FUND_USD}`,
+          fundUsd !== undefined,
         )
       : Promise.resolve(undefined),
   ]);
@@ -663,7 +700,11 @@ export async function runRouterInstall(
       ...removedKeysLines,
       ...serverLines,
     ],
-    humanTail: receiptTail(ctx, effective.policy, data.next),
+    humanTail: receiptTail(
+      ctx,
+      effective.policy,
+      personNext(data.next, fund, canPrompt && args.yes === true),
+    ),
   };
   return result;
 }
@@ -1148,6 +1189,8 @@ function installCommand(args: RouterInstallArgs, command: string): string {
     `${command} install`,
     ...(args.project === true ? ['--project'] : []),
     ...(args.noWallet === true ? ['--no-wallet'] : []),
+    // The named amount rides on the answer's install, which hands back the funding step.
+    ...(args.fundUsd !== undefined ? ['--fund', args.fundUsd] : []),
   ].join(' ');
 }
 
@@ -1195,6 +1238,7 @@ export interface QuestionStep {
     id: string;
     label: string;
     recommended: boolean;
+    hint?: string;
     /** What to ask the person after they pick this option, before running `command`. */
     ask?: string[];
     /** The command for this option; `next` says whether the agent asks first. */
@@ -1280,7 +1324,7 @@ function promptLimits(message: string): Promise<LimitsChoice | null> {
   return selectOne<LimitsChoice>({
     message,
     choices: [
-      { value: 'approve', label: `${DEFAULTS_LABEL} (recommended)` },
+      { value: 'approve', label: `${DEFAULTS_LABEL} (recommended)`, hint: DEFAULTS_HINT },
       { value: 'own', label: 'Set my own limits' },
     ],
     initialValue: 'approve',

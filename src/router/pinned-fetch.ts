@@ -17,11 +17,14 @@ export type PinnedFetchOptions = {
     request: { method: string; headers?: Record<string, string>; body?: string | Uint8Array },
     signal: AbortSignal,
   ) => Promise<IncomingMessage>;
-  /** The longest reply taken, in bytes. A chat completion is a few tens of kilobytes. */
+  /** The longest reply taken whole, in bytes. A chat completion is a few tens of kilobytes. */
   maxBytes?: number;
+  /** The longest event stream taken, in bytes: a full streamed turn is a few megabytes of frames. */
+  maxStreamBytes?: number;
 };
 
 const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
+const DEFAULT_MAX_STREAM_BYTES = 64 * 1024 * 1024;
 const NO_BODY = new Set([204, 205, 304]);
 
 export function pinnedFetch(options: PinnedFetchOptions = {}): typeof fetch {
@@ -51,6 +54,26 @@ export function pinnedFetch(options: PinnedFetchOptions = {}): typeof fetch {
       { method, headers: Object.fromEntries(headers), ...(body !== undefined ? { body } : {}) },
       signal,
     );
+    const out = new Headers();
+    for (const [name, value] of Object.entries(res.headers))
+      if (Array.isArray(value)) for (const one of value) out.append(name, one);
+      else if (value !== undefined) out.set(name, value);
+    const status = res.statusCode ?? 0;
+    // AN EVENT STREAM IS HANDED ON AS IT ARRIVES, never gathered first: a streamed reply exists so
+    // that bytes keep flowing while the provider writes, and gathering it would hold every byte
+    // to the end. Its cap is enforced as the bytes pass.
+    if (
+      /^text\/event-stream/i.test(out.get('content-type') ?? '') &&
+      !NO_BODY.has(status) &&
+      method !== 'HEAD'
+    )
+      return new Response(
+        streamOf(res, options.maxStreamBytes ?? DEFAULT_MAX_STREAM_BYTES, signal),
+        {
+          status,
+          headers: out,
+        },
+      );
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of res) {
@@ -61,14 +84,47 @@ export function pinnedFetch(options: PinnedFetchOptions = {}): typeof fetch {
       }
       chunks.push(Buffer.from(chunk as Buffer));
     }
-    const out = new Headers();
-    for (const [name, value] of Object.entries(res.headers))
-      if (Array.isArray(value)) for (const one of value) out.append(name, one);
-      else if (value !== undefined) out.set(name, value);
-    const status = res.statusCode ?? 0;
     return new Response(NO_BODY.has(status) || method === 'HEAD' ? null : Buffer.concat(chunks), {
       status,
       headers: out,
     });
   }) as typeof fetch;
+}
+
+/** A reply's body as a web stream, cut at `maxBytes` and closed when `signal` aborts. */
+function streamOf(
+  res: IncomingMessage,
+  maxBytes: number,
+  signal: AbortSignal,
+): ReadableStream<Uint8Array> {
+  const chunks = res[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
+  const stop = () => res.destroy(new Error('The provider reply was aborted.'));
+  if (signal.aborted) stop();
+  else signal.addEventListener('abort', stop, { once: true });
+  let size = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { value, done } = await chunks.next();
+        if (done) {
+          signal.removeEventListener('abort', stop);
+          controller.close();
+          return;
+        }
+        size += value.byteLength;
+        if (size > maxBytes) {
+          res.destroy();
+          throw new Error('The provider reply is too long.');
+        }
+        controller.enqueue(new Uint8Array(value));
+      } catch (error) {
+        signal.removeEventListener('abort', stop);
+        controller.error(error);
+      }
+    },
+    cancel() {
+      signal.removeEventListener('abort', stop);
+      res.destroy();
+    },
+  });
 }

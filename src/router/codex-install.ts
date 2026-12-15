@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../package.json';
-import { persistRouterDefaults } from '../commands/config';
+import { persistRouterDefaults, persistRouterEnabledOff } from '../commands/config';
 import { versionFreeEntry } from '../commands/update';
 import type { WalletDeps, WalletOutcome } from '../commands/install-wallet';
 import { autoUpdateLine } from '../lib/auto-update';
@@ -43,6 +43,7 @@ import {
   walletLines,
   CAPABILITY_LINES,
   DISCLOSURE,
+  personNext,
   receiptTail,
   spendStepFor,
   withTermsRelay,
@@ -53,7 +54,7 @@ import { EVENT_LABEL, rowsOf, trustCodexHooks, type ListedHook } from '../lib/co
 import { readInstalledHosts, withNote } from './hosts';
 import { CODEX_MCP_HOOKS_VERSION, renderCodexHooks } from './plugin-files';
 import { shownLimits } from './spend-question';
-import { fundStep, type FundingDeps } from './install-funding';
+import { fundStep, namedFund, type FundingDeps } from './install-funding';
 import { underAgentHarness } from '../lib/session';
 import { SUGGESTED_FUND_USD } from './fee';
 
@@ -75,6 +76,10 @@ export interface CodexArgs {
   maxAutoSpend?: string;
   /** `--session-budget`: the daily limit in USD, or none. */
   sessionBudget?: string;
+  /** `--fund <usd>`: the amount of the funding step, as for the Claude install. */
+  fundUsd?: string;
+  /** `--no-router`: write `router.enabled false`, as for the Claude install. */
+  noRouter?: boolean;
 }
 
 export interface CodexRun {
@@ -359,6 +364,7 @@ export async function runCodexInstall(
   assertPluginInstallation(ctx.dataDir, home, deps.env ?? process.env);
   const config = await loadRawConfig(ctx.dataDir);
   const named = namedLimits(args);
+  const fundUsd = namedFund(args);
   const humanOutput = ctx.flags.json === true ? false : (deps.isInteractive ?? ctx.io.isTTY);
   const canPrompt = humanOutput && (deps.isInteractive ?? Boolean(process.stdin.isTTY));
   // The Claude install's spend model: `--yes` takes the defaults, the two
@@ -392,6 +398,7 @@ export async function runCodexInstall(
     false,
   );
   const spend = await persistRouterDefaults(ctx.dataDir, false, limits, named.keys);
+  if (args.noRouter === true) await persistRouterEnabledOff(ctx.dataDir);
   const fromRuntime = runtimeHosts(rt);
   const hosts =
     rt.state === 'skipped'
@@ -424,6 +431,7 @@ export async function runCodexInstall(
   const install = [
     `${continuationCommand(rt)} install`,
     ...(args.noWallet ? ['--no-wallet'] : []),
+    ...(fundUsd !== undefined ? ['--fund', fundUsd] : []),
   ].join(' ');
   const spendAsk: QuestionStep | undefined =
     !canPrompt && !answered && unasked ? spendStepFor(install) : undefined;
@@ -434,7 +442,8 @@ export async function runCodexInstall(
           wallet,
           settings.rpcUrl,
           deps,
-          `${continuationCommand(rt)} fund ${SUGGESTED_FUND_USD}`,
+          `${continuationCommand(rt)} fund ${fundUsd ?? SUGGESTED_FUND_USD}`,
+          fundUsd !== undefined,
         )
       : undefined;
   const nextSteps = [
@@ -472,7 +481,11 @@ export async function runCodexInstall(
           ]
         : []),
     ],
-    humanTail: receiptTail(ctx, policy, next),
+    humanTail: receiptTail(
+      ctx,
+      policy,
+      personNext(next, funding?.step, canPrompt && args.yes === true),
+    ),
   };
 }
 

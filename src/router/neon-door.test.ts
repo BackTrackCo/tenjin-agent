@@ -38,6 +38,7 @@ import { readQuote } from '../lib/spend-quotes';
 import { directJobId, type NeonTerms } from './neon-terms';
 import type { ModelSession } from './model-handoff';
 import type { ModelTransport, WorkerTransport } from './model-transport';
+import { NEON_TURN_MAX_TOKENS } from './neon-chat';
 
 /** The provider row's terms the door saves with a job, as a stub lookup returns them. */
 const TERMS: NeonTerms = {
@@ -192,10 +193,12 @@ it.each([
         neonTerms: TERMS,
         neonEffort: 'low',
         routingAuthorizedAtomic: '0',
-        maxOutputTokens: 16000,
+        // The worker's turns may ask for the model's own limit: only the person's limits bound it.
+        maxOutputTokens: 65_536,
       },
       capAtomic: '1000000',
     });
+    expect(NEON_TURN_MAX_TOKENS).toBe(65_536);
     expect(options.transport.origin).toBe('tenjin:neon');
     expect(await new ModelJobStore(dir).noOffers()).toEqual([]);
   },
@@ -461,11 +464,12 @@ it('asks about a first draft the day budget cannot carry, with the day named, an
   ).toMatchObject({ ok: false });
 });
 
-it('refuses a draft larger than one channel deposit holds, with nothing sent', async () => {
+// Owner ruling (A1igator): no channel constant refuses a large draft. Its first call is over the
+// person's limit for one call, so it is asked about, with nothing sent.
+it('asks about a draft over the limit for one call, however large, with nothing sent', async () => {
   const { call } = await door({}, async () => ({ ...TERMS, inputAtomicPerMillion: '40000000' }));
   const reply = await call({ neon: { prompt: 'x'.repeat(200_000) } });
-  expect(reply).toMatchObject({ action: 'refused', charged: false });
-  expect(reply.reason).toContain('larger than one Neon call can carry');
+  expect(reply).toMatchObject({ status: 'needs_approval' });
   expect(worker.run).not.toHaveBeenCalled();
 });
 

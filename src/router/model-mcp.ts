@@ -27,7 +27,13 @@ import type { WorkerRequest } from './model-worker-web';
 import type { Identities } from './identities';
 import { ModelLifecycle } from './model-lifecycle';
 import { claudeWorkerPermissionMode } from './claude-model-policy';
-import { unsentCall, workerEnd, workerEndText, workerStop } from './model-worker-control';
+import {
+  neonPaymentEnd,
+  unsentCall,
+  workerEnd,
+  workerEndText,
+  workerStop,
+} from './model-worker-control';
 import { unpaid } from './fee';
 import { claudeWorkerConfigDir } from './claude-worker-session';
 import { continuationRefusal, nativeBackground, ownedModelReference } from './model-continuation';
@@ -1425,6 +1431,12 @@ export function registerModelTool(
                   // said plainly, with no receipt to inspect (nothing was sent or reserved).
                   const unsent =
                     provider === 'neon' && !abort.signal.aborted ? unsentCall(error) : undefined;
+                  // A Neon call that ended on its payment: the call's own words, not the fixed
+                  // end text, which would say that the call stays reserved.
+                  const paymentEnd =
+                    provider === 'neon' && !abort.signal.aborted
+                      ? neonPaymentEnd(error)
+                      : undefined;
                   // The error itself, for the person: the handback carries fixed codes only. A
                   // job somebody ended (a cancel, the session's end, the host) has no error to
                   // keep, and its record still says who ended it: such a job once left no
@@ -1448,7 +1460,7 @@ export function registerModelTool(
                     endedBy,
                     ended: unsent
                       ? `Its next model call was stopped before it was sent: ${unsent}`
-                      : workerEndText(endedBy, provider),
+                      : (paymentEnd ?? workerEndText(endedBy, provider)),
                     // A model call the payer could not complete: why, and what the person can do,
                     // in the words Tenjin uses for an unpaid routing fee.
                     ...(stop?.payer && unpaid(stop.payer) ? { payment: unpaid(stop.payer) } : {}),

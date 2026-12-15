@@ -25,13 +25,13 @@ It checks that the passphrase opens this wallet, saves it the way `tenjin wallet
 
 ### Remove a wrong `TENJIN_WALLET_PASSPHRASE`
 
-Only when a message says the variable is wrong (`TENJIN_WALLET_PASSPHRASE is set but wrong; remove it.`, or repair's own line), remove it from the environment Claude Code starts from, and delete the line that exports it from your shell startup file (repair names the file and line). When the reason is `TENJIN_WALLET_PASSPHRASE is set but does not open the wallet`, run `tenjin wallet repair` first: no saved passphrase opens the wallet until it does.
+Only when a message says the variable is wrong (`TENJIN_WALLET_PASSPHRASE is set but wrong; remove it.`, or repair's own line), remove it from the environment Claude Code starts from, and delete the line that exports it from your shell startup file (repair names the file and line). For `TENJIN_WALLET_PASSPHRASE is set but does not open the wallet`, run `tenjin wallet repair` first.
 
 ```bash
 unset TENJIN_WALLET_PASSPHRASE
 ```
 
-Then quit Claude Code fully and start a new session from that shell: a running Claude Code keeps the environment it started with. A correct variable still wins: it is used before any saved passphrase, so leave one that works.
+Then quit Claude Code fully and start a new session from that shell: a running Claude Code keeps the environment it started with. A correct variable is used before any saved passphrase, so leave one that works.
 
 ### A lost passphrase
 
@@ -41,15 +41,13 @@ If nobody has the passphrase any more, nothing can open the wallet, and USDC sen
 
 The router fails to start in Claude Code or shows `cache-miss`, a terminal says `tenjin: command not found`, or `tenjin doctor` cannot run at all.
 
-An older installation may point into npm's global folder for a removed Node version. Tenjin's current installer gives the plugin its own runtime.
-
-Ask your agent to reinstall it:
+An older installation may point into npm's global folder for a removed Node version. The current installer gives Tenjin its own runtime. Ask your agent to reinstall it:
 
 ```text
 Install Tenjin from tenjin.sh
 ```
 
-Or follow the [official installation instructions](https://tenjin.sh/agents); the installer includes Node and needs no npm or working `tenjin` command. For a project-only installation, pass `--project` to the installer from that project folder. Follow the installer's activation instruction. Tenjin runs from `~/.tenjin/runtime` on its own Node, so a Node upgrade or `npm rm -g tenjin-cli` no longer stops it. Your wallet, spend ledger and settings stay where they were.
+Or follow the [official installation instructions](https://tenjin.sh/agents); the installer includes Node and needs no npm or working `tenjin` command. For a project-only installation, pass `--project` from that project folder. Then follow the installer's activation instruction. Tenjin runs from `~/.tenjin/runtime` on its own Node, so a Node upgrade or `npm rm -g tenjin-cli` no longer stops it. Your wallet, spend ledger and settings stay where they were.
 
 ### The launcher says the runtime is missing
 
@@ -83,6 +81,6 @@ An older user installation may have left a project registration in `~/.mcp.json`
 (cd ~ && claude mcp remove x402 -s project)
 ```
 
-This keeps your other MCP entries and the user registration in `~/.claude.json`. Run `tenjin install`. Then start a new Claude Code session. Don't use `tenjin uninstall --project` from home for this: its settings path is also the user settings path.
+This keeps your other MCP entries and the user registration in `~/.claude.json`. Run `tenjin install`, then start a new Claude Code session. Don't use `tenjin uninstall --project` from home for this: its settings path is also the user settings path.
 
-When refreshing from home, Tenjin keeps the existing user registration if there is one, or preserves a project-only registration; with neither, it defaults to user scope. `tenjin install --refresh --project` selects project scope explicitly.
+A refresh from home keeps an existing user registration, or else a project-only one; with neither, it uses user scope. `tenjin install --refresh --project` picks project scope explicitly.

@@ -85,6 +85,8 @@ export type WithdrawDeps = {
   signer: TenjinSigner;
   rpcUrl: string;
   fetchImpl?: typeof fetch;
+  /** The chain RPC's fetch (test seam). Production leaves it unset. */
+  rpcFetch?: typeof fetch;
 };
 
 /**
@@ -143,7 +145,10 @@ export async function channelConfigOf(
 
 /** The chain side of `tenjin refund`: reads, and one signed transaction per step. */
 export function withdrawChain(deps: WithdrawDeps): WithdrawChain {
-  const client = createPublicClient({ chain: base, transport: http(deps.rpcUrl) });
+  const client = createPublicClient({
+    chain: base,
+    transport: http(deps.rpcUrl, deps.rpcFetch ? { fetchFn: deps.rpcFetch } : undefined),
+  });
   const contract = BATCH_SETTLEMENT_ADDRESS as Address;
   const send = async (data: Hex): Promise<string> => {
     const from = getAddress(deps.signer.address);
@@ -177,20 +182,26 @@ export function withdrawChain(deps: WithdrawDeps): WithdrawChain {
   return {
     async channel(terms, saved) {
       const { config, id } = await channelConfigOf(terms, saved, deps);
-      const [[balance, claimed], [pending, initiatedAt], block] = await Promise.all([
+      // ONE BLOCK FOR ALL THREE: the time is the chain's own at the very block the balance and
+      // the pending withdrawal are read at. A balance read at another block than the time could
+      // miss a deposit that landed in between, and the time proves that no deposit
+      // authorization signed for the channel can land after it.
+      const block = await client.getBlock({ blockTag: 'latest' });
+      const [[balance, claimed], [pending, initiatedAt]] = await Promise.all([
         client.readContract({
           address: contract,
           abi: withdrawAbi,
           functionName: 'channels',
           args: [id],
+          blockNumber: block.number,
         }),
         client.readContract({
           address: contract,
           abi: withdrawAbi,
           functionName: 'pendingWithdrawals',
           args: [id],
+          blockNumber: block.number,
         }),
-        client.getBlock({ blockTag: 'latest' }),
       ]);
       return {
         id,
