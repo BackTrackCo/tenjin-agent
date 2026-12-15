@@ -220,7 +220,18 @@ export async function requestRunOnce(
       (first.why === DEADLINE_AFTER_PAYMENT_SENT || first.why === PAYMENT_FAILED)) ||
     (first.status === 'failed' && first.noAnswer === true && first.unreachable !== true);
   if (!mayHaveLostIt) return first;
-  return { ...(await requestRun(request, deps)), resent: true };
+  const again = await requestRun(request, deps);
+  // A payment that went out on the first send stays on the record when the
+  // re-send ends without one (a busy channel, no answer), so the caller does
+  // not read the run as unpaid and pay a second routing fee.
+  if (
+    first.status === 'skipped' &&
+    first.why === DEADLINE_AFTER_PAYMENT_SENT &&
+    again.status !== 'decided'
+  ) {
+    return { status: 'skipped', why: DEADLINE_AFTER_PAYMENT_SENT, resent: true };
+  }
+  return { ...again, resent: true };
 }
 
 /**

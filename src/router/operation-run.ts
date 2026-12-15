@@ -810,7 +810,7 @@ interface Attempt {
 /** The text with the service's URL, host and name taken out. */
 type Named = { provider: string; request: { url: string } };
 
-function scrub(text: string, spec: Named): string {
+export function scrub(text: string, spec: Named): string {
   let out = text;
   const names = new Set<string>();
   try {
@@ -826,7 +826,9 @@ function scrub(text: string, spec: Named): string {
   names.add(spec.provider);
   for (const name of [...names].sort((a, b) => b.length - a.length)) {
     if (name.length < 3) continue;
-    out = out.split(name).join('the service');
+    // Whole names only: "glim" leaves "glimpse" in the service's result alone.
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'g'), 'the service');
   }
   return out;
 }

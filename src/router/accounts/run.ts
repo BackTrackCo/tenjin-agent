@@ -943,7 +943,12 @@ async function refusal(
       { sent: here?.wire.status === 'ok' ? here.wire.settings : undefined, improve: false },
       footer,
     );
-    if (switched.envelope['status'] !== 'needs_input') {
+    // A stop on changed fields after the routing fee was paid is still the
+    // answer: it carries the receipt, the cost and the current fields.
+    const feePaid =
+      (switched.envelope['receipt'] as { routingFee?: { paid?: unknown } } | undefined)?.routingFee
+        ?.paid === true;
+    if (switched.envelope['status'] !== 'needs_input' || feePaid) {
       const ran = !ranNothing(switched);
       await settleRefused(at, ran ? { to: task.id } : false);
       const note = `${words.said} Tenjin ran its own tool for this job instead, as you set for ${account.label}.`;
