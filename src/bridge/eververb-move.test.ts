@@ -14,6 +14,7 @@ import { eververbRegistry } from './bridge-test-utils';
 import { installEververb, stageEververb } from './eververb-install';
 import {
   moveAfterCommand,
+  moveByHand,
   moveDoctorLine,
   MOVED_LINE,
   MOVING_LINE,
@@ -22,7 +23,7 @@ import {
   readMarker,
   runEververbMove,
 } from './eververb-move';
-import { movedHookResponse, moveTriggerFor } from './eververb-moved';
+import { movedHookResponse, movesAfter } from './eververb-moved';
 
 /**
  * THE MOVE: `eververb install`, run once its provenance check passes, under a
@@ -114,14 +115,23 @@ describe('a move that works', () => {
     let atInstall = '';
     m.onInstall = () => void (atInstall = stderr());
 
-    await moveAfterCommand(ctx, 'interactive', false, deps);
-    await moveAfterCommand(ctx, 'interactive', false, deps);
+    await moveAfterCommand(ctx, false, deps);
+    await moveAfterCommand(ctx, false, deps);
 
     expect(atInstall).toContain(MOVING_LINE);
     expect(atInstall).not.toContain(MOVED_LINE);
     expect(stderr().split(MOVING_LINE)).toHaveLength(2);
     expect(stderr().split(MOVED_LINE)).toHaveLength(2);
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(MOVED_LINE);
+  });
+
+  it('`tenjin update` by hand moves at a terminal or not; only a terminal sees it start', async () => {
+    for (const isTTY of [false, true]) {
+      const { ctx, deps, stderr } = setup({ isTTY });
+      await expect(moveByHand(ctx, deps)).resolves.toEqual({ moved: true, line: MOVED_LINE });
+      expect(stderr().includes(MOVING_LINE)).toBe(isTTY);
+      await rm(join(dataDir, 'eververb-move'), { recursive: true });
+    }
   });
 
   it('a session open when it moved routes nothing more, and the agent is told once', async () => {
@@ -177,9 +187,9 @@ describe.skipIf(!POSIX)("EverVerb's provenance", () => {
   });
 
   it('refuses an eververb that carries no attestations: nothing is downloaded or installed', async () => {
-    const { ctx, deps, stderr, fetchImpl, installed } = withRegistry(true);
+    const { ctx, deps, fetchImpl, installed } = withRegistry(true);
 
-    await moveAfterCommand(ctx, 'manual', false, deps);
+    const { line } = await moveByHand(ctx, deps);
 
     expect(installed()).toBeUndefined();
     expect(fetchImpl.urls.some((u) => u.endsWith('.tgz'))).toBe(false);
@@ -188,7 +198,7 @@ describe.skipIf(!POSIX)("EverVerb's provenance", () => {
       outcome: 'failed',
       reason: expect.stringMatching(/^eververb 1\.0\.0 has no valid build provenance/),
     });
-    expect(stderr()).toMatch(/Tenjin did not move to EverVerb: eververb 1\.0\.0 has no valid/);
+    expect(line).toMatch(/^Tenjin did not move to EverVerb: eververb 1\.0\.0 has no valid/);
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
       /^EverVerb: the move failed at 2026-12-13 09:00 UTC: eververb 1\.0\.0 has no valid .*\. Tenjin keeps working/,
     );
@@ -197,7 +207,7 @@ describe.skipIf(!POSIX)("EverVerb's provenance", () => {
 
 describe('a failed `eververb install`', () => {
   it('is told by its JSON result: the error and its fix, whole, not the raw output', async () => {
-    const { ctx, deps, stderr } = setup({ isTTY: true });
+    const { ctx, deps } = setup();
     // With no terminal, EverVerb prints its result as JSON, after its own notices.
     const message = `Tenjin was not fully replaced: Tenjin's plugin could not be removed from Claude Code (user scope) (claude plugin uninstall: ${'x'.repeat(250)}). EverVerb is set up beside it, and your permission rules name both.`;
     const fix = 'Run `eververb install` again.';
@@ -217,10 +227,10 @@ process.exitCode = 3;`,
     deps.steps.install = () =>
       installEververb({ node: process.execPath, entry: script, version: '1.0.0' }, home);
 
-    await moveAfterCommand(ctx, 'manual', false, deps);
+    const { line } = await moveByHand(ctx, deps);
 
     const reason = `\`eververb install\` failed: ${message} ${fix}`;
-    expect(stderr()).toContain(
+    expect(line).toBe(
       `Tenjin did not move to EverVerb: ${reason} \`tenjin doctor\` shows this until it moves.`,
     );
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(
@@ -273,7 +283,7 @@ describe('when the move runs', () => {
 
     later(DAY - 60_000);
     expect((await runEververbMove(ctx, 'background', deps)).outcome).toBe('waiting');
-    await moveAfterCommand(ctx, 'interactive', false, deps);
+    await moveAfterCommand(ctx, false, deps);
     expect(m.calls).toEqual([]);
     expect(stderr()).toBe('');
 
@@ -319,14 +329,11 @@ describe('installs that do not move by themselves', () => {
     expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('moved');
   });
 
-  it('`tenjin update --check` tries no move; `tenjin update` by hand is the manual one', () => {
-    expect(moveTriggerFor('update', { check: true })).toBeNull();
-    expect(moveTriggerFor('update', { background: true })).toBeNull();
-    for (const command of ['install', 'uninstall', 'doctor']) {
-      expect(moveTriggerFor(command, {})).toBeNull();
+  it('`tenjin update` moves by itself, so no command tries the move after it', () => {
+    for (const command of ['update', 'install', 'uninstall', 'doctor']) {
+      expect(movesAfter(command)).toBe(false);
     }
-    expect(moveTriggerFor('update', {})).toBe('manual');
-    expect(moveTriggerFor('balance', {})).toBe('interactive');
+    expect(movesAfter('balance')).toBe(true);
   });
 
   it('never moves with updates off, and doctor says how to turn them on', async () => {
@@ -349,13 +356,13 @@ describe('installs that do not move by themselves', () => {
       'Tenjin is not set up for any agent here.',
     ],
   ])('never moves %s, and `tenjin update` and doctor say why', async (_, arrange, reason) => {
-    const { m, ctx, deps, stderr } = setup({ isTTY: true });
+    const { m, ctx, deps } = setup();
     await arrange();
 
-    await moveAfterCommand(ctx, 'manual', false, deps);
+    const { line } = await moveByHand(ctx, deps);
 
     expect(m.calls).toEqual([]);
-    expect(stderr()).toContain(
+    expect(line).toBe(
       `Tenjin did not move to EverVerb: ${reason} \`tenjin doctor\` shows this until it moves.`,
     );
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(

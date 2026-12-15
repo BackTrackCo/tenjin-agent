@@ -21,19 +21,12 @@ export function hasMoved(dataDir: string): boolean {
 }
 
 /**
- * The move a command run at a terminal tries after it: `tenjin update` by
- * hand is `manual`; any other command is `interactive`. `update --check`,
- * the background update (which tries it itself), and the commands that set
- * up, remove or check the install try none.
+ * Whether a command run at a terminal tries the move after it. `tenjin update`
+ * tries it itself, by hand or in the background; the commands that set up,
+ * remove or check the install try none.
  */
-export function moveTriggerFor(
-  command: string,
-  opts: { check?: unknown; background?: unknown },
-): 'interactive' | 'manual' | null {
-  if (opts.background === true || ['install', 'uninstall', 'doctor'].includes(command)) return null;
-  if (command === 'update') return opts.check === true ? null : 'manual';
-  return 'interactive';
-}
+export const movesAfter = (command: string): boolean =>
+  !['install', 'uninstall', 'doctor', 'update'].includes(command);
 
 /** `text` as a sentence, so the next one does not run into it. */
 export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);

@@ -15,6 +15,7 @@ import {
 import { REFUSALS, resolveNpmCli } from '../lib/install-location';
 import { CliError } from '../lib/errors';
 import { buildFailureEnvelope, buildSuccessEnvelope } from '../lib/output';
+import { MOVED_LINE } from '../bridge/eververb-moved';
 import { PLUGIN_ID } from '../router/names';
 import { runRouterInstall } from '../router/install';
 import { RECONNECT_FIX } from '../router/mcp-processes';
@@ -130,6 +131,8 @@ async function deps(overrides: Partial<UpdateDeps> = {}): Promise<UpdateDeps> {
     homeDir: dir,
     refreshCommand: join(dir, 'bin', 'tenjin.js'),
     listMcpProcesses: async () => [],
+    // No test here moves this machine to EverVerb; the tests that need the move name it.
+    moveByHand: async () => ({ moved: false }),
     ...overrides,
   };
 }
@@ -173,6 +176,7 @@ describe('runUpdate', () => {
         required: false,
         detail: 'none running (starts with the next session)',
       },
+      movedToEververb: false,
     });
     expect(result.humanLines?.join(' ')).toContain('0.1.0-alpha.6 -> 0.1.0-alpha.7');
     // The install question names the routing fee; update stays silent about it.
@@ -271,9 +275,51 @@ describe('runUpdate', () => {
     expect(result.humanLines?.[0]).toContain('is up to date');
   });
 
+  // THE MOVE TO EVERVERB (src/bridge) BY HAND: an agent's `tenjin update` has
+  // no terminal, and `--json` none to print to, so the result says it.
+  it('moves to EverVerb for a plain `tenjin update` with no terminal, and says so in its result', async () => {
+    const { ctx } = makeCtx({ json: true });
+    const result = await runUpdate(
+      { check: false },
+      ctx,
+      await deps({
+        fetchImpl: async () => {
+          throw new Error('no registry read');
+        },
+        moveByHand: async () => ({ moved: true, line: MOVED_LINE }),
+      }),
+    );
+    expect(result.data).toEqual({ movedToEververb: true });
+    expect(result.humanLines).toEqual([MOVED_LINE]);
+  });
+
+  it('when the move does not happen, updates Tenjin and ends with why', async () => {
+    const { ctx } = makeCtx();
+    const line =
+      'Tenjin did not move to EverVerb: it broke. `tenjin doctor` shows this until it moves.';
+    const result = await runUpdate(
+      { check: false },
+      ctx,
+      await deps({
+        fetchImpl: registry({ latest: '0.1.0-alpha.6' }).fetchImpl,
+        moveByHand: async () => ({ moved: false, line }),
+      }),
+    );
+    expect(result.data).toMatchObject({ updateAvailable: false, movedToEververb: false });
+    expect([...(result.humanLines ?? []), ...(result.humanTail ?? [])].at(-1)).toBe(line);
+  });
+
   it('--check reports the newer version and never installs', async () => {
     const { ctx } = makeCtx();
-    const result = await runUpdate({ check: true }, ctx, await deps());
+    const result = await runUpdate(
+      { check: true },
+      ctx,
+      await deps({
+        moveByHand: async () => {
+          throw new Error('`--check` tries no move');
+        },
+      }),
+    );
     expect(result.data).toEqual({
       current: '0.1.0-alpha.6',
       latest: '0.1.0-alpha.7',

@@ -1,7 +1,7 @@
 import { Command, CommanderError, Option } from 'commander';
 import { z } from 'zod';
 import pkg from '../package.json';
-import { moveTriggerFor } from './bridge/eververb-moved';
+import { movesAfter } from './bridge/eververb-moved';
 import { CliError } from './lib/errors';
 import { dataDir } from './lib/paths';
 import { noteBaseUrlFlag } from './lib/install-identity';
@@ -200,11 +200,10 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
       await maybeUpdate({ dir: dataDir(process.env), io, json });
     }
     // THE MOVE TO EVERVERB (src/bridge), after a command a person ran at a
-    // terminal; `moveTriggerFor` names the commands that try none.
-    const trigger = moveTriggerFor(command, cmd.optsWithGlobals());
-    if (ctx !== undefined && io.isTTY && !json && trigger !== null) {
+    // terminal; `movesAfter` names the commands that try none.
+    if (ctx !== undefined && io.isTTY && !json && movesAfter(command)) {
       const { moveAfterCommand } = await import('./bridge/eververb-move');
-      await moveAfterCommand(ctx, trigger, json);
+      await moveAfterCommand(ctx, json);
     }
   };
 

@@ -254,20 +254,21 @@ async function attemptMove(
   }
 }
 
+const didNotMove = (reason: string) =>
+  `Tenjin did not move to EverVerb: ${sentence(reason)} \`tenjin doctor\` shows this until it moves.`;
+
 /**
  * After a command at a terminal: try the move, saying first that it runs, and
- * say so once it has moved. `tenjin update` run by hand says why it did not
- * move too, as does a move that started and then failed.
+ * say so once it has moved, or why a move that started failed.
  */
 export async function moveAfterCommand(
   ctx: CommandContext,
-  trigger: 'interactive' | 'manual',
   json: boolean,
   deps: MoveDeps = {},
 ): Promise<void> {
   try {
     let started = false;
-    const result = await runEververbMove(ctx, trigger, {
+    const result = await runEververbMove(ctx, 'interactive', {
       ...deps,
       onStart: () => {
         started = true;
@@ -276,20 +277,33 @@ export async function moveAfterCommand(
     });
     if (result.outcome === 'moved' || result.outcome === 'already') {
       await tellOnce(ctx, json);
-    } else if (
-      (trigger === 'manual' || started) &&
-      (result.outcome === 'failed' || result.outcome === 'blocked') &&
-      result.reason !== undefined
-    ) {
-      emitNotice(
-        ctx.io,
-        `Tenjin did not move to EverVerb: ${sentence(result.reason)} \`tenjin doctor\` shows this until it moves.`,
-        { json },
-      );
+    } else if (started && result.outcome === 'failed' && result.reason !== undefined) {
+      emitNotice(ctx.io, didNotMove(result.reason), { json });
     }
   } catch {
     // The command's own result stands.
   }
+}
+
+/**
+ * `tenjin update` run by hand, at a terminal or not: the move, and the line
+ * its result carries. Only a terminal sees {@link MOVING_LINE} first.
+ */
+export async function moveByHand(
+  ctx: CommandContext,
+  deps: MoveDeps = {},
+): Promise<{ moved: boolean; line?: string }> {
+  const result = await runEververbMove(ctx, 'manual', {
+    ...deps,
+    onStart: () => emitNotice(ctx.io, MOVING_LINE, { json: ctx.flags.json }),
+  });
+  if (result.outcome === 'moved' || result.outcome === 'already') {
+    return { moved: true, line: MOVED_LINE };
+  }
+  const failed = result.outcome === 'failed' || result.outcome === 'blocked';
+  return failed && result.reason !== undefined
+    ? { moved: false, line: didNotMove(result.reason) }
+    : { moved: false };
 }
 
 /** {@link MOVED_LINE}, once, to a person at a terminal. */

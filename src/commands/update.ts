@@ -147,6 +147,8 @@ export interface UpdateDeps {
   fetchImpl?: typeof fetch;
   /** The background run's move to EverVerb (`src/bridge`); tests replace it. */
   move?: (ctx: CommandContext) => Promise<{ outcome: string }>;
+  /** `tenjin update` by hand's move to EverVerb; tests replace it. */
+  moveByHand?: (ctx: CommandContext) => Promise<{ moved: boolean; line?: string }>;
   spawnImpl?: UpdateSpawn;
   /** Where this build's code lives on disk; tests point it at fixture trees. */
   moduleDir?: string;
@@ -192,7 +194,21 @@ export async function runUpdate(
   ctx: CommandContext,
   deps: UpdateDeps = {},
 ): Promise<CommandResult> {
-  if (opts.background !== true) return update(opts, ctx, deps);
+  if (opts.background !== true) {
+    if (opts.check === true) return update(opts, ctx, deps);
+    // THE MOVE TO EVERVERB (src/bridge) BY HAND, tried first as the background
+    // run tries it, at a terminal or not, and said in the result. Loaded
+    // before it runs: the move can remove the runtime this code runs from.
+    const bridge = await import('../bridge/eververb-move');
+    const move = await (deps.moveByHand ?? ((c) => bridge.moveByHand(c)))(ctx);
+    if (move.moved) return { data: { movedToEververb: true }, humanLines: [bridge.MOVED_LINE] };
+    const result = await update(opts, ctx, deps);
+    return {
+      ...result,
+      data: { ...(result.data as object), movedToEververb: false },
+      humanTail: [...(result.humanTail ?? []), ...(move.line !== undefined ? [move.line] : [])],
+    };
+  }
   // THE BACKGROUND RUN records how it ended for doctor, then answers as any
   // update does: its envelope goes to the log. Only where the runtime folder
   // already is, so a run with no runtime creates nothing.
