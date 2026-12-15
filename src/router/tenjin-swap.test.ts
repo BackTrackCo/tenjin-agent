@@ -245,6 +245,52 @@ describe('eververb install where Tenjin is set up', () => {
     expect(await exists(join(data, 'installed-hosts.json'))).toBe(true);
   });
 
+  it("clears Tenjin's marketplace from the project settings of a project install", async () => {
+    // What `claude plugin install --scope local` wrote there for Tenjin, beside someone else's.
+    const elsewhere = { source: { source: 'github', repo: 'acme/plugins' } };
+    await writeJson(join(work, '.claude', 'settings.local.json'), {
+      enabledPlugins: { 'acme@acme': true },
+      extraKnownMarketplaces: {
+        tenjin: { source: { source: 'directory', path: join(data, 'runtime', 'claude') } },
+        acme: elsewhere,
+      },
+    });
+    await swap();
+
+    expect(await json(join(work, '.claude', 'settings.local.json'))).toEqual({
+      enabledPlugins: { 'acme@acme': true },
+      extraKnownMarketplaces: { acme: elsewhere },
+    });
+  });
+
+  it('leaves each rule once when a retry finishes what a failed run began', async () => {
+    await swap({ FAKE_FAIL: 'uninstall' }).catch(() => undefined);
+    await swap();
+
+    expect(await json(join(cfg, 'settings.json'))).toEqual({
+      permissions: { deny: [EVERVERB, 'WebFetch'] },
+    });
+    expect(await json(join(other, '.claude', 'settings.local.json'))).toEqual({
+      permissions: { allow: [EVERVERB] },
+    });
+  });
+
+  it("removes Tenjin's update cache and plugin stamp, and keeps EverVerb's and the shared data", async () => {
+    const kept = [
+      join(data, 'eververb-update-check.json'),
+      join(data, 'alive', 'eververb-plugin-loaded.json'),
+      join(data, 'alive', 'session-0f1e2d.json'),
+      join(data, 'config.json'),
+    ];
+    const tenjins = [join(data, 'update-check.json'), join(data, 'alive', 'plugin-loaded.json')];
+    for (const path of [...kept, ...tenjins]) await writeJson(path, {});
+    await swap();
+
+    for (const path of tenjins) expect(await exists(path)).toBe(false);
+    for (const path of kept) expect(await exists(path)).toBe(true);
+    expect(await readFile(join(data, 'wallet.json'), 'utf8')).toBe(WALLET);
+  });
+
   it('changes nothing where Tenjin was never set up', async () => {
     await rm(join(cfg, 'plugins'), { recursive: true });
     await rm(join(data, 'runtime'), { recursive: true });

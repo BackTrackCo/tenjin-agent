@@ -1,7 +1,7 @@
 import { constants, existsSync } from 'node:fs';
 import { access, lstat, opendir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../package.json';
 import { persistRouterProject } from '../commands/config';
@@ -30,8 +30,9 @@ import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-r
  *   1. sets EverVerb up for the same agents, scopes and projects, and checks each;
  *   2. renames Tenjin's router tools to EverVerb's in the settings files and agent
  *      definitions of the user and of every project Claude Code knows;
- *   3. removes Tenjin's plugins, then its launcher and runtime, and never the
- *      shared data. A global npm `tenjin-cli` is named, never removed.
+ *   3. removes Tenjin's plugins, then its marketplace entries, launcher, runtime
+ *      and program files, and never the shared data. A global npm `tenjin-cli`
+ *      is named, never removed.
  *
  * What would refuse every time (no `claude` or `codex` to remove Tenjin's plugin
  * with, a file the rename cannot write) refuses before anything is written. A
@@ -52,6 +53,8 @@ const TENJIN_TOOLS = 'mcp__plugin_tenjin_router';
 const TENJIN_LAUNCHER_MARKER = 'tenjin-runtime-launcher';
 const TENJIN_HOSTS_FILE = 'installed-hosts.json';
 const TENJIN_RUNTIME = 'runtime';
+/** Tenjin's update cache and plugin stamp in the shared data dir: its program's files, not the person's. */
+const TENJIN_PROGRAM_FILES = ['update-check.json', join('alive', 'plugin-loaded.json')];
 const NPM_TENJIN = /node_modules[\\/]tenjin-cli[\\/]/;
 /** The entries one agents folder may hold for the rename to check it whole. */
 const MAX_AGENT_ENTRIES = 5_000;
@@ -351,10 +354,11 @@ async function renameToolNames(files: readonly string[]): Promise<Renamed[]> {
     for (const path of files) {
       const text = await readFile(path, 'utf8').catch(() => null);
       if (text === null || !text.includes(TENJIN_TOOLS)) continue;
+      const renamed = text.split(TENJIN_TOOLS).join(TOOL_PREFIX);
       const file = {
         path,
         text,
-        next: text.split(TENJIN_TOOLS).join(TOOL_PREFIX),
+        next: path.endsWith('.json') ? (oneOfEach(renamed) ?? renamed) : renamed,
         mode: (await stat(path)).mode & 0o777 || 0o644,
       };
       await writeFileAtomic(path, file.next, { mode: file.mode });
@@ -365,6 +369,40 @@ async function renameToolNames(files: readonly string[]): Promise<Renamed[]> {
     throw err;
   }
   return written;
+}
+
+/**
+ * A settings file's permission rules with each rule once, or null when none
+ * repeats: a retry after a failure renames Tenjin's rule into a second copy of
+ * the EverVerb rule the failure added beside it.
+ */
+function oneOfEach(text: string): string | null {
+  const json = settingsJson(text);
+  const permissions = json?.permissions;
+  if (!isRecord(permissions)) return null;
+  let changed = false;
+  const next: Record<string, unknown> = { ...permissions };
+  for (const key of ['allow', 'deny', 'ask']) {
+    const list = next[key];
+    if (!Array.isArray(list)) continue;
+    const once = list.filter((rule, i) => typeof rule !== 'string' || list.indexOf(rule) === i);
+    if (once.length === list.length) continue;
+    next[key] = once;
+    changed = true;
+  }
+  return changed ? `${JSON.stringify({ ...json, permissions: next }, null, 2)}\n` : null;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function settingsJson(text: string): Record<string, unknown> | null {
+  try {
+    const json = JSON.parse(text) as unknown;
+    return isRecord(json) ? json : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Each renamed file as it was, where it still holds exactly what the rename wrote. */
@@ -381,18 +419,11 @@ async function putBack(files: readonly Renamed[]): Promise<void> {
  * set up, and a rule must hold for both.
  */
 function withBoth(text: string): string | null {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  const permissions = (json as { permissions?: unknown } | null)?.permissions;
-  if (typeof permissions !== 'object' || permissions === null || Array.isArray(permissions)) {
-    return null;
-  }
+  const json = settingsJson(text);
+  const permissions = json?.permissions;
+  if (!isRecord(permissions)) return null;
   let changed = false;
-  const next: Record<string, unknown> = { ...(permissions as Record<string, unknown>) };
+  const next: Record<string, unknown> = { ...permissions };
   for (const key of ['allow', 'deny', 'ask']) {
     const list = next[key];
     if (!Array.isArray(list)) continue;
@@ -408,9 +439,7 @@ function withBoth(text: string): string | null {
     }
     next[key] = out;
   }
-  return changed
-    ? `${JSON.stringify({ ...(json as object), permissions: next }, null, 2)}\n`
-    : null;
+  return changed ? `${JSON.stringify({ ...json, permissions: next }, null, 2)}\n` : null;
 }
 
 async function coverBoth(files: readonly string[]): Promise<void> {
@@ -420,6 +449,31 @@ async function coverBoth(files: readonly string[]): Promise<void> {
     if (next === null) continue;
     const mode = ((await stat(path).catch(() => null))?.mode ?? 0o644) & 0o777 || 0o644;
     await writeFileAtomic(path, next, { mode }).catch(() => undefined);
+  }
+}
+
+/**
+ * A project's Claude Code settings without the entry for Tenjin's marketplace
+ * where it points into Tenjin's runtime. `claude plugin marketplace remove`
+ * clears only the user's settings, and from a project finds no marketplace.
+ */
+async function dropMarketplace(project: string, runtime: string): Promise<void> {
+  for (const name of ['settings.local.json', 'settings.json']) {
+    const path = join(project, '.claude', name);
+    const text = await readFile(path, 'utf8').catch(() => null);
+    const json = text === null ? null : settingsJson(text);
+    const markets = json?.extraKnownMarketplaces;
+    if (!isRecord(markets)) continue;
+    const entry = markets[TENJIN_MARKETPLACE];
+    const at = isRecord(entry) && isRecord(entry.source) ? entry.source.path : undefined;
+    if (typeof at !== 'string') continue;
+    const rel = relative(runtime, resolve(at));
+    if (rel.startsWith('..') || isAbsolute(rel)) continue;
+    delete markets[TENJIN_MARKETPLACE];
+    const mode = ((await stat(path).catch(() => null))?.mode ?? 0o644) & 0o777 || 0o644;
+    await writeFileAtomic(path, `${JSON.stringify(json, null, 2)}\n`, { mode }).catch(
+      () => undefined,
+    );
   }
 }
 
@@ -568,7 +622,14 @@ export async function replaceTenjin(
       cwd: home,
     });
   }
-  await rm(join(ctx.dataDir, TENJIN_HOSTS_FILE), { force: true }).catch(() => undefined);
+  for (const target of setup.targets) {
+    if (target.projectPath !== null) {
+      await dropMarketplace(target.projectPath, join(ctx.dataDir, TENJIN_RUNTIME));
+    }
+  }
+  for (const file of [TENJIN_HOSTS_FILE, ...TENJIN_PROGRAM_FILES]) {
+    await rm(join(ctx.dataDir, file), { force: true }).catch(() => undefined);
+  }
   for (const path of setup.launchers) await rm(path, { force: true }).catch(() => undefined);
   // A Tenjin process still running from its runtime (on Windows, the move
   // itself) keeps what it holds; that is left for later, never an error.
