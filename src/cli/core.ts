@@ -116,10 +116,17 @@ Learn more:
             return one;
           });
         const installed = await installAll();
-        const finished =
+        // Where Tenjin is set up, EverVerb takes its place before any funding step.
+        const swapped =
           o.refresh === true
             ? installed
-            : await finishTerminalFunding(installed, ctx, {
+            : await (
+                await import('../router/tenjin-swap')
+              ).replaceTenjin(installed, ctx, hosts, { runtime });
+        const finished =
+          o.refresh === true
+            ? swapped
+            : await finishTerminalFunding(swapped, ctx, {
                 yes: o.yes === true,
                 ...(fundUsd !== undefined ? { amountUsd: fundUsd } : {}),
               });

@@ -332,11 +332,13 @@ export interface InstallRecord {
  * from `plugins/installed_plugins.json` (`{version: 2, plugins: {"eververb@eververb-cli":
  * [entry, …]}}`). `[]` when the file is absent, null when it is there but cannot
  * be read. Keys are read by name, since their order varies, and `installPath`
- * and `version` never: both go stale once the marketplace is repointed.
+ * and `version` never: both go stale once the marketplace is repointed. `id`
+ * names another plugin: the swap reads Tenjin's `tenjin@tenjin` records too.
  */
 export async function recordedInstalls(
   env: NodeJS.ProcessEnv,
   home: string,
+  id: string = PLUGIN_ID,
 ): Promise<InstallRecord[] | null> {
   let raw: string;
   try {
@@ -354,7 +356,7 @@ export async function recordedInstalls(
     return null;
   }
   if (typeof plugins !== 'object' || plugins === null || Array.isArray(plugins)) return null;
-  const entries = (plugins as Record<string, unknown>)[PLUGIN_ID];
+  const entries = (plugins as Record<string, unknown>)[id];
   if (!Array.isArray(entries)) return [];
   const records: InstallRecord[] = [];
   for (const entry of entries) {

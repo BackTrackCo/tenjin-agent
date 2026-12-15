@@ -765,7 +765,7 @@ export function requireRuntime(rt: RuntimeSetup | null): void {
 }
 
 /** A verified runtime launch, or the explicit source-checkout development path. */
-function runtimeLaunch(
+export function runtimeLaunch(
   rt: RuntimeSetup | null,
 ): { version: string; hostsDir: string; cliEntry: string; node: string } | null {
   if (rt === null || (rt.state !== 'active' && rt.state !== 'current' && rt.state !== 'kept')) {

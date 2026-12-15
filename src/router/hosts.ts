@@ -16,8 +16,11 @@ import type { UninstallTarget } from './uninstall';
  * overrides.
  */
 
-/** The record install writes in the EverVerb data dir: the hosts it set up. */
-export const HOSTS_FILE = 'installed-hosts.json';
+/**
+ * The record install writes in the data dir: the hosts it set up. Not
+ * `installed-hosts.json`: that one is Tenjin's, and the data dir is shared with Tenjin.
+ */
+export const HOSTS_FILE = 'eververb-installed-hosts.json';
 
 const LABEL: Record<Harness, string> = { claude: 'Claude Code', codex: 'Codex' };
 

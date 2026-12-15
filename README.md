@@ -73,6 +73,8 @@ Setup asks about spending limits. It then offers **Add funds**, which opens the 
 
 Claude Code is supported; Codex is experimental. [Supported systems, setup and permissions →](./docs/agent-permissions.md)
 
+**Coming from Tenjin?** `eververb install` replaces it. It sets EverVerb up for the same agents and projects, renames Tenjin's tools to EverVerb's in your Claude Code permission rules and agents, then removes Tenjin's plugin, launcher and runtime. EverVerb uses Tenjin's `~/.tenjin` folder, so your wallet, balance and settings stay the same. A global npm `tenjin-cli` stays until you run `npm uninstall -g tenjin-cli`.
+
 ## Try it
 
 Once funded and activated, choose one prompt to try:
