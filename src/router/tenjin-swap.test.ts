@@ -8,6 +8,7 @@ import { CliError } from '../lib/errors';
 import { runtimeDir } from '../lib/paths';
 import { installSandbox } from './install-test-utils';
 import { renderHostFiles } from './plugin-files';
+import { accessOf } from './agent-tools';
 import { checkTenjin, REPLACED_LINE, replaceTenjin } from './tenjin-swap';
 
 /**
@@ -66,6 +67,8 @@ const EVERVERB = 'mcp__plugin_eververb_router__request';
 const DENY = { permissions: { deny: [TENJIN, 'WebFetch'] } };
 const ALLOW = { permissions: { allow: [TENJIN] } };
 const AGENT = `---\nname: researcher\ntools: Read, ${TENJIN}\n---\nLook things up.\n`;
+/** An agent denied the router's tool in a `- item` list, with no allowlist. */
+const GUARDED = `---\nname: guarded\ndisallowedTools:\n  - ${TENJIN}\n---\nNo paid lookups.\n`;
 const WALLET =
   '{"schemaVersion":2,"provider":"local","address":"0x3c0D84055994c3062819Ce8730869D0aDeA4c3Bf"}\n';
 
@@ -217,7 +220,38 @@ describe('eververb install where Tenjin is set up', () => {
     expect(await json(join(other, '.claude', 'settings.local.json'))).toEqual({
       permissions: { allow: [TENJIN, EVERVERB] },
     });
-    expect(await readFile(join(cfg, 'agents', 'researcher.md'), 'utf8')).toBe(AGENT);
+    expect(await readFile(join(cfg, 'agents', 'researcher.md'), 'utf8')).toBe(
+      AGENT.replace(TENJIN, `${TENJIN}, ${EVERVERB}`),
+    );
+  });
+
+  it("keeps an agent's denial for both tools when Tenjin's plugin cannot be removed", async () => {
+    await writeFile(join(cfg, 'agents', 'guarded.md'), GUARDED);
+    await swap({ FAKE_FAIL: 'uninstall' }).catch(() => undefined);
+
+    const guarded = await readFile(join(cfg, 'agents', 'guarded.md'), 'utf8');
+    expect(accessOf(guarded, TENJIN)).toBe('excluded');
+    expect(accessOf(guarded, EVERVERB)).toBe('excluded');
+  });
+
+  it("removes only the files Tenjin's plugin folder ships, and keeps what the person added", async () => {
+    const folder = join(cfg, 'skills', 'tenjin-router');
+    await writeJson(join(folder, '.claude-plugin', 'plugin.json'), {
+      name: 'tenjin',
+      metadata: { 'tenjin-cli': '0.0.1' },
+    });
+    await writeJson(join(folder, '.mcp.json'), {});
+    await mkdir(join(folder, 'skills', 'tenjin-pay'), { recursive: true });
+    await writeFile(join(folder, 'skills', 'tenjin-pay', 'SKILL.md'), 'Tenjin pay\n');
+    const mine = join(folder, 'skills', 'mine', 'SKILL.md');
+    await mkdir(dirname(mine), { recursive: true });
+    await writeFile(mine, 'My own skill\n');
+    await swap();
+
+    expect(await readFile(mine, 'utf8')).toBe('My own skill\n');
+    expect(await exists(join(folder, '.claude-plugin', 'plugin.json'))).toBe(false);
+    expect(await exists(join(folder, '.mcp.json'))).toBe(false);
+    expect(await exists(join(folder, 'skills', 'tenjin-pay'))).toBe(false);
   });
 
   it("refuses before anything is written when Claude Code's plugin record cannot be read", async () => {
@@ -264,9 +298,16 @@ describe('eververb install where Tenjin is set up', () => {
   });
 
   it('leaves each rule once when a retry finishes what a failed run began', async () => {
+    await writeFile(join(cfg, 'agents', 'guarded.md'), GUARDED);
     await swap({ FAKE_FAIL: 'uninstall' }).catch(() => undefined);
     await swap();
 
+    expect(await readFile(join(cfg, 'agents', 'researcher.md'), 'utf8')).toBe(
+      AGENT.replace(TENJIN, EVERVERB),
+    );
+    expect(await readFile(join(cfg, 'agents', 'guarded.md'), 'utf8')).toBe(
+      GUARDED.replace(TENJIN, EVERVERB),
+    );
     expect(await json(join(cfg, 'settings.json'))).toEqual({
       permissions: { deny: [EVERVERB, 'WebFetch'] },
     });

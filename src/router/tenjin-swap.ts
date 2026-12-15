@@ -1,7 +1,7 @@
 import { constants, existsSync } from 'node:fs';
 import { access, lstat, opendir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../package.json';
 import { persistRouterProject } from '../commands/config';
@@ -19,6 +19,7 @@ import type { CodexRun } from './codex-install';
 import { recordInstalledHost } from './hosts';
 import { runtimeLaunch } from './install';
 import { TOOL_PREFIX, type Harness } from './names';
+import { inspectPluginFolder, removePluginFolder, type FolderOwner } from './plugin-folder';
 import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-registration';
 
 /**
@@ -46,8 +47,21 @@ import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-r
 
 const TENJIN_PLUGIN = 'tenjin@tenjin';
 const TENJIN_MARKETPLACE = 'tenjin';
-const TENJIN_PLUGIN_NAME = 'tenjin';
-const TENJIN_OWNER_MARKER = 'tenjin-cli';
+/** Tenjin's plugin folder (`skills/tenjin-router`): its manifest name, its marker and the files it ships. */
+const TENJIN_FOLDER_OWNER: FolderOwner = {
+  name: 'tenjin',
+  marker: 'tenjin-cli',
+  files: [
+    '.mcp.json',
+    'types/index.d.ts',
+    'hooks/hook-data.ts',
+    'hooks/model-viewer.tsx',
+    'hooks/register.tsx',
+    'hooks/hooks.json',
+    'skills/tenjin-pay/SKILL.md',
+    '.claude-plugin/plugin.json',
+  ],
+};
 const TENJIN_FOLDER = 'tenjin-router';
 const TENJIN_TOOLS = 'mcp__plugin_tenjin_router';
 const TENJIN_LAUNCHER_MARKER = 'tenjin-runtime-launcher';
@@ -116,21 +130,6 @@ const labelOf = (r: InstallRecord): string =>
 
 async function isDir(path: string): Promise<boolean> {
   return (await stat(path).catch(() => null))?.isDirectory() === true;
-}
-
-/** Tenjin's own plugin folder: a real directory whose manifest names Tenjin and carries its marker. */
-async function isTenjinFolder(dir: string): Promise<boolean> {
-  if ((await lstat(dir).catch(() => null))?.isDirectory() !== true) return false;
-  const manifest = await readFile(join(dir, '.claude-plugin', 'plugin.json'), 'utf8')
-    .then((raw) => JSON.parse(raw) as { name?: unknown; metadata?: unknown })
-    .catch(() => null);
-  const metadata = manifest?.metadata;
-  return (
-    manifest?.name === TENJIN_PLUGIN_NAME &&
-    typeof metadata === 'object' &&
-    metadata !== null &&
-    TENJIN_OWNER_MARKER in metadata
-  );
 }
 
 /** The hosts Tenjin's install recorded in the shared data dir. */
@@ -271,7 +270,8 @@ export async function checkTenjin(
         [{ scope: 'local', projectPath: p }, join(p, '.claude', 'skills', TENJIN_FOLDER)] as const,
     ),
   ]) {
-    if (await isTenjinFolder(path)) folders.push({ target, path });
+    if ((await inspectPluginFolder(path, TENJIN_FOLDER_OWNER)) === 'ours')
+      folders.push({ target, path });
   }
   const targets = new Map<string, InstallRecord>();
   for (const r of [...records, ...folders.map((f) => f.target)]) targets.set(keyOf(r), r);
@@ -358,7 +358,8 @@ async function renameToolNames(files: readonly string[]): Promise<Renamed[]> {
       const file = {
         path,
         text,
-        next: path.endsWith('.json') ? (oneOfEach(renamed) ?? renamed) : renamed,
+        next:
+          (path.endsWith('.json') ? oneOfEach(renamed) : editAgentLists(renamed, once)) ?? renamed,
         mode: (await stat(path)).mode & 0o777 || 0o644,
       };
       await writeFileAtomic(path, file.next, { mode: file.mode });
@@ -405,6 +406,66 @@ function settingsJson(text: string): Record<string, unknown> | null {
   }
 }
 
+const asEverVerb = (entry: string): string => TOOL_PREFIX + entry.slice(TENJIN_TOOLS.length);
+/** Each entry once: a retry renames Tenjin's entry into a copy of EverVerb's beside it. */
+const once = (entries: string[]): string[] => entries.filter((e, i) => entries.indexOf(e) === i);
+/** EverVerb's entry beside each of Tenjin's, while both plugins can run. */
+const withEverVerb = (entries: string[]): string[] =>
+  entries.flatMap((e) =>
+    e.startsWith(TENJIN_TOOLS) && !entries.includes(asEverVerb(e)) ? [e, asEverVerb(e)] : [e],
+  );
+const unquote = (v: string): string => (/^(['"]).*\1$/.test(v) ? v.slice(1, -1) : v);
+const same = (a: string[], b: string[]): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
+/**
+ * An agent file with each `tools:` and `disallowedTools:` list in its
+ * frontmatter rewritten by `edit`, or null when none changes. A list is one
+ * line, bracketed or not, or `- item` lines, as `agent-tools.ts` reads them;
+ * each entry kept is written back as it was, and a line with a comment is
+ * left alone.
+ */
+function editAgentLists(text: string, edit: (entries: string[]) => string[]): string | null {
+  const lines = text.split('\n');
+  const bare = (line: string): string => line.replace(/\r$/, '');
+  if (bare(lines[0] ?? '').trim() !== '---') return null;
+  let changed = false;
+  for (let i = 1; i < lines.length && bare(lines[i]!).trim() !== '---'; i++) {
+    const field = /^(tools|disallowedTools)(\s*:\s*)(.*?)\s*$/.exec(bare(lines[i]!));
+    if (field === null) continue;
+    const [, key, colon, value] = field as unknown as [string, string, string, string];
+    const cr = lines[i]!.endsWith('\r') ? '\r' : '';
+    if (value !== '') {
+      if (/\s#/.test(` ${value}`)) continue;
+      const bracketed = value.startsWith('[') && value.endsWith(']');
+      const raws = ((bracketed ? value.slice(1, -1) : value).match(/(?:[^,(]|\([^()]*\))+/g) ?? [])
+        .map((t) => t.trim())
+        .filter((t) => t.length > 0);
+      const values = raws.map(unquote);
+      const next = edit(values);
+      if (same(next, values)) continue;
+      const list = next.map((v) => raws[values.indexOf(v)] ?? v).join(', ');
+      lines[i] = `${key}${colon}${bracketed ? `[${list}]` : list}${cr}`;
+      changed = true;
+      continue;
+    }
+    let end = i + 1;
+    while (end < lines.length && /^\s*-\s+\S/.test(bare(lines[end]!))) end++;
+    const items = lines.slice(i + 1, end);
+    const parsed = items.map((line) => /^(\s*-\s+)(.*?)\s*$/.exec(bare(line))!);
+    const values = parsed.map((m) => unquote(m[2]!));
+    const next = edit(values);
+    if (items.length === 0 || same(next, values)) continue;
+    const prefix = parsed[0]![1]!;
+    const itemCr = items[0]!.endsWith('\r') ? '\r' : '';
+    const written = next.map((v) => items[values.indexOf(v)] ?? `${prefix}${v}${itemCr}`);
+    lines.splice(i + 1, items.length, ...written);
+    i += written.length;
+    changed = true;
+  }
+  return changed ? lines.join('\n') : null;
+}
+
 /** Each renamed file as it was, where it still holds exactly what the rename wrote. */
 async function putBack(files: readonly Renamed[]): Promise<void> {
   for (const { path, text, next, mode } of files) {
@@ -431,7 +492,7 @@ function withBoth(text: string): string | null {
     for (const rule of list) {
       out.push(rule);
       if (typeof rule !== 'string' || !rule.startsWith(TENJIN_TOOLS)) continue;
-      const renamed = TOOL_PREFIX + rule.slice(TENJIN_TOOLS.length);
+      const renamed = asEverVerb(rule);
       if (!list.includes(renamed)) {
         out.push(renamed);
         changed = true;
@@ -442,10 +503,16 @@ function withBoth(text: string): string | null {
   return changed ? `${JSON.stringify({ ...json, permissions: next }, null, 2)}\n` : null;
 }
 
+/** Settings rules and agent tool lists naming EverVerb's tool beside each of Tenjin's. */
 async function coverBoth(files: readonly string[]): Promise<void> {
-  for (const path of files.filter((f) => basename(f).endsWith('.json'))) {
+  for (const path of files) {
     const text = await readFile(path, 'utf8').catch(() => null);
-    const next = text === null ? null : withBoth(text);
+    const next =
+      text === null
+        ? null
+        : path.endsWith('.json')
+          ? withBoth(text)
+          : editAgentLists(text, withEverVerb);
     if (next === null) continue;
     const mode = ((await stat(path).catch(() => null))?.mode ?? 0o644) & 0o777 || 0o644;
     await writeFileAtomic(path, next, { mode }).catch(() => undefined);
@@ -585,7 +652,8 @@ export async function replaceTenjin(
       // Tenjin's record names Codex only for this step: a retry must not look for it again.
       await rm(join(ctx.dataDir, TENJIN_HOSTS_FILE), { force: true });
     }
-    for (const folder of setup.folders) await rm(folder.path, { recursive: true, force: true });
+    // Only the files Tenjin ships go: what the person added there stays.
+    for (const folder of setup.folders) await removePluginFolder(folder.path, TENJIN_FOLDER_OWNER);
     for (const r of setup.records) {
       const out = await runClaude(
         binary!,
@@ -605,12 +673,12 @@ export async function replaceTenjin(
       }
     }
   } catch (err) {
-    // Tenjin may still run beside EverVerb: each permission rule names both.
+    // Tenjin may still run beside EverVerb: each permission rule and agent tool list names both.
     await putBack(renamed);
     await coverBoth(setup.files);
     throw new CliError(
       'REFUSED',
-      `Tenjin was not fully replaced: ${err instanceof Error ? err.message : String(err)}. EverVerb is set up beside it, and your permission rules name both.`,
+      `Tenjin was not fully replaced: ${err instanceof Error ? err.message : String(err)}. EverVerb is set up beside it, and your permission rules and agents name both.`,
       { fix: AGAIN },
     );
   }

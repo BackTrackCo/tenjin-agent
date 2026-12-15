@@ -18,6 +18,7 @@ import { MOD_FILES, OWNER_MARKER, PLUGIN_FILES, type ModSources } from './plugin
  * `skills/` or `commands/` there survive every update and uninstall, and a
  * listed path whose parent inside the folder is a link is never written or
  * unlinked, so a linked `skills/eververb-pay` keeps the user's file behind it.
+ * The same rules remove another CLI's folder by its own {@link FolderOwner}.
  */
 
 export const FOLDER_NAME = 'eververb-router';
@@ -41,7 +42,18 @@ export function pluginFolderPath(base: string): string {
 
 export type FolderState = 'absent' | 'ours' | 'foreign';
 
-export async function inspectPluginFolder(dir: string): Promise<FolderState> {
+/** Whose folder it is: the manifest's name, the marker its metadata carries and the files it ships. */
+export interface FolderOwner {
+  name: string;
+  marker: string;
+  files: readonly string[];
+}
+const OURS: FolderOwner = { name: PLUGIN_NAME, marker: OWNER_MARKER, files: PLUGIN_FILES };
+
+export async function inspectPluginFolder(
+  dir: string,
+  owner: FolderOwner = OURS,
+): Promise<FolderState> {
   const entry = await lstat(dir).catch(() => null);
   if (entry === null) return 'absent';
   if (!entry.isDirectory() || entry.isSymbolicLink()) return 'foreign';
@@ -52,8 +64,8 @@ export async function inspectPluginFolder(dir: string): Promise<FolderState> {
     const marked =
       manifest.metadata !== null &&
       typeof manifest.metadata === 'object' &&
-      OWNER_MARKER in manifest.metadata;
-    return manifest.name === PLUGIN_NAME && marked ? 'ours' : 'foreign';
+      owner.marker in manifest.metadata;
+    return manifest.name === owner.name && marked ? 'ours' : 'foreign';
   } catch {
     return 'foreign';
   }
@@ -136,8 +148,11 @@ export interface FolderRemoval {
  * Unlink the listed files, remove the subfolders they leave empty, deepest
  * first, and the folder itself only when it is then empty. Never recursive.
  */
-export async function removePluginFolder(dir: string): Promise<FolderRemoval> {
-  const state = await inspectPluginFolder(dir);
+export async function removePluginFolder(
+  dir: string,
+  owner: FolderOwner = OURS,
+): Promise<FolderRemoval> {
+  const state = await inspectPluginFolder(dir, owner);
   if (state === 'absent') return { path: dir, removed: false, left: [] };
   if (state === 'foreign') {
     return {
@@ -147,14 +162,14 @@ export async function removePluginFolder(dir: string): Promise<FolderRemoval> {
       reason: `${dir} is not a folder this CLI wrote, so nothing in it was removed`,
     };
   }
-  for (const path of PLUGIN_FILES) {
+  for (const path of owner.files) {
     if ((await linkedParent(dir, path)) === null) await rm(join(dir, path), { force: true });
   }
   // Every ancestor of every file, deepest first: a nested skill directory
   // leaves its parent behind otherwise.
   const subdirs = [
     ...new Set(
-      PLUGIN_FILES.flatMap((p) => {
+      owner.files.flatMap((p) => {
         const out: string[] = [];
         for (let d = dirname(p); d !== '.'; d = dirname(d)) out.push(d);
         return out;
