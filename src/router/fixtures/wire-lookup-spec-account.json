@@ -95,5 +95,5 @@
     "latencyMs": 655
   },
   "honored": ["schemaVersion", "query", "accepts", "harness", "settings"],
-  "settingsHash": "sha256:4d937be921053ad94faa26b83763eb75e1a198bbe288ae4894da6f1667d4cfd1"
+  "settingsHash": "sha256:44bad99c593f1a44fed71ffab7823adce00eca84b88a90d8cf136ec31c36c2da"
 }

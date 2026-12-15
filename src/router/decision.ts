@@ -1056,7 +1056,7 @@ export type CallKind = 'hook' | 'tool' | 'browse';
  * `output`, and `choices`, a set of options the user picks between or runs
  * all of, beside a discovered offer from a compare group. A build that sends
  * `discovered` in its place gets the same services under their
- * `discovered:eververb:` ids. `spec` asks for each offered service's request
+ * `discovered:tenjin:` ids. `spec` asks for each offered service's request
  * spec beside its line, and for the picked service's spec in place of a
  * decision on a query with no id, which only a build that runs them can
  * take. `jobs` asks for each spec's `job`,
@@ -1713,7 +1713,7 @@ export function buildOutcomeBody(
 
 /**
  * The `forget` form, pinned to the shared fixture: delete every packet the
- * server kept for this install. The install is the `eververb-install-id` header
+ * server kept for this install. The install is the `tenjin-install-id` header
  * the transport already sends to EverVerb's origins, so the body names nothing.
  */
 export function buildForgetBody(): Record<string, unknown> {

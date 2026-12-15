@@ -13,8 +13,8 @@ import (
 	"unsafe"
 )
 
-const profileVariable = "EVERVERB_WINDOWS_PROFILE"
-const protectedPathsVariable = "EVERVERB_WINDOWS_PROTECTED_PATHS"
+const profileVariable = "TENJIN_WINDOWS_PROFILE"
+const protectedPathsVariable = "TENJIN_WINDOWS_PROTECTED_PATHS"
 
 const (
 	readDataOrList = 0x0001

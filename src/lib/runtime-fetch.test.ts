@@ -242,7 +242,7 @@ describe('extract', () => {
     const before = process.env.SystemRoot;
     delete process.env.SystemRoot;
     // A user folder outside the ANSI code page never reaches tar's argv.
-    const tmp = 'C:\\Users\\Дмитрий\\.eververb\\runtime\\tmp';
+    const tmp = 'C:\\Users\\Дмитрий\\.tenjin\\runtime\\tmp';
     try {
       await extract(`${tmp}\\dl-1a2b`, `${tmp}\\node-3c4d`, {
         member: 'node-v24.14.1-win-x64/node.exe',

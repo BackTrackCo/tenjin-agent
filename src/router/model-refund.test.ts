@@ -75,7 +75,7 @@ function challenge(
       ...(error ? { error } : {}),
     }),
   });
-  if (enabled) headers.set('eververb-inference-refunds', 'worker-v1');
+  if (enabled) headers.set('tenjin-inference-refunds', 'worker-v1');
   return new Response(null, { status: 402, headers });
 }
 

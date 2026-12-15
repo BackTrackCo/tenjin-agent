@@ -29,7 +29,7 @@ describe('defaultWalletSigning', () => {
   it('reports a wrong variable with nothing saved as the definite block doctor reports', async () => {
     await writeWalletRecord(dataDir, await encryptedRecord(generatePrivateKey(), KNOWN_PASSPHRASE));
     const { signing } = await defaultWalletSigning(ctx(), {
-      env: { EVERVERB_WALLET_PASSPHRASE: 'not-the-passphrase' },
+      env: { TENJIN_WALLET_PASSPHRASE: 'not-the-passphrase' },
       walletPassphrase,
     });
     expect(signing).toMatchObject({ status: 'blocked', reason: 'env_passphrase_wrong' });

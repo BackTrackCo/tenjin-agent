@@ -27,7 +27,7 @@ export const SETTINGS_VERSION = 1;
 export const POLICY_VERSION = 1;
 
 /** EverVerb's own catalog, the one source every machine has. */
-export const BUILT_IN_SOURCE = 'eververb';
+export const BUILT_IN_SOURCE = 'tenjin';
 
 export const TARGET_KINDS = [
   'category',

@@ -34,7 +34,7 @@ describe('EVERVERB_USER_AGENT', () => {
   it('is the package version behind an `eververb` product token and nothing else', () => {
     const [product, ...rest] = EVERVERB_USER_AGENT.split(' ');
     expect(product).toBe(`eververb/${pkg.version}`);
-    expect(rest.join(' ')).toBe('(+https://eververb.com)');
+    expect(rest.join(' ')).toBe('(+https://tenjin.sh)');
   });
 
   it("parses to the `eververb` attribution label under the server's product regex", () => {
@@ -49,7 +49,7 @@ describe('EVERVERB_USER_AGENT', () => {
   });
 
   it('separates the product token from the comment, which is what the regex needs', () => {
-    // The failure this pins: `eververb/1.2.3(+https://eververb.com)` still looks
+    // The failure this pins: `eververb/1.2.3(+https://tenjin.sh)` still looks
     // right to a human and to every other test, but `(` is outside the product
     // token and no whitespace follows, so the regex misses and attribution for
     // the entire CLI drops to `none`.
@@ -62,7 +62,7 @@ describe('EVERVERB_USER_AGENT', () => {
  * The caller handoff (spec: tenjin-notes
  * `deprecated/plans/user-agent-telemetry-and-client-attribution.md`,
  * "Composition contract"). An empty env object is passed everywhere the
- * handoff is meant to be absent, so a real `EVERVERB_CALLER_USER_AGENT` on the
+ * handoff is meant to be absent, so a real `TENJIN_CALLER_USER_AGENT` on the
  * developer's machine cannot decide whether these pass.
  */
 describe('composeUserAgent', () => {
@@ -76,7 +76,7 @@ describe('composeUserAgent', () => {
 
   it('keeps the caller products, in order, behind the EverVerb product', () => {
     const composed = composeUserAgent({ caller: 'codex/1.2.0 node/24.4.0', env: NO_ENV });
-    expect(composed).toBe(`${EVERVERB_PRODUCT} codex/1.2.0 node/24.4.0 (+https://eververb.com)`);
+    expect(composed).toBe(`${EVERVERB_PRODUCT} codex/1.2.0 node/24.4.0 (+https://tenjin.sh)`);
     // Attribution still resolves to the CLI: the server reads the FIRST product.
     expect(FIRST_PRODUCT_RE.exec(composed)?.[1]).toBe('eververb');
   });
@@ -89,11 +89,9 @@ describe('composeUserAgent', () => {
 
   it('reads the env when no programmatic value is given, and the value wins when it is', () => {
     const env: NodeJS.ProcessEnv = { [CALLER_USER_AGENT_ENV]: 'launcher/3.0' };
-    expect(composeUserAgent({ env })).toBe(
-      `${EVERVERB_PRODUCT} launcher/3.0 (+https://eververb.com)`,
-    );
+    expect(composeUserAgent({ env })).toBe(`${EVERVERB_PRODUCT} launcher/3.0 (+https://tenjin.sh)`);
     expect(composeUserAgent({ caller: 'embedder/1.0', env })).toBe(
-      `${EVERVERB_PRODUCT} embedder/1.0 (+https://eververb.com)`,
+      `${EVERVERB_PRODUCT} embedder/1.0 (+https://tenjin.sh)`,
     );
   });
 
@@ -112,10 +110,10 @@ describe('composeUserAgent', () => {
     // A stale copy of our own product must not survive as a second, and wrong,
     // identity for the same request.
     expect(composeUserAgent({ caller: 'eververb/0.0.1 codex/1.2.0', env: NO_ENV })).toBe(
-      `${EVERVERB_PRODUCT} codex/1.2.0 (+https://eververb.com)`,
+      `${EVERVERB_PRODUCT} codex/1.2.0 (+https://tenjin.sh)`,
     );
     expect(composeUserAgent({ caller: 'EverVerb/0.0.1 codex/1.2.0', env: NO_ENV })).toBe(
-      `${EVERVERB_PRODUCT} codex/1.2.0 (+https://eververb.com)`,
+      `${EVERVERB_PRODUCT} codex/1.2.0 (+https://tenjin.sh)`,
     );
     expect(composeUserAgent({ caller: 'eververb', env: NO_ENV })).toBe(EVERVERB_USER_AGENT);
   });
@@ -155,7 +153,7 @@ describe('composeUserAgent', () => {
     const caller = `a/${'x'.repeat(length - overhead - 2)}`;
     const composed = composeUserAgent({ caller, env: NO_ENV });
     expect(composed).toBe(
-      kept ? `${EVERVERB_PRODUCT} ${caller} (+https://eververb.com)` : EVERVERB_USER_AGENT,
+      kept ? `${EVERVERB_PRODUCT} ${caller} (+https://tenjin.sh)` : EVERVERB_USER_AGENT,
     );
     if (kept) expect(composed.length).toBe(length);
   });

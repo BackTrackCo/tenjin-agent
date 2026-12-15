@@ -23,7 +23,7 @@ import { accountIdOfStore, isAccountId, STORE_ACCOUNT, storeAccountFor } from '.
 
 /**
  * A CONNECTED ACCOUNT'S SIGN-IN, ON THIS MACHINE ONLY (plan 37). One
- * file per account, `~/.eververb/sources/<id>.json` (0600 in a 0700 folder):
+ * file per account, `~/.tenjin/sources/<id>.json` (0600 in a 0700 folder):
  * a plaintext header anyone with the file can read (what is connected, how,
  * since when, and which of the tools its maps call the connect-time check
  * found missing on this account),
@@ -157,7 +157,7 @@ function slotFor(dataDir: string): SecretSlot {
   const idOf = accountIdOfStore;
   return {
     accountRe: STORE_ACCOUNT,
-    label: (account) => `eververb account ${idOf(account)}`,
+    label: (account) => `tenjin-cli account ${idOf(account)}`,
     blobPath: (account) => sourceKeyBlobPath(idOf(account), dataDir),
     filePath: (account) => sourceKeyFilePath(idOf(account), dataDir),
   };

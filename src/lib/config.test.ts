@@ -61,7 +61,7 @@ describe('loadConfig', () => {
     const legacy = {
       maxAutoSpend: '500000',
       baseUrl: 'https://router.example',
-      publicShelfUrl: 'https://eververb.com',
+      publicShelfUrl: 'https://tenjin.sh',
       shelfBypassSecret: 'door-key',
       evalCohort: true,
       publish: { mode: 'full-auto', defaultPrice: '100000', ackServerWarnings: 'on' },
@@ -150,7 +150,7 @@ describe('resolveSettings — precedence and provenance', () => {
     const s = resolveSettings({
       config,
       flags: {},
-      env: { EVERVERB_BASE_URL: 'https://env.example' },
+      env: { TENJIN_BASE_URL: 'https://env.example' },
     });
     expect(s.baseUrl).toEqual({ value: 'https://env.example', source: 'env' });
   });
@@ -161,7 +161,7 @@ describe('resolveSettings — precedence and provenance', () => {
     const s = resolveSettings({
       config,
       flags: { baseUrl: 'https://flag.example' },
-      env: { EVERVERB_BASE_URL: 'https://env.example' },
+      env: { TENJIN_BASE_URL: 'https://env.example' },
     });
     expect(s.baseUrl).toEqual({ value: 'https://flag.example', source: 'flag' });
   });

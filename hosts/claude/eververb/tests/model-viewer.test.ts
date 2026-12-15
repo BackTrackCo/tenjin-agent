@@ -3003,7 +3003,7 @@ test("a native subagent's accept draws the worker's row and its viewer under tha
 // A worker's own calls never get an offer (it has no Agent or subagent tool); should one
 // reach this hook in its process, it starts nothing of the viewer's.
 test("a DeepSeek worker's own accept passes through with no row or viewer", async ($, on) => {
-  const f = setup($, on, { EVERVERB_MODEL_WORKER: '1' });
+  const f = setup($, on, { TENJIN_MODEL_WORKER: '1' });
   on('ui.render', { component: 'ToolUse' }, ($, e) =>
     $.ui.resolve(e).Text({ children: ['engine row'] }),
   );

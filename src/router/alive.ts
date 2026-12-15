@@ -24,7 +24,8 @@ import { sessionStartMessage } from './wallet-reasons';
  * most once a day and bounded at 2 s, through the env proxy it sets up then.
  */
 
-const STAMP = 'plugin-loaded.json';
+/** EverVerb's own name: the folder is shared with Tenjin, whose plugin writes `plugin-loaded.json`. */
+const STAMP = 'eververb-plugin-loaded.json';
 /** When the balance was last read for the notice ({@link walletNotice}). */
 const BALANCE_NOTICE_FILE = 'balance-notice.json';
 /** The longest session id the hook schemas take. */
@@ -67,7 +68,7 @@ export interface AliveAnswer {
 /**
  * The `alive` leg: the stamp, then the wallet's files. It prints
  * only when the wallet file is unreadable or the saved passphrase file is gone
- * (with EVERVERB_WALLET_PASSPHRASE unset), because a `SessionStart` hook's stdout
+ * (with TENJIN_WALLET_PASSPHRASE unset), because a `SessionStart` hook's stdout
  * is added to the session's context and nothing else there is definite before
  * a router has tried to unlock; everything else waits for the router's first
  * notice. The answer carries the person's fix in `systemMessage` and the
@@ -111,13 +112,13 @@ export async function runAliveHook(
  * exec, no keychain, no scrypt, and never the router's unlock-state, so it
  * cannot repeat a verdict that has since changed. In order:
  *
- * - an EVERVERB_WALLET_KEY (valid or not) shadows the file, and whether it works
+ * - an TENJIN_WALLET_KEY (valid or not) shadows the file, and whether it works
  *   is the router's to report: null;
  * - no wallet.json: null, never `no_wallet`, because the person may have
  *   installed with `--no-wallet` on purpose;
  * - a wallet.json nothing can read: `wallet_corrupt`;
  * - the sidecar names the file store, its `.plain` file is gone, and
- *   EVERVERB_WALLET_PASSPHRASE is unset: `passphrase_missing`;
+ *   TENJIN_WALLET_PASSPHRASE is unset: `passphrase_missing`;
  * - anything else: null.
  */
 export async function walletAtStart(
@@ -170,7 +171,7 @@ export const BALANCE_NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
  * behind it is one bounded balance read, at most once a day
  * (`balance-notice.json`), so the notice is too: a reminder at every session
  * start gets EverVerb uninstalled. Null when there is no wallet, a
- * EVERVERB_WALLET_KEY shadows wallet.json, the router is off, the balance was
+ * TENJIN_WALLET_KEY shadows wallet.json, the router is off, the balance was
  * read in the last day, it could not be read in time, or it holds at least the
  * per-call limit.
  */
@@ -188,7 +189,7 @@ export async function walletNotice(
   const env = opts.env ?? process.env;
   // The env key, valid or not, shadows wallet.json as in {@link walletAtStart}:
   // the file's address is not the wallet that pays, so it is never read for.
-  if ((env.EVERVERB_WALLET_KEY?.trim() ?? '') !== '') return null;
+  if ((env.TENJIN_WALLET_KEY?.trim() ?? '') !== '') return null;
   const now = (opts.now ?? Date.now)();
   const noticePath = join(aliveDir(dataDir), BALANCE_NOTICE_FILE);
   const last = (await readJson(noticePath))?.at;

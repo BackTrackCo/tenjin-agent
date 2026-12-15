@@ -7,8 +7,8 @@ NODE_VERSION='@NODE_VERSION@'
 
 fail() { printf 'EverVerb could not be installed: %s\nRetry the install after fixing this. Your existing setup was kept.\n' "$1" >&2; exit 1; }
 [ -n "${HOME:-}" ] || fail 'HOME is not set.'
-if [ -n "${EVERVERB_DATA_DIR:-}" ] && [ "$EVERVERB_DATA_DIR" != "$HOME/.eververb" ]; then
-  fail 'Plugin installation needs the default data directory. Run without EVERVERB_DATA_DIR.'
+if [ -n "${TENJIN_DATA_DIR:-}" ] && [ "$TENJIN_DATA_DIR" != "$HOME/.tenjin" ]; then
+  fail 'Plugin installation needs the default data directory. Run without TENJIN_DATA_DIR.'
 fi
 case "$(uname -s)" in
   Darwin)
@@ -68,7 +68,7 @@ tar -xzf "$stage/cli.tgz" -C "$stage/cli" --strip-components=1 || fail 'Could no
 # curl | sh owns stdin. Give only the CLI terminal input when a person is
 # present; leave pipes, headless installs and the CLI's own prompt guards alone.
 if [ ! -t 0 ] && [ -t 1 ] && [ -t 2 ] && ( : </dev/tty ) 2>/dev/null; then
-  EVERVERB_BOOTSTRAP_NODE_ARCHIVE="$stage/node.tar.gz" "$node" "$stage/cli/dist/index.js" install "$@" </dev/tty
+  TENJIN_BOOTSTRAP_NODE_ARCHIVE="$stage/node.tar.gz" "$node" "$stage/cli/dist/index.js" install "$@" </dev/tty
 else
-  EVERVERB_BOOTSTRAP_NODE_ARCHIVE="$stage/node.tar.gz" "$node" "$stage/cli/dist/index.js" install "$@"
+  TENJIN_BOOTSTRAP_NODE_ARCHIVE="$stage/node.tar.gz" "$node" "$stage/cli/dist/index.js" install "$@"
 fi

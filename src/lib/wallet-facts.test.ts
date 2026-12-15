@@ -39,7 +39,7 @@ describe('readWalletFacts', () => {
   it('reads a valid wallet file and its sidecar entry', async () => {
     await writeWallet();
     await writePassphraseRecord(dir, ADDRESS, { store: 'keychain', by: 'create' });
-    const facts = await readWalletFacts(dir, { EVERVERB_WALLET_PASSPHRASE: 'pw' });
+    const facts = await readWalletFacts(dir, { TENJIN_WALLET_PASSPHRASE: 'pw' });
     expect(facts).toMatchObject({
       walletFile: 'present',
       address: ADDRESS,
@@ -64,8 +64,8 @@ describe('readWalletFacts', () => {
     });
   });
 
-  it('counts an empty EVERVERB_WALLET_PASSPHRASE as unset', async () => {
-    expect((await readWalletFacts(dir, { EVERVERB_WALLET_PASSPHRASE: '' })).envPassphraseSet).toBe(
+  it('counts an empty TENJIN_WALLET_PASSPHRASE as unset', async () => {
+    expect((await readWalletFacts(dir, { TENJIN_WALLET_PASSPHRASE: '' })).envPassphraseSet).toBe(
       false,
     );
   });
@@ -76,15 +76,15 @@ describe('readWalletFacts', () => {
     ['a malformed key', '0x1234', 'malformed'],
     ['a whitespace-only key', '   ', 'absent'],
   ])('envKey: %s', async (_label, value, expected) => {
-    expect((await readWalletFacts(dir, { EVERVERB_WALLET_KEY: value })).envKey).toBe(expected);
+    expect((await readWalletFacts(dir, { TENJIN_WALLET_KEY: value })).envKey).toBe(expected);
   });
 
   it('calls an upper-case 0X key valid exactly when PRIVATE_KEY_RE does (S12)', async () => {
     const upper = '0X' + '1F'.repeat(32);
     const expected = PRIVATE_KEY_RE.test(upper) ? 'valid' : 'malformed';
-    expect((await readWalletFacts(dir, { EVERVERB_WALLET_KEY: upper })).envKey).toBe(expected);
+    expect((await readWalletFacts(dir, { TENJIN_WALLET_KEY: upper })).envKey).toBe(expected);
     const mixedHex = '0x' + '1F'.repeat(32);
-    expect((await readWalletFacts(dir, { EVERVERB_WALLET_KEY: mixedHex })).envKey).toBe('valid');
+    expect((await readWalletFacts(dir, { TENJIN_WALLET_KEY: mixedHex })).envKey).toBe('valid');
   });
 
   it("flags a sidecar 'file' entry whose .plain file is missing", async () => {

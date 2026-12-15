@@ -205,8 +205,8 @@ it.each([
 
 it('names a row by id, with a test-only override and no other source', () => {
   expect(neonRowId({})).toBe(NEON_ROW_ID);
-  expect(neonRowId({ EVERVERB_NEON_MODEL: 'other-row' })).toBe('other-row');
-  expect(neonRowId({ EVERVERB_NEON_MODEL: 'not a row id!' })).toBe(NEON_ROW_ID);
+  expect(neonRowId({ TENJIN_NEON_MODEL: 'other-row' })).toBe('other-row');
+  expect(neonRowId({ TENJIN_NEON_MODEL: 'not a row id!' })).toBe(NEON_ROW_ID);
 });
 
 it('prices tokens by the rule per million, rounded up', () => {

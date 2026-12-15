@@ -1007,7 +1007,7 @@ it("offers a call two native agents deep to the agent that made it, and gives a 
   });
   expect(f.route).toHaveBeenCalledTimes(2);
   // A DeepSeek worker's own calls, its subagents' included, get no offer and no record.
-  vi.stubEnv('EVERVERB_MODEL_WORKER', '1');
+  vi.stubEnv('TENJIN_MODEL_WORKER', '1');
   const before = (await f.model.store.noOffers()).length;
   expect(await call('worker', 'w:0', nested, { prompt: 'Read B.' })).toEqual({ action: 'native' });
   expect(f.route).toHaveBeenCalledTimes(2);

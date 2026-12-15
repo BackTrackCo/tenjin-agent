@@ -43,8 +43,8 @@ afterEach(async () => {
 });
 
 async function setEnabled(enabled: boolean): Promise<void> {
-  await mkdir(join(repo, '.eververb'), { recursive: true });
-  await writeFile(join(repo, '.eververb', 'config.json'), JSON.stringify({ router: { enabled } }));
+  await mkdir(join(repo, '.tenjin'), { recursive: true });
+  await writeFile(join(repo, '.tenjin', 'config.json'), JSON.stringify({ router: { enabled } }));
 }
 
 /** Every hook that reads the transcript: prompt, pre-call, shortfall and delegation. */
@@ -56,7 +56,7 @@ async function fireAll(): Promise<number> {
   }) as typeof fetch;
   const deps = {
     dataDir: dir,
-    baseUrl: 'https://eververb.com',
+    baseUrl: 'https://tenjin.sh',
     fetchImpl,
     homeDir: dir,
     warn: () => undefined,
@@ -100,7 +100,7 @@ describe('a hook in a directory where the router is off', () => {
     await writeFile(join(dir, 'config.json'), '{not json');
     expect(await fireAll()).toBe(0);
     await setEnabled(true);
-    await writeFile(join(repo, '.eververb', 'config.json'), '{not json');
+    await writeFile(join(repo, '.tenjin', 'config.json'), '{not json');
     expect(await fireAll()).toBe(0);
   });
 

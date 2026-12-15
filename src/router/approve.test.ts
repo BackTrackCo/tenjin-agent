@@ -28,7 +28,7 @@ import { runApproveTool, runRequestTool } from './tool';
  * seller here answers each paid call with an image's bytes.
  */
 
-const ROUTER = 'https://eververb.com';
+const ROUTER = 'https://tenjin.sh';
 const ID = '0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d41';
 const PAY_TO = '0xA7f3Ad0E69F61864092FAbBa6Cee00AF6e584689';
 const WEBP = new Uint8Array([

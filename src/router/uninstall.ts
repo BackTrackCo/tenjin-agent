@@ -538,7 +538,7 @@ async function keptBlock(
     ...(store !== null ? [`The wallet passphrase stays in ${store}.`] : []),
     ...(facts.envPassphraseSet
       ? [
-          'EVERVERB_WALLET_PASSPHRASE is set in this shell; remove its export line from your shell startup file if you added one.',
+          'TENJIN_WALLET_PASSPHRASE is set in this shell; remove its export line from your shell startup file if you added one.',
         ]
       : []),
   ];

@@ -49,8 +49,8 @@ func TestWindowsProfileReceivesOnlyAllowlistedControllerValues(t *testing.T) {
 	parent := []string{
 		"Path=C:\\controller\\bin",
 		"USERPROFILE=C:\\controller",
-		"EVERVERB_WALLET_KEY=controller-canary",
-		"EVERVERB_DATA_DIR=C:\\controller\\wallet",
+		"TENJIN_WALLET_KEY=controller-canary",
+		"TENJIN_DATA_DIR=C:\\controller\\wallet",
 		"CLAUDE_CONFIG_DIR=C:\\controller\\claude",
 		"anthropic_base_url=http://127.0.0.1:8520",
 		"Anthropic_Api_Key=fixture-token",
@@ -64,14 +64,14 @@ func TestWindowsProfileReceivesOnlyAllowlistedControllerValues(t *testing.T) {
 		"Path=C:\\alternate\\bin", "USERPROFILE=C:\\alternate", "APPDATA=C:\\alternate\\AppData",
 		"https_proxy=http://proxy.invalid", "Anthropic_Api_Key=profile-canary",
 		"Claude_Code_Use_Bedrock=1", "CLAUDE_CODE_OAUTH_TOKEN=profile-canary",
-		"EVERVERB_WALLET_KEY=profile-canary",
+		"TENJIN_WALLET_KEY=profile-canary",
 	}
 	actual := workerEnvironment(profile, overlay)
 	slices.Sort(actual)
 	want := []string{
 		"ANTHROPIC_API_KEY=fixture-token", "ANTHROPIC_BASE_URL=http://127.0.0.1:8520",
 		"APPDATA=C:\\alternate\\AppData", "DISABLE_TELEMETRY=1", "Path=C:\\alternate\\bin",
-		"EVERVERB_MODEL_WORKER=1", "USERPROFILE=C:\\alternate",
+		"TENJIN_MODEL_WORKER=1", "USERPROFILE=C:\\alternate",
 	}
 	if !reflect.DeepEqual(actual, want) {
 		t.Fatal("unexpected environment across account boundary")

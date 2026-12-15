@@ -26,7 +26,7 @@ export type ModelSettings = {
  * router's origin. The seller is never named here: a job's seller comes from the provider row
  * the door read, saved with the job.
  */
-export const NEON_ROUTER_ORIGIN = 'eververb:neon';
+export const NEON_ROUTER_ORIGIN = 'tenjin:neon';
 /** Which provider's consent and worker a job or a call belongs to. */
 export type WorkerProvider = 'deepseek' | 'neon';
 /** The provider a job runs on: Neon only when its decision says so, else DeepSeek. */

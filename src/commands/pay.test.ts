@@ -28,7 +28,7 @@ import {
   testWalletProvider,
   withBuilderCode,
 } from '../lib/read-test-utils';
-import { EVERVERB_CLI_BUILDER_CODE } from '../lib/x402-pay';
+import { TENJIN_CLI_BUILDER_CODE } from '../lib/x402-pay';
 import { buildSpecRequest } from '../router/spec-call';
 import type { ToolSpec } from '../router/decision';
 import type { SpendAuthorizer, SpendAuthorization } from '../lib/wallet';
@@ -55,7 +55,7 @@ function makeCtx(flags: Partial<GlobalFlags> = {}, isTTY = false): CommandContex
   };
 }
 
-const EVERVERB_URL = 'https://eververb.com/api/answer';
+const TENJIN_URL = 'https://tenjin.sh/api/answer';
 const FOREIGN_URL = 'https://seller.example/api/enrich';
 const REGISTRY = 'https://registry.test';
 
@@ -235,7 +235,7 @@ async function writeConfig(over: Record<string, unknown> = {}): Promise<void> {
 describe('runPay, eververb lane', () => {
   it('delivers a free 2xx without touching the wallet', async () => {
     const { fetch, calls } = scriptedFetch([json(200, { answer: 42 })]);
-    const result = await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
     });
@@ -254,7 +254,7 @@ describe('runPay, eververb lane', () => {
       json(200, { answer: 'paid' }),
     ]);
     const authorizer = fakeAuthorizer('allow');
-    const result = await runPay({ url: EVERVERB_URL, data: '{"question":"q"}' }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL, data: '{"question":"q"}' }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -283,7 +283,7 @@ describe('runPay, eververb lane', () => {
     await expect(
       runPay(
         {
-          url: EVERVERB_URL,
+          url: TENJIN_URL,
           terms: { source: 'router', maxAmountAtomic: '99999' },
           admit: planned,
         },
@@ -313,7 +313,7 @@ describe('runPay, eververb lane', () => {
       await expect(
         runPay(
           {
-            url: EVERVERB_URL,
+            url: TENJIN_URL,
             terms: { source: 'free docs', maxAmountAtomic: '0' },
             admit: planned,
           },
@@ -333,7 +333,7 @@ describe('runPay, eververb lane', () => {
       json(402, {}, { 'PAYMENT-REQUIRED': fixture.header }),
       json(200, { ok: true }),
     ]);
-    await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -341,7 +341,7 @@ describe('runPay, eververb lane', () => {
     });
     for (const call of calls) {
       expect(Object.keys(call.headers)).not.toContain('sign-in-with-x');
-      expect(Object.keys(call.headers)).not.toContain('eververb-session-delegation');
+      expect(Object.keys(call.headers)).not.toContain('tenjin-session-delegation');
     }
   });
 
@@ -355,7 +355,7 @@ describe('runPay, eververb lane', () => {
     ]);
     const authorizer = fakeAuthorizer('allow');
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx(), {
+      runPay({ url: TENJIN_URL }, makeCtx(), {
         ...PUBLIC_DNS,
         fetchImpl: fetch,
         provider: testWalletProvider(),
@@ -373,7 +373,7 @@ describe('runPay, eververb lane', () => {
     const fixture = buildPaymentRequired();
     const { fetch, calls } = scriptedFetch([json(402, {}, { 'PAYMENT-REQUIRED': fixture.header })]);
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx(), {
+      runPay({ url: TENJIN_URL }, makeCtx(), {
         ...PUBLIC_DNS,
         fetchImpl: fetch,
         provider: testWalletProvider(),
@@ -388,7 +388,7 @@ describe('runPay, eververb lane', () => {
     const { fetch, calls } = scriptedFetch([json(402, {}, { 'PAYMENT-REQUIRED': fixture.header })]);
     const authorizer = fakeAuthorizer('confirm');
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx(), {
+      runPay({ url: TENJIN_URL }, makeCtx(), {
         ...PUBLIC_DNS,
         fetchImpl: fetch,
         provider: testWalletProvider(),
@@ -404,7 +404,7 @@ describe('runPay, eververb lane', () => {
     const fixture = buildPaymentRequired();
     const { fetch } = scriptedFetch([json(402, {}, { 'PAYMENT-REQUIRED': fixture.header })]);
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx({}, false), {
+      runPay({ url: TENJIN_URL }, makeCtx({}, false), {
         ...PUBLIC_DNS,
         fetchImpl: fetch,
         provider: testWalletProvider(),
@@ -418,21 +418,21 @@ describe('runPay, eververb lane', () => {
       new Response(null, { status: 308, headers: { location: 'https://elsewhere.example/' } }),
     ]);
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
+      runPay({ url: TENJIN_URL }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
     ).rejects.toThrow(/redirected/);
   });
 
   it('a non-402 error status is API_UNREACHABLE', async () => {
     const { fetch } = scriptedFetch([json(500, { error: 'boom' })]);
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
+      runPay({ url: TENJIN_URL }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
     ).rejects.toMatchObject({ code: 'API_UNREACHABLE' });
   });
 
   it('a 402 with no PAYMENT-REQUIRED header is CONTRACT_MISMATCH', async () => {
     const { fetch } = scriptedFetch([json(402, { error: 'pay' })]);
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
+      runPay({ url: TENJIN_URL }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
     ).rejects.toMatchObject({ code: 'CONTRACT_MISMATCH' });
   });
 });
@@ -471,7 +471,7 @@ describe('runPay, paid-leg timeout', () => {
       ],
       [0, 150],
     );
-    const result = await runPay({ url: EVERVERB_URL }, makeCtx({ timeout: 50 }), {
+    const result = await runPay({ url: TENJIN_URL }, makeCtx({ timeout: 50 }), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -501,7 +501,7 @@ describe('runPay, paid-leg timeout', () => {
       });
       return new Response(body, { status: 200, headers: { 'X-Status-Url': statusUrl } });
     }) as typeof fetch;
-    const err = (await runPay({ url: EVERVERB_URL }, makeCtx({ timeout: 50 }), {
+    const err = (await runPay({ url: TENJIN_URL }, makeCtx({ timeout: 50 }), {
       ...PUBLIC_DNS,
       fetchImpl,
       provider: testWalletProvider(),
@@ -517,11 +517,11 @@ describe('runPay, paid-leg timeout', () => {
     const { err, calls } = await longJob('/jobs/42');
     expect(err).toBeInstanceOf(CliError);
     expect(err.message).toBe(
-      'The seller is still working on this: no result within 1 s, and it named a status URL to check: https://eververb.com/jobs/42',
+      'The seller is still working on this: no result within 1 s, and it named a status URL to check: https://tenjin.sh/jobs/42',
     );
     expect(err.fix).toContain('Do not pay again: check the status URL for the result.');
     expect(err.details).toMatchObject({
-      statusUrl: 'https://eververb.com/jobs/42',
+      statusUrl: 'https://tenjin.sh/jobs/42',
       settlement: 'unknown',
     });
     expect(calls).toEqual(['probe', 'paid']);
@@ -539,7 +539,7 @@ describe('runPay, paid-leg timeout', () => {
     const fixture = buildPaymentRequired({ maxTimeoutSeconds: 1 });
     const fetch = slowFetch([json(402, {}, { 'PAYMENT-REQUIRED': fixture.header })], [150]);
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx({ timeout: 50 }), { ...PUBLIC_DNS, fetchImpl: fetch }),
+      runPay({ url: TENJIN_URL }, makeCtx({ timeout: 50 }), { ...PUBLIC_DNS, fetchImpl: fetch }),
     ).rejects.toBeInstanceOf(CliError);
   });
 
@@ -549,7 +549,7 @@ describe('runPay, paid-leg timeout', () => {
       [json(402, {}, { 'PAYMENT-REQUIRED': fixture.header }), json(200, { answer: 'paid' })],
       [150, 0],
     );
-    const result = await runPay({ url: EVERVERB_URL, timeoutMs: 1_000 }, makeCtx({ timeout: 50 }), {
+    const result = await runPay({ url: TENJIN_URL, timeoutMs: 1_000 }, makeCtx({ timeout: 50 }), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -566,7 +566,7 @@ describe('runPay, paid-leg timeout', () => {
       [0, 150],
     );
     // The spec asks for 50 ms; the CLI timeout of 1 s still holds the paid leg.
-    const result = await runPay({ url: EVERVERB_URL, timeoutMs: 50 }, makeCtx({ timeout: 1_000 }), {
+    const result = await runPay({ url: TENJIN_URL, timeoutMs: 50 }, makeCtx({ timeout: 1_000 }), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -598,14 +598,14 @@ describe('runPay, builder-code attribution', () => {
       json(402, {}, { 'PAYMENT-REQUIRED': fixture.header }),
       json(200, { ok: true }),
     ]);
-    await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
       authorizer: fakeAuthorizer('allow'),
     });
     expect(attributionOf(calls[1]!.headers['payment-signature'])?.s).toEqual([
-      EVERVERB_CLI_BUILDER_CODE,
+      TENJIN_CLI_BUILDER_CODE,
     ]);
   });
 
@@ -618,14 +618,14 @@ describe('runPay, builder-code attribution', () => {
       json(402, {}, { 'PAYMENT-REQUIRED': fixture.header }),
       json(200, { ok: true }),
     ]);
-    await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
       authorizer: fakeAuthorizer('allow'),
     });
     expect(attributionOf(calls[1]!.headers['payment-signature'])).toEqual({
-      s: [EVERVERB_CLI_BUILDER_CODE],
+      s: [TENJIN_CLI_BUILDER_CODE],
     });
   });
 
@@ -636,7 +636,7 @@ describe('runPay, builder-code attribution', () => {
   it('attributes the payment built from the sign-in-with-x re-check challenge', async () => {
     const withBoth = (): Partial<PaymentRequired> => ({
       extensions: {
-        'sign-in-with-x': { info: { domain: new URL(EVERVERB_URL).host } },
+        'sign-in-with-x': { info: { domain: new URL(TENJIN_URL).host } },
         ...withBuilderCode().extensions,
       },
     });
@@ -645,7 +645,7 @@ describe('runPay, builder-code attribution', () => {
       json(402, {}, { 'PAYMENT-REQUIRED': buildPaymentRequired({}, withBoth()).header }),
       json(200, { ok: true }),
     ]);
-    await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -653,8 +653,8 @@ describe('runPay, builder-code attribution', () => {
     });
     expect(calls[1]!.headers['sign-in-with-x']).toBeDefined();
     const info = attributionOf(calls[2]!.headers['payment-signature']);
-    expect(info?.s).toEqual([EVERVERB_CLI_BUILDER_CODE]);
-    expect(info?.a).toBe(EVERVERB_CLI_BUILDER_CODE);
+    expect(info?.s).toEqual([TENJIN_CLI_BUILDER_CODE]);
+    expect(info?.a).toBe(TENJIN_CLI_BUILDER_CODE);
   });
 
   it('attributes a registry-verified foreign 402 without disturbing the evidence check', async () => {
@@ -674,7 +674,7 @@ describe('runPay, builder-code attribution', () => {
     expect((result.data as { lane: string; registry: string }).lane).toBe('bazaar');
     expect((result.data as { registry: string }).registry).toBe(REGISTRY);
     const info = attributionOf(calls[1]!.headers['payment-signature']);
-    expect(info?.s).toEqual([EVERVERB_CLI_BUILDER_CODE]);
+    expect(info?.s).toEqual([TENJIN_CLI_BUILDER_CODE]);
     expect(info?.a).toBe('bc_seller01');
   });
 });
@@ -699,7 +699,7 @@ describe('runPay, the sign-in-with-x extension', () => {
     'preserves zero-price x402 sign-in during %s without authorizing payment',
     async (action) => {
       const { fetch, calls } = scriptedFetch([
-        json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(EVERVERB_URL, '0').header }),
+        json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(TENJIN_URL, '0').header }),
         json(200, { answer: 'yours already' }),
       ]);
       const admit = vi.fn(planned);
@@ -713,9 +713,9 @@ describe('runPay, the sign-in-with-x extension', () => {
       const authorizer = fakeAuthorizer('allow');
       const deps = { ...PUBLIC_DNS, fetchImpl: fetch, provider: testWalletProvider(), authorizer };
       if (action === 'quote') {
-        expect(await quoteRouterCall({ url: EVERVERB_URL, terms }, makeCtx(), deps)).toBe(0n);
+        expect(await quoteRouterCall({ url: TENJIN_URL, terms }, makeCtx(), deps)).toBe(0n);
       } else {
-        const result = await runPay({ url: EVERVERB_URL, terms, admit }, makeCtx(), deps);
+        const result = await runPay({ url: TENJIN_URL, terms, admit }, makeCtx(), deps);
         expect(result.data).toMatchObject({ paid: false, entitled: true });
       }
       expect(calls).toHaveLength(2);
@@ -727,13 +727,13 @@ describe('runPay, the sign-in-with-x extension', () => {
   );
 
   it('an entitled wallet re-reads free, with the signature bound to the target host', async () => {
-    const fixture = siwxFixture(EVERVERB_URL);
+    const fixture = siwxFixture(TENJIN_URL);
     const { fetch, calls } = scriptedFetch([
       json(402, {}, { 'PAYMENT-REQUIRED': fixture.header }),
       json(200, { answer: 'yours already' }),
     ]);
     const authorizer = fakeAuthorizer('allow');
-    const result = await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -746,20 +746,20 @@ describe('runPay, the sign-in-with-x extension', () => {
     const siwx = calls[1]!.headers['sign-in-with-x'];
     expect(siwx).toBeDefined();
     const payload = parseSIWxHeader(siwx!) as { domain: string };
-    expect(payload.domain).toBe('eververb.com');
+    expect(payload.domain).toBe('tenjin.sh');
     expect(calls[1]!.headers['payment-signature']).toBeUndefined();
     expect(authorizer.authorize).not.toHaveBeenCalled(); // nothing to spend
   });
 
   it('an unentitled wallet pays the FRESH challenge the re-check returned', async () => {
-    const fixture = siwxFixture(EVERVERB_URL);
+    const fixture = siwxFixture(TENJIN_URL);
     const { fetch, calls } = scriptedFetch([
       json(402, {}, { 'PAYMENT-REQUIRED': fixture.header }),
-      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(EVERVERB_URL, '90000').header }),
+      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(TENJIN_URL, '90000').header }),
       json(200, { answer: 'paid' }),
     ]);
     const authorizer = fakeAuthorizer('allow');
-    const result = await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -779,14 +779,14 @@ describe('runPay, the sign-in-with-x extension', () => {
    *  at the price it says. */
   it('re-reads free for an entitled wallet before its call plans any payment', async () => {
     const { fetch, calls } = scriptedFetch([
-      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(EVERVERB_URL).header }),
+      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(TENJIN_URL).header }),
       json(200, { answer: 'yours already' }),
     ]);
     const admit = vi.fn(async (): Promise<PlanSlot> => {
       throw new CliError('POLICY_REFUSED', 'over the limit: a quote');
     });
     const result = await runPay(
-      { url: EVERVERB_URL, terms: { source: 'router', maxAmountAtomic: '100000' }, admit },
+      { url: TENJIN_URL, terms: { source: 'router', maxAmountAtomic: '100000' }, admit },
       makeCtx(),
       { ...PUBLIC_DNS, fetchImpl: fetch, provider: testWalletProvider() },
     );
@@ -797,13 +797,13 @@ describe('runPay, the sign-in-with-x extension', () => {
 
   it('plans an unentitled wallet at the price the re-read still asks', async () => {
     const { fetch } = scriptedFetch([
-      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(EVERVERB_URL).header }),
-      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(EVERVERB_URL, '90000').header }),
+      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(TENJIN_URL).header }),
+      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(TENJIN_URL, '90000').header }),
       json(200, { answer: 'paid' }),
     ]);
     const admit = vi.fn(planned);
     const result = await runPay(
-      { url: EVERVERB_URL, terms: { source: 'router', maxAmountAtomic: '100000' }, admit },
+      { url: TENJIN_URL, terms: { source: 'router', maxAmountAtomic: '100000' }, admit },
       makeCtx(),
       {
         ...PUBLIC_DNS,
@@ -819,11 +819,11 @@ describe('runPay, the sign-in-with-x extension', () => {
   it("quotes an entitled wallet's router call at nothing, and an unentitled one fresh", async () => {
     const terms = { source: 'router', maxAmountAtomic: '100000' };
     const owned = scriptedFetch([
-      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(EVERVERB_URL).header }),
+      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(TENJIN_URL).header }),
       json(200, { answer: 'yours already' }),
     ]);
     expect(
-      await quoteRouterCall({ url: EVERVERB_URL, terms }, makeCtx(), {
+      await quoteRouterCall({ url: TENJIN_URL, terms }, makeCtx(), {
         ...PUBLIC_DNS,
         fetchImpl: owned.fetch,
         provider: testWalletProvider(),
@@ -832,11 +832,11 @@ describe('runPay, the sign-in-with-x extension', () => {
     expect(owned.calls[1]!.headers['sign-in-with-x']).toBeDefined();
     expect(owned.calls[1]!.headers['payment-signature']).toBeUndefined();
     const owed = scriptedFetch([
-      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(EVERVERB_URL).header }),
-      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(EVERVERB_URL, '90000').header }),
+      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(TENJIN_URL).header }),
+      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(TENJIN_URL, '90000').header }),
     ]);
     expect(
-      await quoteRouterCall({ url: EVERVERB_URL, terms }, makeCtx(), {
+      await quoteRouterCall({ url: TENJIN_URL, terms }, makeCtx(), {
         ...PUBLIC_DNS,
         fetchImpl: owed.fetch,
         provider: testWalletProvider(),
@@ -845,14 +845,14 @@ describe('runPay, the sign-in-with-x extension', () => {
   });
 
   it('a price bump between the first look and signing is refused', async () => {
-    const fixture = siwxFixture(EVERVERB_URL, '100000');
+    const fixture = siwxFixture(TENJIN_URL, '100000');
     const { fetch } = scriptedFetch([
       json(402, {}, { 'PAYMENT-REQUIRED': fixture.header }),
-      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(EVERVERB_URL, '200000').header }),
+      json(402, {}, { 'PAYMENT-REQUIRED': siwxFixture(TENJIN_URL, '200000').header }),
     ]);
     const authorizer = fakeAuthorizer('allow');
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx(), {
+      runPay({ url: TENJIN_URL }, makeCtx(), {
         ...PUBLIC_DNS,
         fetchImpl: fetch,
         provider: testWalletProvider(),
@@ -1239,7 +1239,7 @@ describe('runPay, a binary body', () => {
       json(402, {}, { 'PAYMENT-REQUIRED': fixture.header }),
       new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } }),
     ]);
-    const result = await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -1266,7 +1266,7 @@ describe('runPay, a binary body', () => {
         json(402, {}, { 'PAYMENT-REQUIRED': buildPaymentRequired().header }),
         new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } }),
       ]);
-      return await runPay({ url: EVERVERB_URL }, makeCtx(), {
+      return await runPay({ url: TENJIN_URL }, makeCtx(), {
         ...PUBLIC_DNS,
         fetchImpl: fetch,
         provider: testWalletProvider(),
@@ -1311,7 +1311,7 @@ describe('runPay, a binary body', () => {
     const { fetch } = scriptedFetch([
       new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } }),
     ]);
-    const result = await runPay({ url: EVERVERB_URL, quote: true }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL, quote: true }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -1335,7 +1335,7 @@ describe('runPay, a paid call that failed', () => {
       json(402, {}, { 'PAYMENT-REQUIRED': refused.header }),
     ]);
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx(), {
+      runPay({ url: TENJIN_URL }, makeCtx(), {
         ...PUBLIC_DNS,
         fetchImpl: fetch,
         provider: testWalletProvider(),
@@ -1357,7 +1357,7 @@ describe('runPay, a paid call that failed', () => {
       json(400, { error: 'Invalid request parameters' }),
     ]);
     const used = chain(true);
-    const err = (await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const err = (await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       chainFetch: used.fetch,
       fetchImpl: fetch,
@@ -1393,7 +1393,7 @@ describe('runPay, a paid call that failed', () => {
       dir,
       policy: { maxAutoSpendAtomic: 10n ** 12n, sessionBudgetAtomic: null, allowlistCreators: [] },
     });
-    const err = (await runPay({ url: EVERVERB_URL, yes: true }, makeCtx(), {
+    const err = (await runPay({ url: TENJIN_URL, yes: true }, makeCtx(), {
       ...PUBLIC_DNS,
       chainFetch: asked.fetch,
       fetchImpl: fetch,
@@ -1431,7 +1431,7 @@ describe('runPay, a paid call that failed', () => {
       json(402, {}, { 'PAYMENT-REQUIRED': buildPaymentRequired().header }),
       json(400, { error: 'Invalid request parameters' }, { 'PAYMENT-RESPONSE': claimed(TX) }),
     ]);
-    const err = (await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const err = (await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       chainFetch: chain(true).fetch,
       fetchImpl: fetch,
@@ -1456,7 +1456,7 @@ describe('runPay, a paid call that failed', () => {
       json(402, {}, { 'PAYMENT-REQUIRED': buildPaymentRequired().header }),
       json(402, { error: 'payment_failed', reason: 'insufficient_funds' }),
     ]);
-    const err = (await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const err = (await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       chainFetch: chain(true).fetch,
       fetchImpl: fetch,
@@ -1481,7 +1481,7 @@ describe('runPay, a paid call that failed', () => {
     ]);
     const unused = chain(false);
     await expect(
-      runPay({ url: EVERVERB_URL }, makeCtx(), {
+      runPay({ url: TENJIN_URL }, makeCtx(), {
         ...PUBLIC_DNS,
         chainFetch: unused.fetch,
         fetchImpl: fetch,
@@ -1498,7 +1498,7 @@ describe('runPay, usage errors', () => {
   it('rejects a non-JSON --data before any network', async () => {
     const { fetch, calls } = scriptedFetch([]);
     await expect(
-      runPay({ url: EVERVERB_URL, data: 'not json' }, makeCtx(), {
+      runPay({ url: TENJIN_URL, data: 'not json' }, makeCtx(), {
         ...PUBLIC_DNS,
         fetchImpl: fetch,
       }),
@@ -1515,7 +1515,7 @@ describe('runPay, usage errors', () => {
       { method: 'OPTIONS' },
     ]) {
       await expect(
-        runPay({ url: EVERVERB_URL, ...args }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
+        runPay({ url: TENJIN_URL, ...args }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
       ).rejects.toMatchObject({ code: 'USAGE' });
     }
     expect(calls).toHaveLength(0);
@@ -1530,7 +1530,7 @@ describe('runPay, methods and bodies', () => {
         json(402, {}, { 'PAYMENT-REQUIRED': fixture.header }),
         json(200, { ok: true }),
       ]);
-      const result = await runPay({ url: EVERVERB_URL, method, data: '{"name":"y"}' }, makeCtx(), {
+      const result = await runPay({ url: TENJIN_URL, method, data: '{"name":"y"}' }, makeCtx(), {
         ...PUBLIC_DNS,
         fetchImpl: fetch,
         provider: testWalletProvider(),
@@ -1548,7 +1548,7 @@ describe('runPay, methods and bodies', () => {
 
   it('DELETE without a body reaches the endpoint as DELETE', async () => {
     const { fetch, calls } = scriptedFetch([json(200, { deleted: true })]);
-    await runPay({ url: EVERVERB_URL, method: 'DELETE' }, makeCtx(), {
+    await runPay({ url: TENJIN_URL, method: 'DELETE' }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
     });
@@ -1564,7 +1564,7 @@ describe('runPay, methods and bodies', () => {
     ]);
     const result = await runPay(
       {
-        url: EVERVERB_URL,
+        url: TENJIN_URL,
         dataRaw: 'a=1',
         header: ['Content-Type: application/x-www-form-urlencoded'],
       },
@@ -1595,7 +1595,7 @@ describe('runPay, methods and bodies', () => {
     ]) {
       const { fetch, calls } = scriptedFetch([]);
       await expect(
-        runPay({ url: EVERVERB_URL, ...args }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
+        runPay({ url: TENJIN_URL, ...args }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
       ).rejects.toMatchObject({ code: 'USAGE' });
       expect(calls).toHaveLength(0);
     }
@@ -1615,7 +1615,7 @@ describe('runPay, --quote', () => {
     // No provider and no authorizer: reaching either would throw, so a quote
     // that returns proves nothing past the probe ran.
     const result = await runPay(
-      { url: EVERVERB_URL, data: '{"q":"x"}', quote: true, header: ['X-Api-Beta: 1'] },
+      { url: TENJIN_URL, data: '{"q":"x"}', quote: true, header: ['X-Api-Beta: 1'] },
       makeCtx(),
       { ...PUBLIC_DNS, fetchImpl: fetch },
     );
@@ -1643,14 +1643,14 @@ describe('runPay, --quote', () => {
     expect(calls[0]!.headers['x-api-beta']).toBe('1');
     expect(calls[0]!.headers['payment-signature']).toBeUndefined();
     expect(result.humanLines?.[0]).toMatch(
-      /^quote: .* USD to eververb\.com on eip155:8453 \(nothing paid\)$/,
+      /^quote: .* USD to tenjin\.sh on eip155:8453 \(nothing paid\)$/,
     );
   });
 
   it('prices only the USDC entry and marks it payable when an 18-decimal entry is listed first', async () => {
     const paymentRequired: PaymentRequired = {
       x402Version: 2,
-      resource: { url: EVERVERB_URL, description: 'A paid search', mimeType: 'application/json' },
+      resource: { url: TENJIN_URL, description: 'A paid search', mimeType: 'application/json' },
       accepts: [
         {
           scheme: 'exact',
@@ -1675,7 +1675,7 @@ describe('runPay, --quote', () => {
     const { fetch } = scriptedFetch([
       json(402, {}, { 'PAYMENT-REQUIRED': encodePaymentRequiredHeader(paymentRequired) }),
     ]);
-    const result = await runPay({ url: EVERVERB_URL, quote: true }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL, quote: true }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
     });
@@ -1685,14 +1685,14 @@ describe('runPay, --quote', () => {
     expect(accepts[0]).not.toHaveProperty('payable');
     expect(accepts[1]).toMatchObject({ usd: '0.01', payable: true, network: 'eip155:8453' });
     expect(result.humanLines?.[0]).toBe(
-      'quote: 0.01 USD to eververb.com on eip155:8453 (nothing paid)',
+      'quote: 0.01 USD to tenjin.sh on eip155:8453 (nothing paid)',
     );
   });
 
   it('says so when no entry is payable, and prices none of them', async () => {
     const paymentRequired: PaymentRequired = {
       x402Version: 2,
-      resource: { url: EVERVERB_URL, description: 'A paid search', mimeType: 'application/json' },
+      resource: { url: TENJIN_URL, description: 'A paid search', mimeType: 'application/json' },
       accepts: [
         {
           scheme: 'exact',
@@ -1708,7 +1708,7 @@ describe('runPay, --quote', () => {
     const { fetch } = scriptedFetch([
       json(402, {}, { 'PAYMENT-REQUIRED': encodePaymentRequiredHeader(paymentRequired) }),
     ]);
-    const result = await runPay({ url: EVERVERB_URL, quote: true }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL, quote: true }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
     });
@@ -1721,7 +1721,7 @@ describe('runPay, --quote', () => {
 
   it('a 2xx on the probe is delivered free, quote or not', async () => {
     const { fetch, calls } = scriptedFetch([json(200, { ok: 1 })]);
-    const result = await runPay({ url: EVERVERB_URL, quote: true }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL, quote: true }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
     });
@@ -1743,7 +1743,7 @@ describe('runPay, operator headers (-H)', () => {
       json(200, { answer: 'paid' }),
     ]);
     const result = await runPay(
-      { url: EVERVERB_URL, data: '{"q":"x"}', header: [`Exa-Beta: ${BETA}`, 'X-Trace: t-1'] },
+      { url: TENJIN_URL, data: '{"q":"x"}', header: [`Exa-Beta: ${BETA}`, 'X-Trace: t-1'] },
       makeCtx(),
       {
         ...PUBLIC_DNS,
@@ -1768,15 +1768,15 @@ describe('runPay, operator headers (-H)', () => {
       'Payment-Signature: forged',
       'X-PAYMENT: forged',
       'Sign-In-With-X: forged',
-      'EverVerb-Session-Delegation: forged',
+      'Tenjin-Session-Delegation: forged',
       'X-Vercel-Protection-Bypass: secret',
-      'EverVerb-Install-Id: other',
+      'Tenjin-Install-Id: other',
       'Content-Type: text/plain',
       'Host: elsewhere.example',
     ]) {
       const { fetch, calls } = scriptedFetch([]);
       await expect(
-        runPay({ url: EVERVERB_URL, header: [line] }, makeCtx(), {
+        runPay({ url: TENJIN_URL, header: [line] }, makeCtx(), {
           ...PUBLIC_DNS,
           fetchImpl: fetch,
         }),
@@ -1797,7 +1797,7 @@ describe('runPay, operator headers (-H)', () => {
     ]) {
       const { fetch, calls } = scriptedFetch([]);
       await expect(
-        runPay({ url: EVERVERB_URL, header: lines }, makeCtx(), {
+        runPay({ url: TENJIN_URL, header: lines }, makeCtx(), {
           ...PUBLIC_DNS,
           fetchImpl: fetch,
         }),
@@ -1819,7 +1819,7 @@ describe("runPay, a catalog spec's fixed headers", () => {
     payTo: '0x1111111111111111111111111111111111111111',
     network: 'eip155:8453',
     asset: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
-    request: { method: 'POST', url: EVERVERB_URL, fields: {}, location: 'body', headers },
+    request: { method: 'POST', url: TENJIN_URL, fields: {}, location: 'body', headers },
     input: { type: 'object', properties: { query: { type: 'string' } } },
     pinned: {},
   });
@@ -1867,7 +1867,7 @@ describe("runPay, a catalog spec's fixed headers", () => {
     for (const name of ['Payment-Signature', 'Sign-In-With-X', 'Content-Type', 'Host']) {
       const { fetch, calls } = scriptedFetch([]);
       await expect(
-        runPay({ url: EVERVERB_URL, specHeaders: { [name]: 'forged' } }, makeCtx(), {
+        runPay({ url: TENJIN_URL, specHeaders: { [name]: 'forged' } }, makeCtx(), {
           ...PUBLIC_DNS,
           fetchImpl: fetch,
         }),
@@ -2527,7 +2527,7 @@ describe('runPay, the shared request gate', () => {
       json(200, { ok: true }),
     ]);
     const authorizer = fakeAuthorizer('allow');
-    await runPay({ url: EVERVERB_URL, requestKey: 'cap:args' }, makeCtx(), {
+    await runPay({ url: TENJIN_URL, requestKey: 'cap:args' }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -2541,7 +2541,7 @@ describe('runPay, the shared request gate', () => {
   it('reports a denied duplicate with the reason, paying nothing', async () => {
     const fixture = buildPaymentRequired();
     const { fetch, calls } = scriptedFetch([json(402, {}, { 'PAYMENT-REQUIRED': fixture.header })]);
-    const err = await runPay({ url: EVERVERB_URL, requestKey: 'cap:args' }, makeCtx(), {
+    const err = await runPay({ url: TENJIN_URL, requestKey: 'cap:args' }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -2562,7 +2562,7 @@ describe('runPay, the shared request gate', () => {
     const authorizer = fakeAuthorizer('allow');
     const result = await runPay(
       {
-        url: EVERVERB_URL,
+        url: TENJIN_URL,
         resultSchema: { type: 'object', properties: { data: {} }, required: ['data'] },
       },
       makeCtx(),
@@ -2592,7 +2592,7 @@ describe('runPay, the shared request gate', () => {
     ]);
     const result = await runPay(
       {
-        url: EVERVERB_URL,
+        url: TENJIN_URL,
         resultSchema: { type: 'object', properties: { data: {} }, required: ['data'] },
       },
       makeCtx(),
@@ -2621,7 +2621,7 @@ describe('runPay, the success rule on every delivery', () => {
 
   it('refuses a free 2xx whose body fails the rule, paying nothing', async () => {
     const { fetch, calls } = scriptedFetch([json(200, { success: false })]);
-    const err = await runPay({ url: EVERVERB_URL, resultSchema: SCHEMA }, makeCtx(), {
+    const err = await runPay({ url: TENJIN_URL, resultSchema: SCHEMA }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
     }).catch((e: unknown) => e);
@@ -2632,14 +2632,14 @@ describe('runPay, the success rule on every delivery', () => {
 
   it('refuses an entitled 2xx whose body fails the rule', async () => {
     const siwx = (): Partial<PaymentRequired> => ({
-      extensions: { 'sign-in-with-x': { info: { domain: new URL(EVERVERB_URL).host } } },
+      extensions: { 'sign-in-with-x': { info: { domain: new URL(TENJIN_URL).host } } },
     });
     const { fetch } = scriptedFetch([
       json(402, {}, { 'PAYMENT-REQUIRED': buildPaymentRequired({}, siwx()).header }),
       json(200, { success: false }),
     ]);
     const authorizer = fakeAuthorizer('allow');
-    const err = await runPay({ url: EVERVERB_URL, resultSchema: SCHEMA }, makeCtx(), {
+    const err = await runPay({ url: TENJIN_URL, resultSchema: SCHEMA }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -2651,7 +2651,7 @@ describe('runPay, the success rule on every delivery', () => {
 
   it('delivers a free 2xx that satisfies the rule', async () => {
     const { fetch } = scriptedFetch([json(200, { success: true })]);
-    const result = await runPay({ url: EVERVERB_URL, resultSchema: SCHEMA }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL, resultSchema: SCHEMA }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
     });
@@ -2673,7 +2673,7 @@ describe('runPay, the success rule on every delivery', () => {
       json(200, OVERSIZED),
     ]);
     const authorizer = fakeAuthorizer('allow');
-    const result = await runPay({ url: EVERVERB_URL, resultSchema: SCHEMA }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL, resultSchema: SCHEMA }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -2704,7 +2704,7 @@ describe('runPay, the success rule on every delivery', () => {
 
   it('delivers a free 2xx too large to validate with the same caveat', async () => {
     const { fetch } = scriptedFetch([json(200, OVERSIZED)]);
-    const result = await runPay({ url: EVERVERB_URL, resultSchema: SCHEMA }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL, resultSchema: SCHEMA }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
     });
@@ -2724,7 +2724,7 @@ describe('runPay, the success rule on every delivery', () => {
       json(402, {}, { 'PAYMENT-REQUIRED': fixture.header }),
       json(500, { error: 'provider down' }),
     ]);
-    const err = await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const err = await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -2755,7 +2755,7 @@ describe('runPay, the paid leg a job is started from', () => {
     let seen: PaidLeg | undefined;
     const result = await runPay(
       {
-        url: EVERVERB_URL,
+        url: TENJIN_URL,
         onPaidLeg: (leg) => {
           seen = leg;
         },
@@ -2796,7 +2796,7 @@ describe('runPay, a transport failure after the payment was transmitted', () => 
       });
     }) as typeof fetch;
     const authorizer = fakeAuthorizer('allow');
-    const err = await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const err = await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl,
       provider: testWalletProvider(),
@@ -2825,7 +2825,7 @@ describe('runPay, a transport failure after the payment was transmitted', () => 
       });
     }) as typeof fetch;
     const authorizer = fakeAuthorizer('allow');
-    const err = await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const err = await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl,
       provider: testWalletProvider(),
@@ -2981,7 +2981,7 @@ describe('runPay, a 402 that advertises several chains', () => {
       json(402, {}, { 'PAYMENT-REQUIRED': buildPaymentRequired().header }),
       json(200, { ok: true }),
     ]);
-    const result = await runPay({ url: EVERVERB_URL }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: fetch,
       provider: testWalletProvider(),
@@ -3184,7 +3184,7 @@ describe('direct registry warning acknowledgement and balance enforcement', () =
     },
   );
   it('manual payment works before install with no config file', async () => {
-    const result = await runPay({ url: EVERVERB_URL, yes: true }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL, yes: true }, makeCtx(), {
       ...PUBLIC_DNS,
       fetchImpl: paymentResponses().fetch,
       provider: testWalletProvider(),
@@ -3197,7 +3197,7 @@ describe('direct registry warning acknowledgement and balance enforcement', () =
       asked.push(String(input));
       return new Response('over rate limit', { status: 429 });
     });
-    const result = await runPay({ url: EVERVERB_URL, yes: true }, makeCtx(), {
+    const result = await runPay({ url: TENJIN_URL, yes: true }, makeCtx(), {
       destination: PUBLIC_DNS.destination,
       fetchImpl: paymentResponses().fetch,
       provider: testWalletProvider(),
@@ -3422,13 +3422,13 @@ describe('a direct pay the seller refused', () => {
 });
 
 it('refuses inherited-worker EverVerb CLI payments before any fetch, wallet access or spend authorization', async () => {
-  vi.stubEnv('EVERVERB_MODEL_WORKER', '1');
+  vi.stubEnv('TENJIN_MODEL_WORKER', '1');
   const provider = testWalletProvider();
   const getSigner = vi.spyOn(provider, 'getSigner');
   const fetchImpl = vi.fn<typeof fetch>();
   try {
     await expect(
-      runPay({ url: EVERVERB_URL, yes: true }, makeCtx(), { provider, fetchImpl }),
+      runPay({ url: TENJIN_URL, yes: true }, makeCtx(), { provider, fetchImpl }),
     ).rejects.toMatchObject({ code: 'REFUSED' });
     expect(getSigner).not.toHaveBeenCalled();
     expect(fetchImpl).not.toHaveBeenCalled();

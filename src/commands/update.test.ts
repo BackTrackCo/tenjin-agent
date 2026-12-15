@@ -871,8 +871,8 @@ describe('runUpdate: the post-swap refresh', () => {
     // A minute of local file writes, and the update-check switch: a refresh must
     // not gain a tree and a cache file just because it was pointed at a dir.
     expect(call?.timeoutMs).toBe(60_000);
-    expect(call?.env?.EVERVERB_NO_UPDATE_CHECK).toBe('1');
-    expect(call?.env?.EVERVERB_DATA_DIR).toBe(shelf);
+    expect(call?.env?.TENJIN_NO_UPDATE_CHECK).toBe('1');
+    expect(call?.env?.TENJIN_DATA_DIR).toBe(shelf);
     expect((result.data as { refresh: { profiles: string[] } }).refresh.profiles).toEqual([shelf]);
   });
 
@@ -899,7 +899,7 @@ describe('runUpdate: the post-swap refresh', () => {
     // The skip's own reason, not the generic "could not refresh": this profile
     // was never visited, and why is the operator's next move.
     expect(data.refresh.failed[0]?.reason).toContain('not a directory');
-    expect(data.refresh.failed[0]?.fix).toContain(`EVERVERB_DATA_DIR=${planted} eververb install`);
+    expect(data.refresh.failed[0]?.fix).toContain(`TENJIN_DATA_DIR=${planted} eververb install`);
   });
 
   it('never spawns a refresh when the swap itself failed', async () => {
@@ -953,11 +953,11 @@ describe('runUpdate: the post-swap refresh', () => {
       // A bare `eververb install` converges the DEFAULT profile, so it is not the
       // command that repairs a shelf; this is the whole point of the per-profile
       // fix string.
-      expect(data.refresh.failed[0]?.fix).toContain(`EVERVERB_DATA_DIR=${shelf} eververb install`);
+      expect(data.refresh.failed[0]?.fix).toContain(`TENJIN_DATA_DIR=${shelf} eververb install`);
       const lines = result.humanLines?.join(' ') ?? '';
       expect(lines).toContain('Could not refresh');
       expect(lines).toContain(shelf);
-      expect(lines).toContain(`EVERVERB_DATA_DIR=${shelf} eververb install`);
+      expect(lines).toContain(`TENJIN_DATA_DIR=${shelf} eververb install`);
     }
   });
 
@@ -1052,7 +1052,7 @@ describe('runUpdate: the post-swap refresh', () => {
    */
   it('names the bare install only for the default profile', async () => {
     const home = await mkdtemp(join(dir, 'home-'));
-    const def = join(home, '.eververb');
+    const def = join(home, '.tenjin');
     await mkdir(def, { recursive: true });
     const { ctx } = makeCtx();
     ctx.dataDir = def;
@@ -1070,7 +1070,7 @@ describe('runUpdate: the post-swap refresh', () => {
     );
     const fix = (result.data as FailureData).refresh.failed[0]?.fix ?? '';
     expect(fix).toContain('Run `eververb install`');
-    expect(fix).not.toContain('EVERVERB_DATA_DIR=');
+    expect(fix).not.toContain('TENJIN_DATA_DIR=');
   });
 
   /**
@@ -1119,7 +1119,7 @@ describe('runUpdate: the post-swap refresh', () => {
   it("prints the refresh's notices and asks for a new session for a stale server", async () => {
     const { ctx } = makeCtx();
     const notice =
-      'EverVerb runs from ~/.eververb/runtime on its own Node 24.24.0, so a Node upgrade or `npm rm -g eververb` no longer stops it.';
+      'EverVerb runs from ~/.tenjin/eververb-runtime on its own Node 24.24.0, so a Node upgrade or `npm rm -g eververb` no longer stops it.';
     const child = `${JSON.stringify(
       buildSuccessEnvelope('install', { refresh: true, notices: [notice] }),
       null,
@@ -1152,7 +1152,7 @@ describe('runUpdate: the post-swap refresh', () => {
    * its own directory, as `--project`; one that is gone is forgotten.
    */
   it('refreshes each recorded project install from its own directory', async () => {
-    const profile = await profileDir('.eververb');
+    const profile = await profileDir('.tenjin');
     const kept = await projectDir('app');
     const gone = join(dir, 'deleted-app');
     await writeFile(
@@ -1174,7 +1174,7 @@ describe('runUpdate: the post-swap refresh', () => {
       [ENTRY, 'install', '--refresh'],
       [ENTRY, 'install', '--refresh', '--project'],
     ]);
-    for (const call of spawned.refreshes()) expect(call.env?.EVERVERB_DATA_DIR).toBe(profile);
+    for (const call of spawned.refreshes()) expect(call.env?.TENJIN_DATA_DIR).toBe(profile);
     expect(result.data).toMatchObject({ refresh: { projects: [kept], projectsFailed: [] } });
     expect(result.humanLines).toContain(`Refreshed the project install in ${kept}.`);
     const config = JSON.parse(await readFile(join(profile, 'config.json'), 'utf8')) as {
@@ -1189,7 +1189,7 @@ describe('runUpdate: the post-swap refresh', () => {
    * refreshed from home as `--project`, never taken for the user install.
    */
   it('keeps and refreshes a recorded project install at home', async () => {
-    const profile = await profileDir('.eververb');
+    const profile = await profileDir('.tenjin');
     const home = await projectDir('home');
     await writeFile(
       join(profile, 'config.json'),
@@ -1215,7 +1215,7 @@ describe('runUpdate: the post-swap refresh', () => {
   });
 
   it('names the project and its own fix when a project refresh fails', async () => {
-    const profile = await profileDir('.eververb');
+    const profile = await profileDir('.tenjin');
     const app = await projectDir('app');
     await writeFile(
       join(profile, 'config.json'),
@@ -1258,7 +1258,7 @@ describe('runUpdate: the post-swap refresh', () => {
    * instead, with no child spawned there.
    */
   it('forgets a recorded project that no longer holds an install', async () => {
-    const profile = await profileDir('.eververb');
+    const profile = await profileDir('.tenjin');
     const cleaned = await profileDir('app');
     await writeFile(
       join(profile, 'config.json'),
@@ -1394,8 +1394,8 @@ describe('runUpdate: the runtime branch', () => {
   let root: string;
   beforeEach(async () => {
     home = join(dir, 'home');
-    dataDir = join(home, '.eververb');
-    root = join(dataDir, 'runtime');
+    dataDir = join(home, '.tenjin');
+    root = join(dataDir, 'eververb-runtime');
     await mkdir(root, { recursive: true });
   });
 
@@ -1509,7 +1509,7 @@ describe('runUpdate: the runtime branch', () => {
         cmd: nodeBinPath(root, PIN.version),
         args: [versionEntry(root, '0.1.0-alpha.7'), 'install', '--refresh'],
         cwd: homedir(),
-        env: { EVERVERB_DATA_DIR: dataDir, EVERVERB_NO_UPDATE_CHECK: '1' },
+        env: { TENJIN_DATA_DIR: dataDir, TENJIN_NO_UPDATE_CHECK: '1' },
       },
     ]);
     expect(lockHeld).toBe(false);
@@ -1527,7 +1527,7 @@ describe('runUpdate: the runtime branch', () => {
     ]);
     expect(lines.join('\n')).toContain(RECONNECT_FIX);
     expect(stderr()).toContain(
-      'eververb update: staged eververb 0.1.0-alpha.7 in ~/.eververb/runtime',
+      'eververb update: staged eververb 0.1.0-alpha.7 in ~/.tenjin/eververb-runtime',
     );
   });
 
@@ -1784,9 +1784,9 @@ describe('runUpdate: the runtime branch', () => {
     expect(err).toMatchObject({
       code: 'REFUSED',
       message:
-        "This eververb runs from EverVerb's runtime, which only the default data dir (~/.eververb) uses, and EVERVERB_DATA_DIR is ~/shelf, so nothing was updated",
+        "This eververb runs from EverVerb's runtime, which only the default data dir (~/.tenjin) uses, and TENJIN_DATA_DIR is ~/shelf, so nothing was updated",
     });
-    expect((err as CliError).fix).toMatch(/^Run `eververb update` with EVERVERB_DATA_DIR unset/);
+    expect((err as CliError).fix).toMatch(/^Run `eververb update` with TENJIN_DATA_DIR unset/);
     expect((err as CliError).message).not.toContain('project-local');
     expect(spawned.calls).toEqual([]);
   });
@@ -1804,7 +1804,7 @@ describe('runUpdate: the runtime branch', () => {
     const s = seams();
     const cfg = join(dir, 'claude-config');
     const child: UpdateSpawn = async (_cmd, _args, o, onOutput) => {
-      const childCtx = testCtx(o.env?.EVERVERB_DATA_DIR ?? '');
+      const childCtx = testCtx(o.env?.TENJIN_DATA_DIR ?? '');
       try {
         const out = await runRouterInstall({ refresh: true }, childCtx, {
           homeDir: home,
@@ -1883,7 +1883,7 @@ describe('runUpdate: the runtime branch', () => {
       cmd: nodeBinPath(root, PIN.version),
       args: [versionEntry(root, '0.1.0-alpha.7'), 'install', '--refresh', '--project'],
       cwd: project,
-      env: { EVERVERB_DATA_DIR: dataDir, EVERVERB_NO_UPDATE_CHECK: '1' },
+      env: { TENJIN_DATA_DIR: dataDir, TENJIN_NO_UPDATE_CHECK: '1' },
     });
     expect(result.humanLines).toContain(`Refreshed the project install in ${project}.`);
   });

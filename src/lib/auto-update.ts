@@ -68,7 +68,7 @@ export function maybeAutoUpdate(o: {
     const { env } = o;
     // The same two doors the update nudge has (lib/update-check).
     if (env.CI !== undefined && env.CI.length > 0) return;
-    if (env.EVERVERB_NO_UPDATE_CHECK === '1') return;
+    if (env.TENJIN_NO_UPDATE_CHECK === '1') return;
     const home = o.home ?? homedir();
     if (!isDefaultDataDir(o.dataDir, home)) return;
     if (!autoMode(o.dataDir)) return;
@@ -108,7 +108,7 @@ export function maybeAutoUpdate(o: {
         cwd: home,
         windowsHide: true,
         // The child's own nudge would ask npm again for what it just learned.
-        env: { ...env, EVERVERB_NO_UPDATE_CHECK: '1' },
+        env: { ...env, TENJIN_NO_UPDATE_CHECK: '1' },
       });
       child.on('error', () => undefined);
       child.unref();

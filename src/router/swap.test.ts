@@ -36,7 +36,7 @@ const ANSWER = JSON.parse(
 const ID = ANSWER.decision.id;
 const QUERY = 'btc eth price today';
 const EXA = 'https://api.exa.ai/search';
-const BASE = 'https://eververb.com';
+const BASE = 'https://tenjin.sh';
 const PAYEE = String(ANSWER.decision.specs[0]!.payTo);
 
 let dir: string;

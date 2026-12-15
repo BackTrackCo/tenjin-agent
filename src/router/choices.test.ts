@@ -28,7 +28,7 @@ const fixture = JSON.parse(
 ) as { decision: { id: string; hint: string; specs: OfferSpec[]; choices: Choices } };
 const { id: ID, hint: HINT, specs: SPECS, choices: CHOICES } = fixture.decision;
 const [GPT, BANANA] = SPECS as [OfferSpec, OfferSpec];
-const ROUTER = 'https://eververb.com';
+const ROUTER = 'https://tenjin.sh';
 const IMAGE_URL = 'https://cdn.example.test/out/gpt.png';
 const WEBP = new Uint8Array([
   0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,

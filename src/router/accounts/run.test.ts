@@ -82,7 +82,7 @@ interface Saved {
   id: string;
   label: string;
   mcpUrl: string;
-  onRefusal?: 'eververb';
+  onRefusal?: 'tenjin';
 }
 const APIFY_ACCOUNT: Saved = { id: 'apify', label: 'Apify', mcpUrl: 'https://mcp.apify.com' };
 const FAL_ACCOUNT: Saved = { id: 'fal', label: 'fal', mcpUrl: 'https://mcp.fal.ai/mcp-relay' };
@@ -166,7 +166,7 @@ async function signedIn(
     {
       tokens: { access_token: 'access-1', refresh_token: 'refresh-1', token_type: 'Bearer' },
       obtainedAt: NOW - 60_000,
-      clientInformation: { client_id: 'https://eververb.com/oauth/client-metadata.json' },
+      clientInformation: { client_id: 'https://tenjin.sh/oauth/client-metadata.json' },
       discoveryState: {
         authorizationServerUrl: ISSUER,
         authorizationServerMetadata: {
@@ -676,7 +676,7 @@ describe('when the job fails after it started', () => {
   it('names the re-ask’s offer for the user to pick, and never runs it in its place', async () => {
     // Opted in, with an offer that fits: the account may already have billed
     // for the job, so nothing runs on its own.
-    await apifyConnected({ onRefusal: 'eververb' });
+    await apifyConnected({ onRefusal: 'tenjin' });
     const session = apifyScript({ 'get-actor-run': [structured({ status: 'FAILED' })] });
     const { fetchImpl, reasked } = network(undefined, await reaskOffering(FITTING));
     const result = await runRequestTool({ id: LEAD.id, input: INPUT }, deps(fetchImpl, session));
@@ -865,7 +865,7 @@ describe('when the account refuses', () => {
     // The account's own words read as its plan running out, and the user
     // opted in to EverVerb's tool: an error answer may still have started the
     // job, so the call is not sent again and nothing runs in its place.
-    await apifyConnected({ onRefusal: 'eververb' });
+    await apifyConnected({ onRefusal: 'tenjin' });
     const session = apifyScript({
       'call-actor': [
         { isError: true, content: [{ type: 'text', text: 'Monthly usage limit exceeded' }] },
@@ -887,7 +887,7 @@ describe('when the account refuses', () => {
   });
 
   it('with the opt-in, runs the re-ask’s offer in its place and says so on the receipt', async () => {
-    await settings([{ ...APIFY_ACCOUNT, onRefusal: 'eververb' }]);
+    await settings([{ ...APIFY_ACCOUNT, onRefusal: 'tenjin' }]);
     await signedIn(APIFY_ACCOUNT, { state: 'expired' });
     await offered(LEAD);
     const session = apifyScript();
@@ -910,7 +910,7 @@ describe('when the account refuses', () => {
     // Review: a 429 freed the account offer's id before EverVerb's tool paid
     // under its own, so the same request after the limit cleared ran the
     // account's billing tool for a job already done and paid.
-    await settings([{ ...APIFY_ACCOUNT, onRefusal: 'eververb' }]);
+    await settings([{ ...APIFY_ACCOUNT, onRefusal: 'tenjin' }]);
     await signedIn(APIFY_ACCOUNT);
     await offered(LEAD);
     const session = apifyScript({
@@ -939,7 +939,7 @@ describe('when the account refuses', () => {
   });
 
   it('with the opt-in and other inputs, hands the agent the offer’s spec to run now', async () => {
-    await apifyConnected({ onRefusal: 'eververb' });
+    await apifyConnected({ onRefusal: 'tenjin' });
     const session = apifyScript({ 'call-actor': [new AccountLimited(429)] });
     const { fetchImpl } = network(undefined, await reaskOffering());
     const result = await runRequestTool({ id: LEAD.id, input: INPUT }, deps(fetchImpl, session));

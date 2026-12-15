@@ -17,15 +17,14 @@ afterEach(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-it('keeps the eververb channel salts stable and scopes each channel by origin', () => {
+it('keeps the original channel salts and scopes each channel by origin', () => {
   const origin = 'https://router.test';
   const primary = modelChannelScope(origin, 'model-inference');
   const routing = modelChannelScope(origin, 'model-routing');
-  // Funded channels are identified by these salts onchain, so a change to the
-  // derivation strands what they hold. The tenjin-model-channel salts were
-  // replaced with the rename; the bridge refunded those channels.
-  expect(primary.salt).toBe('0xdfb7c85b6ac119ca65c06d027e119cfb19549a1aba4ae4bfcceceeded3e4f48b');
-  expect(routing.salt).toBe('0xfe852bd8d10c30ee22273f870c1414d4622c7a45770d169717fe9f94eaa928a7');
+  // Existing funded channels are identified by these salts onchain, and Tenjin
+  // and EverVerb share them: a change to the derivation strands what they hold.
+  expect(primary.salt).toBe('0x428f2d5b25cde2721c60f0be6187c4aff939727a2c38e051c5c0e5a4a3a6f560');
+  expect(routing.salt).toBe('0x698b515e6066903a36d0a55ef272ac2e8a97b4e7f906eb7f268d3d567d811a27');
   expect(modelChannelScope(origin, 'model-inference')).toEqual(primary);
   expect(modelChannelScope(origin, 'model-routing')).toEqual(routing);
   expect(modelChannelScope(origin + '/api/model-proxy/messages', 'model-inference')).toEqual(

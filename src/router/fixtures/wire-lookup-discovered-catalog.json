@@ -5,7 +5,7 @@
     "action": "discovered",
     "id": "0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d48",
     "candidate": {
-      "source": "eververb",
+      "source": "tenjin",
       "provider": "apitoll (SEC EDGAR)",
       "url": "https://edgar.apitoll.cloud/v1/edgar/filings",
       "method": "GET",
@@ -53,7 +53,7 @@
         }
       }
     },
-    "hint": "EverVerb router found pay-per-call services for this step, no API key needed: 1) apitoll (SEC EDGAR) (Latest SEC filings of one form (10-K, 10-Q or 8-K) for a US-listed company by ticker or CIK, as lin…), GET https://edgar.apitoll.cloud/v1/edgar/filings , about $0.003 per call. To use it, call request({id: \"0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d48\", input: {\"form\":\"<10-K|10-Q|8-K>\"}}). 2) agent402 (SEC EDGAR full-text search) (Full-text search across every SEC filing since 2001.), GET https://agent402.tools/api/edgar-search , about $0.005 per call. To use it, call request({id: \"0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d49\", input: {\"q\":\"<search phrase>\"}}). EverVerb reviewed these listings. Pick the one that fits. Call request alone and wait for its result, then tell the user which service you used through EverVerb and what it cost. The EverVerb list also has images, video clips, text to speech, sound effects, music, speech to text, deep research, cited answer, papers, people search, company search, linkedin, local leads, x twitter, reddit, instagram, tiktok, ocr, pdf, screenshot, hosting, messaging; call request({query: \"<the piece you need>\"}) whenever a step needs one.",
+    "hint": "Tenjin router found pay-per-call services for this step, no API key needed: 1) apitoll (SEC EDGAR) (Latest SEC filings of one form (10-K, 10-Q or 8-K) for a US-listed company by ticker or CIK, as lin…), GET https://edgar.apitoll.cloud/v1/edgar/filings , about $0.003 per call. To use it, call request({id: \"0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d48\", input: {\"form\":\"<10-K|10-Q|8-K>\"}}). 2) agent402 (SEC EDGAR full-text search) (Full-text search across every SEC filing since 2001.), GET https://agent402.tools/api/edgar-search , about $0.005 per call. To use it, call request({id: \"0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d49\", input: {\"q\":\"<search phrase>\"}}). Tenjin reviewed these listings. Pick the one that fits. Call request alone and wait for its result, then tell the user which service you used through Tenjin and what it cost. The Tenjin list also has images, video clips, text to speech, sound effects, music, speech to text, deep research, cited answer, papers, people search, company search, linkedin, local leads, x twitter, reddit, instagram, tiktok, ocr, pdf, screenshot, hosting, messaging; call request({query: \"<the piece you need>\"}) whenever a step needs one.",
     "specs": [
       {
         "id": "0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d48",

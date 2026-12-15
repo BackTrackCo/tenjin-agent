@@ -16,7 +16,7 @@ import { releaseUnchargedExposure } from '../lib/wallet/spend';
 
 /**
  * WHAT A PAID ROUTER CALL BOUGHT, KEPT ON THIS MACHINE. One JSON line per paid
- * call in `~/.eververb/paid/ledger.jsonl`: who was paid, for what, how much, the
+ * call in `~/.tenjin/paid/ledger.jsonl`: who was paid, for what, how much, the
  * settlement it carried and the files it saved. Every direct `eververb pay`
  * that signed is a line too, delivered or not. It is the user's own record
  * and the receipt `eververb payments reconcile` resolves an unknown settlement

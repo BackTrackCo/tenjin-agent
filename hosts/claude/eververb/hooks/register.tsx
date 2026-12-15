@@ -123,7 +123,7 @@ type Elements = ReturnType<Dollar['ui']['resolve']>;
  * Where the worker flag cannot be read, the event runs as before.
  */
 async function inWorker($: Dollar): Promise<boolean> {
-  return (await $.env.get('EVERVERB_MODEL_WORKER').catch(() => undefined)) === '1';
+  return (await $.env.get('TENJIN_MODEL_WORKER').catch(() => undefined)) === '1';
 }
 
 export const register: Register = (on) => {
@@ -164,7 +164,7 @@ export const register: Register = (on) => {
     try {
       // New assignments run natively. The CLI checks follow-ups addressed to an EverVerb
       // worker, and an owned handle must never fall through to a native tool.
-      if (!owned || (await $.env.get('EVERVERB_MODEL_WORKER')) === '1')
+      if (!owned || (await $.env.get('TENJIN_MODEL_WORKER')) === '1')
         return owned ? unavailable() : next(e);
       const step = modelStep(e.agentId);
       const agent = e.agentId === undefined ? undefined : await callerOf($, e.agentId);

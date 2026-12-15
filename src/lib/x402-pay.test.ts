@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { decodePaymentSignatureHeader } from '@x402/core/http';
 import { verifyTypedData } from 'viem';
 import type { CliError } from './errors';
-import { buildExactPayment, EVERVERB_CLI_BUILDER_CODE } from './x402-pay';
+import { buildExactPayment, TENJIN_CLI_BUILDER_CODE } from './x402-pay';
 import { buildPaymentRequired, testSigner, withBuilderCode } from './read-test-utils';
 
 describe('buildExactPayment', () => {
@@ -195,7 +195,7 @@ describe('buildExactPayment, builder-code attribution', () => {
     const built = await buildExactPayment(paymentRequired, testSigner());
     const payload = decodePaymentSignatureHeader(built.headers['PAYMENT-SIGNATURE'] as string);
     const info = builderCodeInfo(payload.extensions);
-    expect(info?.s).toEqual([EVERVERB_CLI_BUILDER_CODE]);
+    expect(info?.s).toEqual([TENJIN_CLI_BUILDER_CODE]);
     // The seller's own app code survives the merge: `s` adds to `a`, never replaces it.
     expect(info?.a).toBe('bc_seller01');
   });
@@ -207,8 +207,8 @@ describe('buildExactPayment, builder-code attribution', () => {
     const built = await buildExactPayment(paymentRequired, testSigner());
     const payload = decodePaymentSignatureHeader(built.headers['PAYMENT-SIGNATURE'] as string);
     const info = builderCodeInfo(payload.extensions);
-    expect(info?.a).toBe(EVERVERB_CLI_BUILDER_CODE);
-    expect(info?.s).toEqual([EVERVERB_CLI_BUILDER_CODE]);
+    expect(info?.a).toBe(TENJIN_CLI_BUILDER_CODE);
+    expect(info?.s).toEqual([TENJIN_CLI_BUILDER_CODE]);
   });
 
   // REGRESSION PIN. The SDK merges the enriched payload onto the server's
@@ -224,7 +224,7 @@ describe('buildExactPayment, builder-code attribution', () => {
     const built = await buildExactPayment(paymentRequired, testSigner());
     const payload = decodePaymentSignatureHeader(built.headers['PAYMENT-SIGNATURE'] as string);
     const info = builderCodeInfo(payload.extensions);
-    expect(info?.s).toEqual([EVERVERB_CLI_BUILDER_CODE]);
+    expect(info?.s).toEqual([TENJIN_CLI_BUILDER_CODE]);
     // `a` is the seller's own field and still rides untouched.
     expect(info?.a).toBe('bc_seller01');
   });
@@ -236,7 +236,7 @@ describe('buildExactPayment, builder-code attribution', () => {
     const { paymentRequired } = buildPaymentRequired();
     const built = await buildExactPayment(paymentRequired, testSigner());
     const payload = decodePaymentSignatureHeader(built.headers['PAYMENT-SIGNATURE'] as string);
-    expect(builderCodeInfo(payload.extensions)).toEqual({ s: [EVERVERB_CLI_BUILDER_CODE] });
+    expect(builderCodeInfo(payload.extensions)).toEqual({ s: [TENJIN_CLI_BUILDER_CODE] });
   });
 
   // Attribution is metadata, not terms: what the wallet authorizes must be

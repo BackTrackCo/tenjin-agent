@@ -582,7 +582,7 @@ function host(config: unknown = {}, rt: Partial<RuntimeSetup> = {}) {
     env: {},
     runtime: async () => ({
       state: 'skipped',
-      root: join(dir, 'runtime'),
+      root: join(dir, 'eververb-runtime'),
       firstTime: false,
       launcher: null,
       ...rt,
@@ -784,7 +784,7 @@ describe('Codex install, uninstall and doctor', () => {
   });
 
   describe("from EverVerb's runtime", () => {
-    const runtimeHosts = () => join(dir, 'runtime', 'codex');
+    const runtimeHosts = () => join(dir, 'eververb-runtime', 'codex');
     const withCatalog = async () => {
       await mkdir(join(runtimeHosts(), '.agents', 'plugins'), { recursive: true });
       await writeFile(join(runtimeHosts(), '.agents', 'plugins', 'marketplace.json'), '{}');
@@ -801,7 +801,7 @@ describe('Codex install, uninstall and doctor', () => {
       ]);
       expect((out.data as { runtime: unknown }).runtime).toEqual({
         state: 'active',
-        root: join(dir, 'runtime'),
+        root: join(dir, 'eververb-runtime'),
         cli: '1.2.3',
         nodeVersion: '24.0.0',
       });
@@ -897,9 +897,9 @@ describe('Codex install, uninstall and doctor', () => {
     });
 
     it('names the install that moves the plugin when a runtime is there to move to', async () => {
-      const dataDir = join(dir, 'home', '.eververb');
-      await mkdir(join(dataDir, 'runtime'), { recursive: true });
-      await writeFile(join(dataDir, 'runtime', 'state.json'), '{}');
+      const dataDir = join(dir, 'home', '.tenjin');
+      await mkdir(join(dataDir, 'eververb-runtime'), { recursive: true });
+      await writeFile(join(dataDir, 'eververb-runtime', 'state.json'), '{}');
       const run = (source: string) =>
         runCodexDoctor(
           {},
@@ -909,9 +909,9 @@ describe('Codex install, uninstall and doctor', () => {
             hooks: async () => listed(...allRows()),
           },
         );
-      const moved = await run(join(dataDir, 'runtime', 'codex'));
+      const moved = await run(join(dataDir, 'eververb-runtime', 'codex'));
       expect(moved.humanLines).toContain(
-        "Codex plugin runs: EverVerb's runtime (~/.eververb/runtime/codex)",
+        "Codex plugin runs: EverVerb's runtime (~/.tenjin/eververb-runtime/codex)",
       );
       const onPath = await run('/package/dist/hosts/codex');
       expect(onPath.humanLines).toContain(
@@ -921,8 +921,8 @@ describe('Codex install, uninstall and doctor', () => {
     });
 
     it('says how the last background update ended, information only', async () => {
-      const dataDir = join(dir, 'home', '.eververb');
-      const root = join(dataDir, 'runtime');
+      const dataDir = join(dir, 'home', '.tenjin');
+      const root = join(dataDir, 'eververb-runtime');
       await mkdir(root, { recursive: true });
       await writeFile(join(root, 'state.json'), '{}');
       const run = () =>

@@ -252,7 +252,7 @@ Examples:
         return runConfigList(ctx, this.opts().all === true ? { all: true } : {});
       });
     });
-  // A hidden dev door for the Neon evaluation; it refuses unless EVERVERB_NEON_PROBE=1.
+  // A hidden dev door for the Neon evaluation; it refuses unless TENJIN_NEON_PROBE=1.
   addGlobalFlags(config.command('neon-probe [file]', { hidden: true })).action(async function (
     this: Command,
     file: string | undefined,
@@ -280,9 +280,9 @@ Examples:
     )
     .option(
       '--project',
-      "write a router key into this project's .eververb/config.json, which is committed",
+      "write a router key into this project's .tenjin/config.json, which is committed",
     )
-    .option('--local', 'with --project, write .eververb/config.local.json instead, which is yours')
+    .option('--local', 'with --project, write .tenjin/config.local.json instead, which is yours')
     .addHelpText(
       'after',
       configExamples(
@@ -808,7 +808,7 @@ function registerConfigRules(config: Command, reg: Registration): void {
       configExamples([
         'block --provider firecrawl',
         'block --task "crypto price quote"',
-        'block --source eververb',
+        'block --source tenjin',
       ]),
     )
     .action(async function (this: Command) {
@@ -823,7 +823,7 @@ function registerConfigRules(config: Command, reg: Registration): void {
     .description('Remove the blocks you name, and nothing else. Works offline.')
     .addHelpText(
       'after',
-      configExamples(['unblock --provider firecrawl', 'unblock --source eververb']),
+      configExamples(['unblock --provider firecrawl', 'unblock --source tenjin']),
     )
     .action(async function (this: Command) {
       const o = this.opts();

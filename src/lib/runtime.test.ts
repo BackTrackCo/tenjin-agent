@@ -57,8 +57,8 @@ let root: string;
 beforeEach(() => {
   base = mkdtempSync(join(tmpdir(), 'runtime-'));
   home = join(base, 'home');
-  dataDir = join(home, '.eververb');
-  root = join(dataDir, 'runtime');
+  dataDir = join(home, '.tenjin');
+  root = join(dataDir, 'eververb-runtime');
   mkdirSync(home, { recursive: true });
 });
 
@@ -589,11 +589,9 @@ describe('verifyBuild', () => {
       return done();
     };
     await verifyBuild(launch, '1.2.3', { spawnImpl });
-    const data = envs[0]!.EVERVERB_DATA_DIR!;
-    expect(envs.every((e) => e.EVERVERB_DATA_DIR === data && e.EVERVERB_HANDOFF === '1')).toBe(
-      true,
-    );
-    expect(envs[0]!.EVERVERB_NO_UPDATE_CHECK).toBe('1');
+    const data = envs[0]!.TENJIN_DATA_DIR!;
+    expect(envs.every((e) => e.TENJIN_DATA_DIR === data && e.TENJIN_HANDOFF === '1')).toBe(true);
+    expect(envs[0]!.TENJIN_NO_UPDATE_CHECK).toBe('1');
     expect(existsSync(data)).toBe(false);
   });
 });
@@ -696,8 +694,8 @@ describe('launchers', () => {
   it('writes eververb.cmd beside the sh launcher on win32, and fails a home it cannot express', async () => {
     const winHome = 'C:\\Users\\me';
     const win = {
-      node: `${winHome}\\.eververb\\runtime\\node\\24.0.0\\node.exe`,
-      entry: `${winHome}\\.eververb\\runtime\\versions\\1.2.3\\dist\\index.js`,
+      node: `${winHome}\\.tenjin\\runtime\\node\\24.0.0\\node.exe`,
+      entry: `${winHome}\\.tenjin\\runtime\\versions\\1.2.3\\dist\\index.js`,
       home: winHome,
     };
     const r = await writeLaunchers(
@@ -734,8 +732,8 @@ describe('launchers', () => {
     const r = await writeLaunchers(
       home,
       {
-        node: join(home, '.eververb', 'runtime', 'node', '24.0.0', 'node.exe'),
-        entry: join(home, '.eververb', 'runtime', 'versions', '1.2.3', 'dist', 'index.js'),
+        node: join(home, '.tenjin', 'eververb-runtime', 'node', '24.0.0', 'node.exe'),
+        entry: join(home, '.tenjin', 'eververb-runtime', 'versions', '1.2.3', 'dist', 'index.js'),
       },
       { env: { Path: `C:\\Windows;${bin().toUpperCase()}\\` }, platform: 'win32' },
     );
@@ -1162,7 +1160,10 @@ describe('setupRuntime', () => {
     });
     expect(fromCheckout).toMatchObject({ state: 'skipped', launcher: null });
     const profile = await setup('0.1.0-alpha.32', { dataDir: join(home, 'profile') });
-    expect(profile).toMatchObject({ state: 'failed', root: join(home, 'profile', 'runtime') });
+    expect(profile).toMatchObject({
+      state: 'failed',
+      root: join(home, 'profile', 'eververb-runtime'),
+    });
     expect(existsSync(root)).toBe(false);
     expect(existsSync(join(home, '.local'))).toBe(false);
   });

@@ -13,7 +13,7 @@
         "options": [
           {
             "label": "OG / social card",
-            "description": "The 1200×630 preview image that appears when eververb.com is shared on X, Discord, or Slack"
+            "description": "The 1200×630 preview image that appears when tenjin.sh is shared on X, Discord, or Slack"
           },
           {
             "label": "Section / empty-state art",
@@ -59,7 +59,7 @@
         "options": [
           {
             "label": "OG / social card",
-            "description": "The 1200×630 preview image that appears when eververb.com is shared on X, Discord, or Slack"
+            "description": "The 1200×630 preview image that appears when tenjin.sh is shared on X, Discord, or Slack"
           },
           {
             "label": "Section / empty-state art",

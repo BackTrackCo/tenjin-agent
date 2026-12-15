@@ -173,7 +173,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec vitest run src/lib/held-lock.test.ts
         env:
-          EVERVERB_LOCK_STRESS: '1'
+          TENJIN_LOCK_STRESS: '1'
 
   windows-worker-qualification:
     name: Windows (native worker qualification)

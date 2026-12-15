@@ -74,7 +74,7 @@ import { agentFixFor, REPAIR_CLAUSE, WALLET_REASONS } from './wallet-reasons';
  *
  * What it writes: the wallet and the spend defaults under the data dir. With
  * the default data dir, this build is copied into EverVerb's own runtime,
- * `~/.eververb/runtime`, with a pinned Node and an `eververb` launcher in
+ * `~/.tenjin/eververb-runtime`, with a pinned Node and an `eververb` launcher in
  * `~/.local/bin` (see `lib/runtime.ts`), and the plugin is registered from
  * the runtime's `claude` folder, whose commands run that Node and that copy,
  * so neither a Node upgrade nor `npm rm -g eververb` stops it. Unsupported
@@ -712,9 +712,9 @@ export function assertPluginInstallation(
   home: string,
   env: NodeJS.ProcessEnv,
 ): void {
-  if (env.EVERVERB_DATA_DIR && !isDefaultDataDir(dataDir, home)) {
+  if (env.TENJIN_DATA_DIR && !isDefaultDataDir(dataDir, home)) {
     throw new CliError('REFUSED', 'Plugin installation needs the default data directory.', {
-      fix: 'Run without EVERVERB_DATA_DIR. Other CLI commands still support it.',
+      fix: 'Run without TENJIN_DATA_DIR. Other CLI commands still support it.',
     });
   }
   if (!isSourceCheckout(dirname(fileURLToPath(import.meta.url)))) {
@@ -1187,7 +1187,7 @@ export function walletLines(ctx: CommandContext, w: WalletOutcome, host = 'Claud
     if (w.shellOnly === 'key') {
       return [
         warn(
-          `! Wallet: ${a} signs here only through EVERVERB_WALLET_KEY in this shell; ${host} must have the same variable.`,
+          `! Wallet: ${a} signs here only through TENJIN_WALLET_KEY in this shell; ${host} must have the same variable.`,
         ),
       ];
     }
@@ -1195,8 +1195,8 @@ export function walletLines(ctx: CommandContext, w: WalletOutcome, host = 'Claud
       return [
         warn(
           tty
-            ? `! Wallet: ${a} unlocks here only through EVERVERB_WALLET_PASSPHRASE in this shell; ${host} must have the same variable, or run \`eververb wallet repair\` yourself to store the passphrase ${REPAIR_CLAUSE}.`
-            : `! Wallet: ${a} unlocks here only through EVERVERB_WALLET_PASSPHRASE in this shell; ${host} must have the same variable, or ask the person to run \`eververb wallet repair\` in their own terminal to store the passphrase. Never ask for the passphrase.`,
+            ? `! Wallet: ${a} unlocks here only through TENJIN_WALLET_PASSPHRASE in this shell; ${host} must have the same variable, or run \`eververb wallet repair\` yourself to store the passphrase ${REPAIR_CLAUSE}.`
+            : `! Wallet: ${a} unlocks here only through TENJIN_WALLET_PASSPHRASE in this shell; ${host} must have the same variable, or ask the person to run \`eververb wallet repair\` in their own terminal to store the passphrase. Never ask for the passphrase.`,
         ),
       ];
     }

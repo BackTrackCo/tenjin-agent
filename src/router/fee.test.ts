@@ -81,7 +81,7 @@ describe('UNPAID wallet entries', () => {
   it('keeps a passphrase off the command line and never steers a locked keychain to plaintext (B1, S3)', () => {
     for (const key of ALL_KEYS) {
       const u = unpaid(key)!;
-      expect(u.fix, key).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
+      expect(u.fix, key).not.toContain('TENJIN_WALLET_PASSPHRASE=');
       expect(u.fix, key).not.toContain('--insecure-storage');
       expect(u.fix.startsWith('Ask the person'), key).toBe(false);
       if (u.fix.includes('eververb wallet repair')) expect(u.fix, key).toContain(REPAIR_CLAUSE);

@@ -39,8 +39,8 @@ const CHECKOUT = 'https://pay.coinbase.com/buy?sessionToken=tok123';
  * from #146: that was about user-facing overrides, this is defence in depth.)
  * At the cutover, edit both, deliberately.
  */
-const EXPECTED_FUND_ORIGIN = 'https://eververb.com';
-const EXPECTED_FUND_HOST = 'eververb.com';
+const EXPECTED_FUND_ORIGIN = 'https://tenjin.sh';
+const EXPECTED_FUND_HOST = 'tenjin.sh';
 
 let tmp: string;
 let dataDir: string;
@@ -49,7 +49,7 @@ let stderr: string[];
 
 beforeEach(async () => {
   tmp = await mkdtemp(join(tmpdir(), 'eververb-fund-'));
-  dataDir = join(tmp, '.eververb');
+  dataDir = join(tmp, '.tenjin');
   stderr = [];
   mockedBalance.mockReset();
 });
@@ -377,8 +377,8 @@ describe('runFund', () => {
   });
 
   it.each([
-    ['https://eververb.com.evil.example/fund?amount=5#tok'],
-    ['http://eververb.com/fund?amount=5#tok'],
+    ['https://tenjin.sh.evil.example/fund?amount=5#tok'],
+    ['http://tenjin.sh/fund?amount=5#tok'],
     ['https://evil.example/fund?amount=5#tok'],
   ])('refuses a lookalike or off-allowlist host (%s)', async (url) => {
     const { provider } = fakeProvider();

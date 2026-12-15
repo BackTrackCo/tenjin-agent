@@ -77,9 +77,9 @@ export const DEFINITE_UNLOCK: ReadonlySet<UnlockReason> = new Set<UnlockReason>(
   'env_passphrase_wrong',
 ]);
 
-/** Said once when EVERVERB_WALLET_PASSPHRASE did not open the wallet and a saved
+/** Said once when TENJIN_WALLET_PASSPHRASE did not open the wallet and a saved
  *  passphrase did: the wallet works, the variable is the thing to remove. */
-export const ENV_PASSPHRASE_WRONG = 'EVERVERB_WALLET_PASSPHRASE is set but wrong; remove it.';
+export const ENV_PASSPHRASE_WRONG = 'TENJIN_WALLET_PASSPHRASE is set but wrong; remove it.';
 
 /**
  * Carried by every person-facing string that names `eververb wallet repair`. A
@@ -107,7 +107,7 @@ export const KEYCHAIN_LOCKED_FIX =
  * OS store: there is no keychain to unlock when the file could not be written.
  */
 export function FILE_STORE_FAILED_FIX(path: string): string {
-  // The file's own folder (`EVERVERB_DATA_DIR` moves it), cut by hand: this module imports nothing.
+  // The file's own folder (`TENJIN_DATA_DIR` moves it), cut by hand: this module imports nothing.
   const dir = path.replace(/[/\\][^/\\]*$/, '') || '/';
   return `EverVerb could not save the passphrase to ${path}; check that ${dir} is writable.`;
 }
@@ -121,7 +121,7 @@ export function NO_KEYRING_LINE(path: string): string {
 }
 
 /**
- * The one EVERVERB_WALLET_KEY expression: a 0x-prefixed 32-byte hex private key,
+ * The one TENJIN_WALLET_KEY expression: a 0x-prefixed 32-byte hex private key,
  * case-insensitive. `src/lib/wallet/store.ts` re-exports it, so the wallet
  * layer's `loadCredential` and the hook-safe `wallet-facts.ts` test exactly
  * the same thing. Do not tighten it in

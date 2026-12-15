@@ -3,12 +3,15 @@ import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 
 /**
- * Where the CLI keeps its config and wallet. Defaults to ~/.eververb, overridable
- * via EVERVERB_DATA_DIR (CI, ephemeral agents, and every test — which point it at
- * a temp dir so the real home is never touched).
+ * Where the CLI keeps its config and wallet. Defaults to ~/.tenjin, overridable
+ * via TENJIN_DATA_DIR (CI, ephemeral agents, and every test — which point it at
+ * a temp dir so the real home is never touched). The same folder and variable
+ * as Tenjin's, so both CLIs share one wallet, config, ledger and install id.
+ * What belongs to the program rather than the user has EverVerb's own name
+ * here ({@link runtimeDir}, {@link updateCheckPath}).
  */
 export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env.EVERVERB_DATA_DIR;
+  const override = env.TENJIN_DATA_DIR;
   // Absolute, always: a relative override must mean the same directory from
   // every process, whatever its working directory.
   if (override !== undefined && override.length > 0) return resolve(override);
@@ -18,10 +21,10 @@ export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
 /**
  * The data dir a run with no override resolves. Split out of {@link dataDir} so
  * a caller holding a home directory can ask whether some other profile IS the
- * default one, without a second copy of the `.eververb` literal.
+ * default one, without a second copy of the `.tenjin` literal.
  */
 export function defaultDataDir(home: string = homedir()): string {
-  return join(home, '.eververb');
+  return join(home, '.tenjin');
 }
 
 /** Is `dir` the default data dir for `home`? Only that profile owns the runtime and plugin registration. */
@@ -46,13 +49,19 @@ export function tilde(path: string, home: string): string {
 }
 
 /**
+ * The runtime's folder name inside the data dir. Not `runtime`: that one is
+ * Tenjin's, and the data dir is shared with Tenjin.
+ */
+export const RUNTIME_FOLDER = 'eververb-runtime';
+
+/**
  * EverVerb's own runtime: copies of the CLI, the Node that runs them and the
  * plugin folder Claude Code loads, so neither an npm folder nor the `node` on
  * PATH has to outlive an upgrade. Only the default data dir has one; see
  * `src/lib/runtime.ts`.
  */
 export function runtimeDir(dir: string = dataDir()): string {
-  return join(dir, 'runtime');
+  return join(dir, RUNTIME_FOLDER);
 }
 
 /**
@@ -73,7 +82,7 @@ export function walletPath(dir: string = dataDir()): string {
 }
 
 /**
- * The anonymous install id sent to EverVerb as `eververb-install-id` (lib/install-identity).
+ * The anonymous install id sent to EverVerb as `tenjin-install-id` (lib/install-identity).
  * Under the data dir so it survives upgrades and reinstalls of the CLI itself.
  */
 export function installIdPath(dir: string = dataDir()): string {
@@ -98,7 +107,7 @@ export function spendLedgerPath(dir: string = dataDir()): string {
  * simply re-fetched.
  */
 export function updateCheckPath(dir: string = dataDir()): string {
-  return join(dir, 'update-check.json');
+  return join(dir, 'eververb-update-check.json');
 }
 
 /**

@@ -21,7 +21,7 @@ export interface SavedAccount {
   /** `eververb`: when this account refuses a call before anything ran on it,
    *  EverVerb's own tool for the same job runs in its place, and the receipt
    *  says so. Absent: the call stops and offers it. */
-  onRefusal?: 'eververb';
+  onRefusal?: 'tenjin';
   /** The router's identities read listed it as connectable when it was
    *  connected: EverVerb has jobs mapped to it. Only such an account is named to
    *  the router (`settings.sources`); one connected by an address alone stays
@@ -55,7 +55,7 @@ export function savedAccountOf(entry: unknown): SavedAccount | undefined {
     mcpUrl,
     signIn: signIn === 'key' ? 'key' : 'oauth',
     ...(isKeyScheme(keyScheme) ? { keyScheme } : {}),
-    ...(onRefusal === 'eververb' ? { onRefusal } : {}),
+    ...(onRefusal === 'tenjin' ? { onRefusal } : {}),
     ...(mapped === true ? { mapped } : {}),
     ...(Array.isArray(mappedTools)
       ? {

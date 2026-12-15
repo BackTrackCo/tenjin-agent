@@ -86,10 +86,10 @@ describe('the wallet notice at session start', () => {
     expect(await walletNotice(dir, { read: async () => null })).toBeNull();
   });
 
-  it('says nothing, and reads nothing, when EVERVERB_WALLET_KEY shadows wallet.json', async () => {
+  it('says nothing, and reads nothing, when TENJIN_WALLET_KEY shadows wallet.json', async () => {
     await wallet();
     const read = vi.fn(async () => 0n);
-    const env = { EVERVERB_WALLET_KEY: `0x${'1'.repeat(64)}` };
+    const env = { TENJIN_WALLET_KEY: `0x${'1'.repeat(64)}` };
     expect(await walletNotice(dir, { env, read, now: nextDay })).toBeNull();
     expect(read).not.toHaveBeenCalled();
   });

@@ -32,7 +32,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const ctx = () => testCtx(dir, { baseUrl: 'https://eververb.com' });
+const ctx = () => testCtx(dir, { baseUrl: 'https://tenjin.sh' });
 const online = {
   fetchImpl: (async () =>
     new Response(JSON.stringify(WITH_FAL), {
@@ -67,7 +67,7 @@ describe('eververb config names', () => {
       label: 'General image',
       category: 'images',
     });
-    expect(ids(groups).source).toEqual(['eververb', 'fal']);
+    expect(ids(groups).source).toEqual(['tenjin', 'fal']);
     // At a terminal a task sits under its category's heading, its id beside it.
     const lines = result.humanLines ?? [];
     const heading = lines.indexOf('  Images');
@@ -111,7 +111,7 @@ describe('eververb config names', () => {
         kind: 'source',
         flag: '--source',
         names: [
-          { id: 'eververb', label: "EverVerb's tools" },
+          { id: 'tenjin', label: "Tenjin's tools" },
           { id: 'fal', label: 'fal', connected: true },
         ],
       },

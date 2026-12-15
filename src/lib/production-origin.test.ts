@@ -1,13 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import pkg from '../../package.json';
-import { PRODUCTION_HOST, PRODUCTION_ORIGIN } from './production-origin';
+import { PRODUCTION_HOST, PRODUCTION_ORIGIN, SITE_ORIGIN } from './production-origin';
 import { CONFIG_DEFAULTS } from './config';
 import { EVERVERB_USER_AGENT } from './client-meta';
 
 /**
  * Every module that ships the production origin reads it from here. These pin
- * the copies a flip could leave behind: the config default, the User-Agent, and
- * the package homepage, which is JSON and cannot import the constant.
+ * the copies a flip could leave behind: the config default and the User-Agent.
  */
 describe('PRODUCTION_ORIGIN', () => {
   it('is a bare https origin, and the host is derived from it', () => {
@@ -26,11 +25,14 @@ describe('PRODUCTION_ORIGIN', () => {
   it('is the origin in the User-Agent comment', () => {
     expect(EVERVERB_USER_AGENT.endsWith(` (+${PRODUCTION_ORIGIN})`)).toBe(true);
   });
+});
 
+describe('SITE_ORIGIN', () => {
   it('is the origin of the homepage npm shows on the package page', () => {
     // JSON, so it cannot import the constant; pin it here instead. A stale
-    // homepage is the one copy of the origin a published release advertises to
+    // homepage is the one copy of the site a published release advertises to
     // people who never run the CLI.
-    expect(new URL(pkg.homepage).origin).toBe(PRODUCTION_ORIGIN);
+    expect(new URL(pkg.homepage).origin).toBe(SITE_ORIGIN);
+    expect(SITE_ORIGIN).toBe(new URL(SITE_ORIGIN).origin);
   });
 });

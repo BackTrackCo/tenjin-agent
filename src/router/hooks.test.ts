@@ -101,7 +101,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const BASE = 'https://eververb.com';
+const BASE = 'https://tenjin.sh';
 
 /**
  * A recorded decision answer; `calls` is what the hook sent the router. The
@@ -1265,14 +1265,14 @@ describe('offline offer eligibility', () => {
 
   /** Its address takes a curve the hook graph does not load, and the file
    *  beside it is not the wallet that pays: the policy alone decides. */
-  it('reads nothing for an EVERVERB_WALLET_KEY wallet, even beside a wallet file', async () => {
+  it('reads nothing for an TENJIN_WALLET_KEY wallet, even beside a wallet file', async () => {
     rpcAnswer = 0n;
     const { fetchImpl } = router(EXECUTE);
     const out = await runNativeHook(await preCall('https://example.test/spec'), {
       dataDir: dir,
       baseUrl: BASE,
       fetchImpl,
-      env: { EVERVERB_WALLET_KEY: `0x${'1'.repeat(64)}` },
+      env: { TENJIN_WALLET_KEY: `0x${'1'.repeat(64)}` },
     });
     expect(out.response).toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
     expect(rpcCalls).toHaveLength(0);
@@ -1408,7 +1408,7 @@ describe('a wallet that cannot sign', () => {
       dataDir: dir,
       baseUrl: BASE,
       fetchImpl: router(EXECUTE).fetchImpl,
-      env: { EVERVERB_WALLET_PASSPHRASE: 'set-but-unchecked' },
+      env: { TENJIN_WALLET_PASSPHRASE: 'set-but-unchecked' },
     });
     expect(withVar.response).toMatchObject({
       hookSpecificOutput: { permissionDecision: 'deny' },
@@ -1484,14 +1484,14 @@ describe('a wallet that cannot sign', () => {
       note: `Note: EverVerb's wallet cannot pay for this (${WALLET_REASONS.passphrase_missing.reason}); ${ASK_FOR_REPAIR}`,
       signBlocked: true,
     });
-    expect(shortfall!.note).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
+    expect(shortfall!.note).not.toContain('TENJIN_WALLET_PASSPHRASE=');
     expect(shortfall!.note).not.toContain(REPAIR_CLAUSE);
   });
 
   it('words a malformed key from the files alone, for the model', async () => {
     const shortfall = await spendShortfall(
       { providerPriceAtomic: '15000', endpoint: 'https://example.test/spec' },
-      { dataDir: dir, baseUrl: BASE, env: { EVERVERB_WALLET_KEY: '0xnotakey' } },
+      { dataDir: dir, baseUrl: BASE, env: { TENJIN_WALLET_KEY: '0xnotakey' } },
       Date.now() + 3_000,
     );
     expect(shortfall).toMatchObject({ withheld: 'wallet cannot sign', signBlocked: true });
@@ -1847,8 +1847,8 @@ describe('the router switch and context, per directory', () => {
     const fs = await import('node:fs/promises');
     const repo = join(dir, 'repo');
     await fs.mkdir(join(repo, '.git'), { recursive: true });
-    await fs.mkdir(join(repo, '.eververb'), { recursive: true });
-    await fs.writeFile(join(repo, '.eververb', file), JSON.stringify({ router }));
+    await fs.mkdir(join(repo, '.tenjin'), { recursive: true });
+    await fs.writeFile(join(repo, '.tenjin', file), JSON.stringify({ router }));
     return repo;
   }
 
@@ -1927,7 +1927,7 @@ describe('the router switch and context, per directory', () => {
   it('stays off, and says why, when a project file cannot be read', async () => {
     const fs = await import('node:fs/promises');
     const cwd = await repoWith({ enabled: false });
-    await fs.writeFile(join(cwd, '.eververb', 'config.json'), '{ nope');
+    await fs.writeFile(join(cwd, '.tenjin', 'config.json'), '{ nope');
     const { fetchImpl, calls } = router(EXECUTE);
     const warned: string[] = [];
     await runPromptHook(
@@ -1935,7 +1935,7 @@ describe('the router switch and context, per directory', () => {
       { dataDir: dir, baseUrl: BASE, fetchImpl, warn: (line) => warned.push(line) },
     );
     expect(calls).toHaveLength(0);
-    expect(warned.join('\n')).toContain(join(cwd, '.eververb', 'config.json'));
+    expect(warned.join('\n')).toContain(join(cwd, '.tenjin', 'config.json'));
   });
 
   it('stays off when the global config cannot be read', async () => {
@@ -3763,7 +3763,7 @@ describe('the hooks and the user settings', () => {
       version: 1,
       hash,
       policy: { block: [BLOCK] },
-      sources: ['eververb'],
+      sources: ['tenjin'],
     });
     expect(body.accepts).toContain('settings');
     expect((body.packet as Record<string, unknown>).settings).toBeUndefined();
@@ -3883,7 +3883,7 @@ describe('an offer led by a connected account', () => {
     expect(calls).toHaveLength(1);
     expect(
       (calls[0] as { body: { settings: { sources: string[] } } }).body.settings.sources,
-    ).toEqual(['eververb', 'apify', 'fal', 'firecrawl']);
+    ).toEqual(['tenjin', 'apify', 'fal', 'firecrawl']);
     expect(out).toMatchObject({ action: 'execute', id: answer.decision.id });
     expect(JSON.stringify(out.response)).toContain('your Apify account');
     const { readKeptSpec } = await import('./specs');

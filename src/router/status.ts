@@ -202,7 +202,7 @@ export interface AccountStatus {
   preferred: boolean;
   /** `ok`; `expired`: a refresh was refused; `signed_out`: no sign-in here. */
   signIn: 'ok' | 'expired' | 'signed_out';
-  onRefusal: 'eververb' | 'ask';
+  onRefusal: 'tenjin' | 'ask';
   /** Its jobs, for a mapped account, by name. */
   jobs: string[];
   /** Tools its maps call that this account lacks: jobs that need them are left out. */

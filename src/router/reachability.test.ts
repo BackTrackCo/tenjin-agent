@@ -3,7 +3,7 @@ import { encodePaymentRequiredHeader } from '@x402/core/http';
 import { INSTALL_ID_HEADER, setEverVerbIdentity } from '../lib/http';
 import { probeRouter } from './reachability';
 
-const PROD = 'https://eververb.com';
+const PROD = 'https://tenjin.sh';
 
 const answer = (status: number, headers: Record<string, string> = {}) =>
   (async () => new Response('{}', { status, headers })) as typeof fetch;
@@ -110,22 +110,22 @@ describe('probeRouter', () => {
   });
 
   it('fails, without throwing, on a base URL that is not a URL', async () => {
-    const check = await probe(answer(400), 'eververb.com');
+    const check = await probe(answer(400), 'tenjin.sh');
     expect(check).toMatchObject({
       status: 'fail',
-      detail: 'the base URL "eververb.com" is not a URL',
+      detail: 'the base URL "tenjin.sh" is not a URL',
     });
-    expect(check.fix).toContain('EVERVERB_BASE_URL');
+    expect(check.fix).toContain('TENJIN_BASE_URL');
   });
 
   it('blames a proxy that refuses CONNECT, and leaves the base URL alone', async () => {
     const tunnel = withCode('Proxy response (403) !== 200 when HTTP Tunneling', 'UND_ERR_ABORTED');
     const check = await probe(thrown(tunnel), PROD, { HTTPS_PROXY: 'http://u:secret@proxy:3128' });
     expect(check.detail).toBe(
-      'a proxy refused the connection to eververb.com (403), so the router never answered',
+      'a proxy refused the connection to tenjin.sh (403), so the router never answered',
     );
     expect(check.fix).toBe(
-      "Allow eververb.com through your proxy, firewall or VPN (this shell sets HTTPS_PROXY), or run from a network that reaches it. EverVerb's own config is correct and needs no change.",
+      "Allow tenjin.sh through your proxy, firewall or VPN (this shell sets HTTPS_PROXY), or run from a network that reaches it. EverVerb's own config is correct and needs no change.",
     );
     expect(check.fix).not.toContain('secret');
   });
@@ -134,7 +134,7 @@ describe('probeRouter', () => {
     const tunnel = withCode('Proxy response (407) !== 200 when HTTP Tunneling', 'UND_ERR_ABORTED');
     const check = await probe(thrown(tunnel), PROD, { https_proxy: 'http://proxy:3128' });
     expect(check.detail).toBe(
-      'a proxy between this machine and eververb.com asked for its own credentials (407)',
+      'a proxy between this machine and tenjin.sh asked for its own credentials (407)',
     );
     expect(check.fix).toBe(
       "Put the proxy's credentials in https_proxy (`http://user:password@proxy:port`), then try again.",
@@ -150,7 +150,7 @@ describe('probeRouter', () => {
     );
     expect(check.fix).toContain('This shell sets HTTPS_PROXY, but Node');
     expect(check.fix).toContain('Upgrade to Node 24.14 or newer');
-    expect(check.fix).not.toContain('Allow eververb.com through your proxy');
+    expect(check.fix).not.toContain('Allow tenjin.sh through your proxy');
   });
 
   it('blames the network for a 403 that no deployment sent', async () => {
@@ -160,7 +160,7 @@ describe('probeRouter', () => {
   });
 
   it('never prescribes a base URL on the sibling production origin', async () => {
-    const check = await probe(answer(403), 'https://eververb.com');
+    const check = await probe(answer(403), 'https://tenjin.sh');
     expect(check.fix).not.toContain('config set baseUrl');
   });
 
@@ -181,22 +181,22 @@ describe('probeRouter', () => {
       'https://preview.example.test/api/x402-router/route is not an EverVerb router (it asked for credentials)',
     );
     expect(check.fix).toBe(
-      'Set the router URL with `eververb config set baseUrl https://eververb.com`.',
+      'Set the router URL with `eververb config set baseUrl https://tenjin.sh`.',
     );
   });
 
   it.each([
     [
-      withCode('getaddrinfo ENOTFOUND eververb.com', 'ENOTFOUND'),
-      'eververb.com did not resolve (ENOTFOUND)',
+      withCode('getaddrinfo ENOTFOUND tenjin.sh', 'ENOTFOUND'),
+      'tenjin.sh did not resolve (ENOTFOUND)',
     ],
     [
       withCode('connect ECONNREFUSED', 'ECONNREFUSED'),
-      'could not connect to eververb.com (ECONNREFUSED)',
+      'could not connect to tenjin.sh (ECONNREFUSED)',
     ],
     [
       withCode('unable to get local issuer certificate', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'),
-      'the TLS connection to eververb.com failed (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)',
+      'the TLS connection to tenjin.sh failed (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)',
     ],
   ])('names the layer for %s', async (inner, detail) => {
     const check = await probe(thrown(inner));

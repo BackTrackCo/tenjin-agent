@@ -157,7 +157,7 @@ const MESSAGE_FIELDS = new Set([
 const MESSAGE_KEY = 'message:';
 
 /** Set to 1 to keep each Neon call's raw reply and its request (sizes only for the prompt). */
-export const NEON_CAPTURE_ENV = 'EVERVERB_NEON_CAPTURE';
+export const NEON_CAPTURE_ENV = 'TENJIN_NEON_CAPTURE';
 
 export type ChatBody = {
   model: string;

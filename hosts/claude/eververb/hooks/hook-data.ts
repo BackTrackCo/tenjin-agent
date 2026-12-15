@@ -15,10 +15,10 @@ export function textOf(output: unknown): string | undefined {
 }
 
 export async function eververbDataDir($: Dollar): Promise<string | null> {
-  const override = await $.env.get('EVERVERB_DATA_DIR');
+  const override = await $.env.get('TENJIN_DATA_DIR');
   if (override !== undefined && override.length > 0) return override;
   const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'));
-  return home !== undefined && home.length > 0 ? `${home}/.eververb` : null;
+  return home !== undefined && home.length > 0 ? `${home}/.tenjin` : null;
 }
 
 export async function readJson($: Dollar, path: string): Promise<Json | null> {
@@ -51,7 +51,7 @@ const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
  * The viewer reads the record only in a parent process.
  */
 export async function sessionHasJob($: Dollar, jobId: string): Promise<boolean> {
-  if (!JOB_ID.test(jobId) || (await $.env.get('EVERVERB_MODEL_WORKER')) === '1') return false;
+  if (!JOB_ID.test(jobId) || (await $.env.get('TENJIN_MODEL_WORKER')) === '1') return false;
   const dir = await eververbDataDir($);
   if (dir === null) return false;
   const job = await readJson($, `${dir}/model-jobs/${jobId}.json`);

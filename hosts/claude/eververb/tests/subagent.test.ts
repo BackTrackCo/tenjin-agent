@@ -213,7 +213,7 @@ test('reserved worker and unstarted-offer addresses never reach a native tool', 
   const send = await $.tool.call({
     tool: 'SendMessage',
     tool_use_id: 'off_owned_send',
-    to: `eververb-offer-${OFFER}`,
+    to: `tenjin-offer-${OFFER}`,
     message: 'Continue',
   });
   expect(send.result).toMatchObject({ success: false });

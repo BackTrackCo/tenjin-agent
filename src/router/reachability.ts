@@ -46,7 +46,7 @@ export async function probeRouter(
     detail,
     fix,
   });
-  // `EVERVERB_BASE_URL` and `--base-url` reach here unvalidated. A throw would
+  // `TENJIN_BASE_URL` and `--base-url` reach here unvalidated. A throw would
   // fail an install that has already written everything else.
   let url: string;
   try {
@@ -54,7 +54,7 @@ export async function probeRouter(
   } catch {
     return fail(
       `the base URL ${JSON.stringify(baseUrl)} is not a URL`,
-      `Check EVERVERB_BASE_URL, or set it with \`eververb config set baseUrl ${PRODUCTION_ORIGIN}\`.`,
+      `Check TENJIN_BASE_URL, or set it with \`eververb config set baseUrl ${PRODUCTION_ORIGIN}\`.`,
     );
   }
   const host = new URL(url).host;

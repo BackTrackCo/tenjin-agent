@@ -30,7 +30,7 @@ import { isNewer, parseVersion } from './version-order';
  * dirs come from a settings file this CLI does not own, and `writeCache` would
  * create such a directory where the refresh only converges what exists.
  */
-export const NUDGE_OPT_OUT = 'EVERVERB_NO_UPDATE_CHECK';
+export const NUDGE_OPT_OUT = 'TENJIN_NO_UPDATE_CHECK';
 
 const CHECK_INTERVAL_MS = 86_400_000; // 24h
 const FETCH_TIMEOUT_MS = 1500;

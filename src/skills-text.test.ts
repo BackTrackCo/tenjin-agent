@@ -114,7 +114,7 @@ describe('docs/troubleshooting.md: a wallet EverVerb cannot unlock', () => {
 
 /**
  * B1 and S3 across every page a person or an agent reads: no passphrase on a
- * command line (`EVERVERB_WALLET_PASSPHRASE=<value>` is exactly that), and no
+ * command line (`TENJIN_WALLET_PASSPHRASE=<value>` is exactly that), and no
  * `--insecure-storage` in the plugin's skills, whose reader is an agent that
  * would offer it as the way past a locked keychain.
  */
@@ -134,12 +134,9 @@ describe('no doc or skill puts a passphrase on a command line', () => {
     (rel) => rel.endsWith('.md') && !rel.endsWith('README.md'),
   );
 
-  it.each([...docsAndSkills, ...changesets])(
-    '%s has no inline EVERVERB_WALLET_PASSPHRASE',
-    (rel) => {
-      expect(readFileSync(join(root, rel), 'utf8')).not.toMatch(/EVERVERB_WALLET_PASSPHRASE=\S/);
-    },
-  );
+  it.each([...docsAndSkills, ...changesets])('%s has no inline TENJIN_WALLET_PASSPHRASE', (rel) => {
+    expect(readFileSync(join(root, rel), 'utf8')).not.toMatch(/TENJIN_WALLET_PASSPHRASE=\S/);
+  });
 
   it.each(skills)('%s never offers --insecure-storage', (rel) => {
     expect(readFileSync(join(root, rel), 'utf8')).not.toContain('--insecure-storage');

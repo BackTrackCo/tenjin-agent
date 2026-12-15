@@ -117,7 +117,7 @@ export function handoffTarget(
 ): { node: string; entry: string } | null {
   try {
     if (runtimeBuild(dirname(fileURLToPath(moduleUrl))) !== null) return null;
-    const override = env.EVERVERB_DATA_DIR;
+    const override = env.TENJIN_DATA_DIR;
     const fallback = defaultDataDir(home);
     const dir = override !== undefined && override.length > 0 ? resolve(override) : fallback;
     if (dir !== fallback) return null;

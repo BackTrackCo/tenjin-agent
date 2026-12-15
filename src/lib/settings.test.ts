@@ -11,12 +11,12 @@ let dataDir: string;
 let prevBaseUrl: string | undefined;
 beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'eververb-settings-'));
-  prevBaseUrl = process.env.EVERVERB_BASE_URL;
-  delete process.env.EVERVERB_BASE_URL;
+  prevBaseUrl = process.env.TENJIN_BASE_URL;
+  delete process.env.TENJIN_BASE_URL;
 });
 afterEach(async () => {
-  if (prevBaseUrl === undefined) delete process.env.EVERVERB_BASE_URL;
-  else process.env.EVERVERB_BASE_URL = prevBaseUrl;
+  if (prevBaseUrl === undefined) delete process.env.TENJIN_BASE_URL;
+  else process.env.TENJIN_BASE_URL = prevBaseUrl;
   await rm(dataDir, { recursive: true, force: true });
 });
 
@@ -29,14 +29,14 @@ function ctx(baseUrl?: string): CommandContext {
 }
 
 describe('resolveContextSettings', () => {
-  it('takes the router base URL from the flag, then EVERVERB_BASE_URL, then config, then the default', async () => {
+  it('takes the router base URL from the flag, then TENJIN_BASE_URL, then config, then the default', async () => {
     expect((await resolveContextSettings(ctx())).baseUrl).toBe(PRODUCTION_ORIGIN);
     await writeFile(
       join(dataDir, 'config.json'),
       JSON.stringify({ baseUrl: 'https://file.example' }),
     );
     expect((await resolveContextSettings(ctx())).baseUrl).toBe('https://file.example');
-    process.env.EVERVERB_BASE_URL = 'https://env.example';
+    process.env.TENJIN_BASE_URL = 'https://env.example';
     expect((await resolveContextSettings(ctx())).baseUrl).toBe('https://env.example');
     expect((await resolveContextSettings(ctx('https://flag.example'))).baseUrl).toBe(
       'https://flag.example',

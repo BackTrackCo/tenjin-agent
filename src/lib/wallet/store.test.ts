@@ -18,7 +18,7 @@ let tmp: string;
 let dataDir: string;
 beforeEach(async () => {
   tmp = await mkdtemp(join(tmpdir(), 'eververb-store-'));
-  dataDir = join(tmp, '.eververb');
+  dataDir = join(tmp, '.tenjin');
 });
 afterEach(async () => {
   await rm(tmp, { recursive: true, force: true });

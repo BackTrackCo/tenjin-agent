@@ -162,8 +162,8 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
     // `install --refresh` promises to converge what exists and add nothing but
     // EverVerb's runtime, its launcher and the record of Claude Code's project
     // installs. Under `eververb update` the child is held to that by
-    // EVERVERB_NO_UPDATE_CHECK, but a hand-run refresh arrives here with nothing
-    // set, and the nudge below would materialize `update-check.json` under a
+    // TENJIN_NO_UPDATE_CHECK, but a hand-run refresh arrives here with nothing
+    // set, and the nudge below would materialize `eververb-update-check.json` under a
     // data dir this mode was not allowed to add it to. Read here rather than in
     // the command body: the nudge fires after the body has already thrown its
     // refusal.

@@ -251,12 +251,12 @@ describe('eververb connect', () => {
     // The router named its address: every request to it stays checked.
     expect(await readVaultHeader(dir, 'apify')).not.toHaveProperty('typed');
     expect(await readFile(sourceVaultPath('apify', dir), 'utf8')).not.toContain('access-1');
-    expect([...keychain.entries.keys()]).toEqual([`eververb/${storeAccountFor('apify', dir)}`]);
+    expect([...keychain.entries.keys()]).toEqual([`tenjin-cli/${storeAccountFor('apify', dir)}`]);
     // Connected: the account rides in the settings every lookup sends, and
     // their hash is new, so no offer decided before it runs.
     const after = await routerSettings({ cwd: work, dataDir: dir });
     if (after.wire.status !== 'ok' || before.wire.status !== 'ok') throw new Error('unreadable');
-    expect(after.wire.settings.sources).toEqual(['eververb', 'apify']);
+    expect(after.wire.settings.sources).toEqual(['tenjin', 'apify']);
     expect(after.wire.settings.hash).not.toBe(before.wire.settings.hash);
   });
 
@@ -338,7 +338,7 @@ describe('eververb connect', () => {
     // Still connected: a connection alone adds eligibility, never a rule.
     const settings = await routerSettings({ cwd: work, dataDir: dir });
     expect(settings.wire).toMatchObject({
-      settings: { sources: ['eververb', 'firecrawl', 'apify'] },
+      settings: { sources: ['tenjin', 'firecrawl', 'apify'] },
     });
   });
 
@@ -386,7 +386,7 @@ describe('eververb connect', () => {
               label: 'Apify',
               mcpUrl: 'https://mcp.apify.com',
               signIn: 'oauth',
-              onRefusal: 'eververb',
+              onRefusal: 'tenjin',
             },
           ],
         },
@@ -400,7 +400,7 @@ describe('eververb connect', () => {
       deps({ fetchImpl: network(), openSession: mcp.open, env: { APIFY_TOKEN: 'apify_api_1' } }),
     );
     expect((await configJson()).router?.sources).toEqual([
-      expect.objectContaining({ id: 'apify', signIn: 'key', onRefusal: 'eververb' }),
+      expect.objectContaining({ id: 'apify', signIn: 'key', onRefusal: 'tenjin' }),
     ]);
   });
 
@@ -562,7 +562,7 @@ describe('eververb connect', () => {
     // address's host name, which no lookup carries.
     const settings = await routerSettings({ cwd: work, dataDir: dir });
     expect(settings.accounts.connected).toEqual(['mcp-example-test']);
-    expect(settings.wire).toMatchObject({ settings: { sources: ['eververb'] } });
+    expect(settings.wire).toMatchObject({ settings: { sources: ['tenjin'] } });
     // An address that could carry anything else is refused before any request.
     for (const bad of [
       'http://mcp.example.test/mcp',
@@ -669,7 +669,7 @@ describe('eververb disconnect', () => {
     expect(await readVaultHeader(dir, 'apify')).toBeNull();
     expect(keychain.entries.size).toBe(0);
     const settings = await routerSettings({ cwd: work, dataDir: dir });
-    expect(settings.wire).toMatchObject({ settings: { sources: ['eververb'] } });
+    expect(settings.wire).toMatchObject({ settings: { sources: ['tenjin'] } });
   });
 
   it('says a pasted key still works at the provider, and changes nothing for an unknown name', async () => {
@@ -706,13 +706,13 @@ describe('eververb config fallback', () => {
       operation: 'fallback',
       changed: true,
       reset: 'eververb config fallback off --source apify',
-      account: { id: 'apify', onRefusal: 'eververb' },
+      account: { id: 'apify', onRefusal: 'tenjin' },
       settings: {
-        accounts: [{ id: 'apify', connected: true, preferred: true, onRefusal: 'eververb' }],
+        accounts: [{ id: 'apify', connected: true, preferred: true, onRefusal: 'tenjin' }],
       },
     });
     expect((await configJson()).router?.sources).toEqual([
-      expect.objectContaining({ id: 'apify', onRefusal: 'eververb' }),
+      expect.objectContaining({ id: 'apify', onRefusal: 'tenjin' }),
     ]);
     const off = await runConfigFallback({ state: 'off', source: ['apify'] }, makeCtx(), {
       cwd: work,

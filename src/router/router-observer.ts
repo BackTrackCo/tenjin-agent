@@ -79,8 +79,8 @@ export function createRouterObserver(o: {
     address: null,
     servedSession: false,
     env: {
-      passphraseSet: (o.env.EVERVERB_WALLET_PASSPHRASE ?? '').length > 0,
-      keySet: (o.env.EVERVERB_WALLET_KEY?.trim() ?? '').length > 0,
+      passphraseSet: (o.env.TENJIN_WALLET_PASSPHRASE ?? '').length > 0,
+      keySet: (o.env.TENJIN_WALLET_KEY?.trim() ?? '').length > 0,
     },
     sign: { status: 'pending' },
   };

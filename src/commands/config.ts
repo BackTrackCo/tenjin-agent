@@ -251,7 +251,7 @@ function listingLines(
     undo: rule.reset,
   }));
   const fallbacks = (readback.accounts ?? [])
-    .filter(({ onRefusal }) => onRefusal === 'eververb')
+    .filter(({ onRefusal }) => onRefusal === 'tenjin')
     .map(({ label, reset }) => ({
       mark: '↻',
       name: label,
@@ -509,7 +509,7 @@ async function setRouterKey(
     );
   }
   if (project?.local === true) {
-    humanLines.push('Keep .eververb/config.local.json out of git: add it to .gitignore.');
+    humanLines.push('Keep .tenjin/config.local.json out of git: add it to .gitignore.');
   }
   return { data: { key, ...written, effective }, humanLines };
 }

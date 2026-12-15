@@ -40,10 +40,10 @@ export interface EligibilityInput {
   /** The router's host (the creator a deposit pays). */
   host: string;
   timeoutMs: number;
-  /** null when there is no wallet file and no EVERVERB_WALLET_KEY. */
+  /** null when there is no wallet file and no TENJIN_WALLET_KEY. */
   provider: WalletProvider | null;
-  /** Verify with EVERVERB_WALLET_PASSPHRASE removed from the env. Called first, only when the variable is set
-   *  and EVERVERB_WALLET_KEY is not valid. Doctor supplies it; absent means a single verify. */
+  /** Verify with TENJIN_WALLET_PASSPHRASE removed from the env. Called first, only when the variable is set
+   *  and TENJIN_WALLET_KEY is not valid. Doctor supplies it; absent means a single verify. */
   verifySaved?: () => Promise<WalletVerification | undefined>;
   fetchImpl?: typeof fetch;
   readBalance?: (
@@ -61,7 +61,7 @@ export interface Eligibility {
   warning?: string;
   canSign: SignVerdict;
   canPayRouting: Verdict;
-  /** The verdict with EVERVERB_WALLET_PASSPHRASE removed (verifySaved). null when it was not run. */
+  /** The verdict with TENJIN_WALLET_PASSPHRASE removed (verifySaved). null when it was not run. */
   savedSign: SignVerdict | null;
   balanceAtomic: bigint | null;
   creditAtomic: bigint | null;
@@ -178,7 +178,7 @@ async function check(input: EligibilityInput, facts: WalletFacts): Promise<Eligi
 /**
  * The sign verdict, and the saved-passphrase verdict beside it.
  *
- * Saved passphrase first: with EVERVERB_WALLET_PASSPHRASE set, `verifySaved`
+ * Saved passphrase first: with TENJIN_WALLET_PASSPHRASE set, `verifySaved`
  * asks whether the keychain or file opens the wallet without the variable, so
  * a passphrase both hold is reported as that store, not as
  * `passphrase-env`, and doctor can say whether a Claude Code started without

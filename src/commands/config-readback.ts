@@ -177,8 +177,8 @@ function coversLine(services: readonly { label: string }[]): string {
   return services.length === 0 ? '' : ` That covers ${named(services.map(({ label }) => label))}.`;
 }
 
-/** The warning `block --source eververb` reads back with: what stops, and what is left. */
-export const EVERVERB_TOOLS_OFF =
+/** The warning `block --source tenjin` reads back with: what stops, and what is left. */
+export const TENJIN_TOOLS_OFF =
   "EverVerb won't offer its own tools on its own any more, free ones like the docs lookup included. It still picks among your connected accounts, and anything they can't do goes back to your agent's own tools. You or your agent can still pick one of EverVerb's tools by name.";
 
 /** Said with every block: it stops EverVerb's own picks, never a call by name. */
@@ -218,8 +218,8 @@ export function describeBlock(
       text =
         target.id === BUILT_IN_SOURCE
           ? accounts.length > 0
-            ? `${EVERVERB_TOOLS_OFF} Your connected ${accounts.length === 1 ? 'account is' : 'accounts are'} ${list.format(accounts)}.`
-            : `${EVERVERB_TOOLS_OFF} You have no connected accounts yet, so for now EverVerb offers nothing on its own.`
+            ? `${TENJIN_TOOLS_OFF} Your connected ${accounts.length === 1 ? 'account is' : 'accounts are'} ${list.format(accounts)}.`
+            : `${TENJIN_TOOLS_OFF} You have no connected accounts yet, so for now EverVerb offers nothing on its own.`
           : `EverVerb won't offer your ${label} account on its own. ${BY_NAME}`;
       break;
   }
@@ -621,7 +621,7 @@ export interface AccountReadback {
   preferred: boolean;
   /** `eververb`: EverVerb's own tool runs in its place; `ask`: the call stops
    *  and offers it. */
-  onRefusal: 'eververb' | 'ask';
+  onRefusal: 'tenjin' | 'ask';
   text: string;
   /** Turns the fallback off again, when it is on. */
   reset?: string;
@@ -640,10 +640,10 @@ export function describeAccount(
   const here = connected ? '' : ` It isn't signed in on this machine: \`eververb connect ${id}\`.`;
   const who = `Your ${label} account${preferred ? ', set to come first for its jobs' : ''}: its own plan pays, outside your limits on the EverVerb balance.`;
   const common = { id, label, connected, preferred, disconnect: `eververb disconnect ${id}` };
-  return account.onRefusal === 'eververb'
+  return account.onRefusal === 'tenjin'
     ? {
         ...common,
-        onRefusal: 'eververb',
+        onRefusal: 'tenjin',
         text: `${who} When your ${label} account refuses a call, EverVerb's own tool for that job runs in its place, from your EverVerb balance within your limits.${here}`,
         reset: `eververb config fallback off --source ${id}`,
       }

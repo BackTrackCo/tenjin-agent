@@ -161,7 +161,7 @@ export function claudeDeepSeekWorkerSettingsEnv(
     // starting; with it, a server that connects later announces its tools and tool
     // search loads them, as in a session whose servers are still connecting.
     CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '0',
-    EVERVERB_MODEL_WORKER: '1',
+    TENJIN_MODEL_WORKER: '1',
     ANTHROPIC_MAX_RETRIES: '0',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     // No ENABLE_TOOL_SEARCH: tool search stays as the person's session has it, and the

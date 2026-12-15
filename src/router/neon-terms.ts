@@ -40,9 +40,9 @@ export const neonTermsSchema = z.object({
 });
 export type NeonTerms = z.infer<typeof neonTermsSchema>;
 
-/** The row's id in a lookup. EVAL ONLY: `EVERVERB_NEON_MODEL` names another row. */
+/** The row's id in a lookup. EVAL ONLY: `TENJIN_NEON_MODEL` names another row. */
 export const NEON_ROW_ID = 'x402inference-gemini-4-neon';
-export const NEON_ROW_ENV = 'EVERVERB_NEON_MODEL';
+export const NEON_ROW_ENV = 'TENJIN_NEON_MODEL';
 /** The row of the model that answers a Neon worker's side requests (the auto-mode classifier's). */
 export const NEON_CLASSIFIER_ROW_ID = 'x402inference-gemini-4-hydrogen';
 export function neonRowId(env: NodeJS.ProcessEnv = process.env): string {

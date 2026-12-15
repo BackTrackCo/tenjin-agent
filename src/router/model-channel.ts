@@ -14,7 +14,7 @@ export function modelChannelLane(path: ModelPaymentPath): ModelChannelLane {
 export function modelChannelScope(origin: string, lane: ModelChannelLane) {
   const canonicalOrigin = new URL(origin).origin;
   const id = createHash('sha256')
-    .update(JSON.stringify(['eververb-model-channel', 1, canonicalOrigin, lane]))
+    .update(JSON.stringify(['tenjin-model-channel', 1, canonicalOrigin, lane]))
     .digest('hex');
   return { origin: canonicalOrigin, id, salt: `0x${id}` as `0x${string}` };
 }
@@ -32,9 +32,7 @@ export function modelChannelDir(
 export function modelInferenceRunScope(origin: string, runId: string) {
   const canonicalOrigin = new URL(origin).origin;
   const id = createHash('sha256')
-    .update(
-      JSON.stringify(['eververb-model-channel', 2, canonicalOrigin, 'model-inference', runId]),
-    )
+    .update(JSON.stringify(['tenjin-model-channel', 2, canonicalOrigin, 'model-inference', runId]))
     .digest('hex');
   return { origin: canonicalOrigin, id, salt: `0x${id}` as `0x${string}` };
 }

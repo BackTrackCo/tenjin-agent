@@ -29,7 +29,7 @@ import { RUNTIME_MISSING_FIX } from '../router/plugin-files';
 
 /**
  * `eververb update`: move this machine to the newest version npm's `latest` tag
- * names. Which way depends on whether EverVerb's runtime (`~/.eververb/runtime`,
+ * names. Which way depends on whether EverVerb's runtime (`~/.tenjin/eververb-runtime`,
  * the default data dir only) is here.
  *
  * THE RUNTIME BRANCH needs no npm. This OLD build downloads the release (the
@@ -114,7 +114,7 @@ export type UpdateSpawn = (
     cwd: string;
     timeoutMs: number;
     /** Variables layered ONTO this process's environment, for the per-profile
-     *  `EVERVERB_DATA_DIR` the refresh pass sets. Absent means inherit unchanged. */
+     *  `TENJIN_DATA_DIR` the refresh pass sets. Absent means inherit unchanged. */
     env?: Record<string, string>;
   },
   onOutput: (chunk: string) => void,
@@ -152,7 +152,7 @@ export interface UpdateDeps {
   /** The owning manager's entry script, or null when it has none to find.
    *  Injectable so the argv shape is asserted without depending on the runner. */
   managerScript?: string | null;
-  /** Home whose manual-fix command the report names, and whose `.eververb` is the
+  /** Home whose manual-fix command the report names, and whose `.tenjin` is the
    *  default data dir the runtime belongs to. Defaults to os.homedir(). */
   homeDir?: string;
   /**
@@ -512,7 +512,7 @@ async function tooNewForBackground(
 
 /**
  * A RUNTIME BUILD UNDER ANOTHER DATA DIR has no npm install to update: it is
- * `~/.local/bin/eververb` run with `EVERVERB_DATA_DIR` set, and the runtime belongs
+ * `~/.local/bin/eververb` run with `TENJIN_DATA_DIR` set, and the runtime belongs
  * to the default data dir alone. Said as that, before the npm branch's
  * refusals would call it a project-local dependency.
  */
@@ -525,9 +525,9 @@ async function refuseRuntimeElsewhere(
   if (runtimeBuild(moduleDir) === null) return;
   throw new CliError(
     'REFUSED',
-    `This eververb runs from EverVerb's runtime, which only the default data dir (${tilde(defaultDataDir(home), home)}) uses, and EVERVERB_DATA_DIR is ${tilde(ctx.dataDir, home)}, so nothing was updated`,
+    `This eververb runs from EverVerb's runtime, which only the default data dir (${tilde(defaultDataDir(home), home)}) uses, and TENJIN_DATA_DIR is ${tilde(ctx.dataDir, home)}, so nothing was updated`,
     {
-      fix: 'Run `eververb update` with EVERVERB_DATA_DIR unset: the runtime belongs to the default data dir. Another data dir runs on an npm copy, updated with `npm i -g eververb@latest`.',
+      fix: 'Run `eververb update` with TENJIN_DATA_DIR unset: the runtime belongs to the default data dir. Another data dir runs on an npm copy, updated with `npm i -g eververb@latest`.',
     },
   );
 }
@@ -838,9 +838,9 @@ async function refreshChild(
     {
       cwd,
       timeoutMs: REFRESH_TIMEOUT_MS,
-      // EVERVERB_DATA_DIR aims the child at this profile; the nudge opt-out is
+      // TENJIN_DATA_DIR aims the child at this profile; the nudge opt-out is
       // what keeps it from touching any other file in there (lib/update-check).
-      env: { EVERVERB_DATA_DIR: dataDir, [NUDGE_OPT_OUT]: '1' },
+      env: { TENJIN_DATA_DIR: dataDir, [NUDGE_OPT_OUT]: '1' },
     },
     (chunk) => {
       tail = (tail + chunk).slice(-REFRESH_TAIL_LIMIT);
@@ -959,7 +959,7 @@ function isExistingDir(path: string): boolean {
  */
 function manualFix(dataDir: string, home: string, invoking: string): string {
   const bare = isDefaultDataDir(dataDir, home) && resolve(dataDir) === resolve(invoking);
-  const command = bare ? 'eververb install' : `EVERVERB_DATA_DIR=${dataDir} eververb install`;
+  const command = bare ? 'eververb install' : `TENJIN_DATA_DIR=${dataDir} eververb install`;
   return `Run \`${command}\` to bring the Claude Code plugin up to this version.`;
 }
 

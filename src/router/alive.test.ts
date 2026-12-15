@@ -77,15 +77,15 @@ describe('runAliveHook prints nothing', () => {
   it.each([
     ['valid', `0x${'1'.repeat(64)}`],
     ['malformed', '0xnope'],
-  ])('for a %s EVERVERB_WALLET_KEY, which shadows the file', async (_label, key) => {
+  ])('for a %s TENJIN_WALLET_KEY, which shadows the file', async (_label, key) => {
     await writeFile(join(dir, 'wallet.json'), 'not json');
-    expect(await run({ EVERVERB_WALLET_KEY: key })).toBeNull();
+    expect(await run({ TENJIN_WALLET_KEY: key })).toBeNull();
   });
 
-  it('for the saved passphrase file missing while EVERVERB_WALLET_PASSPHRASE is set', async () => {
+  it('for the saved passphrase file missing while TENJIN_WALLET_PASSPHRASE is set', async () => {
     await wallet();
     await writePassphraseRecord(dir, ADDRESS, { store: 'file', by: 'create' });
-    expect(await run({ EVERVERB_WALLET_PASSPHRASE: 'set' })).toBeNull();
+    expect(await run({ TENJIN_WALLET_PASSPHRASE: 'set' })).toBeNull();
   });
 
   it("for a router's earlier blocked verdict: no replay (Q4)", async () => {
@@ -129,7 +129,7 @@ describe('runAliveHook says one thing', () => {
     } satisfies AliveAnswer);
     // The model's half carries agentFix; no half ever puts the passphrase on a command line (B1).
     expect(answer!.hookSpecificOutput.additionalContext).toContain(r.agentFix);
-    expect(JSON.stringify(answer)).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
+    expect(JSON.stringify(answer)).not.toContain('TENJIN_WALLET_PASSPHRASE=');
     expect(await walletAtStart(dir, {})).toBe(reason);
   });
 

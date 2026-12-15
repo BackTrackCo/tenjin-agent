@@ -111,8 +111,8 @@ describe('enableCliIdentity', () => {
     expect(seen[1]).not.toHaveProperty(INSTALL_ID_HEADER);
   });
 
-  it('honours EVERVERB_BASE_URL, and sends nothing when config.json is corrupt', async () => {
-    enableCliIdentity(dir, { EVERVERB_BASE_URL: 'http://127.0.0.1:9999' });
+  it('honours TENJIN_BASE_URL, and sends nothing when config.json is corrupt', async () => {
+    enableCliIdentity(dir, { TENJIN_BASE_URL: 'http://127.0.0.1:9999' });
     expect(await eververbIdentityHeaders('http://127.0.0.1:9999/api/search')).toHaveProperty(
       INSTALL_ID_HEADER,
     );

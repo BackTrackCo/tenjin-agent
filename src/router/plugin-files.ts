@@ -1,5 +1,5 @@
 import { PAY_SKILL, PAY_SKILL_PATH } from './plugin-skill';
-import { PRODUCTION_ORIGIN } from '../lib/production-origin';
+import { SITE_ORIGIN } from '../lib/production-origin';
 import {
   CODEX_HOOK_KINDS,
   codexHookToolInput,
@@ -23,7 +23,7 @@ import {
 /**
  * THE CLAUDE CODE PLUGIN, AS FILES, in two renders. `eververb install` registers
  * it with Claude Code's own `claude plugin` commands from EverVerb's runtime,
- * `~/.eververb/runtime/claude`, which `activate` renders with the runtime's
+ * `~/.tenjin/eververb-runtime/claude`, which `activate` renders with the runtime's
  * absolute Node and entry (the runtime render). Installation requires that
  * runtime; a non-default data dir, unsupported platform or runtime setup
  * failure stops before registration. The build also renders the package's
@@ -32,7 +32,7 @@ import {
  * under the config dir's `skills/`. The checked-in `hosts/claude/` templates are
  * pinned to the package render by a test, so the two cannot drift.
  *
- * NOTHING HERE IMPORTS MORE THAN THE NAMES AND THE PRODUCTION ORIGIN:
+ * NOTHING HERE IMPORTS MORE THAN THE NAMES AND THE SITE ORIGIN:
  * `tsup.config.ts` loads this module to render the shipped files, and its
  * import graph is the build's.
  */
@@ -291,8 +291,8 @@ export function renderPluginManifest(
     description: DESCRIPTION,
     // The mod's `$.state` contract, which `claude plugin validate` checks.
     ...(o.mod !== undefined ? { types: `./${MOD_TYPES}` } : {}),
-    author: { name: 'EverVerb', url: PRODUCTION_ORIGIN },
-    homepage: PRODUCTION_ORIGIN,
+    author: { name: 'EverVerb', url: SITE_ORIGIN },
+    homepage: SITE_ORIGIN,
     repository: 'https://github.com/BackTrackCo/eververb-cli',
     metadata: { [OWNER_MARKER]: version ?? UNBUILT },
   };
@@ -305,7 +305,7 @@ export const PLUGIN_DIR = PLUGIN_NAME;
 export function renderMarketplace(version?: string): Record<string, unknown> {
   return {
     name: MARKETPLACE_NAME,
-    owner: { name: 'EverVerb', url: PRODUCTION_ORIGIN },
+    owner: { name: 'EverVerb', url: SITE_ORIGIN },
     description: "EverVerb's tool router for Claude Code, installed by `eververb install`.",
     ...(version !== undefined ? { metadata: { version } } : {}),
     plugins: [
@@ -430,7 +430,7 @@ export function renderHostFiles(
  */
 export const LAUNCHER_MARKER = 'eververb-runtime-launcher';
 /** Official recovery instructions: the installer includes Node and needs no working launcher. */
-export const RUNTIME_MISSING_FIX = `Reinstall from ${PRODUCTION_ORIGIN} (no Node or npm needed), then follow the installer's activation instruction.`;
+export const RUNTIME_MISSING_FIX = `Reinstall from ${SITE_ORIGIN} (no Node or npm needed), then follow the installer's activation instruction.`;
 
 const missingSentence = (entry: string): string =>
   `eververb: EverVerb's runtime is missing (${entry}). ${RUNTIME_MISSING_FIX}`;
@@ -534,7 +534,7 @@ export function renderPluginBin(launch: RuntimeLaunch): Record<string, string> {
  * wrote it.
  * Nothing in it names a release or a path, so `codex plugin add` copies the
  * same hooks from every build and their trust holds across an `eververb update`.
- * The runtime render, `~/.eververb/runtime/codex`, differs only in `.mcp.json`:
+ * The runtime render, `~/.tenjin/eververb-runtime/codex`, differs only in `.mcp.json`:
  * Codex starts the server through the `eververb` launcher in its own `bin/` by
  * absolute path, which never changes, and `activate` rewrites only the
  * launcher on each switch.
@@ -677,8 +677,8 @@ export function renderCodexManifest(): Record<string, unknown> {
   return {
     name: PLUGIN_NAME,
     description: DESCRIPTION,
-    author: { name: 'EverVerb', url: PRODUCTION_ORIGIN },
-    homepage: PRODUCTION_ORIGIN,
+    author: { name: 'EverVerb', url: SITE_ORIGIN },
+    homepage: SITE_ORIGIN,
     repository: 'https://github.com/BackTrackCo/eververb-cli',
     interface: { displayName: 'EverVerb', developerName: 'EverVerb', category: 'Productivity' },
     mcpServers: './.mcp.json',

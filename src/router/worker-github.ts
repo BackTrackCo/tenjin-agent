@@ -61,8 +61,8 @@ const exec: Exec = (file, args, env) =>
   );
 
 /**
- * A token the person names for workers wins: EVERVERB_WORKER_GITHUB_TOKEN, or a file at
- * EVERVERB_WORKER_GITHUB_TOKEN_FILE. EverVerb never stores it. A named token that cannot be
+ * A token the person names for workers wins: TENJIN_WORKER_GITHUB_TOKEN, or a file at
+ * TENJIN_WORKER_GITHUB_TOKEN_FILE. EverVerb never stores it. A named token that cannot be
  * read gives no token, never the broader gh login. Otherwise this server process asks
  * `gh auth token`; the worker itself never can.
  */
@@ -70,9 +70,9 @@ export async function workerGithubToken(
   parent: NodeJS.ProcessEnv,
   run: Exec = exec,
 ): Promise<string | null> {
-  const named = parent.EVERVERB_WORKER_GITHUB_TOKEN?.trim();
+  const named = parent.TENJIN_WORKER_GITHUB_TOKEN?.trim();
   if (named) return TOKEN.test(named) ? named : null;
-  const file = parent.EVERVERB_WORKER_GITHUB_TOKEN_FILE?.trim();
+  const file = parent.TENJIN_WORKER_GITHUB_TOKEN_FILE?.trim();
   if (file) {
     if (!isAbsolute(file)) return null;
     const value = (await readFile(file, 'utf8').catch(() => '')).trim();
@@ -137,14 +137,14 @@ const SESSION_TOKENS = [
  */
 export function sessionTokenClears(parent: NodeJS.ProcessEnv): Record<string, string> {
   const named = Boolean(
-    parent.EVERVERB_WORKER_GITHUB_TOKEN?.trim() || parent.EVERVERB_WORKER_GITHUB_TOKEN_FILE?.trim(),
+    parent.TENJIN_WORKER_GITHUB_TOKEN?.trim() || parent.TENJIN_WORKER_GITHUB_TOKEN_FILE?.trim(),
   );
   return named ? Object.fromEntries(SESSION_TOKENS.map((key) => [key, ''])) : {};
 }
 
 /** GitHub token values an environment hands the worker's commands, for redaction. */
 export function workerTokenValues(source: Record<string, string | undefined>): string[] {
-  return ['GH_TOKEN', 'GITHUB_TOKEN', 'EVERVERB_WORKER_GITHUB_TOKEN']
+  return ['GH_TOKEN', 'GITHUB_TOKEN', 'TENJIN_WORKER_GITHUB_TOKEN']
     .map((key) => source[key]?.trim())
     .filter((value): value is string => typeof value === 'string' && value.length >= 20);
 }
@@ -238,7 +238,7 @@ export function redactWorkerJson(text: string, redact: (text: string) => string)
 }
 
 /** The wallet's two secrets: a worker's environment drops them, and the bridge removes their values from everything it forwards. */
-const WALLET_VARIABLES = ['EVERVERB_WALLET_KEY', 'EVERVERB_WALLET_PASSPHRASE'] as const;
+const WALLET_VARIABLES = ['TENJIN_WALLET_KEY', 'TENJIN_WALLET_PASSPHRASE'] as const;
 
 /** Shorter values are not secrets worth the damage a removal by value does to ordinary text. */
 const MIN_WALLET_VALUE = 6;

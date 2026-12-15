@@ -59,7 +59,7 @@ import { SUGGESTED_FUND_USD } from './fee';
 /**
  * `eververb install|uninstall|doctor` for Codex. Codex's own commands do
  * every plugin write: `codex plugin marketplace add` and `codex plugin add`
- * copy the plugin from EverVerb's runtime, `~/.eververb/runtime/codex`, which
+ * copy the plugin from EverVerb's runtime, `~/.tenjin/eververb-runtime/codex`, which
  * install sets up as the Claude install does, or from this package's
  * `dist/hosts/codex` where there is none. The plugin's own `PermissionRequest`
  * hook allows the request tool, so install writes no Codex config: the
@@ -107,7 +107,7 @@ export interface CodexSetupDeps
 
 const RUN_TIMEOUT_MS = 30_000;
 
-function runCodex(args: string[]): Promise<CodexRun> {
+export function runCodex(args: string[]): Promise<CodexRun> {
   const codex = resolveCodex();
   if (codex === null) {
     return Promise.resolve({ code: 127, stdout: '', stderr: 'codex was not found on PATH' });

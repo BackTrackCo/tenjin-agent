@@ -257,7 +257,7 @@ describe('every account request', () => {
       {
         tokens: { access_token: 'access-1', refresh_token: 'refresh-1', token_type: 'Bearer' },
         obtainedAt: now - 3_600_000,
-        clientInformation: { client_id: 'https://eververb.com/oauth/client-metadata.json' },
+        clientInformation: { client_id: 'https://tenjin.sh/oauth/client-metadata.json' },
         discoveryState: {
           authorizationServerUrl: auth,
           authorizationServerMetadata: {

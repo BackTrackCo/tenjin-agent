@@ -66,7 +66,7 @@ try {
   );
   writeFileSync(
     join(packageDir, 'dist', 'index.js'),
-    `import {writeFileSync} from 'node:fs'; if (process.env.EVERVERB_SMOKE_EXIT) process.exit(Number(process.env.EVERVERB_SMOKE_EXIT)); writeFileSync(process.env.EVERVERB_SMOKE_RECEIPT, JSON.stringify({args:process.argv.slice(2), archive:process.env.EVERVERB_BOOTSTRAP_NODE_ARCHIVE, proxy:process.env.HTTPS_PROXY, stdinTTY:process.stdin.isTTY === true, stdoutTTY:process.stdout.isTTY === true}));\n`,
+    `import {writeFileSync} from 'node:fs'; if (process.env.TENJIN_SMOKE_EXIT) process.exit(Number(process.env.TENJIN_SMOKE_EXIT)); writeFileSync(process.env.TENJIN_SMOKE_RECEIPT, JSON.stringify({args:process.argv.slice(2), archive:process.env.TENJIN_BOOTSTRAP_NODE_ARCHIVE, proxy:process.env.HTTPS_PROXY, stdinTTY:process.stdin.isTTY === true, stdoutTTY:process.stdout.isTTY === true}));\n`,
   );
   const cliArchive = join(fixture, 'cli.tgz');
   execFileSync('tar', ['-czf', cliArchive, '-C', fixture, 'package']);
@@ -82,12 +82,12 @@ try {
     ...process.env,
     HOME: home,
     USERPROFILE: home,
-    EVERVERB_DATA_DIR: '',
-    EVERVERB_SMOKE_RECEIPT: receipt,
-    EVERVERB_SMOKE_SCOPE_RECEIPT: scopeReceipt,
-    EVERVERB_SMOKE_NODE: nodeArchive,
-    EVERVERB_SMOKE_CLI: cliArchive,
-    EVERVERB_SMOKE_INSTALLER: join(output, 'install.sh'),
+    TENJIN_DATA_DIR: '',
+    TENJIN_SMOKE_RECEIPT: receipt,
+    TENJIN_SMOKE_SCOPE_RECEIPT: scopeReceipt,
+    TENJIN_SMOKE_NODE: nodeArchive,
+    TENJIN_SMOKE_CLI: cliArchive,
+    TENJIN_SMOKE_INSTALLER: join(output, 'install.sh'),
     HTTPS_PROXY: 'http://fixture.invalid:8080',
   };
   // Node inherits the runner's PowerShell 7 module path; the child tests Windows PowerShell 5.1.
@@ -105,7 +105,7 @@ try {
     const wrapper = join(fixture, 'run.ps1');
     writeFileSync(
       wrapper,
-      `class FixtureClient {\n [object]$Proxy\n [void] DownloadFile([string]$url, [string]$path) {\n  $source = if ($url.Contains('nodejs.org')) { $env:EVERVERB_SMOKE_NODE } else { $env:EVERVERB_SMOKE_CLI }\n  Copy-Item -LiteralPath $source -Destination $path\n  if ($env:EVERVERB_SMOKE_CORRUPT -and $url.Contains($env:EVERVERB_SMOKE_CORRUPT)) { Add-Content -LiteralPath $path -Value 'corrupt' }\n }\n [void] Dispose() {}\n}\nfunction New-Object { param($TypeName, $ArgumentList) if ($TypeName -eq 'Net.WebClient') { return [FixtureClient]::new() }; return Microsoft.PowerShell.Utility\\New-Object -TypeName $TypeName -ArgumentList $ArgumentList }\n$ErrorActionPreference = 'Continue'\n$Failed = $false\ntry { if ($env:EVERVERB_SMOKE_DIRECT) { & ${psQuote(join(output, 'install.ps1'))} --yes --harness codex } else { Invoke-Expression (Get-Content -LiteralPath ${psQuote(join(output, 'install.ps1'))} -Raw) } } catch { $Failed = $true; Write-Host $_ }\nif ($ErrorActionPreference -ne 'Continue') { throw 'Installer changed the caller ErrorActionPreference' }\n[IO.File]::WriteAllText($env:EVERVERB_SMOKE_SCOPE_RECEIPT, (@{ failed = $Failed; returnedToCaller = $true } | ConvertTo-Json))\nif ($Failed) { exit 1 }\n`,
+      `class FixtureClient {\n [object]$Proxy\n [void] DownloadFile([string]$url, [string]$path) {\n  $source = if ($url.Contains('nodejs.org')) { $env:TENJIN_SMOKE_NODE } else { $env:TENJIN_SMOKE_CLI }\n  Copy-Item -LiteralPath $source -Destination $path\n  if ($env:TENJIN_SMOKE_CORRUPT -and $url.Contains($env:TENJIN_SMOKE_CORRUPT)) { Add-Content -LiteralPath $path -Value 'corrupt' }\n }\n [void] Dispose() {}\n}\nfunction New-Object { param($TypeName, $ArgumentList) if ($TypeName -eq 'Net.WebClient') { return [FixtureClient]::new() }; return Microsoft.PowerShell.Utility\\New-Object -TypeName $TypeName -ArgumentList $ArgumentList }\n$ErrorActionPreference = 'Continue'\n$Failed = $false\ntry { if ($env:TENJIN_SMOKE_DIRECT) { & ${psQuote(join(output, 'install.ps1'))} --yes --harness codex } else { Invoke-Expression (Get-Content -LiteralPath ${psQuote(join(output, 'install.ps1'))} -Raw) } } catch { $Failed = $true; Write-Host $_ }\nif ($ErrorActionPreference -ne 'Continue') { throw 'Installer changed the caller ErrorActionPreference' }\n[IO.File]::WriteAllText($env:TENJIN_SMOKE_SCOPE_RECEIPT, (@{ failed = $Failed; returnedToCaller = $true } | ConvertTo-Json))\nif ($Failed) { exit 1 }\n`,
     );
     command = 'powershell';
     args = ['-NoProfile', '-File', wrapper];
@@ -116,9 +116,9 @@ try {
       chmodSync(unavailable, 0o755);
     }
     for (const [name, variable] of [
-      ['uname', 'EVERVERB_SMOKE_OS'],
-      ['getconf', 'EVERVERB_SMOKE_LIBC'],
-      ['sw_vers', 'EVERVERB_SMOKE_MACOS'],
+      ['uname', 'TENJIN_SMOKE_OS'],
+      ['getconf', 'TENJIN_SMOKE_LIBC'],
+      ['sw_vers', 'TENJIN_SMOKE_MACOS'],
     ]) {
       const command = join(bin, name);
       writeFileSync(
@@ -130,7 +130,7 @@ try {
     const curl = join(bin, 'curl');
     writeFileSync(
       curl,
-      `#!/bin/sh\nif [ -n "$EVERVERB_SMOKE_INTERRUPT" ]; then exit 56; fi\nfor arg do case "$arg" in https://*) url=$arg ;; esac; done\ncase "$url" in https://eververb.com/install.sh) cat "$EVERVERB_SMOKE_INSTALLER"; exit ;; esac\nwhile [ "$#" -gt 0 ]; do if [ "$1" = -o ]; then shift; dest=$1; fi; shift; done\ncase "$url" in *nodejs.org*) src=$EVERVERB_SMOKE_NODE ;; *) src=$EVERVERB_SMOKE_CLI ;; esac\ncp "$src" "$dest"\ncase "$url" in *"$EVERVERB_SMOKE_CORRUPT"*) if [ -n "$EVERVERB_SMOKE_CORRUPT" ]; then printf corrupt >> "$dest"; fi ;; esac\n`,
+      `#!/bin/sh\nif [ -n "$TENJIN_SMOKE_INTERRUPT" ]; then exit 56; fi\nfor arg do case "$arg" in https://*) url=$arg ;; esac; done\ncase "$url" in https://eververb.com/install.sh) cat "$TENJIN_SMOKE_INSTALLER"; exit ;; esac\nwhile [ "$#" -gt 0 ]; do if [ "$1" = -o ]; then shift; dest=$1; fi; shift; done\ncase "$url" in *nodejs.org*) src=$TENJIN_SMOKE_NODE ;; *) src=$TENJIN_SMOKE_CLI ;; esac\ncp "$src" "$dest"\ncase "$url" in *"$TENJIN_SMOKE_CORRUPT"*) if [ -n "$TENJIN_SMOKE_CORRUPT" ]; then printf corrupt >> "$dest"; fi ;; esac\n`,
     );
     chmodSync(curl, 0o755);
     env.PATH = `${bin}:${process.env.PATH}`;
@@ -167,7 +167,7 @@ try {
   if (existsSync(result.archive)) throw new Error('Installer left temporary archive behind');
   rmSync(receipt);
   if (windows) {
-    const direct = run({ EVERVERB_SMOKE_DIRECT: '1' });
+    const direct = run({ TENJIN_SMOKE_DIRECT: '1' });
     if (direct.status !== 0)
       throw new Error(`Direct PowerShell installer failed: ${direct.stderr || direct.stdout}`);
     const directReceipt = JSON.parse(readFileSync(receipt, 'utf8'));
@@ -180,11 +180,11 @@ try {
       );
     rmSync(receipt);
   }
-  const cliFailed = run({ EVERVERB_SMOKE_EXIT: '7' });
+  const cliFailed = run({ TENJIN_SMOKE_EXIT: '7' });
   if (cliFailed.status === 0 || existsSync(receipt))
     throw new Error('Installer hid a failed CLI setup');
   for (const target of ['nodejs.org', 'registry.npmjs.org']) {
-    const failed = run({ EVERVERB_SMOKE_CORRUPT: target });
+    const failed = run({ TENJIN_SMOKE_CORRUPT: target });
     if (failed.status === 0 || existsSync(receipt))
       throw new Error(`Corrupt ${target} reached CLI`);
   }
@@ -230,15 +230,15 @@ try {
       );
     }
     for (const tty of [false, true]) {
-      const failed = pipeline(tty, [], { EVERVERB_SMOKE_EXIT: '7' });
+      const failed = pipeline(tty, [], { TENJIN_SMOKE_EXIT: '7' });
       if (failed.status !== 7 || existsSync(receipt))
         throw new Error(`Piped installer lost CLI failure status: ${failed.status}`);
     }
-    const corrupt = pipeline(true, [], { EVERVERB_SMOKE_CORRUPT: 'nodejs.org' });
+    const corrupt = pipeline(true, [], { TENJIN_SMOKE_CORRUPT: 'nodejs.org' });
     if (corrupt.status === 0 || existsSync(receipt))
       throw new Error('Piped installer let a corrupt Node download reach the CLI');
     for (const libc of ['musl', 'glibc 2.17']) {
-      const failed = run({ EVERVERB_SMOKE_OS: 'Linux', EVERVERB_SMOKE_LIBC: libc });
+      const failed = run({ TENJIN_SMOKE_OS: 'Linux', TENJIN_SMOKE_LIBC: libc });
       if (failed.status === 0 || existsSync(receipt))
         throw new Error(`Unsupported ${libc} reached CLI`);
     }
@@ -249,17 +249,17 @@ try {
       ['14', false],
     ]) {
       // The uname stub answers `-m` too, so an accepted version still stops, at the architecture.
-      const darwin = run({ EVERVERB_SMOKE_OS: 'Darwin', EVERVERB_SMOKE_MACOS: macos });
+      const darwin = run({ TENJIN_SMOKE_OS: 'Darwin', TENJIN_SMOKE_MACOS: macos });
       if (darwin.status === 0 || existsSync(receipt))
         throw new Error(`Stubbed macOS ${macos} reached CLI`);
       if (darwin.stderr.includes('macOS 13.5 or newer') !== refused)
         throw new Error(`macOS ${macos} was ${refused ? 'not ' : ''}refused by version`);
     }
-    const interrupted = run({ EVERVERB_SMOKE_INTERRUPT: '1' });
+    const interrupted = run({ TENJIN_SMOKE_INTERRUPT: '1' });
     if (interrupted.status === 0 || existsSync(receipt))
       throw new Error('Interrupted download reached CLI');
   }
-  const custom = run({ EVERVERB_DATA_DIR: join(fixture, 'custom') });
+  const custom = run({ TENJIN_DATA_DIR: join(fixture, 'custom') });
   if (custom.status === 0 || existsSync(receipt) || existsSync(join(fixture, 'custom')))
     throw new Error('Custom data directory was not refused before mutation');
   console.log(

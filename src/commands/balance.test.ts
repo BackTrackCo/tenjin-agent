@@ -93,7 +93,7 @@ describe('eververb balance --wait', () => {
     await rememberLink(dataDir, {
       version: 1,
       address: ADDRESS.toLowerCase(),
-      url: 'https://eververb.com/fund#a.b',
+      url: 'https://tenjin.sh/fund#a.b',
       token: 'a.b',
       issuedAt: c.now() - 60_000,
       expiresAt: c.now() + 540_000,

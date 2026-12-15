@@ -22,8 +22,8 @@ let dataDir: string;
 let root: string;
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'eververb-auto-update-'));
-  dataDir = join(home, '.eververb');
-  root = join(dataDir, 'runtime');
+  dataDir = join(home, '.tenjin');
+  root = join(dataDir, 'eververb-runtime');
 });
 afterEach(async () => {
   await rm(home, { recursive: true, force: true });
@@ -95,7 +95,7 @@ describe('maybeAutoUpdate', () => {
       detached: true,
       cwd: home,
       windowsHide: true,
-      env: { PATH: '/usr/bin', EVERVERB_NO_UPDATE_CHECK: '1' },
+      env: { PATH: '/usr/bin', TENJIN_NO_UPDATE_CHECK: '1' },
     });
     // stdin ignored, stdout and stderr to the log: nothing tied to the hook's pipes.
     const stdio = call?.opts.stdio as unknown[];
@@ -143,11 +143,11 @@ describe('maybeAutoUpdate', () => {
     expect(r.calls).toHaveLength(1);
   });
 
-  it('stays put in CI and under EVERVERB_NO_UPDATE_CHECK', () => {
+  it('stays put in CI and under TENJIN_NO_UPDATE_CHECK', () => {
     runtime();
     const r = recorder();
     run(r, { env: { CI: 'true' } });
-    run(r, { env: { EVERVERB_NO_UPDATE_CHECK: '1' } });
+    run(r, { env: { TENJIN_NO_UPDATE_CHECK: '1' } });
     expect(r.calls).toEqual([]);
     expect(existsSync(join(root, AUTO_UPDATE_FILE))).toBe(false);
   });

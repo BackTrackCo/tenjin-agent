@@ -1072,8 +1072,8 @@ async function runQualifiedWorker(
           // fetch ignores the proxy variables unless told, and fails DNS instead.
           NODE_USE_ENV_PROXY: '1',
           ...githubEnv,
-          EVERVERB_WORKER_GITHUB_TOKEN: undefined,
-          EVERVERB_WORKER_GITHUB_TOKEN_FILE: undefined,
+          TENJIN_WORKER_GITHUB_TOKEN: undefined,
+          TENJIN_WORKER_GITHUB_TOKEN_FILE: undefined,
           ...(temp ? { CLAUDE_CODE_TMPDIR: temp.directory } : {}),
         },
         // The prompt Claude Code gives a native subagent of this type, as it built it above.
@@ -1130,8 +1130,8 @@ async function runQualifiedWorker(
             // Above a GitHub token in the person's settings env, which Claude Code would
             // otherwise hand the worker's commands in place of the job's own, or of none.
             ...githubEnv,
-            EVERVERB_WORKER_GITHUB_TOKEN: '',
-            EVERVERB_WORKER_GITHUB_TOKEN_FILE: '',
+            TENJIN_WORKER_GITHUB_TOKEN: '',
+            TENJIN_WORKER_GITHUB_TOKEN_FILE: '',
             // Above a value in the person's settings, which would move the temp root back.
             ...(temp ? { CLAUDE_CODE_TMPDIR: temp.directory } : {}),
           },

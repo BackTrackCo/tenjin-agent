@@ -1,10 +1,10 @@
 {
-  "client_id": "https://eververb.com/oauth/client-metadata.json",
-  "client_name": "EverVerb",
-  "client_uri": "https://eververb.com",
-  "logo_uri": "https://eververb.com/icon.png",
-  "policy_uri": "https://eververb.com/privacy",
-  "tos_uri": "https://eververb.com/terms",
+  "client_id": "https://tenjin.sh/oauth/client-metadata.json",
+  "client_name": "Tenjin",
+  "client_uri": "https://tenjin.sh",
+  "logo_uri": "https://tenjin.sh/icon.png",
+  "policy_uri": "https://tenjin.sh/privacy",
+  "tos_uri": "https://tenjin.sh/terms",
   "redirect_uris": [
     "http://127.0.0.1:28541/callback",
     "http://127.0.0.1:28542/callback",

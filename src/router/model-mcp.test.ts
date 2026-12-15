@@ -777,7 +777,7 @@ it('advertises existing-worker operations and read-only display activity', async
 it('keeps activity unavailable inside a model worker without claiming or starting its offer', async () => {
   const f = await ownedClaudeFixture();
   try {
-    vi.stubEnv('EVERVERB_MODEL_WORKER', '1');
+    vi.stubEnv('TENJIN_MODEL_WORKER', '1');
     expect(await f.activity({ offer_id: f.job.id, follow: true })).toEqual({
       status: 'unavailable',
     });
@@ -792,7 +792,7 @@ it('keeps activity unavailable inside a model worker without claiming or startin
 // Operator ruling 2026-11-17: a DeepSeek worker starts no DeepSeek worker. A worker's
 // Claude Code once listed this tool from a second registration of the same server.
 it('registers neither the subagent tool nor the activity read in a process started inside a model worker', async () => {
-  vi.stubEnv('EVERVERB_MODEL_WORKER', '1');
+  vi.stubEnv('TENJIN_MODEL_WORKER', '1');
   const f = await ownedClaudeFixture();
   try {
     // A server with no tool at all answers the listing with an error.

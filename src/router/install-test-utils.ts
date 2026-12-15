@@ -12,7 +12,7 @@ export const probe400 = (async () =>
 export interface InstallSandbox {
   root: string;
   home: string;
-  /** EverVerb's data dir: `<root>/data`, or `<home>/.eververb` with `dataInHome`. */
+  /** EverVerb's data dir: `<root>/data`, or `<home>/.tenjin` with `dataInHome`. */
   data: string;
   /** Where `CLAUDE_CONFIG_DIR` points; not created. */
   cfg: string;
@@ -31,7 +31,7 @@ export async function installSandbox(
 ): Promise<InstallSandbox> {
   const root = await realpath(await mkdtemp(join(tmpdir(), prefix)));
   const home = join(root, 'home');
-  const data = opts.dataInHome === true ? join(home, '.eververb') : join(root, 'data');
+  const data = opts.dataInHome === true ? join(home, '.tenjin') : join(root, 'data');
   const work = join(root, 'work');
   await mkdir(join(work, '.git'), { recursive: true });
   await mkdir(home, { recursive: true });

@@ -222,12 +222,12 @@ export function isClaudeCode(args: string): boolean {
 }
 
 /**
- * A runtime build's entry, `<root>/runtime/versions/<v>/dist/index.js`, with
- * the version. Anchored at the token's end, because `ps` joins arguments with
- * spaces: a data dir under a home with a space splits the path, and its last
- * token still ends this way.
+ * A runtime build's entry, `<data>/eververb-runtime/versions/<v>/dist/index.js`,
+ * with the version; Tenjin's `<data>/runtime` never matches. Anchored at the
+ * token's end, because `ps` joins arguments with spaces: a data dir under a
+ * home with a space splits the path, and its last token still ends this way.
  */
-const RUNTIME_ENTRY = /[/\\]runtime[/\\]versions[/\\]([^/\\]+)[/\\]dist[/\\]index\.js$/;
+const RUNTIME_ENTRY = /[/\\]eververb-runtime[/\\]versions[/\\]([^/\\]+)[/\\]dist[/\\]index\.js$/;
 
 /**
  * `eververb mcp`, however the bin was invoked: `node /path/bin/eververb mcp`,

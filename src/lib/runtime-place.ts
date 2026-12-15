@@ -25,6 +25,7 @@ import {
   nodeKey,
   runningGlibc,
 } from './runtime-fetch';
+import { RUNTIME_FOLDER } from './paths';
 import { nodeBinPath, versionDir } from './runtime-layout';
 import { checkReleaseProvenance } from './runtime-provenance';
 import { parseVersion } from './version-order';
@@ -287,7 +288,7 @@ export async function ensureNode(
 }
 
 /** Top-level entries a package copy never carries: a checkout's, or a data dir's. */
-const NOT_COPIED = new Set(['src', '.git', 'runtime']);
+const NOT_COPIED = new Set(['src', '.git', RUNTIME_FOLDER]);
 
 function copied(packageRoot: string, src: string): boolean {
   const rel = relative(packageRoot, src);

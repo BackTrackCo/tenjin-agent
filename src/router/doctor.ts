@@ -351,10 +351,10 @@ const UNPARSED_BASE_URL_ROW: RouterCheck = {
   checked: false,
 };
 
-/** `env` without EVERVERB_WALLET_PASSPHRASE: what a Claude Code started without it would see. */
+/** `env` without TENJIN_WALLET_PASSPHRASE: what a Claude Code started without it would see. */
 function withoutEnvPassphrase(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const rest = { ...env };
-  delete rest.EVERVERB_WALLET_PASSPHRASE;
+  delete rest.TENJIN_WALLET_PASSPHRASE;
   return rest;
 }
 
@@ -381,7 +381,7 @@ function walletProviderFor(
  * Never rejects: a check that throws reads as "could not check" on every row
  * it feeds, never as ok and never as a block.
  *
- * Saved passphrase first: with EVERVERB_WALLET_PASSPHRASE set, `verifySaved`
+ * Saved passphrase first: with TENJIN_WALLET_PASSPHRASE set, `verifySaved`
  * asks what install's signing check asks first: does the keychain or the file
  * open the wallet without the variable?
  * So a correct variable that a store also holds reports that store, and the
@@ -394,12 +394,12 @@ async function shellEligibility(
   s: { policy: EligibilityInput['policy']; rpcUrl: string; host: string },
 ): Promise<Eligibility> {
   try {
-    const keySet = (env.EVERVERB_WALLET_KEY ?? '').trim().length > 0;
+    const keySet = (env.TENJIN_WALLET_KEY ?? '').trim().length > 0;
     const provider =
       keySet || (await walletFileExists(ctx.dataDir))
         ? walletProviderFor(ctx, env, deps.walletPassphrase)
         : null;
-    const passphraseSet = (env.EVERVERB_WALLET_PASSPHRASE ?? '').length > 0;
+    const passphraseSet = (env.TENJIN_WALLET_PASSPHRASE ?? '').length > 0;
     return await (deps.eligibility ?? checkEligibility)({
       dataDir: ctx.dataDir,
       env,
@@ -1364,7 +1364,7 @@ function spendCheck(maxAutoSpendAtomic: bigint, sessionBudgetAtomic: bigint | nu
 }
 
 /** Where a ready wallet's passphrase (or key) came from, as the wallet row says it;
- *  the passphrase file under `dataDir`, which `EVERVERB_DATA_DIR` moves. */
+ *  the passphrase file under `dataDir`, which `TENJIN_DATA_DIR` moves. */
 function signedFrom(source: SigningSource, address: string, dataDir: string): string {
   switch (source) {
     case 'keychain':
@@ -1376,9 +1376,9 @@ function signedFrom(source: SigningSource, address: string, dataDir: string): st
     case 'file':
       return `passphrase file ${describeStoreLocation('file', address.toLowerCase(), dataDir)}`;
     case 'key-env':
-      return 'EVERVERB_WALLET_KEY in this shell';
+      return 'TENJIN_WALLET_KEY in this shell';
     case 'passphrase-env':
-      return 'EVERVERB_WALLET_PASSPHRASE in this shell';
+      return 'TENJIN_WALLET_PASSPHRASE in this shell';
   }
 }
 
@@ -1394,9 +1394,9 @@ const WARN_UNLOCK: ReadonlySet<string> = new Set<UnlockReason>([
  * The wallet row: can this shell's wallet sign, and with what?
  *
  * No wallet, a wallet.json `describe` cannot read, and an invalid
- * EVERVERB_WALLET_KEY fail as required. A wallet that is there but cannot be
+ * TENJIN_WALLET_KEY fail as required. A wallet that is there but cannot be
  * unlocked only warns: the native tools still run, and the fix is a person's,
- * never `agentFix`, never "set EVERVERB_WALLET_PASSPHRASE" and never the
+ * never `agentFix`, never "set TENJIN_WALLET_PASSPHRASE" and never the
  * plaintext file. A check that could not answer is said as not checked.
  */
 export function walletRow(e: Eligibility, dataDir: string): RouterCheck {
@@ -1431,8 +1431,8 @@ export function walletRow(e: Eligibility, dataDir: string): RouterCheck {
         name,
         status: 'warn',
         required: false,
-        detail: `${address} unlocks with the saved passphrase; EVERVERB_WALLET_PASSPHRASE is set but wrong`,
-        fix: 'Remove it from this shell and your shell profile: `unset EVERVERB_WALLET_PASSPHRASE`.',
+        detail: `${address} unlocks with the saved passphrase; TENJIN_WALLET_PASSPHRASE is set but wrong`,
+        fix: 'Remove it from this shell and your shell profile: `unset TENJIN_WALLET_PASSPHRASE`.',
       };
     }
     return {
@@ -1487,7 +1487,7 @@ function clock(ms: number): string {
  *
  * With none, the row says what this shell alone can say, and is not checked,
  * except in the one case it can say more: this shell signs only through
- * EVERVERB_WALLET_PASSPHRASE and the saved stores definitely do not open the
+ * TENJIN_WALLET_PASSPHRASE and the saved stores definitely do not open the
  * wallet, so a Claude Code started without the variable cannot unlock it. An
  * unknown saved-store answer (a locked keychain) makes no such claim.
  *
@@ -1518,7 +1518,7 @@ export function sessionRow(
         name,
         status: 'warn',
         required: false,
-        detail: `${detail}, and a Claude Code started without EVERVERB_WALLET_PASSPHRASE cannot unlock the wallet`,
+        detail: `${detail}, and a Claude Code started without TENJIN_WALLET_PASSPHRASE cannot unlock the wallet`,
         fix: SAVE_FOR_EVERY_SESSION_FIX,
       };
     }
@@ -1529,7 +1529,7 @@ export function sessionRow(
       checked: false,
       detail,
       ...(shell.source === 'key-env'
-        ? { fix: 'Start Claude Code from a shell that sets EVERVERB_WALLET_KEY.' }
+        ? { fix: 'Start Claude Code from a shell that sets TENJIN_WALLET_KEY.' }
         : {}),
     };
   }

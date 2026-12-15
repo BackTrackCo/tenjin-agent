@@ -24,7 +24,7 @@ export const EVERVERB_COMMENT = `(+${PRODUCTION_ORIGIN})`;
 export const EVERVERB_USER_AGENT = `${EVERVERB_PRODUCT} ${EVERVERB_COMMENT}`;
 
 /** The handoff seam for an agent that launches the CLI as a subprocess. */
-export const CALLER_USER_AGENT_ENV = 'EVERVERB_CALLER_USER_AGENT';
+export const CALLER_USER_AGENT_ENV = 'TENJIN_CALLER_USER_AGENT';
 
 /** The server's bound: a longer field is discarded whole, never truncated. */
 export const USER_AGENT_MAX_LENGTH = 512;

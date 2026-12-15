@@ -30,7 +30,7 @@ import {
  *   claude plugin install eververb@eververb-cli --scope <scope> --json
  *   claude plugin update eververb@eververb-cli --scope <scope> --json   (only when the version moved)
  *
- * The marketplace folder is EverVerb's runtime, `~/.eververb/runtime/claude`, or,
+ * The marketplace folder is EverVerb's runtime, `~/.tenjin/eververb-runtime/claude`, or,
  * where there is no runtime, the installed package's `dist/hosts/claude`. It is
  * a `directory` source Claude Code reads in place, so there is no git or
  * network step, the plugin is the CLI's own build, and an activation that
@@ -280,14 +280,16 @@ function commandDetail(out: ClaudeRun, result: Record<string, unknown> | null = 
  * folder carries the `eververb` marker in its manifest, or, when that folder
  * is gone (a package manager removed the old version's directory, or the
  * runtime was removed), one whose path is an `eververb` package's
- * `dist/hosts/claude` or EverVerb's `runtime/claude`.
+ * `dist/hosts/claude` or EverVerb's `eververb-runtime/claude` (never Tenjin's
+ * `runtime/claude`).
  */
 export async function ownMarketplace(row: Record<string, unknown>): Promise<boolean> {
   const path = typeof row.path === 'string' ? row.path : undefined;
   if (row.source !== 'directory' || path === undefined) return false;
   if ((await stat(path).catch(() => null)) === null) {
     return (
-      /eververb[\\/]dist[\\/]hosts[\\/]claude$/.test(path) || /[\\/]runtime[\\/]claude$/.test(path)
+      /eververb[\\/]dist[\\/]hosts[\\/]claude$/.test(path) ||
+      /[\\/]eververb-runtime[\\/]claude$/.test(path)
     );
   }
   return (await inspectPluginFolder(join(path, PLUGIN_DIR))) === 'ours';

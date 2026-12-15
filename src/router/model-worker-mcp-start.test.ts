@@ -26,7 +26,7 @@ it('initializes the real worker MCP tool catalog without unlocking a wallet or s
   const client = new Client({ name: 'worker-proof', version: '1' });
   const server = await createRouterMcpServer({
     dataDir: dir,
-    env: { ...process.env, EVERVERB_MODEL_WORKER: '1' },
+    env: { ...process.env, TENJIN_MODEL_WORKER: '1' },
     topUpAtStart: true,
     payer,
   });

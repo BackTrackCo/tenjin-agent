@@ -11,7 +11,7 @@ import type {
 import pkg from '../../../package.json';
 import { isLoopbackHost } from '../../lib/destination';
 import { CliError } from '../../lib/errors';
-import { PRODUCTION_ORIGIN } from '../../lib/production-origin';
+import { PRODUCTION_ORIGIN, SITE_ORIGIN } from '../../lib/production-origin';
 import { accountFetch, type AccountServer } from './fetch';
 import { openRedirect, REDIRECT_PORTS } from './loopback';
 import { said } from './said';
@@ -86,7 +86,7 @@ export class ConnectProvider implements OAuthClientProvider {
   get clientMetadata(): OAuthClientMetadata {
     return {
       client_name: 'EverVerb',
-      client_uri: PRODUCTION_ORIGIN,
+      client_uri: SITE_ORIGIN,
       redirect_uris: [this.opts.redirectUrl],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],

@@ -190,29 +190,29 @@ describe('runConfigList', () => {
 
     it('env beats file', async () => {
       await writeFile(configFile(), JSON.stringify({ baseUrl: 'https://file.example' }));
-      const prev = process.env.EVERVERB_BASE_URL;
-      process.env.EVERVERB_BASE_URL = 'https://env.example';
+      const prev = process.env.TENJIN_BASE_URL;
+      process.env.TENJIN_BASE_URL = 'https://env.example';
       try {
         const { data } = await runConfigList(makeCtx());
         const d = data as Record<string, { value: unknown; source: string }>;
         expect(d.baseUrl).toEqual({ value: 'https://env.example', source: 'env' });
       } finally {
-        if (prev === undefined) delete process.env.EVERVERB_BASE_URL;
-        else process.env.EVERVERB_BASE_URL = prev;
+        if (prev === undefined) delete process.env.TENJIN_BASE_URL;
+        else process.env.TENJIN_BASE_URL = prev;
       }
     });
 
     it('flag beats env and file', async () => {
       await writeFile(configFile(), JSON.stringify({ baseUrl: 'https://file.example' }));
-      const prev = process.env.EVERVERB_BASE_URL;
-      process.env.EVERVERB_BASE_URL = 'https://env.example';
+      const prev = process.env.TENJIN_BASE_URL;
+      process.env.TENJIN_BASE_URL = 'https://env.example';
       try {
         const { data } = await runConfigList(makeCtx({ baseUrl: 'https://flag.example' }));
         const d = data as Record<string, { value: unknown; source: string }>;
         expect(d.baseUrl).toEqual({ value: 'https://flag.example', source: 'flag' });
       } finally {
-        if (prev === undefined) delete process.env.EVERVERB_BASE_URL;
-        else process.env.EVERVERB_BASE_URL = prev;
+        if (prev === undefined) delete process.env.TENJIN_BASE_URL;
+        else process.env.TENJIN_BASE_URL = prev;
       }
     });
   });
@@ -521,7 +521,7 @@ describe('config set router.* at each scope', () => {
   it('writes the project file with --project and the personal one with --local', async () => {
     await inRepo(async (repo) => {
       await runConfigSet({ key: 'router.enabled', value: 'false', project: true }, makeCtx());
-      expect(await readJson(join(repo, '.eververb', 'config.json'))).toEqual({
+      expect(await readJson(join(repo, '.tenjin', 'config.json'))).toEqual({
         router: { enabled: false },
       });
 
@@ -529,7 +529,7 @@ describe('config set router.* at each scope', () => {
         { key: 'router.context', value: 'turn', project: true, local: true },
         makeCtx(),
       );
-      expect(await readJson(join(repo, '.eververb', 'config.local.json'))).toEqual({
+      expect(await readJson(join(repo, '.tenjin', 'config.local.json'))).toEqual({
         router: { context: 'turn' },
       });
       expect(data).toMatchObject({ key: 'router.context', value: 'turn', source: 'local' });
@@ -545,13 +545,13 @@ describe('config set router.* at each scope', () => {
 
   it('keeps a router subkey it does not know when it writes a project file', async () => {
     await inRepo(async (repo) => {
-      await mkdir(join(repo, '.eververb'));
+      await mkdir(join(repo, '.tenjin'));
       await writeFile(
-        join(repo, '.eververb', 'config.json'),
+        join(repo, '.tenjin', 'config.json'),
         JSON.stringify({ note: 'team', router: { context: 'turn', later: 1 } }),
       );
       await runConfigSet({ key: 'router.enabled', value: 'false', project: true }, makeCtx());
-      expect(await readJson(join(repo, '.eververb', 'config.json'))).toEqual({
+      expect(await readJson(join(repo, '.tenjin', 'config.json'))).toEqual({
         note: 'team',
         router: { context: 'turn', later: 1, enabled: false },
       });
@@ -564,10 +564,10 @@ describe('config set router.* at each scope', () => {
         runConfigSet({ key: 'router.enabled', value: 'false', project: true }, makeCtx()),
         runConfigSet({ key: 'router.context', value: 'turn', project: true }, makeCtx()),
       ]);
-      expect(await readJson(join(repo, '.eververb', 'config.json'))).toEqual({
+      expect(await readJson(join(repo, '.tenjin', 'config.json'))).toEqual({
         router: { enabled: false, context: 'turn' },
       });
-      expect(existsSync(join(repo, '.eververb', 'config.json.lock'))).toBe(false);
+      expect(existsSync(join(repo, '.tenjin', 'config.json.lock'))).toBe(false);
     });
   });
 
@@ -634,7 +634,7 @@ describe('config set router.improve', () => {
       runConfigSet({ key: 'router.improve', value: 'true', project: true }, ctx()),
     );
     expect(project.code).toBe('USAGE');
-    expect(existsSync(join(process.cwd(), '.eververb'))).toBe(false);
+    expect(existsSync(join(process.cwd(), '.tenjin'))).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -667,9 +667,9 @@ describe('config set router.improve', () => {
   });
 
   it('is never read from a project file, which cannot opt anyone in', async () => {
-    await mkdir(join(process.cwd(), '.eververb'));
+    await mkdir(join(process.cwd(), '.tenjin'));
     await writeFile(
-      join(process.cwd(), '.eververb', 'config.json'),
+      join(process.cwd(), '.tenjin', 'config.json'),
       JSON.stringify({ router: { improve: true } }),
     );
     const got = await runConfigGet({ key: 'router.improve' }, ctx());

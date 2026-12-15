@@ -66,7 +66,7 @@ await save(transcript, {
   message: { role: 'user', content: 'Run the synthetic qualification.' },
 });
 const fixture = join(workspace, 'read-fixture.txt');
-const content = 'EVERVERB_WINDOWS_PRODUCTION_WORKSPACE_OK';
+const content = 'TENJIN_WINDOWS_PRODUCTION_WORKSPACE_OK';
 await writeFile(fixture, content);
 
 const children = [];

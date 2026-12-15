@@ -18,7 +18,7 @@ export const PLUGIN_ID = `${PLUGIN_NAME}@${MARKETPLACE_NAME}`;
 export const SKILLS_DIR_PLUGIN_ID = `${PLUGIN_NAME}@skills-dir`;
 /** How a plugin's `hooks.json` and `claude mcp` name the plugin's own server. */
 export const PLUGIN_SERVER = `plugin:${PLUGIN_NAME}:${MCP_SERVER_NAME}`;
-const TOOL_PREFIX = `mcp__plugin_${PLUGIN_NAME}_${MCP_SERVER_NAME}`;
+export const TOOL_PREFIX = `mcp__plugin_${PLUGIN_NAME}_${MCP_SERVER_NAME}`;
 export const REQUEST_TOOL = `${TOOL_PREFIX}__request`;
 export const SUBAGENT_TOOL = `${TOOL_PREFIX}__subagent`;
 /** The tool the plugin's hook legs call, which its own deny hook keeps from the model. */

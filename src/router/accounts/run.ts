@@ -911,7 +911,7 @@ async function refusal(
     at.deps.via === undefined &&
     SWITCHABLE.has(reason) &&
     offer !== null &&
-    (await savedAccount(at.deps.ctx.dataDir, account.id))?.onRefusal === 'eververb';
+    (await savedAccount(at.deps.ctx.dataDir, account.id))?.onRefusal === 'tenjin';
   const fitted = switchable ? fittedInput(at.input, offer) : undefined;
   if (switchable && fitted !== undefined) {
     // THE USER'S OWN CHOICE FOR THIS ACCOUNT: the offer, in its place,

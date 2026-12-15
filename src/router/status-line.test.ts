@@ -91,9 +91,9 @@ describe('the status line command', () => {
     const { writeFile } = await import('node:fs/promises');
     const repo = join(dir, 'repo');
     await mkdir(join(repo, '.git'), { recursive: true });
-    await mkdir(join(repo, '.eververb'), { recursive: true });
+    await mkdir(join(repo, '.tenjin'), { recursive: true });
     await writeFile(
-      join(repo, '.eververb', 'config.json'),
+      join(repo, '.tenjin', 'config.json'),
       JSON.stringify({ router: { enabled: false } }),
     );
     await writeProgress(sessionDir(dir, 'session-a'), 'call-1', { phase: 'routing' }, NOW);

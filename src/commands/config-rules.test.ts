@@ -17,7 +17,7 @@ import {
   runConfigUnblock,
 } from './config-rules';
 import { runConfigList, runConfigSet } from './config';
-import { SPEED_TERMS, EVERVERB_TOOLS_OFF } from './config-readback';
+import { SPEED_TERMS, TENJIN_TOOLS_OFF } from './config-readback';
 import { personalSettingsAt } from '../router/settings';
 
 /**
@@ -59,7 +59,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const ctx = () => testCtx(dir, { baseUrl: 'https://eververb.com' });
+const ctx = () => testCtx(dir, { baseUrl: 'https://tenjin.sh' });
 
 const online = (identities: unknown = WITH_FAL) => ({
   cwd: dir,
@@ -298,9 +298,9 @@ describe('a name typed nearly right', () => {
       'images is a category: use --category images. See every name: eververb config names images',
     );
     const account = await unchanged(
-      runConfigPrefer({ task: ['web research'], provider: ['eververb'] }, ctx(), online()),
+      runConfigPrefer({ task: ['web research'], provider: ['tenjin'] }, ctx(), online()),
     );
-    expect(account.fix).toContain('eververb is an account: use --source eververb.');
+    expect(account.fix).toContain('tenjin is an account: use --source tenjin.');
     // A preference takes no seller, so a seller's name gets no --seller hint.
     const seller = await unchanged(
       runConfigPrefer({ task: ['web research'], provider: ['stableenrich'] }, ctx(), online()),
@@ -346,20 +346,20 @@ describe('eververb config only', () => {
   it('has no only for accounts: that is a preference', async () => {
     const err = await refused(runConfigOnly({ global: true, source: ['fal'] }, ctx(), online()));
     expect(err.message).toContain('`eververb config prefer --category <X> --source <account>`');
-    expect(err.message).toContain('`eververb config block --source eververb`');
+    expect(err.message).toContain('`eververb config block --source tenjin`');
     expect(fetched).toBe(0);
   });
 });
 
 describe('eververb config block and unblock', () => {
   it("warns that blocking EverVerb's own tools stops the free ones too", async () => {
-    const result = await runConfigBlock({ source: ['eververb'] }, ctx(), online());
+    const result = await runConfigBlock({ source: ['tenjin'] }, ctx(), online());
     expect((await saved()).policy).toEqual({
       version: 1,
-      block: [{ kind: 'source', id: 'eververb' }],
+      block: [{ kind: 'source', id: 'tenjin' }],
     });
-    expect(String(data(result).explanation)).toContain(EVERVERB_TOOLS_OFF);
-    expect(data(result).reset).toBe('eververb config unblock --source eververb');
+    expect(String(data(result).explanation)).toContain(TENJIN_TOOLS_OFF);
+    expect(data(result).reset).toBe('eververb config unblock --source tenjin');
   });
 
   it('always lands, and marks a preference it made unusable inactive, keeping it', async () => {
@@ -590,14 +590,14 @@ describe('eververb config speed and replacement', () => {
 describe('eververb config, shown', () => {
   it('lists saved rules in plain words, with ids only in the JSON, offline', async () => {
     await runConfigPrefer({ task: ['web research'], provider: ['exa'] }, ctx(), online());
-    await runConfigBlock({ source: ['eververb'] }, ctx(), online());
+    await runConfigBlock({ source: ['tenjin'] }, ctx(), online());
     const shown = await runConfigList(ctx());
     const all = shown.humanLines ?? [];
     expect(all).toContainEqual(
       expect.stringMatching(/^ {2}✕ +EverVerb's own tools +not offered on its own$/),
     );
     expect(all).toContainEqual(expect.stringMatching(/^ {2}↑ +Exa +first for web research$/));
-    expect(all).toContain('      undo: eververb config unblock --source eververb');
+    expect(all).toContain('      undo: eververb config unblock --source tenjin');
     // The words, with the commands that undo each rule left out.
     const lines = all
       .filter((line) => !/^\s+undo: /.test(line))
@@ -609,7 +609,7 @@ describe('eververb config, shown', () => {
     ).settings;
     expect(settings.rules.map(({ rule }) => rule)).toContainEqual({
       kind: 'source',
-      id: 'eververb',
+      id: 'tenjin',
     });
     expect(settings.settingsHash).toMatch(/^sha256:/);
   });

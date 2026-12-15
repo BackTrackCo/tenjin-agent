@@ -103,7 +103,7 @@ it('runs a Neon job with no consent, under the per-call limit, and ignores the k
       root: repo,
       repositories: [repo],
       maxJobAtomic: 400000n,
-      routerOrigin: 'eververb:neon',
+      routerOrigin: 'tenjin:neon',
       context: 'session',
     });
     // No saved setting starts a DeepSeek job.

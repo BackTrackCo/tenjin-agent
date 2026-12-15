@@ -582,17 +582,17 @@ it.skipIf(!posix)(
   },
 );
 
-const stress = process.env.EVERVERB_LOCK_STRESS === '1';
-describe.skipIf(!stress)('stress (opt in with EVERVERB_LOCK_STRESS=1)', () => {
+const stress = process.env.TENJIN_LOCK_STRESS === '1';
+describe.skipIf(!stress)('stress (opt in with TENJIN_LOCK_STRESS=1)', () => {
   it('lets no two holders in, with kills, stops and deleted lock files', async () => {
     vi.stubEnv('STRESS_DISCARD', '0.1');
     const result = await runStress(
-      process.env.EVERVERB_LOCK_STRESS_MS ?? '20000',
-      process.env.EVERVERB_LOCK_STRESS_CHAOS ?? 'both',
-      process.env.EVERVERB_LOCK_STRESS_WORKERS ?? '8',
+      process.env.TENJIN_LOCK_STRESS_MS ?? '20000',
+      process.env.TENJIN_LOCK_STRESS_CHAOS ?? 'both',
+      process.env.TENJIN_LOCK_STRESS_WORKERS ?? '8',
       '0',
       '0',
-      process.env.EVERVERB_LOCK_STRESS_PRIMITIVE ?? '',
+      process.env.TENJIN_LOCK_STRESS_PRIMITIVE ?? '',
     );
     vi.unstubAllEnvs();
     console.warn(`lock stress: ${JSON.stringify(result)}`);

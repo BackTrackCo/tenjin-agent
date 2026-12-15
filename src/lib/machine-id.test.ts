@@ -23,7 +23,7 @@ function stubExec(answer: { err: Error | null; stdout?: string }): {
  * one-per-computer check lets it redeem the same code again.
  */
 const expected = (id: string) =>
-  createHash('sha256').update(`eververb-promo-machine-v1:${id}`).digest('hex');
+  createHash('sha256').update(`tenjin-promo-machine-v1:${id}`).digest('hex');
 
 const MAC_UUID = '8A2B1F4E-5C6D-4E7F-8091-A2B3C4D5E6F7';
 const IOREG_OUT = `+-o J314sAP  <class IOPlatformExpertDevice, id 0x100000215, registered, matched, active, busy 0 (12 ms), retain 39>

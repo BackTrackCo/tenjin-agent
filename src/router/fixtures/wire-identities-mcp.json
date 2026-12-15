@@ -408,8 +408,8 @@
       "label": "StableEnrich"
     },
     {
-      "id": "eververb",
-      "label": "EverVerb"
+      "id": "tenjin",
+      "label": "Tenjin"
     },
     {
       "id": "treza",
@@ -524,7 +524,7 @@
       "label": "Context7 docs",
       "task": "library or API documentation",
       "providers": ["context7"],
-      "seller": "eververb"
+      "seller": "tenjin"
     },
     {
       "id": "glim-x-search",
@@ -781,8 +781,8 @@
   ],
   "sources": [
     {
-      "id": "eververb",
-      "label": "EverVerb's tools"
+      "id": "tenjin",
+      "label": "Tenjin's tools"
     },
     {
       "id": "apify",

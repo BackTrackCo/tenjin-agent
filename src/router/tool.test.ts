@@ -59,7 +59,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const ROUTER = 'https://eververb.com';
+const ROUTER = 'https://tenjin.sh';
 const PROVIDER = 'https://pro-api.example.test/x402/v3/quotes';
 
 function ctx(): CommandContext {
@@ -2558,7 +2558,7 @@ describe('the fix a failed request hands the model', () => {
       }),
     );
     expect(text(result)).toContain(ASK_FOR_REPAIR);
-    expect(text(result)).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
+    expect(text(result)).not.toContain('TENJIN_WALLET_PASSPHRASE=');
     expect(text(result)).not.toContain(REPAIR_CLAUSE);
   });
 
@@ -2866,11 +2866,11 @@ describe('the tool list, read for free', () => {
    */
   it.each([
     ['the machine file', (repo: string) => join(repo, '..', 'config.json')],
-    ['a repository file', (repo: string) => join(repo, '.eververb', 'config.json')],
+    ['a repository file', (repo: string) => join(repo, '.tenjin', 'config.json')],
   ])('browses and reads a spec with router.enabled false in %s', async (_, where) => {
     const repo = join(dir, 'repo');
     await mkdir(join(repo, '.git'), { recursive: true });
-    await mkdir(join(repo, '.eververb'), { recursive: true });
+    await mkdir(join(repo, '.tenjin'), { recursive: true });
     await writeFile(where(repo), JSON.stringify({ router: { enabled: false } }));
     const listed = net([{ url: ROUTER, status: 200, body: BROWSE }]);
     const browsed = await runRequestTool(

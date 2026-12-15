@@ -23,7 +23,7 @@ export function ownedModelReference(native: Record<string, unknown>, tool: Model
   const owned = values.some(
     (value) =>
       typeof value === 'string' &&
-      [MODEL_WORKER_HANDLE_PREFIX, 'eververb-offer-'].some((prefix) =>
+      [MODEL_WORKER_HANDLE_PREFIX, 'tenjin-offer-'].some((prefix) =>
         value.trim().toLowerCase().startsWith(prefix),
       ),
   );

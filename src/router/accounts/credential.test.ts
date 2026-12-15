@@ -45,7 +45,7 @@ const SIGNED_IN: VaultSecret = {
     issuer: ISSUER,
   },
   obtainedAt: NOW - 3_600_000,
-  clientInformation: { client_id: 'https://eververb.com/oauth/client-metadata.json' },
+  clientInformation: { client_id: 'https://tenjin.sh/oauth/client-metadata.json' },
   discoveryState: {
     authorizationServerUrl: ISSUER,
     authorizationServerMetadata: {

@@ -6,7 +6,7 @@ import { expect, mock, test } from 'claude-code/testing';
  * each records that it ran and answers as a guard or a context hook would.
  */
 function settingsHooks(on: On, worker: boolean) {
-  mock.env(on, { HOME: '/home/test', ...(worker ? { EVERVERB_MODEL_WORKER: '1' } : {}) });
+  mock.env(on, { HOME: '/home/test', ...(worker ? { TENJIN_MODEL_WORKER: '1' } : {}) });
   const ran: string[] = [];
   on('classic.SessionStart', (_$, e) => {
     ran.push(`SessionStart:${e.source}`);

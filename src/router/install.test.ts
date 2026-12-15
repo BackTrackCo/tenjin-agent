@@ -190,12 +190,12 @@ describe('eververb install', () => {
     expect(await loadRawConfig(data)).toEqual({ maxAutoSpend: '100000' });
   });
 
-  it('still succeeds, with a warning, when EVERVERB_BASE_URL is not a URL', async () => {
-    vi.stubEnv('EVERVERB_BASE_URL', 'eververb.com');
+  it('still succeeds, with a warning, when TENJIN_BASE_URL is not a URL', async () => {
+    vi.stubEnv('TENJIN_BASE_URL', 'tenjin.sh');
     try {
       const result = await runRouterInstall({}, ctx(), deps());
       expect(result.data).toMatchObject({
-        router: { status: 'warn', detail: 'the base URL "eververb.com" is not a URL' },
+        router: { status: 'warn', detail: 'the base URL "tenjin.sh" is not a URL' },
         plugin: { state: 'written' },
       });
     } finally {
@@ -203,9 +203,9 @@ describe('eververb install', () => {
     }
   });
 
-  it('doctor reaches the router check and its fix when EVERVERB_BASE_URL is not a URL', async () => {
+  it('doctor reaches the router check and its fix when TENJIN_BASE_URL is not a URL', async () => {
     await runRouterInstall({}, ctx(), deps());
-    vi.stubEnv('EVERVERB_BASE_URL', 'eververb.com');
+    vi.stubEnv('TENJIN_BASE_URL', 'tenjin.sh');
     try {
       const { out, checks } = await doctorChecks();
       expect(out).toBeInstanceOf(CliError);
@@ -213,7 +213,7 @@ describe('eververb install', () => {
         'not checked, because the base URL is not a URL',
       );
       expect(checks.find((c) => c.name === 'router')?.detail).toBe(
-        'the base URL "eververb.com" is not a URL',
+        'the base URL "tenjin.sh" is not a URL',
       );
     } finally {
       vi.unstubAllEnvs();
@@ -248,7 +248,7 @@ describe('eververb install', () => {
   });
 
   it('still succeeds, with a warning and the fix, when the router does not answer', async () => {
-    // What an egress proxy that blocks eververb.com sends: a 403 with none of
+    // What an egress proxy that blocks tenjin.sh sends: a 403 with none of
     // the headers the deployment adds.
     const blocked = (async () => new Response('Forbidden', { status: 403 })) as typeof fetch;
     const result = await runRouterInstall({}, ctx(), deps({ fetchImpl: blocked }));
@@ -256,7 +256,7 @@ describe('eververb install', () => {
       .router;
     expect(router.status).toBe('warn');
     expect(router.detail).toContain('a proxy, firewall or VPN on the way most likely refused');
-    expect(router.fix).toContain('Allow eververb.com through your proxy, firewall or VPN');
+    expect(router.fix).toContain('Allow tenjin.sh through your proxy, firewall or VPN');
     expect(router.fix).not.toContain('config set baseUrl');
     expect(receipt(result)).toContain(`! The router did not answer: ${router.detail}`);
     expect(receipt(result)).toContain(`  ${router.fix}`);
@@ -883,8 +883,8 @@ describe('doctor and the router switch', () => {
     await runRouterInstall({}, ctx(), deps());
     const repo = join(home, 'repo');
     await mkdir(join(repo, '.git'), { recursive: true });
-    await mkdir(join(repo, '.eververb'), { recursive: true });
-    const file = join(repo, '.eververb', 'config.json');
+    await mkdir(join(repo, '.tenjin'), { recursive: true });
+    const file = join(repo, '.tenjin', 'config.json');
     await writeFile(file, JSON.stringify({ router: { enabled: false } }));
 
     const off = await hooksCheck(repo);
@@ -1357,7 +1357,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
     [false, 'Never ask for the passphrase'],
     [true, REPAIR_CLAUSE],
   ])(
-    'a wallet only EVERVERB_WALLET_PASSPHRASE in this shell unlocks is no ✓ (TTY %s)',
+    'a wallet only TENJIN_WALLET_PASSPHRASE in this shell unlocks is no ✓ (TTY %s)',
     async (tty, says) => {
       const result = await runRouterInstall(
         { yes: true },
@@ -1373,7 +1373,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
       const text = receipt(result).join('\n');
       expect(text).not.toContain('✓ Wallet');
       const line = receipt(result).find((l) => l.startsWith(`! Wallet: ${ADDRESS}`))!;
-      expect(line).toContain('EVERVERB_WALLET_PASSPHRASE in this shell');
+      expect(line).toContain('TENJIN_WALLET_PASSPHRASE in this shell');
       expect(line).toContain('eververb wallet repair');
       expect(line).toContain(says);
       expect(result.data).toMatchObject({ wallet: { shellOnly: 'passphrase' } });
@@ -1400,14 +1400,14 @@ describe('the wallet line: can Claude Code unlock it', () => {
     expect((result.data as { wallet: { shellOnly?: string } }).wallet.shellOnly).toBeUndefined();
   });
 
-  it('an EVERVERB_WALLET_KEY with no file is the existing wallet: nothing created, no ✓', async () => {
+  it('an TENJIN_WALLET_KEY with no file is the existing wallet: nothing created, no ✓', async () => {
     const key = `0x${'1'.repeat(64)}`;
     const createWallet = vi.fn(async () => ADDRESS);
     const result = await runRouterInstall(
       {},
       ctx(),
       deps({
-        env: { EVERVERB_WALLET_KEY: key },
+        env: { TENJIN_WALLET_KEY: key },
         walletAddress: undefined,
         walletSigning: undefined,
         createWallet,
@@ -1418,7 +1418,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
     expect(wallet).toMatchObject({ status: 'existing', shellOnly: 'key' });
     expect(receipt(result).join('\n')).not.toContain('✓ Wallet');
     expect(receipt(result)).toContain(
-      `! Wallet: ${wallet.address} signs here only through EVERVERB_WALLET_KEY in this shell; Claude Code must have the same variable.`,
+      `! Wallet: ${wallet.address} signs here only through TENJIN_WALLET_KEY in this shell; Claude Code must have the same variable.`,
     );
   });
 
@@ -1455,7 +1455,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
           address: ADDRESS,
           passphrase: {
             store: 'env',
-            location: 'EVERVERB_WALLET_PASSPHRASE',
+            location: 'TENJIN_WALLET_PASSPHRASE',
             durable: false,
             note: 'n',
           },
@@ -1527,7 +1527,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
     expect(everything(result)).not.toMatch(/keychain/i);
   });
 
-  it('never prints an inline EVERVERB_WALLET_PASSPHRASE= anywhere', async () => {
+  it('never prints an inline TENJIN_WALLET_PASSPHRASE= anywhere', async () => {
     for (const signing of [
       blocked,
       { signing: { status: 'ready', source: 'passphrase-env' }, shellOnly: 'passphrase' },
@@ -1545,8 +1545,8 @@ describe('the wallet line: can Claude Code unlock it', () => {
           c,
           deps({ walletExists: async () => true, walletSigning: async () => signing }),
         );
-        expect(everything(result)).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
-        expect(JSON.stringify(result.data)).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
+        expect(everything(result)).not.toContain('TENJIN_WALLET_PASSPHRASE=');
+        expect(JSON.stringify(result.data)).not.toContain('TENJIN_WALLET_PASSPHRASE=');
       }
     }
   });
@@ -1606,7 +1606,7 @@ describe('the wallet line: can Claude Code unlock it', () => {
 });
 
 describe('the default wallet steps, on a fake keychain', () => {
-  it('an EVERVERB_WALLET_PASSPHRASE the keychain also holds is a ✓: a saved passphrase opens it', async () => {
+  it('an TENJIN_WALLET_PASSPHRASE the keychain also holds is a ✓: a saved passphrase opens it', async () => {
     const { encryptedRecord, KNOWN_PASSPHRASE } = await import('../lib/wallet/test-support');
     const { writeWalletRecord } = await import('../lib/wallet/store');
     const { generatePrivateKey } = await import('viem/accounts');
@@ -1622,7 +1622,7 @@ describe('the default wallet steps, on a fake keychain', () => {
       {},
       ctx(),
       deps({
-        env: { EVERVERB_WALLET_PASSPHRASE: KNOWN_PASSPHRASE },
+        env: { TENJIN_WALLET_PASSPHRASE: KNOWN_PASSPHRASE },
         walletExists: undefined,
         walletAddress: undefined,
         walletSigning: undefined,

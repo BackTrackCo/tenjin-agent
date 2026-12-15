@@ -5,7 +5,7 @@
     "action": "discovered",
     "id": "0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d12",
     "candidate": {
-      "source": "eververb",
+      "source": "tenjin",
       "provider": "Gondola (OpenAI GPT Image 2.5 Sunburst)",
       "url": "https://api.gondola-ai.com/v1/images/generations",
       "method": "POST",
@@ -53,11 +53,11 @@
         }
       }
     },
-    "hint": "EverVerb router found a pay-per-call service for this step, no API key needed: Gondola (OpenAI GPT Image 2.5 Sunburst) (Frontier general-purpose images with the closest prompt following and legible text in the image: hero images, illustrations, posters, mockups (model=\"gpt-image-2-5-sunburst\"). Up to 3.5¢, usually about 2¢.), POST https://api.gondola-ai.com/v1/images/generations , about $0.035 per call. EverVerb reviewed this listing. To use it, call request({id: \"0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d12\", input: {\"prompt\":\"<image description>\"}}) alone and wait for its result, then tell the user which service you used through EverVerb and what it cost.",
+    "hint": "Tenjin router found a pay-per-call service for this step, no API key needed: Gondola (OpenAI GPT Image 2.5 Sunburst) (Frontier general-purpose images with the closest prompt following and legible text in the image: hero images, illustrations, posters, mockups (model=\"gpt-image-2-5-sunburst\"). Up to 3.5¢, usually about 2¢.), POST https://api.gondola-ai.com/v1/images/generations , about $0.035 per call. Tenjin reviewed this listing. To use it, call request({id: \"0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d12\", input: {\"prompt\":\"<image description>\"}}) alone and wait for its result, then tell the user which service you used through Tenjin and what it cost.",
     "specs": [
       {
         "id": "0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d12",
-        "capabilityId": "discovered:eververb:3f310f8c",
+        "capabilityId": "discovered:tenjin:3f310f8c",
         "provider": "Gondola (OpenAI GPT Image 2.5 Sunburst)",
         "description": "Frontier general-purpose images with the closest prompt following and legible text in the image: hero images, illustrations, posters, mockups (model=\"gpt-image-2-5-sunburst\"). Up to 3.5¢, usually about 2¢.",
         "priceAtomic": "35000",

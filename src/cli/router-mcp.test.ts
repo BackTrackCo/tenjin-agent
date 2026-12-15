@@ -36,10 +36,10 @@ let sandbox: string;
 const prevEnv: Record<string, string | undefined> = {};
 beforeEach(() => {
   sandbox = mkdtempSync(join(tmpdir(), 'eververb-mcp-live-'));
-  for (const key of ['CI', 'HOME', 'EVERVERB_DATA_DIR']) prevEnv[key] = process.env[key];
+  for (const key of ['CI', 'HOME', 'TENJIN_DATA_DIR']) prevEnv[key] = process.env[key];
   process.env.CI = '1';
   process.env.HOME = join(sandbox, 'home');
-  process.env.EVERVERB_DATA_DIR = join(sandbox, 'home', '.eververb');
+  process.env.TENJIN_DATA_DIR = join(sandbox, 'home', '.tenjin');
 });
 afterEach(() => {
   for (const [key, value] of Object.entries(prevEnv)) {
@@ -52,7 +52,7 @@ afterEach(() => {
 it('marks the version it runs from while it serves, so collect spares it', async () => {
   // Two updates since this session's server started: its version is now
   // neither current nor previous, which is what collect removes.
-  const root = join(sandbox, 'runtime');
+  const root = join(sandbox, 'eververb-runtime');
   const running = versionDir(root, '1.0.0');
   seams.dist = join(running, 'dist');
   mkdirSync(seams.dist, { recursive: true });

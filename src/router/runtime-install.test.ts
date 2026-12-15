@@ -48,7 +48,7 @@ beforeEach(async () => {
     dataInHome: true,
   }));
   hosts = join(root, 'pkg', 'dist', 'hosts', 'claude');
-  runtimeRoot = join(data, 'runtime');
+  runtimeRoot = join(data, 'eververb-runtime');
   fake = await fakeClaude(root);
   vi.stubGlobal('fetch', probe400);
 });
@@ -318,7 +318,7 @@ describe('install registers the plugin from EverVerb’s runtime', () => {
         {},
         ctx(),
         deps(runtime, {
-          env: { ...fake.env, EVERVERB_DATA_DIR: join(root, 'profile') },
+          env: { ...fake.env, TENJIN_DATA_DIR: join(root, 'profile') },
           homeDir: join(root, 'different-home'),
         }),
       ),
@@ -658,7 +658,7 @@ describe('the launcher lines', () => {
     const notices = (result.data as { notices: string[] }).notices;
     expect(notices.filter((n) => n.includes('could not be written'))).toHaveLength(1);
     expect(notices).toContain(
-      `EverVerb runs from ~/.eververb/runtime on its own Node ${NODE_V}, so a Node upgrade or \`npm rm -g eververb\` no longer stops it.`,
+      `EverVerb runs from ~/.tenjin/eververb-runtime on its own Node ${NODE_V}, so a Node upgrade or \`npm rm -g eververb\` no longer stops it.`,
     );
   });
 });

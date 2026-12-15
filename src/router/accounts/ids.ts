@@ -21,7 +21,7 @@ export const STORE_ACCOUNT = new RegExp(`^source:${ACCOUNT_ID.source.slice(1, -1
 /**
  * The OS-store account that holds an account's vault key for the data folder
  * `dataDir`: the id, and 12 hex characters of the folder's SHA-256. The OS
- * store is one per user while each data folder (`EVERVERB_DATA_DIR`) keeps its
+ * store is one per user while each data folder (`TENJIN_DATA_DIR`) keeps its
  * own vault, so each keeps its own key too, and a disconnect in one never
  * removes the key another still opens its vault with.
  */

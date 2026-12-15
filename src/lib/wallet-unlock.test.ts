@@ -40,7 +40,7 @@ describe('the unlock fix strings', () => {
       FILE_STORE_FAILED_FIX('/p'),
       NO_KEYRING_LINE('/p'),
     ]) {
-      expect(s).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
+      expect(s).not.toContain('TENJIN_WALLET_PASSPHRASE=');
       expect(s).not.toContain('--insecure-storage');
     }
   });
@@ -90,10 +90,7 @@ describe('classifyUnlockError', () => {
     ],
     [
       'an undetailed WALLET_INVALID_KEY',
-      new CliError(
-        'WALLET_INVALID_KEY',
-        'EVERVERB_WALLET_PASSPHRASE is set but does not decrypt it',
-      ),
+      new CliError('WALLET_INVALID_KEY', 'TENJIN_WALLET_PASSPHRASE is set but does not decrypt it'),
       { reason: 'wallet_locked', definite: false },
     ],
     ['a plain Error', new Error('passphrase_wrong'), { reason: 'wallet_locked', definite: false }],

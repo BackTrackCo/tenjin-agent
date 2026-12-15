@@ -31,10 +31,10 @@ vi.mock('../router/hosts', async (original) => {
   };
 });
 async function fakeRuntime(): Promise<RuntimeSetup> {
-  await mkdir(join(seams.data, 'runtime'), { recursive: true });
+  await mkdir(join(seams.data, 'eververb-runtime'), { recursive: true });
   return {
     state: seams.failRuntime ? 'failed' : 'skipped',
-    root: join(seams.data, 'runtime'),
+    root: join(seams.data, 'eververb-runtime'),
     firstTime: false,
     launcher: null,
   };
@@ -102,7 +102,7 @@ beforeEach(async () => {
     home: join(root, 'home'),
     work: join(root, 'work'),
     cfg: join(root, 'claude'),
-    data: join(root, 'home', '.eververb'),
+    data: join(root, 'home', '.tenjin'),
     hosts: ['claude'],
     nativeConfig: {},
     failRuntime: false,
@@ -111,14 +111,14 @@ beforeEach(async () => {
   await mkdir(join(seams.work, '.git'), { recursive: true });
   vi.stubEnv('CI', '1');
   vi.stubEnv('HOME', seams.home);
-  vi.stubEnv('EVERVERB_DATA_DIR', seams.data);
+  vi.stubEnv('TENJIN_DATA_DIR', seams.data);
   vi.stubEnv('CLAUDE_CONFIG_DIR', seams.cfg);
   for (const key of [
     'CLAUDECODE',
     'CLAUDE_CODE_SESSION_ID',
     'CLAUDE_CODE_EXECPATH',
     'CODEX_SESSION_ID',
-    'EVERVERB_BASE_URL',
+    'TENJIN_BASE_URL',
   ])
     vi.stubEnv(key, '');
   vi.stubEnv('CLAUDECODE', '1');
@@ -197,7 +197,7 @@ it('an install and a config change leave a saved subagent setting and its consen
       instructions: 'applicable',
       reads: 'claude-home',
       recipients: ['EverVerb', 'DeepSeek', 'Exa'],
-      routerOrigin: 'https://eververb.com',
+      routerOrigin: 'https://tenjin.sh',
       repositories: ['/somewhere/else'],
       maxJobAtomic: '500000',
     },

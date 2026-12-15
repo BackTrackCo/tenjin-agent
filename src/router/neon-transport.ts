@@ -1226,7 +1226,7 @@ export class NeonTransport {
   }
 
   /**
-   * OPT-IN CAPTURE (`EVERVERB_NEON_CAPTURE=1` in the environment of `eververb mcp`): the call's raw
+   * OPT-IN CAPTURE (`TENJIN_NEON_CAPTURE=1` in the environment of `eververb mcp`): the call's raw
    * response and its request beside the job's record, to see what a turn really carried. The
    * request keeps the system prompt and the tools as sizes. No payment header or signature is
    * ever in either: the body is what the seller's reply carried.
@@ -1350,7 +1350,7 @@ export class NeonTransport {
         capabilityId: 'neon-worker',
         provider: neonHost(savedTerms),
         label: `${(priced ?? savedTerms).label} worker`,
-        source: 'eververb',
+        source: 'tenjin',
         url: savedTerms.url,
         sent: recordedSent(`neon worker job ${job.id} call ${n}`),
         amountAtomic: atRisk.toString(),
@@ -1366,7 +1366,7 @@ export class NeonTransport {
         capabilityId: 'neon-worker',
         provider: neonHost(savedTerms),
         label: `${(priced ?? savedTerms).label} worker`,
-        source: 'eververb',
+        source: 'tenjin',
         url: savedTerms.url,
         sent: recordedSent(`neon worker job ${job.id} call ${n}`),
         amountAtomic: atRisk.toString(),
@@ -1466,7 +1466,7 @@ export class NeonTransport {
       capabilityId: 'neon-worker',
       provider: neonHost(terms),
       label: `${terms.label} worker`,
-      source: 'eververb',
+      source: 'tenjin',
       url: terms.url,
       sent: recordedSent(`neon worker job ${job.id} call ${n}`),
       amountAtomic: amountAtomic.toString(),

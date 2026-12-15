@@ -5,7 +5,7 @@
     "action": "discovered",
     "id": "0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d31",
     "candidate": {
-      "source": "eververb",
+      "source": "tenjin",
       "provider": "Gondola (OpenAI GPT Image 2.5 Sunburst)",
       "url": "https://api.gondola-ai.com/v1/images/generations",
       "method": "POST",
@@ -53,11 +53,11 @@
         }
       }
     },
-    "hint": "EverVerb router can run this step on any of these models, no API key needed: gpt-image-2.5 = GPT Image 2.5 Sunburst, closest prompt following and text in the image, $0.035; nano-banana-2.1 = Nano Banana 2.1, photoreal scenes and consistent subjects, $0.05; all = every one side by side, $0.085 in total. EverVerb reviewed these listings. If the user named a model or asked to compare, use that. Otherwise, if a person is present, ask them once with your own picker (such as AskUserQuestion) which one, or all; if not, use gpt-image-2.5. Then call request({id: \"0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d31\", choice: \"<gpt-image-2.5|nano-banana-2.1|all>\", input: {\"prompt\":\"<image description>\"}}) alone and wait for its result. When the choice is all, look at each saved file and tell the user which fits best. Tell the user which model you used through EverVerb and what it cost. The EverVerb list also has video clips, text to speech, sound effects, music, speech to text, deep research, cited answer, papers, people search, company search, linkedin, sec filings, local leads, x twitter, reddit, instagram, tiktok, ocr, pdf, screenshot, hosting, messaging; call request({query: \"<the piece you need>\"}) whenever a step needs one.",
+    "hint": "Tenjin router can run this step on any of these models, no API key needed: gpt-image-2.5 = GPT Image 2.5 Sunburst, closest prompt following and text in the image, $0.035; nano-banana-2.1 = Nano Banana 2.1, photoreal scenes and consistent subjects, $0.05; all = every one side by side, $0.085 in total. Tenjin reviewed these listings. If the user named a model or asked to compare, use that. Otherwise, if a person is present, ask them once with your own picker (such as AskUserQuestion) which one, or all; if not, use gpt-image-2.5. Then call request({id: \"0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d31\", choice: \"<gpt-image-2.5|nano-banana-2.1|all>\", input: {\"prompt\":\"<image description>\"}}) alone and wait for its result. When the choice is all, look at each saved file and tell the user which fits best. Tell the user which model you used through Tenjin and what it cost. The Tenjin list also has video clips, text to speech, sound effects, music, speech to text, deep research, cited answer, papers, people search, company search, linkedin, sec filings, local leads, x twitter, reddit, instagram, tiktok, ocr, pdf, screenshot, hosting, messaging; call request({query: \"<the piece you need>\"}) whenever a step needs one.",
     "specs": [
       {
         "id": "0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d31",
-        "capabilityId": "discovered:eververb:3f310f8c",
+        "capabilityId": "discovered:tenjin:3f310f8c",
         "provider": "Gondola (OpenAI GPT Image 2.5 Sunburst)",
         "description": "Frontier general-purpose images with the closest prompt following and legible text in the image: hero images, illustrations, posters, mockups (model=\"gpt-image-2-5-sunburst\"). Up to 3.5¢, usually about 2¢.",
         "priceAtomic": "35000",
@@ -129,7 +129,7 @@
       },
       {
         "id": "0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d32",
-        "capabilityId": "discovered:eververb:22298aaa",
+        "capabilityId": "discovered:tenjin:22298aaa",
         "provider": "AiSpace (Venice) (Google Nano Banana 2.1)",
         "description": "Photoreal images of scenes, products and people, keeping one subject consistent across images; Google's current image model (model=\"nano-banana-2-1\").",
         "priceAtomic": "50000",

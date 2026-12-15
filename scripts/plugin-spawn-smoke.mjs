@@ -20,7 +20,7 @@ if (hosts === undefined) {
 const root = resolve(hosts, 'eververb').split(sep).join('/');
 const sub = (value) => value.replaceAll('${CLAUDE_PLUGIN_ROOT}', root);
 const data = mkdtempSync(join(tmpdir(), 'plugin-spawn-'));
-const env = { ...process.env, EVERVERB_DATA_DIR: data, CLAUDE_PLUGIN_ROOT: root };
+const env = { ...process.env, TENJIN_DATA_DIR: data, CLAUDE_PLUGIN_ROOT: root };
 const read = (path) => JSON.parse(readFileSync(join(hosts, 'eververb', path), 'utf8'));
 
 function fail(message) {

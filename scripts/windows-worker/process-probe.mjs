@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 
 const script = fileURLToPath(import.meta.url);
 const run = promisify(execFile);
-const canary = 'EVERVERB_WINDOWS_CONTROLLER_CANARY';
+const canary = 'TENJIN_WINDOWS_CONTROLLER_CANARY';
 
 function startLauncher(launcher, sid, directory, cancelFile, activityFile) {
   return spawn(
@@ -173,8 +173,8 @@ async function verifyInterruptedLogin(launcher, sid, directory, ownerLoss) {
   const releaseFile = join(controllerArea, 'release');
   const activityFile = join(directory, 'eververb-probe-' + randomUUID());
   const proc = startController([launcher, sid, directory, cancelFile, activityFile], {
-    EVERVERB_TEST_LOGIN_READY: readyFile,
-    EVERVERB_TEST_LOGIN_RELEASE: releaseFile,
+    TENJIN_TEST_LOGIN_READY: readyFile,
+    TENJIN_TEST_LOGIN_RELEASE: releaseFile,
   });
   const exited = once(proc, 'exit', { signal: AbortSignal.timeout(95_000) });
   let activity = '';

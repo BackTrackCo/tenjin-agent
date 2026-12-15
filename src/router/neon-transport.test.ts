@@ -777,7 +777,7 @@ it('keeps a call raw reply and request only when asked, and never the system pro
   await expect(
     readFile(join(data, 'model-jobs', `${sent.id}.neon-raw`, 'call-1.request.json'), 'utf8'),
   ).rejects.toThrow();
-  vi.stubEnv('EVERVERB_NEON_CAPTURE', '1');
+  vi.stubEnv('TENJIN_NEON_CAPTURE', '1');
   const second = job(repo, '1000000', TERMS, '7f2f8f0e-2b64-4b4f-9a39-6d3b2f1c0a12');
   await neon.messages(second, { ...MESSAGES, system: 'SECRET-SYSTEM-PROMPT' }, signal());
   const kept = join(data, 'model-jobs', `${second.id}.neon-raw`);

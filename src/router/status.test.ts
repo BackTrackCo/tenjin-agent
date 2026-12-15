@@ -86,7 +86,7 @@ describe('status, the balance line', () => {
       instructions: 'applicable',
       reads: 'claude-home',
       recipients: ['EverVerb', 'DeepSeek', 'Exa'],
-      routerOrigin: 'https://eververb.com',
+      routerOrigin: 'https://tenjin.sh',
     };
     const before = lines(await status(5_000_000n));
     await writeFile(
@@ -199,7 +199,7 @@ describe('status, accounts and settings', () => {
           mcpUrl: 'https://mcp.fal.ai/mcp-relay',
           signIn: 'key',
           mapped: true,
-          onRefusal: 'eververb',
+          onRefusal: 'tenjin',
         },
       ],
     });
@@ -236,7 +236,7 @@ describe('status, accounts and settings', () => {
     expect(result.data).toMatchObject({
       accounts: [
         { id: 'apify', preferred: true, signIn: 'ok' },
-        { id: 'fal', preferred: false, signIn: 'signed_out', onRefusal: 'eververb' },
+        { id: 'fal', preferred: false, signIn: 'signed_out', onRefusal: 'tenjin' },
       ],
     });
   });

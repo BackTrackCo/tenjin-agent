@@ -31,8 +31,8 @@ import {
  * `eververb config` call {@link routerSettings} first, and nothing reads a router
  * key any other way.
  *
- * THE LAYERS: the default, `~/.eververb/config.json`, then EVERY
- * `.eververb/config.json` and `config.local.json` from the working directory up
+ * THE LAYERS: the default, `~/.tenjin/config.json`, then EVERY
+ * `.tenjin/config.json` and `config.local.json` from the working directory up
  * to the git root, and in a linked git worktree the main checkout's pair too.
  * No environment variable.
  *
@@ -51,7 +51,7 @@ import {
  * `improve` IS THE GLOBAL FILE'S ALONE. It is the person's own consent for the
  * router to keep the masked text of the turns it sees, so no project layer is
  * read for it: a repository cannot opt anyone in, and turning it off is the
- * one switch in `~/.eververb/config.json`.
+ * one switch in `~/.tenjin/config.json`.
  *
  * SO ARE THE PERSONAL SETTINGS (plan 36): the routing rules (`router.policy`)
  * and automatic use with its provider scope (`router.nativeReplacement`,
@@ -63,8 +63,8 @@ import {
  */
 
 /** The committed project file and the personal one beside it. */
-export const PROJECT_ROUTER_FILE = join('.eververb', 'config.json');
-export const LOCAL_ROUTER_FILE = join('.eververb', 'config.local.json');
+export const PROJECT_ROUTER_FILE = join('.tenjin', 'config.json');
+export const LOCAL_ROUTER_FILE = join('.tenjin', 'config.local.json');
 
 export type RouterSource = 'default' | 'file' | 'project' | 'local';
 
@@ -228,7 +228,7 @@ async function projectLayers(
 ): Promise<{ source: 'project' | 'local'; path: string; layer: RouterLayer }[]> {
   const { levels, gitRoot } = await findAllProjectFiles(input.cwd, ROUTER_FILES, {
     ...deps,
-    // $HOME/.eververb is the global scope, not a project.
+    // $HOME/.tenjin is the global scope, not a project.
     homeIsProject: false,
   });
   const main = gitRoot === null ? null : await mainWorktreeOf(gitRoot, deps.homeDir);
@@ -237,7 +237,7 @@ async function projectLayers(
   const layers = [];
   for (const { dir, found } of [...outer, ...levels.reverse()]) {
     // A data dir kept inside a project is the global file, already read.
-    if (resolve(dir, '.eververb') === resolve(input.dataDir)) continue;
+    if (resolve(dir, '.tenjin') === resolve(input.dataDir)) continue;
     for (const path of found) {
       const file = await readProjectRouterFile(path);
       if (file === null) continue;
@@ -280,7 +280,7 @@ export async function readProjectRouterFile(
 /**
  * Where `eververb config set --project [--local]` writes from `cwd`: beside the
  * layer {@link routerSettings} already reads there, else at the git root, else
- * in `cwd`. Never in $HOME, whose `.eververb/config.json` is the global file.
+ * in `cwd`. Never in $HOME, whose `.tenjin/config.json` is the global file.
  */
 export async function projectRouterPath(
   input: { cwd: string; local: boolean },
@@ -296,7 +296,7 @@ export async function projectRouterPath(
   if (dir === home) {
     throw new CliError(
       'USAGE',
-      'Your home directory is not a project: its .eververb is the global config.',
+      'Your home directory is not a project: its .tenjin is the global config.',
       {
         fix: 'Run it from inside the project, or drop --project to set it for this machine.',
       },

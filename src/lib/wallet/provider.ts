@@ -86,7 +86,7 @@ export interface EverVerbSigner {
  * `reason` is the same {@link UnlockReason} the signing path throws.
  * `unverified` with `keychain_locked` or `unlock_timeout` is unknown; with
  * `passphrase_missing` it is definite. `source` and `warning` on `verified` say
- * what opened the wallet, and that a wrong EVERVERB_WALLET_PASSPHRASE was skipped.
+ * what opened the wallet, and that a wrong TENJIN_WALLET_PASSPHRASE was skipped.
  */
 export type WalletVerification =
   | { status: 'verified'; detail: string; source?: SigningSource; warning?: string }

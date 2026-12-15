@@ -34,7 +34,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const BASE = 'https://eververb.com';
+const BASE = 'https://tenjin.sh';
 
 function ctx(): CommandContext {
   return testCtx(dir, { baseUrl: BASE });

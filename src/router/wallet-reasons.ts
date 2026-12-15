@@ -51,15 +51,15 @@ export const WALLET_REASONS: Record<
     // decrypts to a key that does not match its stored address. Doctor and
     // install show this fix themselves, so it must not send the person there.
     reason: 'the wallet file cannot be read or does not match its key',
-    fix: 'Move the wallet file aside, then run `eververb wallet create` for a fresh key or set EVERVERB_WALLET_KEY to use the intended one.',
+    fix: 'Move the wallet file aside, then run `eververb wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.',
     agentFix:
-      'Ask the person to move the wallet file aside and run `eververb wallet create` for a fresh key, or to set EVERVERB_WALLET_KEY to the intended one. Never ask for the key.',
+      'Ask the person to move the wallet file aside and run `eververb wallet create` for a fresh key, or to set TENJIN_WALLET_KEY to the intended one. Never ask for the key.',
   },
   env_key_invalid: {
-    reason: 'EVERVERB_WALLET_KEY is not a valid private key',
-    fix: 'Fix or unset EVERVERB_WALLET_KEY in the environment Claude Code starts from, then quit Claude Code fully and start a new session.',
+    reason: 'TENJIN_WALLET_KEY is not a valid private key',
+    fix: 'Fix or unset TENJIN_WALLET_KEY in the environment Claude Code starts from, then quit Claude Code fully and start a new session.',
     agentFix:
-      'Ask the person to fix or unset EVERVERB_WALLET_KEY in the environment Claude Code starts from, then quit Claude Code fully and start a new session. Never ask for the key.',
+      'Ask the person to fix or unset TENJIN_WALLET_KEY in the environment Claude Code starts from, then quit Claude Code fully and start a new session. Never ask for the key.',
   },
   passphrase_missing: {
     reason: 'no saved wallet passphrase can be reached',
@@ -72,12 +72,12 @@ export const WALLET_REASONS: Record<
     agentFix: ASK_FOR_REPAIR,
   },
   env_passphrase_wrong: {
-    reason: 'EVERVERB_WALLET_PASSPHRASE is set but does not open the wallet',
+    reason: 'TENJIN_WALLET_PASSPHRASE is set but does not open the wallet',
     // Shown only when no saved passphrase opens the wallet either, so removing
     // the variable alone never unlocks it: repair first, then remove it.
-    fix: `Run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE}, then remove EVERVERB_WALLET_PASSPHRASE from the environment Claude Code starts from, then quit Claude Code fully and start a new session.`,
+    fix: `Run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE}, then remove TENJIN_WALLET_PASSPHRASE from the environment Claude Code starts from, then quit Claude Code fully and start a new session.`,
     agentFix:
-      'Ask the person to run `eververb wallet repair` in their own terminal, then to remove EVERVERB_WALLET_PASSPHRASE from the environment Claude Code starts from, then quit Claude Code fully and start a new session. Never ask for the passphrase.',
+      'Ask the person to run `eververb wallet repair` in their own terminal, then to remove TENJIN_WALLET_PASSPHRASE from the environment Claude Code starts from, then quit Claude Code fully and start a new session. Never ask for the passphrase.',
   },
   keychain_locked: {
     reason: 'the keychain holding the wallet passphrase is locked or did not answer',

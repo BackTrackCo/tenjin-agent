@@ -177,8 +177,8 @@ export function claudeWorkerProcess(
                   cwd: options.cwd,
                   env: {
                     ...spawnOptions.env,
-                    EVERVERB_WINDOWS_PROFILE: windows.configDir,
-                    EVERVERB_WINDOWS_PROTECTED_PATHS: JSON.stringify(windows.protectedPaths),
+                    TENJIN_WINDOWS_PROFILE: windows.configDir,
+                    TENJIN_WINDOWS_PROTECTED_PATHS: JSON.stringify(windows.protectedPaths),
                   },
                   stdio: ['pipe', 'pipe', 'pipe'],
                   detached: true,

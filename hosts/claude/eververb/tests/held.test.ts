@@ -23,7 +23,7 @@ const PAID = envelope('fulfilled', {
   label: 'Exa search',
   cost: ['provider price 0.007 USD'],
   result: '{"answer":"Tokio"}',
-  fullResultPath: '/home/test/.eververb/downloads/exa.json',
+  fullResultPath: '/home/test/.tenjin/downloads/exa.json',
 });
 const INPUT = { id: OFFER, input: { query: 'rust async runtimes' } };
 

@@ -263,8 +263,8 @@ describe('every command the plugin carries', () => {
  * absolute Node and entry, and the `bin/` launchers beside it.
  */
 describe('the runtime render', () => {
-  const node = '/h/Jane Doe/.eververb/runtime/node/24.0.0/bin/node';
-  const entry = '/h/Jane Doe/.eververb/runtime/versions/1.2.3/dist/index.js';
+  const node = '/h/Jane Doe/.tenjin/eververb-runtime/node/24.0.0/bin/node';
+  const entry = '/h/Jane Doe/.tenjin/eververb-runtime/versions/1.2.3/dist/index.js';
   const files = renderHostFiles('1.2.3', { launch: { node, entry, platform: 'linux' } });
 
   it('leaves the package render as it was when no launch is given', () => {
@@ -347,8 +347,8 @@ describe('the runtime render', () => {
 
   describe('on win32', () => {
     const home = 'C:\\Users\\Zoë';
-    const winNode = `${home}\\.eververb\\runtime\\node\\24.0.0\\node.exe`;
-    const winEntry = `${home}\\.eververb\\runtime\\versions\\1.2.3\\dist\\index.js`;
+    const winNode = `${home}\\.tenjin\\eververb-runtime\\node\\24.0.0\\node.exe`;
+    const winEntry = `${home}\\.tenjin\\eververb-runtime\\versions\\1.2.3\\dist\\index.js`;
     const win = renderHostFiles('1.2.3', {
       launch: { node: winNode, entry: winEntry, platform: 'win32', home },
     });
@@ -366,19 +366,22 @@ describe('the runtime render', () => {
       expect(lines).toEqual([
         '@echo off',
         `rem ${LAUNCHER_MARKER}`,
-        'if exist "%USERPROFILE%\\.eververb\\runtime\\node\\24.0.0\\node.exe" if exist "%USERPROFILE%\\.eververb\\runtime\\versions\\1.2.3\\dist\\index.js" ( "%USERPROFILE%\\.eververb\\runtime\\node\\24.0.0\\node.exe" "%USERPROFILE%\\.eververb\\runtime\\versions\\1.2.3\\dist\\index.js" %* & exit /b )',
-        `echo eververb: EverVerb's runtime is missing (%USERPROFILE%\\.eververb\\runtime\\versions\\1.2.3\\dist\\index.js). ${RUNTIME_MISSING_FIX} 1>&2`,
+        'if exist "%USERPROFILE%\\.tenjin\\eververb-runtime\\node\\24.0.0\\node.exe" if exist "%USERPROFILE%\\.tenjin\\eververb-runtime\\versions\\1.2.3\\dist\\index.js" ( "%USERPROFILE%\\.tenjin\\eververb-runtime\\node\\24.0.0\\node.exe" "%USERPROFILE%\\.tenjin\\eververb-runtime\\versions\\1.2.3\\dist\\index.js" %* & exit /b )',
+        `echo eververb: EverVerb's runtime is missing (%USERPROFILE%\\.tenjin\\eververb-runtime\\versions\\1.2.3\\dist\\index.js). ${RUNTIME_MISSING_FIX} 1>&2`,
         'exit /b 1',
         '',
       ]);
       const paths = cmd.match(/%USERPROFILE%[^"\s)]*/g)!;
-      for (const p of paths) expect(p.startsWith('%USERPROFILE%\\.eververb\\runtime\\')).toBe(true);
+      for (const p of paths)
+        expect(p.startsWith('%USERPROFILE%\\.tenjin\\eververb-runtime\\')).toBe(true);
     });
 
     it('writes the sh launcher with forward slashes for Git Bash', () => {
       const sh = win[`${PLUGIN_DIR}/bin/eververb`]!;
-      expect(sh).toContain(`node='C:/Users/Zoë/.eververb/runtime/node/24.0.0/node.exe'`);
-      expect(sh).toContain(`entry='C:/Users/Zoë/.eververb/runtime/versions/1.2.3/dist/index.js'`);
+      expect(sh).toContain(`node='C:/Users/Zoë/.tenjin/eververb-runtime/node/24.0.0/node.exe'`);
+      expect(sh).toContain(
+        `entry='C:/Users/Zoë/.tenjin/eververb-runtime/versions/1.2.3/dist/index.js'`,
+      );
     });
 
     it('refuses a path with % or ", one outside home, and a launch with no home', () => {
@@ -412,7 +415,7 @@ describe('the manifest and the marketplace', () => {
 
 const runtimeAt: CodexRuntime = {
   launch: { node: '/h/n/node', entry: '/h/v/dist/index.js', platform: 'linux' },
-  binDir: '/h/.eververb/runtime/codex/eververb/bin',
+  binDir: '/h/.tenjin/eververb-runtime/codex/eververb/bin',
 };
 const CODEX_HOSTS = fileURLToPath(new URL('../../hosts/codex', import.meta.url));
 
@@ -555,11 +558,11 @@ describe('the checked-in hosts/codex templates', () => {
  * trusts stay the same bytes across updates.
  */
 describe('the Codex runtime render', () => {
-  const binDir = "/h/Jane O'Doe/.eververb/runtime/codex/eververb/bin";
+  const binDir = "/h/Jane O'Doe/.tenjin/eververb-runtime/codex/eververb/bin";
   const at = (cli: string): CodexRuntime => ({
     launch: {
       node: '/h/n/node',
-      entry: `/h/.eververb/runtime/versions/${cli}/dist/index.js`,
+      entry: `/h/.tenjin/eververb-runtime/versions/${cli}/dist/index.js`,
       platform: 'linux',
     },
     binDir,
@@ -606,12 +609,12 @@ describe('the Codex runtime render', () => {
     const home = 'C:\\Users\\Zoë Doe';
     const win: CodexRuntime = {
       launch: {
-        node: `${home}\\.eververb\\runtime\\node\\24.0.0\\node.exe`,
-        entry: `${home}\\.eververb\\runtime\\versions\\1.2.3\\dist\\index.js`,
+        node: `${home}\\.tenjin\\eververb-runtime\\node\\24.0.0\\node.exe`,
+        entry: `${home}\\.tenjin\\eververb-runtime\\versions\\1.2.3\\dist\\index.js`,
         platform: 'win32',
         home,
       },
-      binDir: `${home}\\.eververb\\runtime\\codex\\eververb\\bin`,
+      binDir: `${home}\\.tenjin\\eververb-runtime\\codex\\eververb\\bin`,
     };
 
     it('gives the server the .cmd launcher by its absolute path, and the hooks no path', () => {

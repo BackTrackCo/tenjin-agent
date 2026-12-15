@@ -38,7 +38,7 @@ import { verifyBuild } from './runtime-verify';
 import { isNewer } from './version-order';
 
 /**
- * EverVerb's own runtime, `~/.eververb/runtime`: a copy of each CLI version, the
+ * EverVerb's own runtime, `~/.tenjin/eververb-runtime`: a copy of each CLI version, the
  * pinned Node that runs it, and the plugin folder Claude Code loads, so neither
  * a Node upgrade nor `npm rm -g eververb` can take the plugin away. Only the
  * default data dir has one.
@@ -158,7 +158,7 @@ export async function setupRuntime(o: {
       firstTime: false,
       launcher: null,
       reason: 'Plugin installation needs the default data directory.',
-      fix: 'Run without EVERVERB_DATA_DIR.',
+      fix: 'Run without TENJIN_DATA_DIR.',
     };
   }
   const platform = o.platform ?? process.platform;
@@ -293,7 +293,7 @@ export async function setupRuntime(o: {
         platform,
         arch,
         glibc,
-        archivePath: o.env.EVERVERB_BOOTSTRAP_NODE_ARCHIVE,
+        archivePath: o.env.TENJIN_BOOTSTRAP_NODE_ARCHIVE,
         proxyEnv: usedProxyTransport ? o.env : undefined,
       }),
       nodeMs,

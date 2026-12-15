@@ -1017,7 +1017,7 @@ async function topUpAtStart(
 /**
  * The production payer: this machine's wallet, spend policy and RPC. Its
  * verdicts go to the observer, and its provider's one-time warning (a set but
- * wrong EVERVERB_WALLET_PASSPHRASE that a saved passphrase overrode) is queued
+ * wrong TENJIN_WALLET_PASSPHRASE that a saved passphrase overrode) is queued
  * as wallet news for the session, not written to a stderr nobody reads.
  */
 async function routingPayer(

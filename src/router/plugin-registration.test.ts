@@ -101,7 +101,7 @@ describe('recordedInstalls', () => {
 describe('ownMarketplace', () => {
   it('recognises a removed runtime/claude or package folder by its path, and nothing else that is gone', async () => {
     const gone = (path: string) => ownMarketplace({ source: 'directory', path });
-    expect(await gone(join(home, '.eververb', 'runtime', 'claude'))).toBe(true);
+    expect(await gone(join(home, '.tenjin', 'eververb-runtime', 'claude'))).toBe(true);
     expect(
       await gone(join(home, 'lib', 'node_modules', 'eververb', 'dist', 'hosts', 'claude')),
     ).toBe(true);

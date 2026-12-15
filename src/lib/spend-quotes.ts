@@ -12,7 +12,7 @@ import { quotesDir } from './paths';
  * is over the automatic limits pays nothing: on a host that asks the user
  * before every `approve` call, its exact plan is kept here as a quote (what
  * it buys, each payment, the total, and the call to run) until it runs or
- * expires. One file per quote, `~/.eververb/quotes/<id>.json`, written 0600
+ * expires. One file per quote, `~/.tenjin/quotes/<id>.json`, written 0600
  * through an atomic rename and read with O_NOFOLLOW, as a job's record is.
  *
  * NOTHING IN THE FILE IS AN APPROVAL. The user's yes is the host's own

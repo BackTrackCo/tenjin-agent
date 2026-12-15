@@ -96,8 +96,8 @@ function observation(over: Partial<RouterObservation> = {}): RouterObservation {
 function expectPersonFix(fix: string | undefined): void {
   if (fix === undefined) return;
   expect(fix).not.toMatch(/^Ask the person/);
-  expect(fix).not.toContain('Set EVERVERB_WALLET_PASSPHRASE');
-  expect(fix).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
+  expect(fix).not.toContain('Set TENJIN_WALLET_PASSPHRASE');
+  expect(fix).not.toContain('TENJIN_WALLET_PASSPHRASE=');
   expect(fix).not.toContain('--insecure-storage');
   for (const r of Object.values(WALLET_REASONS)) {
     if (r.agentFix !== r.fix) expect(fix).not.toBe(r.agentFix);
@@ -113,11 +113,11 @@ describe('routingFeeRow', () => {
       required: false,
       detail: 'can cover the standard fee',
     };
-    expect(routingFeeRow({ canPayRouting: routing(READY) }, 'eververb.com')).toEqual(ok);
+    expect(routingFeeRow({ canPayRouting: routing(READY) }, 'tenjin.sh')).toEqual(ok);
     expect(
       routingFeeRow(
         { canPayRouting: routing(READY, { creditAtomic: 250_000n, balanceAtomic: 0n }) },
-        'eververb.com',
+        'tenjin.sh',
       ),
     ).toEqual(ok);
   });
@@ -162,10 +162,10 @@ describe('routingFeeRow', () => {
       'not_allowlisted',
       routing(READY, { feeRefusal: 'not_allowlisted' }),
       'allowlistCreators does not include the router',
-      'Add eververb.com to allowlistCreators, or clear the allowlist.',
+      'Add tenjin.sh to allowlistCreators, or clear the allowlist.',
     ],
   ])('names %s in today’s words and fix', (_why, verdict, detail, fix) => {
-    expect(routingFeeRow({ canPayRouting: verdict }, 'eververb.com')).toEqual({
+    expect(routingFeeRow({ canPayRouting: verdict }, 'tenjin.sh')).toEqual({
       name: 'routing fee',
       status: 'warn',
       required: false,
@@ -180,7 +180,7 @@ describe('routingFeeRow', () => {
     'env_passphrase_wrong',
     'wallet_corrupt',
   ])('gives a wallet that cannot sign (%s) the person fix', (reason) => {
-    const row = routingFeeRow({ canPayRouting: routing(blockedSign(reason)) }, 'eververb.com');
+    const row = routingFeeRow({ canPayRouting: routing(blockedSign(reason)) }, 'tenjin.sh');
     expect(row.status).toBe('warn');
     expect(row.detail).toBe(`${WALLET_REASONS[reason as keyof typeof WALLET_REASONS].reason}`);
     expect(row.fix).toBe(WALLET_REASONS[reason as keyof typeof WALLET_REASONS].fix);
@@ -188,7 +188,7 @@ describe('routingFeeRow', () => {
   });
 });
 
-/** A data dir outside home (EVERVERB_DATA_DIR), so the file row shows it as is. */
+/** A data dir outside home (TENJIN_DATA_DIR), so the file row shows it as is. */
 const WALLET_DATA_DIR = '/srv/eververb';
 const walletRowAt = (e: Eligibility) => walletRow(e, WALLET_DATA_DIR);
 
@@ -224,7 +224,7 @@ describe('walletRow', () => {
     });
   });
 
-  it('fails an invalid EVERVERB_WALLET_KEY as required', () => {
+  it('fails an invalid TENJIN_WALLET_KEY as required', () => {
     const row = walletRowAt(
       eligibility({ canSign: canSign({ envKey: 'malformed', walletFile: 'absent' }) }),
     );
@@ -237,8 +237,8 @@ describe('walletRow', () => {
     ['secret-service', 'Linux keyring'],
     ['dpapi', 'DPAPI file'],
     ['file', `passphrase file ${WALLET_DATA_DIR}/passphrase.${ADDRESS.toLowerCase()}.plain`],
-    ['key-env', 'EVERVERB_WALLET_KEY in this shell'],
-    ['passphrase-env', 'EVERVERB_WALLET_PASSPHRASE in this shell'],
+    ['key-env', 'TENJIN_WALLET_KEY in this shell'],
+    ['passphrase-env', 'TENJIN_WALLET_PASSPHRASE in this shell'],
   ])('passes a wallet that unlocks from %s', (source, where) => {
     expect(
       walletRowAt(eligibility({ canSign: { status: 'ready', source: source as 'keychain' } })),
@@ -250,7 +250,7 @@ describe('walletRow', () => {
     });
   });
 
-  it('passes EVERVERB_WALLET_KEY alone', () => {
+  it('passes TENJIN_WALLET_KEY alone', () => {
     const row = walletRowAt(
       eligibility({
         source: 'key-env',
@@ -258,7 +258,7 @@ describe('walletRow', () => {
       }),
     );
     expect(row).toMatchObject({ status: 'ok', required: true });
-    expect(row.detail).toContain('EVERVERB_WALLET_KEY in this shell');
+    expect(row.detail).toContain('TENJIN_WALLET_KEY in this shell');
   });
 
   it('warns when the saved passphrase opened it and the variable is wrong', () => {
@@ -272,8 +272,8 @@ describe('walletRow', () => {
       name: 'wallet',
       status: 'warn',
       required: false,
-      detail: `${ADDRESS} unlocks with the saved passphrase; EVERVERB_WALLET_PASSPHRASE is set but wrong`,
-      fix: 'Remove it from this shell and your shell profile: `unset EVERVERB_WALLET_PASSPHRASE`.',
+      detail: `${ADDRESS} unlocks with the saved passphrase; TENJIN_WALLET_PASSPHRASE is set but wrong`,
+      fix: 'Remove it from this shell and your shell profile: `unset TENJIN_WALLET_PASSPHRASE`.',
     });
   });
 
@@ -355,7 +355,7 @@ describe('sessionRow', () => {
       name: 'claude session',
       status: 'warn',
       required: false,
-      detail: `${NO_SESSION_CHECKED}, and a Claude Code started without EVERVERB_WALLET_PASSPHRASE cannot unlock the wallet`,
+      detail: `${NO_SESSION_CHECKED}, and a Claude Code started without TENJIN_WALLET_PASSPHRASE cannot unlock the wallet`,
       fix: REPAIR_FIX,
     });
     expect(row.fix).toContain(REPAIR_CLAUSE);
@@ -387,7 +387,7 @@ describe('sessionRow', () => {
       eligibility({ source: 'key-env', canSign: { status: 'ready', source: 'key-env' } }),
       [],
     );
-    expect(row.fix).toBe('Start Claude Code from a shell that sets EVERVERB_WALLET_KEY.');
+    expect(row.fix).toBe('Start Claude Code from a shell that sets TENJIN_WALLET_KEY.');
   });
 
   it('passes on what the running session’s router unlocked, and adds nothing about routing', () => {
@@ -768,7 +768,7 @@ describe('runRouterDoctor, with its seams injected', () => {
     });
   });
 
-  it('S7: a correct EVERVERB_WALLET_PASSPHRASE the keychain also holds reads as the keychain', async () => {
+  it('S7: a correct TENJIN_WALLET_PASSPHRASE the keychain also holds reads as the keychain', async () => {
     const { encryptedRecord, KNOWN_PASSPHRASE } = await import('../lib/wallet/test-support');
     const { writeWalletRecord } = await import('../lib/wallet/store');
     const { generatePrivateKey } = await import('viem/accounts');
@@ -785,7 +785,7 @@ describe('runRouterDoctor, with its seams injected', () => {
       env: {
         ...fake.env,
         CLAUDE_CONFIG_DIR: join(root, 'cfg'),
-        EVERVERB_WALLET_PASSPHRASE: KNOWN_PASSPHRASE,
+        TENJIN_WALLET_PASSPHRASE: KNOWN_PASSPHRASE,
       },
       walletPassphrase: { platform: 'darwin', isTTY: false, exec },
       eligibility: async (input) => {
@@ -830,7 +830,7 @@ describe('the runtime rows', () => {
 
   beforeEach(async () => {
     ({ root, home } = await installSandbox('router-doctor-runtime-', { dataInHome: true }));
-    runtime = join(home, '.eververb', 'runtime');
+    runtime = join(home, '.tenjin', 'eververb-runtime');
     fake = await fakeClaude(root);
     await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
     vi.stubGlobal('fetch', probe400);
@@ -869,7 +869,7 @@ describe('the runtime rows', () => {
     entry: entry(),
   });
 
-  function ctx(dataDir = join(home, '.eververb')): CommandContext {
+  function ctx(dataDir = join(home, '.tenjin')): CommandContext {
     return testCtx(dataDir);
   }
 
@@ -912,7 +912,7 @@ describe('the runtime rows', () => {
       name: 'runtime',
       status: 'ok',
       required: true,
-      detail: `Claude Code starts eververb ${CLI} on Node ${NODE} from ~/.eververb/runtime; eververb on PATH: ~/.local/bin/eververb`,
+      detail: `Claude Code starts eververb ${CLI} on Node ${NODE} from ~/.tenjin/eververb-runtime; eververb on PATH: ~/.local/bin/eververb`,
     });
     const names = checks.map((c) => c.name);
     expect(names.indexOf('plugin')).toBe(names.indexOf('runtime') - 1);
@@ -1082,7 +1082,7 @@ describe('the runtime rows', () => {
   });
 
   /**
-   * `~/.eververb/runtime` deleted: Claude Code still loads `runtime/claude`, now
+   * `~/.tenjin/eververb-runtime` deleted: Claude Code still loads `runtime/claude`, now
    * empty. The runtime row fails with the reinstall that rebuilds it, and no
    * fix sends the person to the `node` on PATH or to `eververb install`, which
    * is the broken launcher now.
@@ -1102,7 +1102,7 @@ describe('the runtime rows', () => {
       name: 'runtime',
       status: 'fail',
       required: true,
-      detail: `Claude Code loads EverVerb from ~/.eververb/runtime/claude, which no longer holds its plugin, so the router cannot start`,
+      detail: `Claude Code loads EverVerb from ~/.tenjin/eververb-runtime/claude, which no longer holds its plugin, so the router cannot start`,
       fix: FAIL_FIX,
     });
     const rest = [by['plugin']?.fix, by['router server']?.fix];
@@ -1375,7 +1375,10 @@ describe('readPluginLaunch', () => {
   });
 
   it("reads the runtime render's absolute Node and entry", async () => {
-    const launch = { node: '/h/.eververb/runtime/node/24.14.0/bin/node', entry: '/h/e/index.js' };
+    const launch = {
+      node: '/h/.tenjin/eververb-runtime/node/24.14.0/bin/node',
+      entry: '/h/e/index.js',
+    };
     await marketplaceAt(join(root, 'runtime', 'claude'), renderHostFiles(pkg.version, { launch }));
     expect(await read()).toMatchObject({ command: launch.node, entry: launch.entry });
   });

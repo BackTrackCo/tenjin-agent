@@ -91,7 +91,7 @@ async function door(
   };
   const route = vi.fn();
   const deepseek = {
-    origin: 'https://eververb.com',
+    origin: 'https://tenjin.sh',
     route,
     reconcile: vi.fn(),
     requireResumeBudget: vi.fn(),
@@ -104,7 +104,7 @@ async function door(
     uncertain: [],
   }));
   const neon = {
-    origin: 'eververb:neon',
+    origin: 'tenjin:neon',
     summary,
     reconcile: vi.fn(),
     requireResumeBudget: vi.fn(),
@@ -153,7 +153,7 @@ it.each([
   ['the DeepSeek subagent setting off', { subagents: false }],
   [
     'the DeepSeek subagent setting on, with its consent',
-    { subagents: true, subagentConsent: modelConsent({ routerOrigin: 'https://eververb.com' }) },
+    { subagents: true, subagentConsent: modelConsent({ routerOrigin: 'https://tenjin.sh' }) },
   ],
   [
     'a Neon consent left by an older build',
@@ -189,7 +189,7 @@ it.each([
       decision: {
         provider: 'neon',
         model: 'test/model',
-        routerOrigin: 'eververb:neon',
+        routerOrigin: 'tenjin:neon',
         neonTerms: TERMS,
         neonEffort: 'low',
         routingAuthorizedAtomic: '0',
@@ -199,7 +199,7 @@ it.each([
       capAtomic: '1000000',
     });
     expect(NEON_TURN_MAX_TOKENS).toBe(65_536);
-    expect(options.transport.origin).toBe('eververb:neon');
+    expect(options.transport.origin).toBe('tenjin:neon');
     expect(await new ModelJobStore(dir).noOffers()).toEqual([]);
   },
 );

@@ -1,12 +1,12 @@
 # Shared wire fixtures
 
 This directory, in `eververb-cli`, is the **one canonical set**: the client
-that consumes the contract owns it (consumer-driven contracts). The server
-(`BackTrackCo/tenjin`) parses the same files with its own parser, so a shape only one side validates
+that consumes the contract owns it (consumer-driven contracts). `tenjin`
+parses the same files with its own parser, so a shape only one side validates
 is a contract only one side keeps. Four divergences so far (`pendingCall`, the
 grouped arguments, the nested `diagnostics`, and three files copied by hand
 that drifted by 2026-10-28) each cost a round trip; read these files rather
-than hand-writing an equivalent. The server's CI reads them from here; it keeps
+than hand-writing an equivalent. `tenjin`'s CI reads them from here; it keeps
 no copy.
 
 Change them in the same change as the client and server code that reads and
@@ -15,7 +15,7 @@ hands a router hook) that only this client reads. `ROUTER_VERSION` is
 `2026-10-29.2`.
 
 The service ids these fixtures name (`capabilityId`, a browse row's `id`,
-`tool`, a `discovered:eververb:` id) resolve against the server's test catalog,
+`tool`, a `discovered:tenjin:` id) resolve against `tenjin`'s test catalog,
 `lib/x402-router/fixtures/test-catalog/`, never its live one, so a service can
 leave the live catalog with no change here. A fixture that needs a service or
 a shape the test catalog lacks adds that entry there in the same change.
@@ -45,7 +45,7 @@ on "Help improve routing" (`router.improve`, off by default, enabled explicitly
 with `eververb config set router.improve true`): the server then keeps that call's
 sealed packet beside its decision row, with no expiry. The `forget` form, on the free route, is sent once when
 the person turns it off: the server deletes every packet it kept for the
-request's `eververb-install-id` header, and with no install id deletes nothing.
+request's `tenjin-install-id` header, and with no install id deletes nothing.
 Neither carries `accepts`.
 
 `budgetMs` gives the server the hook's remaining decision wait when it sends
@@ -83,7 +83,7 @@ because that tool couldn't get it. The server builds every line, with the real
 id in it. The free docs lookup has no spec: its line asks for
 `request({query: <usage>, id})`, and that tool call is answered `execute` with
 `contract`, the request built from the query (`request`, `arguments`).
-A session's first EverVerb list offer (no `sessionId` counts as first) ends with
+A session's first Tenjin list offer (no `sessionId` counts as first) ends with
 one sentence naming the list's other pieces, so the host learns what else it
 can ask for. Later offers add the other media pieces only when the offer is
 itself image, video or audio. Either sentence is dropped rather than overflow
@@ -104,11 +104,11 @@ gate is offered only the tasks whose capabilities a client runs.
 
 - `spec`: tool specs, the floor every capability needs.
 - `free-query`: inspection of a free docs row asks for `{tool, query}`. That form binds the selected free service without a routing fee; paid and unknown ids are refused.
-- `catalog`: a former EverVerb list service comes as a `discovered` offer under
+- `catalog`: a former Tenjin list service comes as a `discovered` offer under
   its catalog id, each spec with the `fields` below (a list service's `output`
   is `media`), and with `choices` when its service belongs to a compare group.
   A client without it runs a former list service only if it sends
-  `discovered`, and gets the same offer under its old `discovered:eververb:` id
+  `discovered`, and gets the same offer under its old `discovered:tenjin:` id
   (Discovered services, below).
 - `label`: display names. Each catalog capability's spec, both `execute`
   answers and the offer line carry its `label` (1 to 32 characters, such as
@@ -192,13 +192,13 @@ true`, each omitted when empty or off. A scope is `{kind: "global"}`, a
   that list one kind; a global preference lists sources only.
 - `replacement`: `{mode: "when-routed", providers?}`, omitted when off;
   absent `providers` means every eligible provider.
-- `sources`: the sources usable on this machine, exactly `["eververb"]` until
+- `sources`: the sources usable on this machine, exactly `["tenjin"]` until
   accounts land.
 - `hash`: the client's alone, `"sha256:" + hex(sha256(canonical JSON of
 {version, policy, replacement, sources}))`, keys sorted at every depth, no
   whitespace, arrays in order. The server never recomputes it.
 
-The rules govern only what EverVerb picks on its own: hook offers and the
+The rules govern only what Tenjin picks on its own: hook offers and the
 service picked for a `{query}`. `{browse}`, `{tool}`, `{tool, query}` and a
 spec read by its id run whatever they say.
 
@@ -207,7 +207,7 @@ server applied them, and then carries the request's hash verbatim as
 top-level `settingsHash` (hook, lookup and browse answers). The client keeps
 it with every spec and quote, and refuses any call whose hash differs from
 the rules saved now, or that has none while a rule is saved, before provider
-HTTP or signing; it never routes again on its own. When the rules leave EverVerb
+HTTP or signing; it never routes again on its own. When the rules leave Tenjin
 nothing to pick on its own, the answer is the ordinary `native` one, with
 nothing said about them.
 
@@ -229,13 +229,13 @@ names against it and names saved rules by it.
 
 `mcp` (plan 37) rides in `accepts` beside `settings`, on every form that sends
 them and on the identities read. A call on a connected account is offered only
-for an account the settings' `sources` names: `eververb` and every account
+for an account the settings' `sources` names: `tenjin` and every account
 connected on this machine that the identities read listed as connectable (an
 address connected by its URL alone is never named). The hash covers them, so
 connecting or disconnecting refuses every offer decided before it.
 
 - **An account spec** carries a top-level `source` (the account's id, never
-  `eververb`), `mcp` (the tool, its `args` template, how its `result` is read, and
+  `tenjin`), `mcp` (the tool, its `args` template, how its `result` is read, and
   `next` with an optional `when` and `poll`) in place of a paid spec's price and
   request, and `requires: ["mcp"]`. No URL, credential or price
   rides with it: the client calls the server it connected for `source`. A value
@@ -250,10 +250,10 @@ connecting or disconnecting refuses every offer decided before it.
 - **The re-ask** follows an account's refusal, or a job of its that failed:
   the client's usual envelope with `refused`, the refused offer's id, and no
   query, on the paid route. The router routes that offer's own turn again on
-  EverVerb's own tools alone (`settings.sources` is only `eververb` for this one
+  Tenjin's own tools alone (`settings.sources` is only `tenjin` for this one
   answer, so no connected account answers it), under the rest of the settings
   sent, and answers as it answers a query: `wire-refused-offer.json` while the offer's
-  row is live (EverVerb's Firecrawl page read under a fresh id, with the hash the
+  row is live (Tenjin's Firecrawl page read under a fresh id, with the hash the
   client sent), `wire-refused-native.json` after it is gone.
 - **The identities read** gives an `mcp` client `connectable` on each account's
   `sources` row (`mcpUrl`, `signIn`, `keyScheme` for a key sign-in, and
@@ -300,10 +300,10 @@ reports, `browse` and `tool` stay on the free route.
 
 ## Discovered services
 
-When the gate picks a task a former EverVerb list service leads, the router
-names that service as a pay-per-call service: x402 endpoints EverVerb reviewed
-by hand, now in the catalog (`source: "eververb"`), under its catalog id for a
-client that sends `catalog` and its old `discovered:eververb:` id for one that
+When the gate picks a task a former Tenjin list service leads, the router
+names that service as a pay-per-call service: x402 endpoints Tenjin reviewed
+by hand, now in the catalog (`source: "tenjin"`), under its catalog id for a
+client that sends `catalog` and its old `discovered:tenjin:` id for one that
 sends `discovered`. When the gate finds no catalog task, Coinbase's open x402
 Bazaar is a second, experimental source (`source: "bazaar"`) searched only for
 a client whose `accepts` also includes `"bazaar"`. Only a client that sends
@@ -318,7 +318,7 @@ A `discovered` answer carries the `id`, the `candidate` (`source`, `provider`,
 `input`: where the input goes, `body` or `query`, and its JSON Schema) and a
 `hint` the server wrote, with each service's spec in `specs`. When up to
 three services fit, `id` and `candidate` are the first one and the
-`hint` names each, with its own id. An EverVerb list candidate's description is
+`hint` names each, with its own id. A Tenjin list candidate's description is
 ours; a Bazaar one's text is the seller's own listing, bounded and stripped of
 control characters. The agent decides whether to use it and fills the spec;
 the client builds and pays the call. An `{id, input}` that reaches the server
@@ -457,7 +457,7 @@ words. A paid call still running when the call's 300 s wait ends is reported
 
 A client that sends `catalog`, or adds `"choices"` beside `discovered`, may get
 `choices` on a `discovered` answer whose offered service belongs to a compare
-group on the EverVerb list (`image-frontier`: GPT Image 2.5 Sunburst and Nano
+group on the Tenjin list (`image-frontier`: GPT Image 2.5 Sunburst and Nano
 Banana 2.1). `choices` is `{group, default, input, options, all}`:
 `options` lists the group's 2 to 4 members in the group's order, each
 `{key, label, strength, id}` under its own offer id with its spec in `specs`;
@@ -487,77 +487,77 @@ payment and reports each outcome under that option's id. Without `catalog` or
 
 ## The set
 
-| file                                       | what it pins                                                                                    |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `wire-hook-execute.json`                   | hook answer for the free docs lookup: no spec, the `request({query, id})` line                  |
-| `wire-hook-native.json`                    | hook answer: the host's own tools are enough                                                    |
-| `wire-hook-needs-input.json`               | hook answer: the turn names no task a capability serves                                         |
-| `wire-lookup-native.json`                  | tool answer: native, with diagnostics                                                           |
-| `wire-lookup-needs-input.json`             | tool answer: a named missing argument                                                           |
-| `wire-lookup-expired-id.json`              | tool answer after a dead id, carrying the plain `note`: the free docs lookup's `execute`        |
-| `wire-hook-request-native-shortfall.json`  | the native hook after WebFetch fell short: `nativeOutcome` beside its `pendingCall`             |
-| `wire-hook-request-native-no-content.json` | the native hook after WebFetch answered 200 with only the page shell: `reason`                  |
-| `wire-hook-request-ask.json`               | the hook before a question to the user, with `sessionId` and `accepts`                          |
-| `wire-hook-discovered.json`                | hook answer: an open-Bazaar service, its candidate, its spec and the `hint`                     |
-| `wire-lookup-discovered.json`              | tool fallback answer: the same `discovered` shape with a fresh id                               |
-| `wire-hook-execute-spec.json`              | hook answer for a client that accepts `spec`: the call with the held search, the Exa spec       |
-| `wire-hook-execute-headers.json`           | the same for a `headers` client: the Exa spec with its `Exa-Beta` header (tenjin#988)           |
-| `wire-hook-discovered-spec.json`           | the same for a list service: the call with its skeleton, the spec rides along                   |
-| `wire-outcome-request.json`                | the outcome report a client sends after running a spec                                          |
-| `wire-outcome-result.json`                 | the same report with the caller's verdict, `result`                                             |
-| `wire-outcome-chose-other.json`            | a report that the caller used another service, named by `host`                                  |
-| `wire-outcome-unpaid.json`                 | a call stopped before anything was signed, with its `reason`                                    |
-| `wire-tool-request-spec.json`              | the tool call from a spec client: a query, no id                                                |
-| `wire-lookup-spec.json`                    | tool answer for it: Wolfram's spec under a fresh id and its skeleton line, no `input`           |
-| `wire-lookup-spec-skeleton.json`           | tool answer for a spec with more to fill (Apollo): the skeleton line, no `input`                |
-| `wire-hook-request-choices.json`           | the hook from a client that accepts `choices`                                                   |
-| `wire-hook-discovered-choices.json`        | hook answer: a compare group's options, each under its own id and spec, and the one line        |
-| `wire-lookup-discovered-choices.json`      | tool fallback answer: the same `choices` shape with fresh ids                                   |
-| `wire-hook-execute-labelled.json`          | hook answer for a `label` and `fields` client: the label, the short line, the fields            |
-| `wire-hook-execute-augment.json`           | the free docs lookup before a search, for a `fields` client: `augment` and `augmentUrl`         |
-| `wire-hook-execute-note.json`              | the same for a `fields` and `note` client: `note`, the after-search line, no `augmentUrl`       |
-| `wire-browse-request.json`                 | a browse of the tool list                                                                       |
-| `wire-browse.json`                         | the browse answer: its rows                                                                     |
-| `wire-tool-request-by-id.json`             | a browse row's id sent as `tool`                                                                |
-| `wire-lookup-spec-by-id.json`              | tool answer for it: the row's spec under a fresh id, labelled, with the fields                  |
-| `wire-outcome-via.json`                    | an outcome report naming the path that made the call, `via`                                     |
-| `wire-hook-request-catalog.json`           | the hook from a client that sends `catalog` (and `bazaar`)                                      |
-| `wire-hook-discovered-catalog.json`        | hook answer: a former list service as `discovered` under its catalog id, with its fields        |
-| `wire-hook-request-harness.json`           | the native hook from a Codex client: `harness`, before a Reddit thread fetch                    |
-| `wire-tool-request-catalog.json`           | the tool call from a `catalog` client: a query, no id                                           |
-| `wire-lookup-discovered-catalog.json`      | tool answer for it: two former list services as `discovered`, under their catalog ids           |
-| `wire-lookup-spec-job.json`                | a row's spec for a `catalog`, `spec`, `jobs` client: `job`, `takes`, the line's `count`         |
-| `wire-hook-request-improve.json`           | the hook from an install that turned on "Help improve routing": `improve`                       |
-| `wire-hook-request-quoted.json`            | the hook with a pasted block in `current.quoted` and the user's own link in `ownUrls`           |
-| `wire-forget-request.json`                 | the `forget` form, sent once when "Help improve routing" is turned off                          |
-| `wire-outcome-ignored.json`                | an offer shown and never taken: `ignored`, with its `reason`                                    |
-| `wire-hook-request-settings.json`          | the native hook from a `settings` client: rules, automatic use, sources and their hash          |
-| `wire-hook-execute-settings.json`          | hook answer under those settings: `honored` and the echoed `settingsHash`                       |
-| `wire-hook-execute-bound.json`             | the same offer for a pending search with automatic use on: `bound`, the id and its input        |
-| `wire-tool-request-by-id-settings.json`    | a browse row's id sent as `tool` with `settings`                                                |
-| `wire-lookup-spec-settings.json`           | tool answer for it: the row's spec with the echoed `settingsHash`                               |
-| `wire-browse-request-settings.json`        | a browse of the tool list with `settings`                                                       |
-| `wire-browse-settings.json`                | the browse answer: every row the client can run, unfiltered by them, with the echoed hash       |
-| `wire-identities-request.json`             | the free identities read                                                                        |
-| `wire-identities.json`                     | its answer: every id a setting can name, with its label                                         |
-| `wire-warm-request.json`                   | the paid route's `warm` call; its payment is a deposit when one is due, else a voucher          |
-| `wire-warm.json`                           | the `warm` answer: no decision                                                                  |
-| `wire-tool-request-by-id-tolerant.json`    | a browse row's id from a `tolerant` client (and `jobs`, `label`, `fields`)                      |
-| `wire-lookup-spec-tolerant.json`           | tool answer for it: `honored`, and the row's spec with its `job` and `requires: ["jobs"]`       |
-| `wire-hook-request-account.json`           | the prompt hook from a machine with Apify, fal and Firecrawl connected: `mcp`, their `sources`  |
-| `wire-hook-execute-account.json`           | hook answer: an Apify map leads alone, no endpoint                                              |
-| `wire-hook-request-account-fetch.json`     | the native hook before a WebFetch, Firecrawl connected and automatic use on                     |
-| `wire-hook-execute-account-bound.json`     | hook answer for it: the Firecrawl map with `bound`                                              |
-| `wire-tool-request-account.json`           | a query from a machine whose images preference names fal                                        |
-| `wire-lookup-spec-account.json`            | tool answer for it: the fal map's spec                                                          |
-| `wire-tool-request-account-by-id.json`     | the fal map, named by its id as `tool`                                                          |
-| `wire-lookup-spec-account-by-id.json`      | tool answer for it: the fal map's spec under a fresh offer id                                   |
-| `wire-tool-request-only-accounts.json`     | a query with EverVerb's own tools turned off and only the fal map left                          |
-| `wire-refused-request.json`                | the re-ask after Firecrawl refused the bound offer: `refused`, no query                         |
-| `wire-refused-offer.json`                  | its answer while the offer's row is live: EverVerb's Firecrawl page read, a fresh id            |
-| `wire-refused-native.json`                 | its answer once the row is gone: the ordinary native, naming no rule                            |
-| `wire-identities-mcp.json`                 | the identities read for an `mcp` client: each account's `connectable` and its services          |
-| `oauth-client-metadata.json`               | EverVerb's client document a sign-in names, served at `eververb.com/oauth/client-metadata.json` |
+| file                                       | what it pins                                                                                   |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `wire-hook-execute.json`                   | hook answer for the free docs lookup: no spec, the `request({query, id})` line                 |
+| `wire-hook-native.json`                    | hook answer: the host's own tools are enough                                                   |
+| `wire-hook-needs-input.json`               | hook answer: the turn names no task a capability serves                                        |
+| `wire-lookup-native.json`                  | tool answer: native, with diagnostics                                                          |
+| `wire-lookup-needs-input.json`             | tool answer: a named missing argument                                                          |
+| `wire-lookup-expired-id.json`              | tool answer after a dead id, carrying the plain `note`: the free docs lookup's `execute`       |
+| `wire-hook-request-native-shortfall.json`  | the native hook after WebFetch fell short: `nativeOutcome` beside its `pendingCall`            |
+| `wire-hook-request-native-no-content.json` | the native hook after WebFetch answered 200 with only the page shell: `reason`                 |
+| `wire-hook-request-ask.json`               | the hook before a question to the user, with `sessionId` and `accepts`                         |
+| `wire-hook-discovered.json`                | hook answer: an open-Bazaar service, its candidate, its spec and the `hint`                    |
+| `wire-lookup-discovered.json`              | tool fallback answer: the same `discovered` shape with a fresh id                              |
+| `wire-hook-execute-spec.json`              | hook answer for a client that accepts `spec`: the call with the held search, the Exa spec      |
+| `wire-hook-execute-headers.json`           | the same for a `headers` client: the Exa spec with its `Exa-Beta` header (tenjin#988)          |
+| `wire-hook-discovered-spec.json`           | the same for a list service: the call with its skeleton, the spec rides along                  |
+| `wire-outcome-request.json`                | the outcome report a client sends after running a spec                                         |
+| `wire-outcome-result.json`                 | the same report with the caller's verdict, `result`                                            |
+| `wire-outcome-chose-other.json`            | a report that the caller used another service, named by `host`                                 |
+| `wire-outcome-unpaid.json`                 | a call stopped before anything was signed, with its `reason`                                   |
+| `wire-tool-request-spec.json`              | the tool call from a spec client: a query, no id                                               |
+| `wire-lookup-spec.json`                    | tool answer for it: Wolfram's spec under a fresh id and its skeleton line, no `input`          |
+| `wire-lookup-spec-skeleton.json`           | tool answer for a spec with more to fill (Apollo): the skeleton line, no `input`               |
+| `wire-hook-request-choices.json`           | the hook from a client that accepts `choices`                                                  |
+| `wire-hook-discovered-choices.json`        | hook answer: a compare group's options, each under its own id and spec, and the one line       |
+| `wire-lookup-discovered-choices.json`      | tool fallback answer: the same `choices` shape with fresh ids                                  |
+| `wire-hook-execute-labelled.json`          | hook answer for a `label` and `fields` client: the label, the short line, the fields           |
+| `wire-hook-execute-augment.json`           | the free docs lookup before a search, for a `fields` client: `augment` and `augmentUrl`        |
+| `wire-hook-execute-note.json`              | the same for a `fields` and `note` client: `note`, the after-search line, no `augmentUrl`      |
+| `wire-browse-request.json`                 | a browse of the tool list                                                                      |
+| `wire-browse.json`                         | the browse answer: its rows                                                                    |
+| `wire-tool-request-by-id.json`             | a browse row's id sent as `tool`                                                               |
+| `wire-lookup-spec-by-id.json`              | tool answer for it: the row's spec under a fresh id, labelled, with the fields                 |
+| `wire-outcome-via.json`                    | an outcome report naming the path that made the call, `via`                                    |
+| `wire-hook-request-catalog.json`           | the hook from a client that sends `catalog` (and `bazaar`)                                     |
+| `wire-hook-discovered-catalog.json`        | hook answer: a former list service as `discovered` under its catalog id, with its fields       |
+| `wire-hook-request-harness.json`           | the native hook from a Codex client: `harness`, before a Reddit thread fetch                   |
+| `wire-tool-request-catalog.json`           | the tool call from a `catalog` client: a query, no id                                          |
+| `wire-lookup-discovered-catalog.json`      | tool answer for it: two former list services as `discovered`, under their catalog ids          |
+| `wire-lookup-spec-job.json`                | a row's spec for a `catalog`, `spec`, `jobs` client: `job`, `takes`, the line's `count`        |
+| `wire-hook-request-improve.json`           | the hook from an install that turned on "Help improve routing": `improve`                      |
+| `wire-hook-request-quoted.json`            | the hook with a pasted block in `current.quoted` and the user's own link in `ownUrls`          |
+| `wire-forget-request.json`                 | the `forget` form, sent once when "Help improve routing" is turned off                         |
+| `wire-outcome-ignored.json`                | an offer shown and never taken: `ignored`, with its `reason`                                   |
+| `wire-hook-request-settings.json`          | the native hook from a `settings` client: rules, automatic use, sources and their hash         |
+| `wire-hook-execute-settings.json`          | hook answer under those settings: `honored` and the echoed `settingsHash`                      |
+| `wire-hook-execute-bound.json`             | the same offer for a pending search with automatic use on: `bound`, the id and its input       |
+| `wire-tool-request-by-id-settings.json`    | a browse row's id sent as `tool` with `settings`                                               |
+| `wire-lookup-spec-settings.json`           | tool answer for it: the row's spec with the echoed `settingsHash`                              |
+| `wire-browse-request-settings.json`        | a browse of the tool list with `settings`                                                      |
+| `wire-browse-settings.json`                | the browse answer: every row the client can run, unfiltered by them, with the echoed hash      |
+| `wire-identities-request.json`             | the free identities read                                                                       |
+| `wire-identities.json`                     | its answer: every id a setting can name, with its label                                        |
+| `wire-warm-request.json`                   | the paid route's `warm` call; its payment is a deposit when one is due, else a voucher         |
+| `wire-warm.json`                           | the `warm` answer: no decision                                                                 |
+| `wire-tool-request-by-id-tolerant.json`    | a browse row's id from a `tolerant` client (and `jobs`, `label`, `fields`)                     |
+| `wire-lookup-spec-tolerant.json`           | tool answer for it: `honored`, and the row's spec with its `job` and `requires: ["jobs"]`      |
+| `wire-hook-request-account.json`           | the prompt hook from a machine with Apify, fal and Firecrawl connected: `mcp`, their `sources` |
+| `wire-hook-execute-account.json`           | hook answer: an Apify map leads alone, no endpoint                                             |
+| `wire-hook-request-account-fetch.json`     | the native hook before a WebFetch, Firecrawl connected and automatic use on                    |
+| `wire-hook-execute-account-bound.json`     | hook answer for it: the Firecrawl map with `bound`                                             |
+| `wire-tool-request-account.json`           | a query from a machine whose images preference names fal                                       |
+| `wire-lookup-spec-account.json`            | tool answer for it: the fal map's spec                                                         |
+| `wire-tool-request-account-by-id.json`     | the fal map, named by its id as `tool`                                                         |
+| `wire-lookup-spec-account-by-id.json`      | tool answer for it: the fal map's spec under a fresh offer id                                  |
+| `wire-tool-request-only-accounts.json`     | a query with Tenjin's own tools turned off and only the fal map left                           |
+| `wire-refused-request.json`                | the re-ask after Firecrawl refused the bound offer: `refused`, no query                        |
+| `wire-refused-offer.json`                  | its answer while the offer's row is live: Tenjin's Firecrawl page read, a fresh id             |
+| `wire-refused-native.json`                 | its answer once the row is gone: the ordinary native, naming no rule                           |
+| `wire-identities-mcp.json`                 | the identities read for an `mcp` client: each account's `connectable` and its services         |
+| `oauth-client-metadata.json`               | Tenjin's client document a sign-in names, served at `tenjin.sh/oauth/client-metadata.json`     |
 
 Two rules the fixtures exist to hold:
 
@@ -609,7 +609,7 @@ Take these from here; do not re-derive them.
 | `settings`                      | at most 64 block targets, 32 only entries, 64 prefer entries, 16 targets per entry, 16 sources; a target id 1 to 120 characters; past a bound the server ignores the whole field and does not list it in `honored` |
 | `settingsHash`                  | `^sha256:[0-9a-f]{64}$`, the request's own, verbatim                                                                                                                                                               |
 | `bound.input`                   | a JSON object, at most 16384 bytes serialized                                                                                                                                                                      |
-| `source` (an account spec)      | `^[a-z0-9][a-z0-9-]{0,47}$`, never `eververb`                                                                                                                                                                      |
+| `source` (an account spec)      | `^[a-z0-9][a-z0-9-]{0,47}$`, never `tenjin`                                                                                                                                                                        |
 | `mcp`                           | at most 8192 bytes serialized; a tool name `^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`; `poll.everyS` 1 to 30, `poll.maxWaitS` 1 to 600; a state path up to 4 dotted names, 1 to 8 values                                |
 | `connectable`                   | `mcpUrl` https with no credentials, query, fragment or trailing slash; `signIn` 1 to 2 of `oauth`, `key`; `keyScheme` `Bearer` or `Key`, only with `key`; `expectTools` 1 to 64, each once                         |
 | `id`                            | a uuid the server minted; a client never invents one                                                                                                                                                               |
@@ -617,7 +617,7 @@ Take these from here; do not re-derive them.
 
 Expired packets are unreadable after 15 minutes (the route refuses an expired id) and are deleted by the next router request or the daily cleanup, whichever comes first; a discovery run's search text (built from the user's words) is cleared at the same expiry.
 
-The enumerated values live in `eververb`'s code: the live task ids in
+The enumerated values live in `tenjin`'s code: the live task ids in
 `fixtures/catalog/tasks.json` (a fixture's task ids are checked against the
 test catalog's own `tasks.json`), `DIAGNOSTIC_CODES` and `DIAGNOSTIC_STAGES` in
 `diagnostics.ts`.

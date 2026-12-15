@@ -72,12 +72,12 @@ const full = () => ({
     passphrase: {
       store: 'file',
       durable: true,
-      location: '/home/dev/.eververb/passphrase.plain',
+      location: '/home/dev/.tenjin/passphrase.plain',
       note: 'passphrase is saved in a plaintext file',
     },
     signing: { status: 'ready', source: 'file' },
   },
-  router: { status: 'ok', detail: 'https://eververb.com/api/x402-router/route is live' },
+  router: { status: 'ok', detail: 'https://tenjin.sh/api/x402-router/route is live' },
   mcpServer: {
     status: 'ok',
     required: false,
@@ -85,7 +85,7 @@ const full = () => ({
   },
   runtime: {
     state: 'active',
-    root: '/home/dev/.eververb/runtime',
+    root: '/home/dev/.tenjin/eververb-runtime',
     cli: 'test',
     nodeVersion: '24.22.1',
   },
@@ -100,7 +100,7 @@ beforeEach(async () => {
   sandbox = await mkdtemp(join(tmpdir(), 'eververb-install-output-'));
   vi.stubEnv('CI', '1');
   vi.stubEnv('HOME', sandbox);
-  vi.stubEnv('EVERVERB_DATA_DIR', join(sandbox, '.eververb'));
+  vi.stubEnv('TENJIN_DATA_DIR', join(sandbox, '.tenjin'));
   for (const key of [
     'CLAUDECODE',
     'CLAUDE_CODE_SESSION_ID',
@@ -172,7 +172,7 @@ describe('terminal installation funding through the CLI', () => {
     expect(out.code).toBe(0);
     expect(stubs.fund).toHaveBeenCalledOnce();
     expect(stubs.fund).toHaveBeenCalledWith(
-      expect.objectContaining({ dataDir: join(sandbox, '.eververb') }),
+      expect.objectContaining({ dataDir: join(sandbox, '.tenjin') }),
       expect.objectContaining({
         amountUsd: '5',
         source: 'install',
@@ -350,7 +350,7 @@ describe('the default agent install handoff', () => {
       passphrase: {
         store: 'env',
         durable: false,
-        location: 'EVERVERB_WALLET_PASSPHRASE',
+        location: 'TENJIN_WALLET_PASSPHRASE',
         note: 'Only this shell holds the passphrase.',
       },
     };

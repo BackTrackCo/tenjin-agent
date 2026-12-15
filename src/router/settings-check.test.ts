@@ -29,7 +29,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const ROUTER = 'https://eververb.com';
+const ROUTER = 'https://tenjin.sh';
 const PROVIDER = 'https://pro-api.example.test/x402/v3/quotes';
 const SPEC_ID = '0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d41';
 const BLOCK_EXA = { version: 1, block: [{ kind: 'provider', id: 'exa' }] };

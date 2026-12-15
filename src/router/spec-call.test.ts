@@ -14,7 +14,7 @@ const ID = '0195f3a1-6c4d-7a2b-9e10-5f6a7b8c9d01';
 function spec(over: Partial<ToolSpec> = {}): OfferSpec {
   return {
     id: ID,
-    capabilityId: 'discovered:eververb:0a1b2c3d',
+    capabilityId: 'discovered:tenjin:0a1b2c3d',
     provider: 'BlockRun (OpenAI GPT Image 2)',
     description: 'Best all-round image quality with precise prompt following.',
     priceAtomic: '64000',
@@ -319,8 +319,8 @@ describe("a spec's request, filled from the input", () => {
       ['Payment-Signature', 'forged'],
       ['X-PAYMENT', 'forged'],
       ['Sign-In-With-X', 'forged'],
-      ['EverVerb-Session-Delegation', 'forged'],
-      ['EverVerb-Install-Id', 'other'],
+      ['Tenjin-Session-Delegation', 'forged'],
+      ['Tenjin-Install-Id', 'other'],
       ['Content-Type', 'text/plain'],
       ['Host', 'elsewhere.example'],
       ['Bad Name', 'v'],

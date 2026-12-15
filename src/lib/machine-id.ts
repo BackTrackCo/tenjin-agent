@@ -24,7 +24,7 @@ import { win32 } from 'node:path';
  */
 
 /** Changing it lets a computer redeem a code again with a new wallet, unless the code needs a GitHub account: the server still allows one redemption per (code, wallet) and per (code, GitHub user). */
-const HASH_PREFIX = 'eververb-promo-machine-v1:';
+const HASH_PREFIX = 'tenjin-promo-machine-v1:';
 const READ_TIMEOUT_MS = 1_500;
 const IOREG = '/usr/sbin/ioreg';
 const LINUX_ID_FILES = ['/etc/machine-id', '/var/lib/dbus/machine-id'] as const;

@@ -67,7 +67,7 @@ beforeEach(async () => {
     join(dir, 'config.json'),
     JSON.stringify({
       maxAutoSpend: '100000',
-      baseUrl: 'https://eververb.com',
+      baseUrl: 'https://tenjin.sh',
       install: { improveAsked: true },
     }),
   );
@@ -167,7 +167,7 @@ describe('the router MCP server', () => {
         });
         expect(calls).toHaveLength(2);
         expect(calls[0]).toMatchObject({
-          url: 'https://eververb.com/api/x402-router',
+          url: 'https://tenjin.sh/api/x402-router',
           body: {
             tool: 'context7-docs',
             query: docsLookup.decision.contract.arguments.query,
@@ -427,7 +427,7 @@ describe('the approve tool', () => {
     const paid: string[] = [];
     const fetchImpl = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const url = String(input);
-      if (url.startsWith('https://eververb.com')) return new Response(null, { status: 204 });
+      if (url.startsWith('https://tenjin.sh')) return new Response(null, { status: 204 });
       if (new Headers(init?.headers ?? {}).get('payment-signature') === null) {
         const challenge = buildPaymentRequired({ amount: SPEC.priceAtomic, payTo: PAY_TO });
         return new Response('{}', {
@@ -633,12 +633,12 @@ describe('the hook tool', () => {
     const server = buildRouterMcpServer({
       dataDir: dir,
       homeDir,
-      env: { EVERVERB_MODEL_WORKER: '1' },
+      env: { TENJIN_MODEL_WORKER: '1' },
       handlerDeps: { cwd: dir, provider, fetchImpl },
       hookDeps: {
         baseUrl: 'https://router.test',
         fetchImpl,
-        env: { EVERVERB_WALLET_KEY: generatePrivateKey() },
+        env: { TENJIN_WALLET_KEY: generatePrivateKey() },
       },
     });
     const client = await connect(server);
@@ -687,7 +687,7 @@ describe('the hook tool', () => {
         fetchImpl: offer,
         warn: () => undefined,
         // A wallet the hooks' file facts call ready, so the offer is shown.
-        env: { EVERVERB_WALLET_KEY: generatePrivateKey() },
+        env: { TENJIN_WALLET_KEY: generatePrivateKey() },
       },
     });
     const client = await connect(server);
@@ -1060,7 +1060,7 @@ describe('the payer verdict and the wallet news', () => {
     // verdict withholds it.
     const { answer, asked, served } = await promptLeg(
       payer,
-      { EVERVERB_WALLET_KEY: generatePrivateKey() },
+      { TENJIN_WALLET_KEY: generatePrivateKey() },
       obs,
       new FakeRouter({ paid: false }),
     );
@@ -1108,7 +1108,7 @@ describe('the payer verdict and the wallet news', () => {
 });
 
 describe('the base URL the MCP server routes against', () => {
-  it('honours EVERVERB_BASE_URL over the config file, like every other command', async () => {
+  it('honours TENJIN_BASE_URL over the config file, like every other command', async () => {
     const fs = await import('node:fs/promises');
     await fs.writeFile(
       join(dir, 'config.json'),
@@ -1139,8 +1139,8 @@ describe('the base URL the MCP server routes against', () => {
       );
     }) as typeof fetch;
 
-    const prior = process.env.EVERVERB_BASE_URL;
-    process.env.EVERVERB_BASE_URL = 'https://env.example.test';
+    const prior = process.env.TENJIN_BASE_URL;
+    process.env.TENJIN_BASE_URL = 'https://env.example.test';
     try {
       const server = buildRouterMcpServer({
         dataDir: dir,
@@ -1162,8 +1162,8 @@ describe('the base URL the MCP server routes against', () => {
         await server.close();
       }
     } finally {
-      if (prior === undefined) delete process.env.EVERVERB_BASE_URL;
-      else process.env.EVERVERB_BASE_URL = prior;
+      if (prior === undefined) delete process.env.TENJIN_BASE_URL;
+      else process.env.TENJIN_BASE_URL = prior;
     }
     expect(seen[0]).toBe('https://env.example.test/api/x402-router/route');
     expect(seen.every((u) => !u.startsWith('https://file.example.test'))).toBe(true);
@@ -1456,7 +1456,7 @@ it.each(['claude', 'codex'] as const)(
     const server = buildRouterMcpServer({
       dataDir: dir,
       harness,
-      env: { EVERVERB_MODEL_WORKER: '1' },
+      env: { TENJIN_MODEL_WORKER: '1' },
       handlerDeps: { cwd: dir, provider, fetchImpl },
     });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

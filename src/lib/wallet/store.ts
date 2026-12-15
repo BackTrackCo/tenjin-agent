@@ -147,7 +147,7 @@ export async function readWalletRecord(dir: string): Promise<WalletRecord | null
 export function walletExistsError(dir: string, cause?: unknown): CliError {
   const path = walletPath(dir);
   return new CliError('WALLET_EXISTS', `A wallet already exists at ${path}.`, {
-    fix: `Run \`eververb wallet create --replace\` to archive it and create a new one: its keystore is parked beside the new wallet and its passphrase stays preserved in the OS credential store (service eververb, account = its address), so its funds remain reachable. That passphrase is unrecoverable — never delete the credential-store entry, or the wallet's funds are stranded.`,
+    fix: `Run \`eververb wallet create --replace\` to archive it and create a new one: its keystore is parked beside the new wallet and its passphrase stays preserved in the OS credential store (service tenjin-cli, account = its address), so its funds remain reachable. That passphrase is unrecoverable — never delete the credential-store entry, or the wallet's funds are stranded.`,
     ...(cause !== undefined ? { cause } : {}),
   });
 }

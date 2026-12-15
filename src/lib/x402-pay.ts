@@ -99,7 +99,7 @@ const ALLOWED_USDC_BY_NETWORK: Record<string, string> = {
  * configurable: a per-install override would make the code meaningless as a
  * client identity.
  */
-export const EVERVERB_CLI_BUILDER_CODE = 'bc_kc0altv3';
+export const TENJIN_CLI_BUILDER_CODE = 'bc_kc0altv3';
 
 /**
  * Drop any `builder-code.info.s` the SELLER declared, leaving its `a` and schema
@@ -163,7 +163,7 @@ export function createPayerClient(getSigner: () => EverVerbSigner): {
   // The SDK (2.21+) runs this hook on every payment, so every seller gets
   // EverVerb's service code; a seller that declared `builder-code` also gets its
   // own fields echoed. Both are the SDK's own payload.
-  const builderCode = new BuilderCodeClientExtension(EVERVERB_CLI_BUILDER_CODE);
+  const builderCode = new BuilderCodeClientExtension(TENJIN_CLI_BUILDER_CODE);
   core.registerExtension(builderCode);
   return { core, http: new x402HTTPClient(core), builderCodeKey: builderCode.key };
 }

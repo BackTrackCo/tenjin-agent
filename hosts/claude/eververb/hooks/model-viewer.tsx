@@ -2194,7 +2194,7 @@ export function registerModelViewer(on: On): void {
         !(
           liveViewerGuards.has(e.agentId) || (await knownViewer($, e.agentId).catch(() => true))
         )) &&
-      (await $.env.get('EVERVERB_MODEL_WORKER').catch(() => undefined)) !== '1' &&
+      (await $.env.get('TENJIN_MODEL_WORKER').catch(() => undefined)) !== '1' &&
       typeof globalThis.crypto?.subtle?.digest === 'function'
     )
       return directNeon($, e, next);
@@ -2205,7 +2205,7 @@ export function registerModelViewer(on: On): void {
       raisedByThisPlugin(next.origin) ||
       (e.agentId !== undefined &&
         (liveViewerGuards.has(e.agentId) || (await knownViewer($, e.agentId).catch(() => true)))) ||
-      (await $.env.get('EVERVERB_MODEL_WORKER').catch(() => undefined)) === '1'
+      (await $.env.get('TENJIN_MODEL_WORKER').catch(() => undefined)) === '1'
     )
       return next(e);
     const batched = offerIds.length > 1;

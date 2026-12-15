@@ -167,7 +167,7 @@ function timeoutsOf(deps: PassphraseDeps): StoreTimeouts {
 function walletSlot(deps: PassphraseDeps): SecretSlot {
   return {
     accountRe: ACCOUNT_ADDRESS_RE,
-    label: (account) => `eververb wallet ${account}`,
+    label: (account) => `tenjin-cli wallet ${account}`,
     blobPath: (account) => passphraseBlobPathFor(account, deps.dir),
     filePath: (account) => passphraseFilePathFor(account, deps.dir),
   };
@@ -204,7 +204,7 @@ export function readStoredPassphrase(
 /**
  * Resolve the passphrase to DECRYPT the existing wallet at `address`.
  *
- * 1. `EVERVERB_WALLET_PASSPHRASE`, unless `skipEnv` (the wrong-env fallthrough).
+ * 1. `TENJIN_WALLET_PASSPHRASE`, unless `skipEnv` (the wrong-env fallthrough).
  * 2. A sidecar entry: read ONLY that store's per-address entry. There is no
  *    other-store fallback: the sidecar is the answer to "where did it go".
  * 3. No sidecar entry: the OS store per-address, then the 0600 file, then the
@@ -420,7 +420,7 @@ export interface CreatePassphraseResult {
   passphrase: string;
   source: DurableStore | 'env';
   origin: 'generated' | 'env';
-  /** describeStoreLocation of the store, or `EVERVERB_WALLET_PASSPHRASE` when nothing durable holds it. */
+  /** describeStoreLocation of the store, or `TENJIN_WALLET_PASSPHRASE` when nothing durable holds it. */
   location: string;
   /** false only for an env secret whose store write was uncertain or failed. */
   durable: boolean;
@@ -454,7 +454,7 @@ export async function probeDurableStore(
 
 /**
  * Resolve the passphrase to ENCRYPT the new wallet at `address`. It NEVER
- * prompts (Q1): the secret is `EVERVERB_WALLET_PASSPHRASE` when set, else 32
+ * prompts (Q1): the secret is `TENJIN_WALLET_PASSPHRASE` when set, else 32
  * random bytes, chosen ONCE before any write. Users who want their own
  * passphrase set the variable.
  *
@@ -487,7 +487,7 @@ export async function resolvePassphraseForCreate(
     passphrase: secret,
     source: 'env',
     origin,
-    location: 'EVERVERB_WALLET_PASSPHRASE',
+    location: 'TENJIN_WALLET_PASSPHRASE',
     durable: false,
     attempted,
     notSaved,
@@ -592,7 +592,7 @@ export function unstorableWhy(store: DurableStore): string {
 
 /** The env passphrase, non-empty and used exactly as given; null when unset/empty. */
 function envPassphrase(env: NodeJS.ProcessEnv): string | null {
-  const value = env.EVERVERB_WALLET_PASSPHRASE;
+  const value = env.TENJIN_WALLET_PASSPHRASE;
   return value !== undefined && value.length > 0 ? value : null;
 }
 
@@ -608,7 +608,7 @@ function promptOf(deps: PassphraseDeps): PromptFn {
 const promptHidden: PromptFn = hiddenPrompt(
   () =>
     new CliError('USAGE', 'Passphrase entry was cancelled.', {
-      fix: 'Run the command again, or set EVERVERB_WALLET_PASSPHRASE.',
+      fix: 'Run the command again, or set TENJIN_WALLET_PASSPHRASE.',
     }),
 );
 
@@ -616,7 +616,7 @@ const promptHidden: PromptFn = hiddenPrompt(
  * No source holds a passphrase (`passphrase_missing`). The message keeps its
  * prefix (install-wallet matches on it); `location` names the recorded store
  * that came back empty. The fix sends the PERSON to repair (B1): never "set
- * EVERVERB_WALLET_PASSPHRASE", which invites an agent to ask for the value.
+ * TENJIN_WALLET_PASSPHRASE", which invites an agent to ask for the value.
  */
 function noPassphraseError(location?: string): CliError {
   return new CliError(

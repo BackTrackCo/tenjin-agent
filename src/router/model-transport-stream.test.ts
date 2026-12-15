@@ -174,7 +174,7 @@ async function fixture(
         finish: (status = 200, outcome = own) => {
           control.enqueue(
             encoder.encode(
-              frame(status === 200 ? 'eververb_result' : 'eververb_error', {
+              frame(status === 200 ? 'tenjin_result' : 'tenjin_error', {
                 status,
                 headers,
                 body: outcome,
@@ -191,7 +191,7 @@ async function fixture(
     );
     return new Response(stream, {
       status: 200,
-      headers: { 'content-type': 'text/event-stream', 'eververb-model-stream': '1' },
+      headers: { 'content-type': 'text/event-stream', 'tenjin-model-stream': '1' },
     });
   };
   const deps = payerDeps(router, dir, privateKeyToAccount(generatePrivateKey()), {
@@ -403,7 +403,7 @@ it('never sends a second signed request after events have left, whatever the las
       const required = corrective.headers.get('payment-required');
       await corrective.body?.cancel();
       push(
-        frame('eververb_error', {
+        frame('tenjin_error', {
           status: 402,
           headers: required ? { 'payment-required': required } : {},
           body: {},
@@ -523,7 +523,7 @@ const sseBody = (chunks: string[], hang = false) =>
         if (!hang) c.close();
       },
     }),
-    { status: 200, headers: { 'eververb-model-stream': '1' } },
+    { status: 200, headers: { 'tenjin-model-stream': '1' } },
   );
 const reading = (over: Partial<Parameters<typeof readMessagesStream>[1]> = {}) => ({
   signal: new AbortController().signal,
@@ -537,7 +537,7 @@ const reading = (over: Partial<Parameters<typeof readMessagesStream>[1]> = {}) =
 it('reads frames split across chunks and CRLF, and answers the last event as the whole response', async () => {
   const seen: string[] = [];
   const text =
-    `${frame('message_start', { type: 'message_start' })}: keep\n\n${frame('eververb_result', { status: 200, headers: { 'payment-response': 'abc' }, body: { ok: 1 } })}`.replace(
+    `${frame('message_start', { type: 'message_start' })}: keep\n\n${frame('tenjin_result', { status: 200, headers: { 'payment-response': 'abc' }, body: { ok: 1 } })}`.replace(
       /\n/g,
       '\r\n',
     );
@@ -567,7 +567,7 @@ it.each(['\n', '\r\n'])(
       frame('message_start', { type: 'message_start' }),
       frame('content_block_delta', delta('caf\u00e9 \u{1F600} \u4e2d ' + 'x'.repeat(40))),
       frame('content_block_delta', delta('second')),
-      frame('eververb_result', {
+      frame('tenjin_result', {
         status: 200,
         headers: { 'payment-response': 'abc' },
         body: { ok: 1 },
@@ -634,7 +634,7 @@ it.each([
 // the request again. Each keep is now handed on as a `ping` event.
 it('hands each keep-alive on once, as it arrives, between the events', async () => {
   const kept: string[] = [];
-  const text = `${frame('message_start', { type: 'message_start' })}: keep\n\n: keep\n\n${frame('eververb_result', { status: 200, headers: {}, body: { ok: 1 } })}`;
+  const text = `${frame('message_start', { type: 'message_start' })}: keep\n\n: keep\n\n${frame('tenjin_result', { status: 200, headers: {}, body: { ok: 1 } })}`;
   await readMessagesStream(
     sseBody([text.slice(0, 20), text.slice(20)]),
     reading({

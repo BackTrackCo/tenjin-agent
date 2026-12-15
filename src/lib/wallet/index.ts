@@ -47,7 +47,7 @@ export interface ResolveWalletProviderOptions {
    */
   passphrase?: Omit<PassphraseOverrides, 'isTTY'>;
   /**
-   * Where a wallet warning goes (today: EVERVERB_WALLET_PASSPHRASE is set but
+   * Where a wallet warning goes (today: TENJIN_WALLET_PASSPHRASE is set but
    * wrong, and a saved passphrase signed instead). Default for CLI commands: a
    * dim stderr notice, `emitNotice(ctx.io, w.message, { json: ctx.flags.json })`.
    * `eververb mcp` routes it to the router observer instead.

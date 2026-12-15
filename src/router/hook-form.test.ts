@@ -38,17 +38,17 @@ describe('shellDependence', () => {
   // The runtime's own Node: a home folder may hold spaces or parentheses, which
   // exec form passes as one path.
   it.each([
-    'C:\\Users\\Jane Doe\\.eververb\\runtime\\node\\24.14.1\\node.exe',
-    'C:\\Users\\Jane (Work)\\.eververb\\runtime\\node\\24.14.1\\node.exe',
-    '/home/Jane Doe/.eververb/runtime/node/24.14.1/bin/node',
-    '/Users/zoë (x)/.eververb/runtime/node/24.14.1/bin/node',
+    'C:\\Users\\Jane Doe\\.tenjin\\runtime\\node\\24.14.1\\node.exe',
+    'C:\\Users\\Jane (Work)\\.tenjin\\runtime\\node\\24.14.1\\node.exe',
+    '/home/Jane Doe/.tenjin/eververb-runtime/node/24.14.1/bin/node',
+    '/Users/zoë (x)/.tenjin/eververb-runtime/node/24.14.1/bin/node',
   ])('passes the absolute command %s', (command) => {
     expect(shellDependence({ command, args: ['/a b/index.js', 'mcp'] })).toBeNull();
   });
 
   it.each([
-    ['/home/$USER/.eververb/runtime/node/24.14.1/bin/node', /shell syntax/],
-    ["/home/o'brien/.eververb/runtime/node/24.14.1/bin/node", /shell syntax/],
+    ['/home/$USER/.tenjin/eververb-runtime/node/24.14.1/bin/node', /shell syntax/],
+    ["/home/o'brien/.tenjin/eververb-runtime/node/24.14.1/bin/node", /shell syntax/],
     ['C:\\Users\\a"b\\node.exe', /shell syntax/],
     ['/usr/local/bin/eververb', /npm shim/],
     ['C:\\Users\\me\\AppData\\Roaming\\npm\\eververb.cmd', /npm shim/],

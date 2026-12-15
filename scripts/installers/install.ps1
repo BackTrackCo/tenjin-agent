@@ -10,8 +10,8 @@
     $Stage = $null
     $Client = $null
     try {
-        if ($env:EVERVERB_DATA_DIR -and [IO.Path]::GetFullPath($env:EVERVERB_DATA_DIR) -ne [IO.Path]::Combine($HOME, '.eververb')) {
-            throw 'Plugin installation needs the default data directory. Run without EVERVERB_DATA_DIR.'
+        if ($env:TENJIN_DATA_DIR -and [IO.Path]::GetFullPath($env:TENJIN_DATA_DIR) -ne [IO.Path]::Combine($HOME, '.tenjin')) {
+            throw 'Plugin installation needs the default data directory. Run without TENJIN_DATA_DIR.'
         }
         $Architecture = $env:PROCESSOR_ARCHITEW6432
         if (-not $Architecture) { $Architecture = $env:PROCESSOR_ARCHITECTURE }
@@ -52,12 +52,12 @@
         New-Item -ItemType Directory -Path ([IO.Path]::Combine($Stage, 'cli')) | Out-Null
         Push-Location $Stage
         try { & $Tar -xf cli.tgz -C cli --strip-components=1; if ($LASTEXITCODE -ne 0) { throw 'Could not unpack EverVerb.' } } finally { Pop-Location }
-        $PreviousArchive = $env:EVERVERB_BOOTSTRAP_NODE_ARCHIVE
+        $PreviousArchive = $env:TENJIN_BOOTSTRAP_NODE_ARCHIVE
         try {
-            $env:EVERVERB_BOOTSTRAP_NODE_ARCHIVE = $NodeArchive
+            $env:TENJIN_BOOTSTRAP_NODE_ARCHIVE = $NodeArchive
             & $Node ([IO.Path]::Combine($Stage, 'cli', 'dist', 'index.js')) install @args
             if ($LASTEXITCODE -ne 0) { throw "EverVerb setup exited with code $LASTEXITCODE." }
-        } finally { $env:EVERVERB_BOOTSTRAP_NODE_ARCHIVE = $PreviousArchive }
+        } finally { $env:TENJIN_BOOTSTRAP_NODE_ARCHIVE = $PreviousArchive }
     } catch {
         throw "EverVerb could not be installed: $($_.Exception.Message) Retry after fixing this. Your existing setup was kept."
     } finally {

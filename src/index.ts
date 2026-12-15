@@ -35,7 +35,7 @@ if (
   verb !== 'status-line' &&
   verb !== 'hook' &&
   verb !== 'mcp' &&
-  process.env.EVERVERB_HANDOFF !== '1'
+  process.env.TENJIN_HANDOFF !== '1'
 ) {
   const [{ handoffTarget }, { default: pkg }] = await Promise.all([
     import('./lib/runtime-layout'),
@@ -46,7 +46,7 @@ if (
     const { spawnSync } = await import('node:child_process');
     const run = spawnSync(target.node, [target.entry, ...process.argv.slice(2)], {
       stdio: 'inherit',
-      env: { ...process.env, EVERVERB_HANDOFF: '1' },
+      env: { ...process.env, TENJIN_HANDOFF: '1' },
     });
     if (run.error === undefined) process.exit(run.status ?? 1);
   }

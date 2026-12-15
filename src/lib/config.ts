@@ -29,7 +29,7 @@ export type RouterContext = (typeof ROUTER_CONTEXTS)[number];
  * `request` tool honour, and `context` is how much conversation a hook packet
  * carries (`session`, up to six prior messages, or `turn`, none). THE ONE SCHEMA
  * for it: the global file validates it here, and a project's
- * `.eververb/config.json` and `config.local.json` go through
+ * `.tenjin/config.json` and `config.local.json` go through
  * {@link parseRouterLayer}. Both keys only ever tighten, which is why a
  * project file may carry them; a key that loosens (spend, allowlist, enabling,
  * base URL) must never join this object. `routerSettings` in
@@ -419,7 +419,7 @@ export const PERSONAL_ROUTER_KEYS = [
  * value. Everything is local today: `user` is the person's intent, which a
  * later sync could carry between machines (none exists; readback says "not
  * synced"); `machine` is this machine's own; `project` is a repository's
- * `.eververb/config.json` or `config.local.json`, which only tightens.
+ * `.tenjin/config.json` or `config.local.json`, which only tightens.
  */
 export type SettingScope = 'user' | 'machine' | 'project';
 
@@ -496,7 +496,7 @@ export async function loadConfig(dir: string): Promise<Config> {
   };
 }
 
-/** `local` is a project's personal `.eververb/config.local.json` (router keys only). */
+/** `local` is a project's personal `.tenjin/config.local.json` (router keys only). */
 export type Provenance = 'default' | 'file' | 'project' | 'local' | 'env' | 'flag';
 
 export interface ResolvedSetting<T> {
@@ -532,7 +532,7 @@ export interface ResolveSettingsInput {
 /**
  * Apply precedence flag > env > file > default per key, returning each effective
  * value with its source. Only baseUrl has flag/env overrides (`--base-url`,
- * EVERVERB_BASE_URL); the rest resolve file-or-default.
+ * TENJIN_BASE_URL); the rest resolve file-or-default.
  */
 export function resolveSettings(input: ResolveSettingsInput): EffectiveSettings {
   const { config, flags, env } = input;
@@ -595,7 +595,7 @@ function resolveBaseUrl(
   if (flags.baseUrl !== undefined && flags.baseUrl.length > 0) {
     return { value: flags.baseUrl, source: 'flag' };
   }
-  const fromEnv = env.EVERVERB_BASE_URL;
+  const fromEnv = env.TENJIN_BASE_URL;
   if (fromEnv !== undefined && fromEnv.length > 0) {
     return { value: fromEnv, source: 'env' };
   }

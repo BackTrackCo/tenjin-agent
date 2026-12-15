@@ -17,7 +17,7 @@
   "harness": "claude",
   "settings": {
     "version": 1,
-    "hash": "sha256:554fe63a68ae4541a9fb816465f9767120758ff085c9af80fff41d8735d03c18",
+    "hash": "sha256:7f55344dd648a7c08185b78bd2b7c1230d3bc704a3537eafc49bdd1b9097a618",
     "policy": {
       "block": [
         {
@@ -81,6 +81,6 @@
         }
       ]
     },
-    "sources": ["eververb"]
+    "sources": ["tenjin"]
   }
 }

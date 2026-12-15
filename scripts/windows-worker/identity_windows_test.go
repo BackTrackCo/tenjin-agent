@@ -22,8 +22,8 @@ func holdSuspendedBootstrap(executable, cwd *uint16, command []uint16, startup *
 	if err != nil {
 		return process, err
 	}
-	ready := os.Getenv("EVERVERB_TEST_LOGIN_READY")
-	release := os.Getenv("EVERVERB_TEST_LOGIN_RELEASE")
+	ready := os.Getenv("TENJIN_TEST_LOGIN_READY")
+	release := os.Getenv("TENJIN_TEST_LOGIN_RELEASE")
 	if ready == "" || release == "" {
 		return process, nil
 	}

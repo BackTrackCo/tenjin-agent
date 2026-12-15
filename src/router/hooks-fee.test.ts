@@ -119,7 +119,7 @@ function deps(fetchImpl: typeof fetch, p?: RoutingPayer): HookDeps {
     warn: () => undefined,
     // A key the hooks' file facts call valid, so an offer is gated on the fee
     // alone here; the signer's own gating is `hooks.test.ts`'s.
-    env: { EVERVERB_WALLET_KEY: KEY },
+    env: { TENJIN_WALLET_KEY: KEY },
     ...(p !== undefined ? { route: p.routeFor.bind(p) } : {}),
   };
 }
@@ -401,7 +401,7 @@ describe('the hook legs and the routing fee', () => {
       expect(contextOf(first)).toBeUndefined();
       expect(systemMessageOf(first)).toContain(says);
       expect(systemMessageOf(first)).not.toContain('eververb fund');
-      expect(systemMessageOf(first)).not.toContain('EVERVERB_WALLET_PASSPHRASE');
+      expect(systemMessageOf(first)).not.toContain('TENJIN_WALLET_PASSPHRASE');
       expect(fake.log).toEqual(log);
       // Not again in this session, and no second top-up while it is held off.
       const second = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
@@ -680,7 +680,7 @@ describe('wallet notices', () => {
     // The person's fix, with the clause; never the model's.
     expect(systemMessageOf(changed)).toContain(REPAIR_CLAUSE);
     expect(systemMessageOf(changed)).not.toContain(ASK_FOR_REPAIR);
-    expect(systemMessageOf(changed)).not.toContain('EVERVERB_WALLET_PASSPHRASE=');
+    expect(systemMessageOf(changed)).not.toContain('TENJIN_WALLET_PASSPHRASE=');
     const repeat = await runHookKind('prompt', prompt(), deps(fake.fetch, p));
     expect(systemMessageOf(repeat)).toBeUndefined();
   });

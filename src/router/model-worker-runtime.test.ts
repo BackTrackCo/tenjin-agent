@@ -1406,8 +1406,8 @@ it("puts the job's GitHub env above a GitHub token in the person's settings env"
     GH_TOKEN: GITHUB_TOKEN,
     GH_CONFIG_DIR: '/job/gh',
     GIT_CONFIG_GLOBAL: '/job/gitconfig',
-    EVERVERB_WORKER_GITHUB_TOKEN: '',
-    EVERVERB_WORKER_GITHUB_TOKEN_FILE: '',
+    TENJIN_WORKER_GITHUB_TOKEN: '',
+    TENJIN_WORKER_GITHUB_TOKEN_FILE: '',
   });
 });
 
@@ -1430,7 +1430,7 @@ it('gives the SDK neither the GitHub token nor the bridge token outside the chil
 it("clears the session's GitHub tokens for a named worker token also when the job's GitHub setup failed", async () => {
   // The failure: with no per-job setup, the session's broader token stayed in the worker's commands.
   vi.mocked(prepareWorkerGithub).mockRejectedValueOnce(new Error('no temp folder'));
-  vi.stubEnv('EVERVERB_WORKER_GITHUB_TOKEN_FILE', '/nowhere/worker-token');
+  vi.stubEnv('TENJIN_WORKER_GITHUB_TOKEN_FILE', '/nowhere/worker-token');
   vi.stubEnv('GH_TOKEN', `gho_${'Se55'.repeat(9)}`);
   try {
     sdkResult({ subtype: 'success', result: 'done' });
@@ -1684,7 +1684,7 @@ it('lets the worker read session history and the user settings, and write neithe
       expect(filesystem.denyRead).toContain(path);
       expect(permissions.deny).toContain(rule('Read', path));
     }
-    // Nothing else is opened: backups, ~/.eververb and the rest stay under the read block.
+    // Nothing else is opened: backups, ~/.tenjin and the rest stay under the read block.
     // The job root's own settings file is listed too, absent here, and is never writable.
     // The skill and plugin folders are read exceptions for a command only: the sandbox
     // already lets a command read them, so it opens nothing more.
@@ -4144,12 +4144,12 @@ it('removes the wallet key and passphrase by value from a request, from a settin
   await mkdir(join(home, '.claude'), { recursive: true });
   await writeFile(
     join(home, '.claude', 'settings.json'),
-    JSON.stringify({ env: { EVERVERB_WALLET_PASSPHRASE: FILE_PASSPHRASE } }),
+    JSON.stringify({ env: { TENJIN_WALLET_PASSPHRASE: FILE_PASSPHRASE } }),
   );
   vi.stubEnv('HOME', home);
   // The settings folder the worker reads is the config dir, so the file must be in it.
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, '.claude'));
-  vi.stubEnv('EVERVERB_WALLET_KEY', ENV_KEY);
+  vi.stubEnv('TENJIN_WALLET_KEY', ENV_KEY);
   try {
     const messages = vi.fn(async () => ({ fixture: true }));
     // What a Read of the settings file and a command printing the parent's environment return.

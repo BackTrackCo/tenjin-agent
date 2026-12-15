@@ -588,7 +588,7 @@ export async function runConfigOnly(
 ): Promise<CommandResult> {
   if (flags.source?.length) {
     usage(
-      'There is no only for accounts: "only use my account for X" is a preference, `eververb config prefer --category <X> --source <account>`. To stop EverVerb offering its own tools on its own: `eververb config block --source eververb`.',
+      'There is no only for accounts: "only use my account for X" is a preference, `eververb config prefer --category <X> --source <account>`. To stop EverVerb offering its own tools on its own: `eververb config block --source tenjin`.',
     );
   }
   const people = (['provider', 'seller', 'service'] as const).filter((kind) => flags[kind]?.length);
@@ -722,7 +722,7 @@ function onlyReply(
  * `eververb config block`: a hard restriction on any kind of target. It always
  * lands, even when it leaves a saved preference or only rule unusable: the
  * block wins, and readback marks the rule it made inactive rather than
- * deleting it. `--source eververb` turns off EverVerb's own tools, free ones too,
+ * deleting it. `--source tenjin` turns off EverVerb's own tools, free ones too,
  * and its readback is the warning.
  */
 export async function runConfigBlock(
@@ -1493,7 +1493,7 @@ export async function runConfigFallback(
       saved.map((entry) => {
         if (entry.id !== before.id) return entry;
         const next = { ...entry };
-        if (on) next.onRefusal = 'eververb';
+        if (on) next.onRefusal = 'tenjin';
         else delete next.onRefusal;
         return next;
       }),
@@ -1501,7 +1501,7 @@ export async function runConfigFallback(
   );
   const after = find((await loadRawConfig(ctx.dataDir)).router) ?? before;
   const { label, id } = after;
-  const changed = (before.onRefusal === 'eververb') !== on;
+  const changed = (before.onRefusal === 'tenjin') !== on;
   const human: Reply = !changed
     ? { said: [`Fallback is already ${args.state} for ${label}.`] }
     : on
@@ -1533,7 +1533,7 @@ export async function runConfigFallback(
       explanation,
       human,
       ...(on ? { reset: `eververb config fallback off --source ${id}` } : {}),
-      extra: { account: { id, label, onRefusal: on ? 'eververb' : 'ask' } },
+      extra: { account: { id, label, onRefusal: on ? 'tenjin' : 'ask' } },
     },
     ctx,
     deps,

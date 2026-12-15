@@ -45,7 +45,7 @@ const SECRET = {
     issuer: 'https://as.example',
   },
   obtainedAt: 1_000,
-  clientInformation: { client_id: 'https://eververb.com/oauth/client-metadata.json' },
+  clientInformation: { client_id: 'https://tenjin.sh/oauth/client-metadata.json' },
 };
 
 describe('the vault of a connected account', () => {
@@ -56,9 +56,9 @@ describe('the vault of a connected account', () => {
     expect(plainFile).toBe(false);
     expect(header).toMatchObject({ version: 1, id: 'apify', store: 'keychain', state: 'ok' });
     // The key is the one secret in the keychain: 43 base64url characters
-    // under service eververb, account source:apify:<this data folder>.
-    const item = `eververb/${storeAccountFor('apify', dir)}`;
-    expect(item).toMatch(/^eververb\/source:apify:[0-9a-f]{12}$/);
+    // under service tenjin-cli, account source:apify:<this data folder>.
+    const item = `tenjin-cli/${storeAccountFor('apify', dir)}`;
+    expect(item).toMatch(/^tenjin-cli\/source:apify:[0-9a-f]{12}$/);
     expect([...keychain.entries.keys()]).toEqual([item]);
     expect(keychain.entries.get(item)).toMatch(/^[A-Za-z0-9_-]{43}$/);
     // The file holds no token in the clear, at 0600 in a 0700 folder.
@@ -108,7 +108,7 @@ describe('the vault of a connected account', () => {
     const keychain = fakeKeychain();
     const deps = { dataDir: dir, platform: 'darwin' as const, exec: keychain.exec };
     await writeVault('apify', 'Apify', HEADER, SECRET, deps);
-    const item = `eververb/${storeAccountFor('apify', dir)}`;
+    const item = `tenjin-cli/${storeAccountFor('apify', dir)}`;
     const key = keychain.entries.get(item);
     clearVaultKeyCache();
     const { header } = await writeVault(
@@ -199,7 +199,7 @@ describe('the vault of a connected account', () => {
     const keychain = fakeKeychain();
     const deps = { dataDir: dir, platform: 'darwin' as const, exec: keychain.exec };
     const path = sourceVaultPath('apify', dir);
-    const item = `eververb/${storeAccountFor('apify', dir)}`;
+    const item = `tenjin-cli/${storeAccountFor('apify', dir)}`;
     await writeVault('apify', 'Apify', HEADER, SECRET, deps);
     const before = { file: await readFile(path, 'utf8'), key: keychain.entries.get(item)! };
     await deleteVault('apify', deps);
@@ -223,7 +223,7 @@ describe('the vault of a connected account', () => {
     const keychain = fakeKeychain();
     const deps = { dataDir: dir, platform: 'darwin' as const, exec: keychain.exec };
     await writeVault('apify', 'Apify', HEADER, SECRET, deps);
-    expect(connectedSourceIds(dir, ['apify', 'fal', 'eververb', 'Bad Id'])).toEqual(['apify']);
+    expect(connectedSourceIds(dir, ['apify', 'fal', 'tenjin', 'Bad Id'])).toEqual(['apify']);
     expect(await deleteVault('apify', deps)).toEqual({ removed: true });
     expect(keychain.entries.size).toBe(0);
     expect(connectedSourceIds(dir, ['apify'])).toEqual([]);

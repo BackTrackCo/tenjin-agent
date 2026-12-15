@@ -796,10 +796,7 @@ export class ModelTransport {
         // the whole answer would have been. A request that ended before any event answers as
         // a whole answer does (a refusal, an error, the stored JSON for a paid replay).
         const response =
-          paying &&
-          relay &&
-          sent.status === 200 &&
-          sent.headers.get('eververb-model-stream') === '1'
+          paying && relay && sent.status === 200 && sent.headers.get('tenjin-model-stream') === '1'
             ? await readMessagesStream(sent, {
                 signal: callSignal,
                 idleMs: streamIdleMs(job.decision),

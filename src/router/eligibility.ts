@@ -116,7 +116,7 @@ function moneyBlocked(reason: string): Verdict {
  * file fact that is definite only without the env variable: the sidecar names
  * the file store and the file is gone.
  *
- * S13: a set EVERVERB_WALLET_PASSPHRASE is itself a passphrase source, so "no
+ * S13: a set TENJIN_WALLET_PASSPHRASE is itself a passphrase source, so "no
  * passphrase can be reached" is never definite while it is set. Until an
  * unlock has actually tried it, the answer is unknown.
  */
@@ -204,7 +204,7 @@ export function canPayProvider(
  *
  * A blocked verdict is worded from WALLET_REASONS, not from the verification's
  * own `detail` and `fix`: those predate B1 and can tell a person to set
- * EVERVERB_WALLET_PASSPHRASE, and doctor shows the WALLET_REASONS person fix for
+ * TENJIN_WALLET_PASSPHRASE, and doctor shows the WALLET_REASONS person fix for
  * every unlock reason (decision 15).
  */
 export function signFromVerification(v: WalletVerification | null | undefined): SignVerdict {

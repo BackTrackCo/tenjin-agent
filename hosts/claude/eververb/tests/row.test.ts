@@ -23,7 +23,7 @@ const PAID = envelope('fulfilled', {
   label: 'Exa search',
   cost: ['provider price 0.04 USD'],
   result: '{"answer":"Tokio","results":[{"title":"Tokio"},{"title":"smol"}]}',
-  fullResultPath: '/home/test/.eververb/downloads/exa.json',
+  fullResultPath: '/home/test/.tenjin/downloads/exa.json',
 });
 
 /** The engine's own ToolUse drawing beneath the plugin: what it was handed. */

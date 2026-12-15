@@ -47,8 +47,8 @@ describe('parsePs', () => {
   });
 
   it('reads the version of a router launched from EverVerb’s runtime, under a home with a space', () => {
-    const runtime = '/x/.eververb/runtime';
-    const spaced = '/Users/Jane Doe/.eververb/runtime';
+    const runtime = '/x/.tenjin/eververb-runtime';
+    const spaced = '/Users/Jane Doe/.tenjin/eververb-runtime';
     const out = [
       ps(
         1,

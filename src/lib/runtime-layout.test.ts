@@ -19,7 +19,7 @@ let root: string;
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'runtime-layout-'));
-  root = join(home, '.eververb', 'runtime');
+  root = join(home, '.tenjin', 'eververb-runtime');
   mkdirSync(root, { recursive: true });
 });
 
@@ -148,12 +148,12 @@ describe('handoffTarget', () => {
     expect(handoffTarget(inside, '0.1.0-alpha.32', {}, home)).toBeNull();
   });
 
-  it('never applies under a non-default EVERVERB_DATA_DIR, and does under the default spelled out', () => {
+  it('never applies under a non-default TENJIN_DATA_DIR, and does under the default spelled out', () => {
     writeState({ schemaVersion: 1, current, previous: null, pending: null });
     place(current.cli, current.node);
-    const other = { EVERVERB_DATA_DIR: join(home, 'profile') };
+    const other = { TENJIN_DATA_DIR: join(home, 'profile') };
     expect(handoffTarget(NPM_MODULE(), '0.1.0-alpha.32', other, home)).toBeNull();
-    const spelled = { EVERVERB_DATA_DIR: join(home, '.eververb') };
+    const spelled = { TENJIN_DATA_DIR: join(home, '.tenjin') };
     expect(handoffTarget(NPM_MODULE(), '0.1.0-alpha.32', spelled, home)).not.toBeNull();
   });
 });
@@ -172,6 +172,6 @@ describe('markLive', () => {
   it('does nothing outside a runtime build', () => {
     const unmark = markLive(join(home, 'npm', 'dist'), 4242);
     unmark();
-    expect(readdirSync(home)).toEqual(['.eververb']);
+    expect(readdirSync(home)).toEqual(['.tenjin']);
   });
 });

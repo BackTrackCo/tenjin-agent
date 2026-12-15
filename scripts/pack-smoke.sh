@@ -8,8 +8,8 @@
 #
 # Self-contained and runnable locally (`pnpm --filter eververb run pack-smoke`)
 # as well as in CI. Paths are derived from this script's location, so the working
-# directory does not matter. Every CLI invocation points EVERVERB_DATA_DIR inside a
-# fresh temp dir — never the runner's real ~/.eververb.
+# directory does not matter. Every CLI invocation points TENJIN_DATA_DIR inside a
+# fresh temp dir — never the runner's real ~/.tenjin.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,7 +21,7 @@ DATA_DIR="$(mktemp -d)"
 cleanup() { rm -rf "$PACK_DIR" "$CONSUMER_DIR" "$DATA_DIR"; }
 trap cleanup EXIT
 
-export EVERVERB_DATA_DIR="$DATA_DIR"
+export TENJIN_DATA_DIR="$DATA_DIR"
 
 # The mod's tests and Claude Code's validator run only where `claude` is on
 # PATH. CI installs it and sets PACK_SMOKE_REQUIRE_CLAUDE=1, so there they

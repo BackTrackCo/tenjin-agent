@@ -89,9 +89,9 @@ export async function verifyBuild(
   const data = await mkdtemp(join(tmpdir(), 'eververb-verify-'));
   const env = {
     ...process.env,
-    EVERVERB_DATA_DIR: data,
-    EVERVERB_NO_UPDATE_CHECK: '1',
-    EVERVERB_HANDOFF: '1',
+    TENJIN_DATA_DIR: data,
+    TENJIN_NO_UPDATE_CHECK: '1',
+    TENJIN_HANDOFF: '1',
   };
   /** A spawn bounded by the step's time even when the spawn itself never returns. */
   const bounded = (

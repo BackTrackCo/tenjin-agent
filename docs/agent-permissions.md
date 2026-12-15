@@ -19,7 +19,7 @@ Use the activation step the installer returns:
 
 Registration alone does not prove that the current session loaded EverVerb. A real tool call establishes use in that session. Doctor reports diagnostic checks and any observed session/payment state; an unchecked state is not a pass. Codex's plugin/hook checks do not establish a live session or payment readiness.
 
-Claude Code requires 2.1.287+. Codex routing hooks require 0.149.0+. Installation supports macOS 13.5+, Windows and glibc Linux 2.28+ on x64/arm64. Musl/Alpine is unsupported. Plugin installation needs the default data directory; omit `EVERVERB_DATA_DIR`. Other commands can use a custom data directory.
+Claude Code requires 2.1.287+. Codex routing hooks require 0.149.0+. Installation supports macOS 13.5+, Windows and glibc Linux 2.28+ on x64/arm64. Musl/Alpine is unsupported. Plugin installation needs the default data directory; omit `TENJIN_DATA_DIR`. Other commands can use a custom data directory.
 
 ## When your agent runs the install
 
@@ -71,7 +71,7 @@ Do not broadly allow `Bash(eververb:*)`, `wallet`, or `config`. Wallet repair, t
 
 ## Your settings: what EverVerb offers on its own
 
-Ask your assistant to prefer, block, limit or reset what EverVerb uses, or to run its picks automatically, and it changes your settings with `eververb config` operations. Each answers with what it saved, what it covers and the command that undoes it; `eververb config --help` lists them, `eververb config names <word>` finds the exact name a rule takes, and the request tool's server instructions point a fresh session there. The settings live in `~/.eververb/config.json` on this machine and are not synced; a project's `.eververb/config.json` cannot add a rule or turn on automatic use. Showing, unblocking, resetting and pausing work offline. [Every operation →](./router-reference.md#your-settings)
+Ask your assistant to prefer, block, limit or reset what EverVerb uses, or to run its picks automatically, and it changes your settings with `eververb config` operations. Each answers with what it saved, what it covers and the command that undoes it; `eververb config --help` lists them, `eververb config names <word>` finds the exact name a rule takes, and the request tool's server instructions point a fresh session there. The settings live in `~/.tenjin/config.json` on this machine and are not synced; a project's `.tenjin/config.json` cannot add a rule or turn on automatic use. Showing, unblocking, resetting and pausing work offline. [Every operation →](./router-reference.md#your-settings)
 
 Every routing call carries the saved rules, and EverVerb's router applies them to what it offers and picks on its own: a blocked tool is never offered, and nothing says so. You or your assistant can still ask for any tool by name, and it runs whatever the rules say. Before any call runs, this CLI checks that the offer was decided under the rules saved now; a rule changed since, in any terminal, refuses the call before any provider request or signature, and your assistant asks again.
 
@@ -121,7 +121,7 @@ You can optionally share masked task text to help improve EverVerb. Sharing is *
 
 ## Wallet passphrase storage
 
-The encrypted key lives in `~/.eververb/wallet.json`. Its passphrase is saved in macOS Keychain, Linux Secret Service or Windows DPAPI when available. Without an OS store, EverVerb uses a mode-0600 file in its data directory. Anyone who can read that directory as you can open a file-backed wallet; keep only funds you intend to use.
+The encrypted key lives in `~/.tenjin/wallet.json`. Its passphrase is saved in macOS Keychain, Linux Secret Service or Windows DPAPI when available. Without an OS store, EverVerb uses a mode-0600 file in its data directory. Anyone who can read that directory as you can open a file-backed wallet; keep only funds you intend to use.
 
 A locked keychain is unlocked and retried, never silently replaced by plaintext storage. A wrong environment passphrase is reported and the saved one is tried. Shell-only credentials must also be available to the agent host; signing in one shell does not prove another session can sign.
 

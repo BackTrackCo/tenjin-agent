@@ -136,7 +136,7 @@ const fakeRun: NonNullable<RouterUninstallDeps['runClaude']> = async (_bin, args
         {
           name: 'eververb-cli',
           source: 'directory',
-          path: join(home, '.eververb', 'runtime', 'claude'),
+          path: join(home, '.tenjin', 'eververb-runtime', 'claude'),
         },
       ]),
     );
@@ -276,7 +276,7 @@ describe('a user install Claude Code does not record', () => {
   beforeEach(async () => {
     const written = await writePluginFolder(
       userFolder(),
-      renderPluginFiles('0.1.0-alpha.32', '/h/.eververb/runtime/versions/x/dist/index.js', {
+      renderPluginFiles('0.1.0-alpha.32', '/h/.tenjin/eververb-runtime/versions/x/dist/index.js', {
         node: '/n',
       }),
     );
@@ -477,7 +477,7 @@ describe('all or nothing', () => {
     const folder = folderFor('local', env, home, other);
     const written = await writePluginFolder(
       folder,
-      renderPluginFiles('0.1.0-alpha.32', '/h/.eververb/runtime/versions/x/dist/index.js', {
+      renderPluginFiles('0.1.0-alpha.32', '/h/.tenjin/eververb-runtime/versions/x/dist/index.js', {
         node: '/n',
       }),
     );
@@ -524,17 +524,17 @@ describe('what the receipt says it keeps', () => {
       kept: { dataDir: data, wallet: ADDRESS, passphraseStore: where },
     });
     const withVar = await uninstall({}, elsewhere, {
-      env: { CLAUDE_CONFIG_DIR: cfg, PATH: '', EVERVERB_WALLET_PASSPHRASE: 'x' },
+      env: { CLAUDE_CONFIG_DIR: cfg, PATH: '', TENJIN_WALLET_PASSPHRASE: 'x' },
     });
     expect(withVar.out.humanLines?.at(-1)).toBe(
-      'EVERVERB_WALLET_PASSPHRASE is set in this shell; remove its export line from your shell startup file if you added one.',
+      'TENJIN_WALLET_PASSPHRASE is set in this shell; remove its export line from your shell startup file if you added one.',
     );
   });
 });
 
 describe('the kept line names the runtime only where there is one', () => {
   it('says the marketplace alone until an install set the runtime up, then all three', async () => {
-    const dataDir = join(home, '.eververb');
+    const dataDir = join(home, '.tenjin');
     const defaultCtx = { ...ctx(), dataDir };
     await writeRecords([userEntry(), localEntry(other)]);
     const project = async () => {
@@ -550,8 +550,8 @@ describe('the kept line names the runtime only where there is one', () => {
       'Kept the eververb-cli marketplace: still used by your user install.',
     );
     expect(runtimeKeptFor(dataDir, home, ['Codex'])).toBeNull();
-    await mkdir(join(dataDir, 'runtime'), { recursive: true });
-    await writeFile(join(dataDir, 'runtime', 'state.json'), '{}');
+    await mkdir(join(dataDir, 'eververb-runtime'), { recursive: true });
+    await writeFile(join(dataDir, 'eververb-runtime', 'state.json'), '{}');
     expect((await project()).humanLines).toContain(
       "Kept the eververb-cli marketplace, EverVerb's runtime and its launcher: still used by your user install.",
     );
@@ -563,8 +563,8 @@ describe('the kept line names the runtime only where there is one', () => {
 
 describe('a Codex-only uninstall', () => {
   it('removes the runtime, its Codex folder included, and the launcher with the last host', async () => {
-    const dataDir = join(home, '.eververb');
-    const runtime = join(dataDir, 'runtime');
+    const dataDir = join(home, '.tenjin');
+    const runtime = join(dataDir, 'eververb-runtime');
     await mkdir(join(runtime, 'codex', 'eververb', 'bin'), { recursive: true });
     await writeFile(join(runtime, 'state.json'), '{}');
     await writeFile(
@@ -621,8 +621,8 @@ describe('removeRuntimeAndLaunchers', () => {
   });
 
   it('removes the marked launcher and the runtime, then says to remove npm’s copy after', async () => {
-    const dataDir = join(home, '.eververb');
-    const runtime = join(dataDir, 'runtime');
+    const dataDir = join(home, '.tenjin');
+    const runtime = join(dataDir, 'eververb-runtime');
     await mkdir(join(runtime, 'versions', '0.1.0'), { recursive: true });
     await writeFile(join(dataDir, 'wallet.json'), '{"keep":true}');
     const bin = join(home, '.local', 'bin');
@@ -631,7 +631,7 @@ describe('removeRuntimeAndLaunchers', () => {
     const out = await removeRuntimeAndLaunchers(dataDir, home, { platform: 'darwin' });
     expect(out.humanLines).toEqual([
       'removed the launcher ~/.local/bin/eververb',
-      "removed EverVerb's runtime ~/.eververb/runtime",
+      "removed EverVerb's runtime ~/.tenjin/eververb-runtime",
       'To remove the CLI too, run `npm uninstall -g eververb` now: always after `eververb uninstall`, never before.',
     ]);
     expect(await stat(runtime).catch(() => null)).toBeNull();
@@ -639,8 +639,8 @@ describe('removeRuntimeAndLaunchers', () => {
   });
 
   it('names what a running node.exe holds, to delete once this exits', async () => {
-    const held = 'C:\\Users\\Jane\\.eververb\\runtime\\node\\24.14.0\\node.exe';
-    const out = await removeRuntimeAndLaunchers(join(home, '.eververb'), home, {
+    const held = 'C:\\Users\\Jane\\.tenjin\\runtime\\node\\24.14.0\\node.exe';
+    const out = await removeRuntimeAndLaunchers(join(home, '.tenjin'), home, {
       removeLaunchers: async () => ({ removed: [], left: [] }),
       removeRuntime: async () => ({ removed: false, left: [held] }),
     });

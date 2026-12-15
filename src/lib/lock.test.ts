@@ -130,7 +130,7 @@ describe('a lock that cannot be removed is reported, not swallowed', () => {
 describe('withRuntimeLock', () => {
   let root: string;
   beforeEach(() => {
-    root = join(dir, 'runtime');
+    root = join(dir, 'eververb-runtime');
   });
   const DEAD = 999_999;
   const lockAt = (pid: number, startedAt: Date): void => {

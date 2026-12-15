@@ -548,7 +548,7 @@ export interface HookDeps {
   harness?: Harness;
   /** Overrides the resolved base URL entirely; tests point it at a local stub. */
   baseUrl?: string;
-  /** The environment the base URL precedence reads `EVERVERB_BASE_URL` from. */
+  /** The environment the base URL precedence reads `TENJIN_BASE_URL` from. */
   env?: NodeJS.ProcessEnv;
   /** Requests for routing decisions and free documentation. */
   fetchImpl?: typeof fetch;
@@ -605,7 +605,7 @@ export interface WalletNews {
 
 /**
  * The CLI's ONE precedence, not a second copy of it: flag, then
- * `EVERVERB_BASE_URL`, then the config file, then the production default. The
+ * `TENJIN_BASE_URL`, then the config file, then the production default. The
  * hook read the file alone, so a session pointed somewhere by the environment
  * had its prompts routed against whatever the file said instead; on a machine
  * whose file named a protected deployment that was a 401, and a 401 is silence.
@@ -637,8 +637,8 @@ function gateDeadline(deps: HookDeps): number {
  * - A WALLET THAT CANNOT SIGN. Inside `eververb mcp` that is the payer's own
  *   verdict ({@link HookDeps.signer}); with no payer, which cannot unlock,
  *   it is `canSign` over the wallet's files alone (`readWalletFacts`):
- *   no wallet and no key, a malformed EVERVERB_WALLET_KEY, a wallet.json nobody
- *   can read, or the saved passphrase file gone while EVERVERB_WALLET_PASSPHRASE
+ *   no wallet and no key, a malformed TENJIN_WALLET_KEY, a wallet.json nobody
+ *   can read, or the saved passphrase file gone while TENJIN_WALLET_PASSPHRASE
  *   is unset. Approval cannot unlock a wallet mid-session, so this one
  *   withholds discovered offers too ({@link vetOffer}, Q3), and it wins over
  *   the policy's `needs_approval` for any price above zero. Its note rides

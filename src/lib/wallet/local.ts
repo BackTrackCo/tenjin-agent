@@ -56,7 +56,7 @@ import type {
 export type PassphraseOverrides = Omit<PassphraseDeps, 'env'>;
 
 /**
- * Said once per provider instance per keystore: EVERVERB_WALLET_PASSPHRASE does
+ * Said once per provider instance per keystore: TENJIN_WALLET_PASSPHRASE does
  * not open the wallet, a saved passphrase did, and signing went ahead with it.
  */
 export interface WalletWarning {
@@ -82,7 +82,7 @@ export const KEY_STORAGE = 'encrypted (keystore v3, scrypt)';
  * A one-shot decrypt cache. The CLI is a single invocation, so a signer derived
  * once (scrypt is deliberately slow) is reused for the rest of the process.
  * Keyed by the keystore's unique id, so distinct wallets never collide.
- * `envShadowed` remembers that a wrong EVERVERB_WALLET_PASSPHRASE was passed over
+ * `envShadowed` remembers that a wrong TENJIN_WALLET_PASSPHRASE was passed over
  * to get there, so a provider that hits the cache still says so once.
  */
 const signerCache = new Map<string, { account: PrivateKeyAccount; envShadowed: boolean }>();
@@ -94,7 +94,7 @@ const signerCache = new Map<string, { account: PrivateKeyAccount; envShadowed: b
  * `getSigner()` is the single door to key material a caller can SIGN with.
  * `verify()` also decrypts, but returns a verdict rather than the key.
  *
- * Each instance warns once per keystore that a wrong EVERVERB_WALLET_PASSPHRASE
+ * Each instance warns once per keystore that a wrong TENJIN_WALLET_PASSPHRASE
  * was passed over, even when another instance decrypted first and this one
  * only hit the cache: the routing payer's provider must still hear it when the
  * request tool's provider unlocked the wallet.
@@ -197,8 +197,8 @@ function isCancellation(err: unknown): boolean {
   return err instanceof Error && ['AbortError', 'TimeoutError'].includes(err.name);
 }
 
-/** The person's fix when EVERVERB_WALLET_PASSPHRASE opens nothing and no saved passphrase does either. */
-const ENV_WRONG_FIX = `EVERVERB_WALLET_PASSPHRASE is set but does not open this wallet. Remove it from the environment, then: ${REPAIR_IN_TERMINAL}`;
+/** The person's fix when TENJIN_WALLET_PASSPHRASE opens nothing and no saved passphrase does either. */
+const ENV_WRONG_FIX = `TENJIN_WALLET_PASSPHRASE is set but does not open this wallet. Remove it from the environment, then: ${REPAIR_IN_TERMINAL}`;
 
 /** The person's fix when a STORED passphrase does not decrypt the wallet (the line-568 shape). */
 function storedWrongFix(source: PassphraseSource, account: string, dir: string): string {
@@ -208,7 +208,7 @@ function storedWrongFix(source: PassphraseSource, account: string, dir: string):
 /** "The OS credential store entry (…)" for keychain/keyring, the file or blob otherwise. */
 function storedEntryText(source: PassphraseSource, account: string, dir: string): string {
   if (source === 'keychain' || source === 'secret-service') {
-    return `The OS credential store entry (service eververb, account ${account})`;
+    return `The OS credential store entry (service tenjin-cli, account ${account})`;
   }
   if (source === 'dpapi' || source === 'file') {
     return `The passphrase in ${describeStoreLocation(source, account, dir)}`;
@@ -225,7 +225,7 @@ function storedEntryText(source: PassphraseSource, account: string, dir: string)
  * it back on) and nothing here writes: the signer cache is left alone, because
  * filling it would be a side effect of a read-only diagnostic.
  *
- * A wrong EVERVERB_WALLET_PASSPHRASE falls through to the saved passphrase, the
+ * A wrong TENJIN_WALLET_PASSPHRASE falls through to the saved passphrase, the
  * same way signing does: verified with `warning: ENV_PASSPHRASE_WRONG` when that
  * opens it, broken `env_passphrase_wrong` when nothing does.
  *
@@ -243,7 +243,7 @@ export async function verifyLocalWallet(deps: LocalProviderDeps): Promise<Wallet
     accountFromKey(cred.key, 'env');
     return {
       status: 'verified',
-      detail: 'EVERVERB_WALLET_KEY derives a valid signing key',
+      detail: 'TENJIN_WALLET_KEY derives a valid signing key',
       source: 'key-env',
     };
   }
@@ -320,7 +320,7 @@ export async function verifyLocalWallet(deps: LocalProviderDeps): Promise<Wallet
     };
   }
 
-  // A wrong EVERVERB_WALLET_PASSPHRASE: does a SAVED passphrase open it?
+  // A wrong TENJIN_WALLET_PASSPHRASE: does a SAVED passphrase open it?
   let saved: ResolvedPassphrase;
   try {
     saved = await resolvePassphrase(passphraseDeps, cred.address, { skipEnv: true });
@@ -337,7 +337,7 @@ export async function verifyLocalWallet(deps: LocalProviderDeps): Promise<Wallet
   if (fallback.kind === 'ok') {
     return {
       status: 'verified',
-      detail: `keystore decrypts with the passphrase from ${resolvedOrigin(saved, account, deps.dir)}; EVERVERB_WALLET_PASSPHRASE does not open it`,
+      detail: `keystore decrypts with the passphrase from ${resolvedOrigin(saved, account, deps.dir)}; TENJIN_WALLET_PASSPHRASE does not open it`,
       source: signingSourceOf(saved),
       warning: ENV_PASSPHRASE_WRONG,
     };
@@ -350,7 +350,7 @@ function envWrongVerification(): WalletVerification {
   return {
     status: 'broken',
     reason: 'env_passphrase_wrong',
-    detail: 'the keystore cannot be decrypted with the passphrase from EVERVERB_WALLET_PASSPHRASE',
+    detail: 'the keystore cannot be decrypted with the passphrase from TENJIN_WALLET_PASSPHRASE',
     fix: ENV_WRONG_FIX,
   };
 }
@@ -366,7 +366,7 @@ function tamperedVerification(
       opened.derived === null
         ? 'the decrypted key is not a valid secp256k1 key'
         : `the decrypted key does not derive the wallet file's stored address ${address}`,
-    fix: 'The wallet file may be tampered. Move it aside, then run `eververb wallet create` for a fresh key or set EVERVERB_WALLET_KEY to use the intended one.',
+    fix: 'The wallet file may be tampered. Move it aside, then run `eververb wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.',
   };
 }
 
@@ -396,11 +396,11 @@ function resolvedOrigin(resolved: ResolvedPassphrase, account: string, dir: stri
  * does not exist on their machine.
  */
 function passphraseOrigin(source: PassphraseSource, account: string, dir?: string): string {
-  if (source === 'env') return 'EVERVERB_WALLET_PASSPHRASE';
+  if (source === 'env') return 'TENJIN_WALLET_PASSPHRASE';
   if (source === 'prompt') return 'the prompt';
   if (source === 'dpapi') return `the DPAPI-protected passphrase file for ${account}`;
   if (source === 'file') return describeStoreLocation('file', account, dir);
-  return `the OS credential store (service eververb, account ${account})`;
+  return `the OS credential store (service tenjin-cli, account ${account})`;
 }
 
 /**
@@ -416,13 +416,13 @@ function passphraseOrigin(source: PassphraseSource, account: string, dir?: strin
 export async function localWalletDiagnostics(deps: LocalProviderDeps): Promise<WalletDiagnostics> {
   const mode = await walletFileMode(deps.dir);
   const fileExists = mode !== null;
-  const envKey = deps.env.EVERVERB_WALLET_KEY;
+  const envKey = deps.env.TENJIN_WALLET_KEY;
   const envSet = envKey !== undefined && envKey.length > 0;
   const path = walletPath(deps.dir);
 
   const warnings: string[] = [];
   if (envSet && fileExists) {
-    warnings.push('EVERVERB_WALLET_KEY is set and shadows the wallet file at runtime.');
+    warnings.push('TENJIN_WALLET_KEY is set and shadows the wallet file at runtime.');
   }
   if (mode !== null) {
     if (isWindows) {
@@ -447,9 +447,8 @@ export async function localWalletDiagnostics(deps: LocalProviderDeps): Promise<W
     }
   }
   const passphraseSource =
-    deps.env.EVERVERB_WALLET_PASSPHRASE !== undefined &&
-    deps.env.EVERVERB_WALLET_PASSPHRASE.length > 0
-      ? 'EVERVERB_WALLET_PASSPHRASE'
+    deps.env.TENJIN_WALLET_PASSPHRASE !== undefined && deps.env.TENJIN_WALLET_PASSPHRASE.length > 0
+      ? 'TENJIN_WALLET_PASSPHRASE'
       : undefined;
   const archivedWallets = await listArchivedWallets(deps.dir);
   return {
@@ -622,10 +621,10 @@ export async function verifyAndPreserveOutgoingWallet(
     // A person at a terminal runs --replace, so this keeps its own wording.
     const escape =
       resolved.source === 'prompt'
-        ? "Retry and enter that wallet's correct passphrase at the prompt, or set EVERVERB_WALLET_PASSPHRASE to it"
+        ? "Retry and enter that wallet's correct passphrase at the prompt, or set TENJIN_WALLET_PASSPHRASE to it"
         : resolved.source === 'env'
-          ? 'EVERVERB_WALLET_PASSPHRASE is set but does not decrypt it; set it to the correct passphrase'
-          : `Set EVERVERB_WALLET_PASSPHRASE to its passphrase, or fix ${storedEntryText(resolved.source, account, deps.dir).replace(/^The /, 'the ')}`;
+          ? 'TENJIN_WALLET_PASSPHRASE is set but does not decrypt it; set it to the correct passphrase'
+          : `Set TENJIN_WALLET_PASSPHRASE to its passphrase, or fix ${storedEntryText(resolved.source, account, deps.dir).replace(/^The /, 'the ')}`;
     throw new CliError(
       'REFUSED',
       `Cannot verify the passphrase of the existing wallet ${address}; --replace refused.`,
@@ -794,12 +793,12 @@ type Credential =
 
 /** Env override beats the wallet file (CI + ephemeral agents); null when neither exists. */
 async function loadCredential(deps: LocalProviderDeps): Promise<Credential | null> {
-  const envKey = deps.env.EVERVERB_WALLET_KEY;
+  const envKey = deps.env.TENJIN_WALLET_KEY;
   if (envKey !== undefined && envKey.trim().length > 0) {
     const key = envKey.trim();
     if (!PRIVATE_KEY_RE.test(key)) {
-      throw new CliError('WALLET_INVALID_KEY', 'EVERVERB_WALLET_KEY is not a valid private key.', {
-        fix: 'Set EVERVERB_WALLET_KEY to a 0x-prefixed 32-byte hex key, or unset it to use the wallet file.',
+      throw new CliError('WALLET_INVALID_KEY', 'TENJIN_WALLET_KEY is not a valid private key.', {
+        fix: 'Set TENJIN_WALLET_KEY to a 0x-prefixed 32-byte hex key, or unset it to use the wallet file.',
         details: unlockDetails('env_key_invalid'),
       });
     }
@@ -817,7 +816,7 @@ async function loadCredential(deps: LocalProviderDeps): Promise<Credential | nul
  * file credential resolves the passphrase for its address, decrypts, then
  * verifies the recovered key derives the stored address (tamper signal).
  *
- * A wrong env passphrase falls through. A correct EVERVERB_WALLET_PASSPHRASE
+ * A wrong env passphrase falls through. A correct TENJIN_WALLET_PASSPHRASE
  * opens on the first try and no store is read. One that does not open the
  * wallet is passed over: the passphrase is resolved again without it and
  * without a prompt, and when the saved one opens the wallet, signing goes
@@ -828,7 +827,7 @@ async function loadCredential(deps: LocalProviderDeps): Promise<Credential | nul
  *
  * Every throw carries `details.unlock`, so the payer, the hooks and doctor can
  * act on the reason without reading the message. No fix here tells anyone to
- * set EVERVERB_WALLET_PASSPHRASE to a value: repair asks the person for it.
+ * set TENJIN_WALLET_PASSPHRASE to a value: repair asks the person for it.
  */
 async function accountForSigning(
   cred: Credential,
@@ -869,7 +868,7 @@ async function accountForSigning(
     });
   }
 
-  // EVERVERB_WALLET_PASSPHRASE did not open it: does a saved passphrase?
+  // TENJIN_WALLET_PASSPHRASE did not open it: does a saved passphrase?
   const saved = await resolvePassphrase({ ...passphraseDeps, isTTY: false }, cred.address, {
     skipEnv: true,
   }).catch((err: unknown) => err);
@@ -890,7 +889,7 @@ async function accountForSigning(
     const locked = saved as CliError;
     throw new CliError(
       locked.code,
-      `EVERVERB_WALLET_PASSPHRASE does not open the wallet, and ${lowerFirst(locked.message)}`,
+      `TENJIN_WALLET_PASSPHRASE does not open the wallet, and ${lowerFirst(locked.message)}`,
       {
         ...(locked.fix !== undefined ? { fix: locked.fix } : {}),
         details: locked.details,
@@ -925,7 +924,7 @@ function tamperedError(address: string, opened: Extract<Opened, { kind: 'mismatc
     'WALLET_INVALID_KEY',
     `The decrypted key derives ${opened.derived}, not the wallet file's stored address ${address}.`,
     {
-      fix: 'The wallet file may be tampered. Move it aside, then run `eververb wallet create` for a fresh key or set EVERVERB_WALLET_KEY to use the intended one.',
+      fix: 'The wallet file may be tampered. Move it aside, then run `eververb wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.',
       details: unlockDetails('wallet_corrupt'),
     },
   );
@@ -940,13 +939,13 @@ function accountFromKey(key: Hex, source: 'env' | 'file'): PrivateKeyAccount {
   }
 }
 
-/** A key off the secp256k1 curve: a corrupt file, or a bad EVERVERB_WALLET_KEY. */
+/** A key off the secp256k1 curve: a corrupt file, or a bad TENJIN_WALLET_KEY. */
 function invalidKeyError(source: 'env' | 'file', cause: unknown): CliError {
   return new CliError('WALLET_INVALID_KEY', 'The private key is not a valid secp256k1 key.', {
     fix:
       source === 'file'
-        ? 'Move the wallet file aside, then run `eververb wallet create` for a fresh key or set EVERVERB_WALLET_KEY to use the intended one.'
-        : 'Set EVERVERB_WALLET_KEY to a valid 0x-prefixed 32-byte hex key.',
+        ? 'Move the wallet file aside, then run `eververb wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.'
+        : 'Set TENJIN_WALLET_KEY to a valid 0x-prefixed 32-byte hex key.',
     cause,
     details: unlockDetails(source === 'file' ? 'wallet_corrupt' : 'env_key_invalid'),
   });
@@ -1131,7 +1130,7 @@ export async function repairLocalWalletPassphrase(
         'REFUSED',
         `This passphrase cannot be saved: ${unstorableWhy(target)}; nothing was saved.`,
         {
-          fix: 'Keep EVERVERB_WALLET_PASSPHRASE set in the environment Claude Code starts from.',
+          fix: 'Keep TENJIN_WALLET_PASSPHRASE set in the environment Claude Code starts from.',
         },
       );
     case 'store-failed': {

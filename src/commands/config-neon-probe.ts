@@ -14,10 +14,10 @@ import { lookupNeonTerms } from '../router/neon-terms';
 import { NeonTransport, readNeonRecord } from '../router/neon-transport';
 import { channelConfigOf, type WithdrawDeps } from '../router/neon-withdraw';
 
-export const NEON_PROBE_ENV = 'EVERVERB_NEON_PROBE';
+export const NEON_PROBE_ENV = 'TENJIN_NEON_PROBE';
 
 /**
- * A DEV-ONLY DOOR for the Neon evaluation, hidden and off unless `EVERVERB_NEON_PROBE=1`: it reads
+ * A DEV-ONLY DOOR for the Neon evaluation, hidden and off unless `TENJIN_NEON_PROBE=1`: it reads
  * the Neon provider row, sends the given request body through the Neon transport under those
  * terms, and prints the reply, its usage and what the call was quoted and charged. It is the
  * worker's own payment code under the person's own limits, with no worker around it. The

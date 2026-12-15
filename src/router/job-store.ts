@@ -9,7 +9,7 @@ import { readJsonFile, sweep, writePrivate } from './store-files';
 
 /**
  * A PAID CALL WHOSE SELLER WAS STILL WORKING, kept on this machine so any later
- * process can finish it. One file per take, `~/.eververb/jobs/<sha256(offerId)>.<take>.json`:
+ * process can finish it. One file per take, `~/.tenjin/jobs/<sha256(offerId)>.<take>.json`:
  * where to poll and how, until when, what it cost, and how it ended. Everything
  * a resume needs rides in the record, because the offer's spec is kept for
  * fifteen minutes and a job for up to two days.

@@ -14,8 +14,8 @@ export const MODEL_WORKER_PROVIDER_CREDENTIAL_KEYS = [
 /** Wallet secrets are excluded too: a worker must not receive a separate signer. */
 export const MODEL_WORKER_CREDENTIAL_KEYS = [
   ...MODEL_WORKER_PROVIDER_CREDENTIAL_KEYS,
-  'EVERVERB_WALLET_KEY',
-  'EVERVERB_WALLET_PASSPHRASE',
+  'TENJIN_WALLET_KEY',
+  'TENJIN_WALLET_PASSPHRASE',
 ] as const;
 
 export const SECRET_HOME_PATHS = [
@@ -100,7 +100,7 @@ export function isSecretPath(path: string, protectedPaths: readonly string[] = [
     }) ||
     absolute
       .split(sep)
-      .some((part) => ['.ssh', '.aws', '.kube', '.gnupg', '.eververb'].includes(part)) ||
+      .some((part) => ['.ssh', '.aws', '.kube', '.gnupg', '.tenjin'].includes(part)) ||
     file.startsWith('.env') ||
     /^(?:auth|wallet(?:\..+)?|credentials|passphrase-store)\.json$/i.test(file) ||
     /^\.credentials\.json$/i.test(file) ||

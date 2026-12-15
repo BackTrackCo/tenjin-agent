@@ -10,7 +10,7 @@ import { composeUserAgent } from './client-meta';
 const PROTECTION_BYPASS_HEADER = 'x-vercel-protection-bypass';
 
 /** The anonymous install id: a random UUID minted once per data dir. */
-export const INSTALL_ID_HEADER = 'eververb-install-id';
+export const INSTALL_ID_HEADER = 'tenjin-install-id';
 
 /**
  * Who is using the router, for EverVerb's own request telemetry: an anonymous
@@ -127,14 +127,14 @@ export interface TransportFailure {
  * Both wallet-signed families this CLI sends are here: the SIWX auth header,
  * and the x402 payment header (`payment-signature` for x402 v2, plus
  * `x-payment`, the v1 spelling `@x402/core` can emit, as drift insurance).
- * `eververb-session-delegation` is a reusable SIWX signature this client no
+ * `tenjin-session-delegation` is a reusable SIWX signature this client no
  * longer sends; it stays so a spec can never set it.
  */
 const CREDENTIAL_HEADERS = new Set([
   'sign-in-with-x',
   'payment-signature',
   'x-payment',
-  'eververb-session-delegation',
+  'tenjin-session-delegation',
 ]);
 
 function carriesSignedMaterial(headers: Record<string, string>): boolean {
@@ -209,7 +209,7 @@ export interface HttpRequestOptions {
    * INTERNAL. A caller's own product sequence, composed BEHIND the CLI's
    * identity (see `composeUserAgent`). The package ships a `bin` and no
    * `exports` map, so this is not a supported seam for code outside this repo:
-   * the documented handoff is the `EVERVERB_CALLER_USER_AGENT` environment
+   * the documented handoff is the `TENJIN_CALLER_USER_AGENT` environment
    * variable, which is what a subprocess launcher sets and what this falls back
    * to. Kept as an option so an in-repo caller can pass a value the environment
    * does not carry.
