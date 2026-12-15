@@ -1,4 +1,4 @@
-import { chmod, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import pkg from '../../package.json';
@@ -295,6 +295,21 @@ describe('eververb install where Tenjin is set up', () => {
       enabledPlugins: { 'acme@acme': true },
       extraKnownMarketplaces: { acme: elsewhere },
     });
+  });
+
+  it("clears Tenjin's marketplace from shared project settings through their link", async () => {
+    const shared = join(root, 'dotfiles', 'claude-settings.local.json');
+    await writeJson(shared, {
+      extraKnownMarketplaces: {
+        tenjin: { source: { source: 'directory', path: join(data, 'runtime', 'claude') } },
+      },
+    });
+    await mkdir(join(work, '.claude'), { recursive: true });
+    await symlink(shared, join(work, '.claude', 'settings.local.json'));
+    await swap();
+
+    expect((await lstat(join(work, '.claude', 'settings.local.json'))).isSymbolicLink()).toBe(true);
+    expect(await json(shared)).toEqual({ extraKnownMarketplaces: {} });
   });
 
   it('leaves each rule once when a retry finishes what a failed run began', async () => {

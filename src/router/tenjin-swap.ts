@@ -526,7 +526,9 @@ async function coverBoth(files: readonly string[]): Promise<void> {
  */
 async function dropMarketplace(project: string, runtime: string): Promise<void> {
   for (const name of ['settings.local.json', 'settings.json']) {
-    const path = join(project, '.claude', name);
+    // Written through a link, so settings shared from elsewhere stay shared.
+    const path = await realpath(join(project, '.claude', name)).catch(() => null);
+    if (path === null) continue;
     const text = await readFile(path, 'utf8').catch(() => null);
     const json = text === null ? null : settingsJson(text);
     const markets = json?.extraKnownMarketplaces;
