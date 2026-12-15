@@ -13,12 +13,15 @@ import { loadRawConfig } from '../lib/config';
 import { CliError } from '../lib/errors';
 import { launcherDir, tilde } from '../lib/paths';
 import type { RuntimeSetup, setupRuntime } from '../lib/runtime';
+import { atLeast } from '../lib/version-order';
 import { claudeConfigDir, findClaudeBinary, jsonResult, runClaude } from './claude-cli';
 import type { ClaudeBinary } from './claude-cli';
+import { codexVersion } from './codex-host';
 import type { CodexRun } from './codex-install';
 import { recordInstalledHost } from './hosts';
 import { runtimeLaunch } from './install';
-import { TOOL_PREFIX, type Harness } from './names';
+import { PLUGIN_ID, TOOL_PREFIX, type Harness } from './names';
+import { CODEX_MCP_HOOKS_VERSION } from './plugin-files';
 import { inspectPluginFolder, removePluginFolder, type FolderOwner } from './plugin-folder';
 import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-registration';
 
@@ -130,6 +133,13 @@ const labelOf = (r: InstallRecord): string =>
 
 async function isDir(path: string): Promise<boolean> {
   return (await stat(path).catch(() => null))?.isDirectory() === true;
+}
+
+/** Whether Codex's config lists the plugin `id`, as `codex plugin add` writes it there. */
+async function codexLists(home: string, env: NodeJS.ProcessEnv, id: string): Promise<boolean> {
+  return (
+    await readFile(join(codexHome(home, env), 'config.toml'), 'utf8').catch(() => '')
+  ).includes(`"${id}"`);
 }
 
 /** The hosts Tenjin's install recorded in the shared data dir. */
@@ -293,12 +303,7 @@ export async function checkTenjin(
   // gone only when Codex's config no longer lists it.
   const codexNamed = (await tenjinHosts(ctx.dataDir)).includes('codex');
   const codexRuns = resolveCodex(env, platform) !== null;
-  const codexListed =
-    codexNamed &&
-    !codexRuns &&
-    (await readFile(join(codexHome(home, env), 'config.toml'), 'utf8').catch(() => '')).includes(
-      `"${TENJIN_PLUGIN}"`,
-    );
+  const codexListed = codexNamed && !codexRuns && (await codexLists(home, env, TENJIN_PLUGIN));
   const runtime = join(ctx.dataDir, TENJIN_RUNTIME);
   const found = targets.size > 0 || codexNamed || launchers.length > 0 || existsSync(runtime);
   if (!found) return null;
@@ -321,6 +326,14 @@ export async function checkTenjin(
       throw new SwapRefused(
         "Codex lists Tenjin's plugin, and no `codex` command was found to replace it",
         'Run `eververb install` where the `codex` command works.',
+      );
+    }
+    // An older Codex skips EverVerb's plugin without an error.
+    const version = codexNamed && codexRuns ? await codexVersion(env, platform) : null;
+    if (version !== null && !atLeast(version, CODEX_MCP_HOOKS_VERSION)) {
+      throw new SwapRefused(
+        `Codex ${version} is too old for EverVerb's Codex plugin, which needs Codex ${CODEX_MCP_HOOKS_VERSION} or later`,
+        `Update Codex to ${CODEX_MCP_HOOKS_VERSION} or later, then run \`eververb install\` again.`,
       );
     }
     const projects = [
@@ -669,6 +682,9 @@ export async function replaceTenjin(
               env,
             }))
         )();
+      }
+      if (!(await codexLists(home, env, PLUGIN_ID))) {
+        throw new Error("Codex does not list EverVerb's plugin after its install");
       }
       await recordInstalledHost(ctx.dataDir, 'codex', async () => false);
     }

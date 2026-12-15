@@ -35,8 +35,11 @@ export function at(v: unknown, ...keys: string[]): unknown {
   return v;
 }
 
-export async function codexVersion(): Promise<string | null> {
-  const codex = resolveCodex();
+export async function codexVersion(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): Promise<string | null> {
+  const codex = resolveCodex(env, platform);
   if (codex === null) return null;
   try {
     const { stdout } = await exec(codex.cmd, [...codex.prefix, '--version'], {
