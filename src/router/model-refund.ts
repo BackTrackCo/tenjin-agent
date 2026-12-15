@@ -68,9 +68,7 @@ const channel = z.object({
   withdrawDelay: z.number().int().nonnegative(),
   salt: bytes32,
 });
-/** This, `payment`, `settlement`, `verifyOffer` and `RefundDeps` are exported for the move to
- * EverVerb's model-routing refund (`src/bridge`); "Rename the CLI to EverVerb" drops the exports. */
-export const offer = z.object({
+const offer = z.object({
   scheme: z.literal('batch-settlement'),
   network,
   asset: address,
@@ -81,7 +79,7 @@ export const offer = z.object({
     withdrawDelay: z.number().int().nonnegative(),
   }),
 });
-export const payment = z.object({
+const payment = z.object({
   x402Version: z.literal(2),
   accepted: offer,
   payload: z.object({
@@ -114,7 +112,7 @@ const record = z.object({
   held: z.object({ atomic: uint, at: z.number().int().nonnegative() }).optional(),
   state: z.enum(['pending', 'no_balance', 'closed', 'refunded']),
 });
-export const settlement = z.object({
+const settlement = z.object({
   success: z.literal(true),
   network,
   payer: address,
@@ -127,7 +125,7 @@ export const settlement = z.object({
 
 type RunRecord = z.infer<typeof record>;
 type Funding = z.infer<typeof funding>;
-export type RefundDeps = Pick<
+type RefundDeps = Pick<
   RoutingPayerDeps,
   'getSigner' | 'readContract' | 'fetchImpl' | 'now' | 'readBlockTimestamp' | 'readChainId'
 >;
@@ -356,7 +354,7 @@ export function refundsElsewhereLines(summary: ModelRefundSummary): string[] {
   );
 }
 
-export function verifyOffer(value: z.infer<typeof offer>, config: z.infer<typeof channel>) {
+function verifyOffer(value: z.infer<typeof offer>, config: z.infer<typeof channel>) {
   if (
     value.asset !== config.token ||
     value.payTo !== config.receiver ||

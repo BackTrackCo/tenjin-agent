@@ -210,16 +210,13 @@ export async function runUpdate(
     }
   };
   // THE MOVE TO EVERVERB (src/bridge), tried first, once a day like this run:
-  // once Tenjin has moved, it has nothing left to update.
-  const move =
-    deps.move ??
-    (async (c: CommandContext) =>
-      (await import('../bridge/eververb-move')).runEververbMove(c, 'background'));
-  const moved = await move(ctx);
+  // once Tenjin has moved, it has nothing left to update. Loaded before it
+  // runs: the move can remove the runtime this code runs from.
+  const bridge = await import('../bridge/eververb-move');
+  const moved = await (deps.move ?? ((c) => bridge.runEververbMove(c, 'background')))(ctx);
   if (moved.outcome === 'moved' || moved.outcome === 'already') {
     record({ outcome: 'skipped', reason: 'moved to EverVerb' });
-    const { MOVED_LINE } = await import('../bridge/eververb-move');
-    return { data: { movedToEververb: true }, humanLines: [MOVED_LINE] };
+    return { data: { movedToEververb: true }, humanLines: [bridge.MOVED_LINE] };
   }
   try {
     const result = await update(opts, ctx, deps);

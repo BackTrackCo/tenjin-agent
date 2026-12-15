@@ -159,7 +159,8 @@ token, so there is **no `NPM_TOKEN`** to store or rotate.
 
 **What the updater trusts.** `tenjin update` and the background auto-update
 install a release only when its npm provenance names exactly
-`BackTrackCo/tenjin-agent`, `.github/workflows/release.yml` and
+`BackTrackCo/tenjin-agent` (or `BackTrackCo/eververb-cli`, this repository's
+name after the EverVerb rename), `.github/workflows/release.yml` and
 `refs/heads/main` (`RELEASE_WORKFLOW` in `src/lib/runtime-provenance.ts`), whether the
 update downloads it into the runtime or has npm install it (an npm mirror the
 user configured is outside that check). Every CLI since that check shipped

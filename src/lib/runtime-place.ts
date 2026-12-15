@@ -48,16 +48,12 @@ const SHA256_RE = /^[0-9a-f]{64}$/;
  * hold. It is read from `package.json` so an older build can read a newer
  * version's pin as data, from a tarball whose integrity it already checked.
  */
-export function readNodePin(
-  packageRoot: string,
-  field: string = TENJIN_RELEASE.runtimeField,
-): NodePin | null {
+export function readNodePin(packageRoot: string): NodePin | null {
   try {
-    const pkg = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as Record<
-      string,
-      { node?: { version?: unknown; sha256?: unknown } } | undefined
-    >;
-    const node = pkg[field]?.node;
+    const pkg = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as {
+      tenjinRuntime?: { node?: { version?: unknown; sha256?: unknown } };
+    };
+    const node = pkg.tenjinRuntime?.node;
     if (typeof node?.version !== 'string' || !NODE_VERSION_RE.test(node.version)) return null;
     if (typeof node.sha256 !== 'object' || node.sha256 === null) return null;
     const sha256: Record<string, string> = {};

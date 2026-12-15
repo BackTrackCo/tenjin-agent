@@ -26,39 +26,57 @@ const REGISTRY_FIX = 'Check access to registry.npmjs.org and run `tenjin update`
  * an attacker would set.
  */
 const RELEASE_WORKFLOW = {
-  repository: 'https://github.com/BackTrackCo/tenjin-agent',
+  /**
+   * This repository, under either of its names: it is renamed to
+   * `eververb-cli` on EverVerb's release day, and a tenjin-cli release built
+   * after that names the new URL. Accepting both lets a fix to the move to
+   * EverVerb (`src/bridge`) still reach a machine on this release. Same org,
+   * same workflow file, same branch; no other repository.
+   */
+  repositories: [
+    'https://github.com/BackTrackCo/tenjin-agent',
+    'https://github.com/BackTrackCo/eververb-cli',
+  ],
   path: '.github/workflows/release.yml',
   ref: 'refs/heads/main',
 } as const;
 
 /**
- * ONE PACKAGE THE RUNTIME MAY INSTALL: its npm name, the package.json field
- * that pins its Node, the one workflow that may build it, and the name the
- * messages give it. Tenjin's own is the default everywhere; only the move to
- * EverVerb (`src/bridge`) names another, and it gets the same checks.
+ * ONE PACKAGE THE RUNTIME MAY INSTALL: its npm name, the workflow that may
+ * build it, and the name the messages give it. Tenjin's own is the default
+ * everywhere; only the move to EverVerb (`src/bridge`) names another, and it
+ * gets the same checks.
  */
 export interface ReleaseSource {
   name: string;
-  runtimeField: string;
-  workflow: { readonly repository: string; readonly path: string; readonly ref: string };
+  workflow: {
+    readonly repositories: readonly string[];
+    readonly path: string;
+    readonly ref: string;
+  };
   owner: string;
 }
 export const TENJIN_RELEASE: ReleaseSource = {
   name: 'tenjin-cli',
-  runtimeField: 'tenjinRuntime',
   workflow: RELEASE_WORKFLOW,
   owner: 'Tenjin',
 };
 const SLSA_PROVENANCE = 'https://slsa.dev/provenance/v1';
 const ATTESTATIONS = 'https://registry.npmjs.org/-/npm/v1/attestations';
 
-/** Is `workflow` exactly `expected` ({@link RELEASE_WORKFLOW} for Tenjin), no key more or less? */
+/**
+ * Is `workflow` one of `expected`'s repositories with exactly its path and ref
+ * ({@link RELEASE_WORKFLOW} for Tenjin), no key more or less?
+ */
 function isReleaseWorkflow(workflow: unknown, expected: ReleaseSource['workflow']): boolean {
   if (typeof workflow !== 'object' || workflow === null || Array.isArray(workflow)) return false;
   const named = workflow as Record<string, unknown>;
-  const want = Object.entries(expected);
   return (
-    Object.keys(named).length === want.length && want.every(([key, value]) => named[key] === value)
+    Object.keys(named).length === 3 &&
+    typeof named.repository === 'string' &&
+    expected.repositories.includes(named.repository) &&
+    named.path === expected.path &&
+    named.ref === expected.ref
   );
 }
 

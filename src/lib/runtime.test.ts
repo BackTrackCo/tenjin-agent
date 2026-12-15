@@ -475,6 +475,21 @@ describe('provenanceProblem', () => {
     const hex = Buffer.from(integrity.slice('sha512-'.length), 'base64').toString('hex');
     expect(provenanceProblem(ALPHA32_ATTESTATIONS, '0.1.0-alpha.32', hex)).toBeNull();
   });
+
+  // The repository is renamed to eververb-cli on EverVerb's release day; a
+  // tenjin-cli fix built after that must still reach a machine on the bridge.
+  it.each([
+    ['its old name is accepted', 'https://github.com/BackTrackCo/tenjin-agent', true],
+    ['its new name is accepted', 'https://github.com/BackTrackCo/eververb-cli', true],
+    ['another repository of the org is refused', 'https://github.com/BackTrackCo/tenjin', false],
+    ['a fork under the new name is refused', 'https://github.com/someone/eververb-cli', false],
+  ])('a tenjin-cli release built from %s', (_, repository, accepted) => {
+    const hex = 'ab'.repeat(64);
+    const answer = attestationsFor('0.1.0-alpha.40', hex, { repository });
+    expect(provenanceProblem(answer, '0.1.0-alpha.40', hex)).toBe(
+      accepted ? null : "it was built by something other than Tenjin's release workflow on main",
+    );
+  });
 });
 
 describe('verifyBuild', () => {

@@ -157,11 +157,6 @@ export interface OsStoreDeps {
   platform?: NodeJS.Platform;
   /** The store-CLI exec seam; defaults to a real execFile with stdin support. */
   exec?: ExecFn;
-  /**
-   * The keychain and keyring service the entries live under; defaults to
-   * {@link KEYCHAIN_SERVICE}. Only the move to EverVerb (`src/bridge`) names another.
-   */
-  service?: string;
 }
 
 /**
@@ -345,14 +340,13 @@ const PROBE_ACCOUNT = '0x0000000000000000000000000000000000000000';
  */
 function keychainStore(slot: SecretSlot, deps: OsStoreDeps): OsStore {
   const exec = deps.exec ?? defaultExecFor();
-  const service = deps.service ?? KEYCHAIN_SERVICE;
   return {
     source: 'keychain',
     async read(account, o) {
       try {
         const { stdout } = await exec(
           'security',
-          ['find-generic-password', '-s', service, '-a', account, '-w'],
+          ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account, '-w'],
           undefined,
           callOpts(o),
         );
@@ -377,7 +371,7 @@ function keychainStore(slot: SecretSlot, deps: OsStoreDeps): OsStore {
       // No `-U` unless the caller proved the existing entry wrong (repair): a
       // plain add fails on a duplicate instead of overwriting it.
       const update = o?.update === true ? ' -U' : '';
-      const command = `add-generic-password -s ${service} -a ${account} ${secret}${update}\n`;
+      const command = `add-generic-password -s ${KEYCHAIN_SERVICE} -a ${account} ${secret}${update}\n`;
       await exec('security', ['-i'], command, callOpts(o));
     },
     async remove(account, o) {
@@ -385,7 +379,7 @@ function keychainStore(slot: SecretSlot, deps: OsStoreDeps): OsStore {
         // No secret transits here; plain argv is fine (and visible is harmless).
         await exec(
           'security',
-          ['delete-generic-password', '-s', service, '-a', account],
+          ['delete-generic-password', '-s', KEYCHAIN_SERVICE, '-a', account],
           undefined,
           callOpts(o),
         );
@@ -523,12 +517,11 @@ function dpapiStore(slot: SecretSlot, deps: OsStoreDeps): OsStore {
  */
 function secretServiceStore(slot: SecretSlot, deps: OsStoreDeps): OsStore {
   const exec = deps.exec ?? defaultExecFor();
-  const service = deps.service ?? KEYCHAIN_SERVICE;
   const read: OsStore['read'] = async (account, o) => {
     try {
       const { stdout } = await exec(
         'secret-tool',
-        ['lookup', 'service', service, 'account', account],
+        ['lookup', 'service', KEYCHAIN_SERVICE, 'account', account],
         undefined,
         callOpts(o),
       );
@@ -546,7 +539,14 @@ function secretServiceStore(slot: SecretSlot, deps: OsStoreDeps): OsStore {
       // secret-tool store replaces an existing item itself; `update` adds nothing here.
       await exec(
         'secret-tool',
-        ['store', `--label=${slot.label(account)}`, 'service', service, 'account', account],
+        [
+          'store',
+          `--label=${slot.label(account)}`,
+          'service',
+          KEYCHAIN_SERVICE,
+          'account',
+          account,
+        ],
         secret,
         callOpts(o),
       );
@@ -555,7 +555,7 @@ function secretServiceStore(slot: SecretSlot, deps: OsStoreDeps): OsStore {
       try {
         await exec(
           'secret-tool',
-          ['clear', 'service', service, 'account', account],
+          ['clear', 'service', KEYCHAIN_SERVICE, 'account', account],
           undefined,
           callOpts(o),
         );

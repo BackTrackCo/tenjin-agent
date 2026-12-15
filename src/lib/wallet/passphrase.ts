@@ -185,7 +185,7 @@ function timeoutsOf(deps: PassphraseDeps): StoreTimeouts {
  * blob and plain file are named for it, and the legacy shared slot's blob is
  * the one pre-per-wallet file.
  */
-export function walletSlot(deps: PassphraseDeps): SecretSlot {
+function walletSlot(deps: PassphraseDeps): SecretSlot {
   return {
     accountRe: ACCOUNT_ADDRESS_RE,
     label: (account) => `tenjin-cli wallet ${account}`,

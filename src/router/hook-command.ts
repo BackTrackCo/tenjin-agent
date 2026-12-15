@@ -1,10 +1,4 @@
-import { homedir } from 'node:os';
-import {
-  hasMoved,
-  movedHookResponse,
-  npmMoveWaiting,
-  startNpmMoveFinish,
-} from '../bridge/eververb-moved';
+import { hasMoved, movedHookResponse } from '../bridge/eververb-moved';
 import {
   runAnswerHook,
   runAskHook,
@@ -117,15 +111,6 @@ export async function runHookKind(
 ): Promise<unknown | null> {
   // MOVED TO EVERVERB (src/bridge): a session open when it moved routes nothing more.
   if (hasMoved(hookDeps.dataDir)) return movedHookResponse(hookDeps.dataDir, event);
-  // An npm install whose data moved keeps routing; once EverVerb looks set up,
-  // a detached child finishes the move.
-  if (npmMoveWaiting(hookDeps.dataDir)) {
-    startNpmMoveFinish(
-      hookDeps.dataDir,
-      hookDeps.env ?? process.env,
-      hookDeps.homeDir ?? homedir(),
-    );
-  }
   const notices = new Set<string>();
   const deps: HookDeps = { ...hookDeps, notice: (line) => notices.add(line) };
   const sessionId = sessionIdOf(event);
