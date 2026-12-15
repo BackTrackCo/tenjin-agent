@@ -16,6 +16,12 @@ The plugin's progress viewer requires both a plugin state entry for the job and 
 - **Marked.** Each folder holds `tenjin-owner.json`: the process that made it and when that process started. The owner touches it every 30 seconds while it runs.
 - **Swept.** When `tenjin mcp` starts, it removes the folders a crash or a kill left. A folder goes only when its marker has not been touched for 2 hours and its process is gone: a live pid always counts as a live owner, whatever start time a clock step makes `ps` print. The marker is read only as a small regular file, never through a link. Any doubt keeps the folder, which keeps a job of another Claude Code session on the machine safe. A folder with no marker (an older build made it) goes only when it has not changed for 2 hours and no process names it in its command line or environment.
 
+## Neon turns and the payment window
+
+- **The window.** The seller settles a streamed reply only after it ends, and a deposit authorization is valid for the seller's `maxTimeoutSeconds` (about 330 seconds). A turn that carries its own deposit therefore asks for at most (330 − 30) × 70 = 21,000 tokens: what ends inside the window at 70 tokens a second, with 30 seconds of margin. The window is a constant in the CLI because the output is sized before the seller's 402 names it.
+- **Funding first.** A longer turn is paid from money already in the channel, which the window does not hold. Where the channel holds too little, a small call puts the deposit in first, and the long turn follows once that deposit landed. If the small call cannot show that its deposit landed, the turn carries its own deposit and asks for at most 21,000 tokens.
+- **Stream ends.** The 160-second idle limit applies before the reply starts and after it stops partway. A reply that ends after the window closed is not passed on, because the seller could not take its payment.
+
 ## Inference channels and their lock
 
 - Each worker run has its own inference channel for the wallet, and its model calls take turns on that channel alone. A call's payment is signed from the channel's charged total, which the router's answer to the call before it settles, so the next voucher on the channel cannot be signed before the previous call's answer.

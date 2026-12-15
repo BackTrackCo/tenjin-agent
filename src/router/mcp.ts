@@ -1004,7 +1004,8 @@ async function createRouterMcp(
  * router is on for this directory, a routing channel that cannot cover the
  * next fee (a new one included) is funded once the prewarm unlock settles, so
  * the first prompt finds it ready rather than meeting the deposit. Where it is
- * off nothing is sent, and no money is set aside for routing nobody uses.
+ * off the start-up skips it: no deposit is made before the first paid call,
+ * which funds the channel itself, the agent's `{query}` calls included.
  */
 async function topUpAtStart(
   ctx: CommandContext,

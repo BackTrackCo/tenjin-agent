@@ -26,24 +26,22 @@ Claude Code requires 2.1.287+. Codex routing hooks require 0.149.0+. Installatio
 
 The agent installs for its current host, relays any unanswered spending choice, and runs the setup commands itself. It reads `next` and `nextSteps` from the compact result. `tenjin install --json` retains full diagnostics.
 
-`tenjin install --fund <usd>` sets the amount of the funding step, and that step comes back also when the wallet already has a balance. Nothing else about the install changes: it answers no question and writes no limit. With the person's answer to the spend question, pass it too: `tenjin install --yes --fund 5` for the default limits, or `tenjin install --max-auto-spend 0.50 --session-budget 10 --fund 5` for their own. With `tenjin install --fund 5` alone, the spend question comes first, and its answers keep `--fund`.
+`tenjin install --fund <usd>` sets the amount of the funding step, and that step comes back even when the wallet already has a balance; it answers no question and writes no limit. With your answer to the spend question, the agent passes both: `tenjin install --yes --fund 5` for the default limits, or `tenjin install --max-auto-spend 0.50 --session-budget 10 --fund 5` for your own. With `--fund` alone, the spend question comes first, and its answers keep `--fund`.
 
-When you choose **Add funds**, the agent runs `tenjin fund 5`, which opens the fund page in your browser. Opening it moves no money; you confirm any payment there. The agent then runs `tenjin balance --wait` in the background and continues when the money lands, so you never come back to tell it you are done. If you skip funding, the agent continues with available tools and asks when a task first needs a paid tool, saying what the tool is and what it costs. It asks at most once a session. An unknown balance or unconfirmed arrival does not justify another payment: running `tenjin fund` again while a payment is on its way waits on that payment instead of opening a second checkout. If you have an event or promo code, the agent runs `tenjin fund` and you type the code yourself under **Have a code?** on that page, never in chat; the agent waits with `tenjin balance --wait` the same way.
+When you choose **Add funds**, the agent runs `tenjin fund 5`, which opens the fund page in your browser. Opening it moves no money; you confirm any payment there. The agent then waits with `tenjin balance --wait` in the background and carries on when the money lands, so you never come back to say you are done. For an event or promo code, the agent runs `tenjin fund` and you type the code yourself under **Have a code?** on that page, never in chat. An unknown balance or unconfirmed arrival does not justify another payment: running `tenjin fund` again while a payment is on its way waits on it instead of opening a second checkout.
 
-A spend limit that is used up is not a funding problem. The agent says the limit is reached, that your balance is fine, and how to raise the limit; it never opens checkout for it.
-
-If the host denies opening checkout, the agent may explain it and ask once to retry the same command. Another refusal or managed deny stops the action; it never changes permissions to get through.
+If you skip funding, the agent carries on and asks, at most once a session, when a task first needs a paid tool, naming the tool and what it costs. A used-up spend limit is not a funding problem: the agent says the limit is reached, that your balance is fine and how to raise the limit, and never opens checkout for it. If the host denies opening checkout, the agent may explain and ask once to retry the same command. Another refusal or a managed deny stops the action; the agent never changes permissions to get through.
 
 Installation and the first task add no optional retention or second-host questionnaire. If another supported agent is detected and is not set up yet, installation shows one informational line about adding Tenjin there. You can also use `tenjin install --harness claude` or `tenjin install --harness codex`.
 
 ## What bounds a payment
 
-| Control             | Default and meaning                                                                                                                                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessionBudget`     | $5 automatic spending shared across chats. Resets 24 hours after its window starts, not on a new chat. Zero blocks automatic payments; `none` removes this ceiling.                                                          |
-| `maxAutoSpend`      | $1.00 by default for one call's total, including multiple takes or comparison options. Accepts any non-negative USD amount with up to 6 decimal places; `0` blocks positive automatic payments. Saved limits stay unchanged. |
-| Wallet balance      | No payment can exceed available funds.                                                                                                                                                                                       |
-| `allowlistCreators` | Optional restriction on which hosts may be paid. It is separate from harness permission to call a tool.                                                                                                                      |
+| Control             | Default and meaning                                                                                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessionBudget`     | $5 automatic spending shared across chats. Resets 24 hours after its window starts, not on a new chat. Zero blocks automatic payments; `none` removes this ceiling.                     |
+| `maxAutoSpend`      | $1.00 by default for one call's total, including multiple takes or comparison options. Any non-negative USD amount with up to 6 decimal places; `0` blocks positive automatic payments. |
+| Wallet balance      | No payment can exceed available funds.                                                                                                                                                  |
+| `allowlistCreators` | Optional restriction on which hosts may be paid. It is separate from harness permission to call a tool.                                                                                 |
 
 Ordinary spending defaults apply before any answer. Explicit amount flags replace the named ordinary spending limits. Existing zero, unlimited and custom settings are preserved. Project settings can only tighten routing/context sharing; they cannot change wallet spending limits.
 
@@ -51,7 +49,7 @@ Changing global limits is a normal config write: the CLI does not distinguish a 
 
 A routing decision and a provider call are separate charges. Routing fees vary by answer. Routing funds are deposited in bounded amounts and counted toward automatic spending once; fees drawn from that deposit are not counted again. Unused routing funds remain yours. [How a deposit is sized and counted →](./router-reference.md#routing-fee-and-deposit)
 
-A call over its automatic allowance pays nothing and returns `needs_approval`. Supported Claude Code versions offer a host-enforced approval prompt for that exact quote; an approved call is manual spending outside the automatic budget, still bounded by the balance. Codex and other hosts without that approval facility refuse the call. The approval does not change your configured limits.
+A call over its automatic allowance pays nothing and returns `needs_approval`. Claude Code offers a host-enforced approval prompt for that exact quote; an approved call is manual spending outside the automatic budget, still bounded by the balance, and does not change your limits. Codex and other hosts without that prompt refuse the call.
 
 `tenjin pay <url>` is a separate, user-consented payment path. It requires consent for every positive payment and does not use the automatic limits. It must never be an agent's workaround for a refused router call. [Direct-payment contract →](./router-reference.md#direct-payments)
 
@@ -72,9 +70,9 @@ Do not broadly allow `Bash(tenjin:*)`, `wallet`, or `config`. Wallet repair, tra
 
 ## Your settings: what Tenjin offers on its own
 
-Ask your assistant to prefer, block, limit or reset what Tenjin uses, or to run its picks automatically, and it changes your settings with `tenjin config` operations. Each answers with what it saved, what it covers and the command that undoes it; `tenjin config --help` lists them, `tenjin config names <word>` finds the exact name a rule takes, and the request tool's server instructions point a fresh session there. The settings live in `~/.tenjin/config.json` on this machine and are not synced; a project's `.tenjin/config.json` cannot add a rule or turn on automatic use. Showing, unblocking, resetting and pausing work offline. [Every operation →](./router-reference.md#your-settings)
+Ask your assistant to prefer, block, limit or reset what Tenjin uses, or to run its picks automatically, and it changes your settings with `tenjin config` operations. Each answers with what it saved, what it covers and the command that undoes it. `tenjin config names <word>` finds the exact name a rule takes. The settings live in `~/.tenjin/config.json` on this machine and are not synced; a project's `.tenjin/config.json` cannot add a rule or turn on automatic use. [Every operation →](./router-reference.md#your-settings)
 
-Every routing call carries the saved rules, and Tenjin's router applies them to what it offers and picks on its own: a blocked tool is never offered, and nothing says so. You or your assistant can still ask for any tool by name, and it runs whatever the rules say. Before any call runs, this CLI checks that the offer was decided under the rules saved now; a rule changed since, in any terminal, refuses the call before any provider request or signature, and your assistant asks again.
+Tenjin's router applies the saved rules to what it offers and picks on its own: a blocked tool is never offered, and nothing says so. You or your assistant can still ask for any tool by name, and it runs whatever the rules say. If a rule changes between an offer and its call, in any terminal, or the router does not confirm your rules, the call is refused before any provider request or signature, and your assistant asks again.
 
 These narrow rules let your assistant read your settings, look up the names a rule takes, block something, or reorder what is already allowed, without a prompt each time:
 
@@ -142,4 +140,4 @@ Tenjin runs from its own verified runtime, so changing system Node does not stop
 
 `tenjin uninstall` removes the applicable project or user integration and keeps the wallet, spend ledger and config. `--all` removes all installations; the shared runtime is removed only when none remain. For npm installations, uninstall Tenjin before `npm uninstall -g tenjin-cli`.
 
-To disable all Tenjin routing and request-tool traffic, use `tenjin config set router.enabled false`. A repository's disabled setting cannot be loosened by a child directory. This is a full-off privacy control, not a manual-only mode.
+`tenjin config set router.enabled false` stops Tenjin's offers and their routing fee. Calls your agent makes still work, under the same spend limits. A repository's disabled setting cannot be loosened by a child directory.
