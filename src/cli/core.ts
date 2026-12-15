@@ -81,6 +81,11 @@ Learn more:
           refresh: o.refresh === true,
           noWallet: o.wallet === false,
         });
+        // Where Tenjin is set up, what would stop EverVerb replacing it stops here, before any write.
+        const tenjin =
+          o.refresh === true
+            ? null
+            : await (await import('../router/tenjin-swap')).checkTenjin(ctx);
         const hosts = await installHosts(hostArgs, ctx);
         const funding = fundingOncePerRun();
         // Both hosts run from the same runtime: it is set up, and said, once.
@@ -116,13 +121,13 @@ Learn more:
             return one;
           });
         const installed = await installAll();
-        // Where Tenjin is set up, EverVerb takes its place before any funding step.
+        // Then EverVerb takes Tenjin's place, before any funding step.
         const swapped =
-          o.refresh === true
+          tenjin === null
             ? installed
             : await (
                 await import('../router/tenjin-swap')
-              ).replaceTenjin(installed, ctx, hosts, { runtime });
+              ).replaceTenjin(installed, ctx, tenjin, hosts, { runtime });
         const finished =
           o.refresh === true
             ? swapped
