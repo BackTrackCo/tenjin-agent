@@ -26,19 +26,21 @@ import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-r
  * EVERVERB TAKES OVER FROM TENJIN. EverVerb shares Tenjin's data folder, wallet,
  * keychain entries and `TENJIN_*` variables, so nothing moves. `eververb install`
  * first checks what Tenjin set up ({@link checkTenjin}), before it writes
- * anything, and after its own install ({@link replaceTenjin}):
+ * anything. Before its own install it adds EverVerb's tool name beside each of
+ * Tenjin's in the settings files and agent definitions of the user and of every
+ * project Claude Code knows ({@link coverBoth}), so each rule holds for both
+ * routers whatever stops the run. After its own install ({@link replaceTenjin})
+ * it:
  *
  *   1. sets EverVerb up for the same agents, scopes and projects, and checks each;
- *   2. renames Tenjin's router tools to EverVerb's in the settings files and agent
- *      definitions of the user and of every project Claude Code knows;
- *   3. removes Tenjin's plugins, then its marketplace entries, launcher, runtime
+ *   2. removes Tenjin's plugins, then its marketplace entry, launcher and runtime,
  *      and never the shared data.
  *
  * What would refuse every time (no `claude` or `codex` to remove Tenjin's plugin
- * with, a file the rename cannot write) refuses before anything is written. A
- * later failure leaves Tenjin's plugins in place, with the permission rules
- * naming both Tenjin's tools and EverVerb's. Nothing asks: a run with no
- * terminal (Tenjin's own move runs `eververb install` that way) does the same.
+ * with, a file that cannot take EverVerb's name) refuses before anything is
+ * written. A later failure leaves Tenjin's plugins in place. Tenjin's names stay
+ * in the files. Nothing asks: a run with no terminal (Tenjin's own move runs
+ * `eververb install` that way) does the same.
  *
  * Everything that knows Tenjin's names lives here, so this file goes when Tenjin
  * retires.
@@ -102,7 +104,7 @@ export interface TenjinSetup {
   codex: boolean;
   launchers: string[];
   runtime: string | null;
-  /** The settings files and agent definitions that name Tenjin's tools, links resolved. */
+  /** The settings files and agent definitions that need EverVerb's name beside Tenjin's, links resolved. */
   files: string[];
 }
 
@@ -176,8 +178,8 @@ async function agentFiles(dir: string): Promise<string[]> {
   return files;
 }
 
-/** The files that name Tenjin's tools, each once by its real path; refuses one this cannot write. */
-async function filesToRename(
+/** The files that need EverVerb's name beside Tenjin's, each once by its real path; refuses one this cannot write. */
+async function filesToCover(
   env: NodeJS.ProcessEnv,
   home: string,
   projects: readonly string[],
@@ -203,6 +205,13 @@ async function filesToRename(
     if ((await stat(path).catch(() => null))?.isFile() !== true) continue;
     const text = await readFile(path, 'utf8').catch(() => null);
     if (text === null || !text.includes(TENJIN_TOOLS)) continue;
+    if (!path.endsWith('.json') && uneditableList(text)) {
+      throw new SwapRefused(
+        `${path} names Tenjin's tools in a \`tools\` or \`disallowedTools\` list written with a comment, in quotes or over several lines, which this cannot edit`,
+        `Write that list on one line or as \`- item\` lines, with no comment and no quotes, then run \`eververb install\` again.`,
+      );
+    }
+    if (bothNames(path, text) === text) continue;
     const writable = await Promise.all(
       [path, dirname(path)].map((p) =>
         access(p, constants.W_OK).then(
@@ -214,13 +223,7 @@ async function filesToRename(
     if (writable.includes(false)) {
       throw new SwapRefused(
         `${path} names Tenjin's tools and cannot be written`,
-        `Rename ${TENJIN_TOOLS} to ${TOOL_PREFIX} in ${path} by hand, or make it writable, then run \`eververb install\` again.`,
-      );
-    }
-    if (!path.endsWith('.json') && uneditableList(text)) {
-      throw new SwapRefused(
-        `${path} names Tenjin's tools in a \`tools\` or \`disallowedTools\` list written with a comment, in quotes or over several lines, which this cannot edit`,
-        `Write that list on one line or as \`- item\` lines, with no comment and no quotes, then run \`eververb install\` again.`,
+        `Make ${path} writable, then run \`eververb install\` again.`,
       );
     }
     files.add(path);
@@ -325,66 +328,12 @@ export async function checkTenjin(
       codex: codexNamed && codexRuns,
       launchers,
       runtime: existsSync(runtime) ? runtime : null,
-      files: await filesToRename(env, home, projects),
+      files: await filesToCover(env, home, projects),
     };
   } catch (err) {
     if (err instanceof SwapRefused) throw refusedBefore(err);
     throw err;
   }
-}
-
-interface Renamed {
-  path: string;
-  text: string;
-  next: string;
-  mode: number;
-}
-
-/** Tenjin's router tool names renamed to EverVerb's in each file; returns what each held. */
-async function renameToolNames(files: readonly string[]): Promise<Renamed[]> {
-  const written: Renamed[] = [];
-  try {
-    for (const path of files) {
-      const text = await readFile(path, 'utf8').catch(() => null);
-      if (text === null || !text.includes(TENJIN_TOOLS)) continue;
-      const renamed = text.split(TENJIN_TOOLS).join(TOOL_PREFIX);
-      const file = {
-        path,
-        text,
-        next:
-          (path.endsWith('.json') ? oneOfEach(renamed) : editAgentLists(renamed, once)) ?? renamed,
-        mode: (await stat(path)).mode & 0o777 || 0o644,
-      };
-      await writeFileAtomic(path, file.next, { mode: file.mode });
-      written.push(file);
-    }
-  } catch (err) {
-    await putBack(written);
-    throw err;
-  }
-  return written;
-}
-
-/**
- * A settings file's permission rules with each rule once, or null when none
- * repeats: a retry after a failure renames Tenjin's rule into a second copy of
- * the EverVerb rule the failure added beside it.
- */
-function oneOfEach(text: string): string | null {
-  const json = settingsJson(text);
-  const permissions = json?.permissions;
-  if (!isRecord(permissions)) return null;
-  let changed = false;
-  const next: Record<string, unknown> = { ...permissions };
-  for (const key of ['allow', 'deny', 'ask']) {
-    const list = next[key];
-    if (!Array.isArray(list)) continue;
-    const once = list.filter((rule, i) => typeof rule !== 'string' || list.indexOf(rule) === i);
-    if (once.length === list.length) continue;
-    next[key] = once;
-    changed = true;
-  }
-  return changed ? `${JSON.stringify({ ...json, permissions: next }, null, 2)}\n` : null;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -400,8 +349,6 @@ function settingsJson(text: string): Record<string, unknown> | null {
 }
 
 const asEverVerb = (entry: string): string => TOOL_PREFIX + entry.slice(TENJIN_TOOLS.length);
-/** Each entry once: a retry renames Tenjin's entry into a copy of EverVerb's beside it. */
-const once = (entries: string[]): string[] => entries.filter((e, i) => entries.indexOf(e) === i);
 /** EverVerb's entry beside each of Tenjin's, while both plugins can run. */
 const withEverVerb = (entries: string[]): string[] =>
   entries.flatMap((e) =>
@@ -487,14 +434,6 @@ function uneditableList(text: string): boolean {
   return false;
 }
 
-/** Each renamed file as it was, where it still holds exactly what the rename wrote. */
-async function putBack(files: readonly Renamed[]): Promise<void> {
-  for (const { path, text, next, mode } of files) {
-    if ((await readFile(path, 'utf8').catch(() => null)) !== next) continue;
-    await writeFileAtomic(path, text, { mode }).catch(() => undefined);
-  }
-}
-
 /**
  * A settings file's permission rules with EverVerb's name added beside each of
  * Tenjin's, or null when none needs it: after a failure both routers can be
@@ -524,19 +463,33 @@ function withBoth(text: string): string | null {
   return changed ? `${JSON.stringify({ ...json, permissions: next }, null, 2)}\n` : null;
 }
 
-/** Settings rules and agent tool lists naming EverVerb's tool beside each of Tenjin's. */
-async function coverBoth(files: readonly string[]): Promise<void> {
-  for (const path of files) {
+/** A settings file's rules, or an agent's tool lists, naming EverVerb's tool beside each of Tenjin's. */
+function bothNames(path: string, text: string): string {
+  return (path.endsWith('.json') ? withBoth(text) : editAgentLists(text, withEverVerb)) ?? text;
+}
+
+/**
+ * Adds EverVerb's tool name beside each of Tenjin's in every file
+ * {@link checkTenjin} found, before anything sets EverVerb up. From then on each
+ * rule and agent tool list holds for both routers, whatever stops the run.
+ * Tenjin's names stay. A file that cannot be written stops the run.
+ */
+export async function coverBoth(setup: TenjinSetup): Promise<void> {
+  for (const path of setup.files) {
     const text = await readFile(path, 'utf8').catch(() => null);
-    const next =
-      text === null
-        ? null
-        : path.endsWith('.json')
-          ? withBoth(text)
-          : editAgentLists(text, withEverVerb);
-    if (next === null) continue;
+    if (text === null) continue;
+    const next = bothNames(path, text);
+    if (next === text) continue;
     const mode = ((await stat(path).catch(() => null))?.mode ?? 0o644) & 0o777 || 0o644;
-    await writeFileAtomic(path, next, { mode }).catch(() => undefined);
+    try {
+      await writeFileAtomic(path, next, { mode });
+    } catch (err) {
+      throw new CliError(
+        'REFUSED',
+        `Tenjin was not replaced: EverVerb's tool name could not be added to ${path} (${err instanceof Error ? err.message : String(err)}). EverVerb was not set up.`,
+        { fix: `Make ${path} writable, then run \`eververb install\` again.` },
+      );
+    }
   }
 }
 
@@ -561,7 +514,6 @@ export async function replaceTenjin(
   const home = deps.homeDir ?? homedir();
   const { binary } = setup;
   const runCodex = deps.runCodex ?? defaultRunCodex;
-  let renamed: Renamed[] = [];
   try {
     // 1. EverVerb for every agent, scope and project Tenjin has, each checked.
     const rt = await deps.runtime({
@@ -618,10 +570,7 @@ export async function replaceTenjin(
       await recordInstalledHost(ctx.dataDir, 'codex', async () => false);
     }
 
-    // 2. Every rule and agent naming Tenjin's tools names EverVerb's.
-    renamed = await renameToolNames(setup.files);
-
-    // 3. Tenjin's plugins go.
+    // 2. Tenjin's plugins go.
     if (setup.codex) {
       const out = await runCodex(['plugin', 'remove', TENJIN_PLUGIN, '--json']);
       if (out.code !== 0 && !/not (installed|found)/i.test(`${out.stdout}\n${out.stderr}`)) {
@@ -654,9 +603,7 @@ export async function replaceTenjin(
       }
     }
   } catch (err) {
-    // Tenjin may still run beside EverVerb: each permission rule and agent tool list names both.
-    await putBack(renamed);
-    await coverBoth(setup.files);
+    // Tenjin may still run beside EverVerb: each rule and agent tool list already names both.
     throw new CliError(
       'REFUSED',
       `Tenjin was not fully replaced: ${err instanceof Error ? err.message : String(err)}. EverVerb is set up beside it, and your permission rules and agents name both.`,
@@ -687,7 +634,6 @@ export async function replaceTenjin(
       replacedTenjin: {
         claude: setup.targets.map(keyOf),
         codex: setup.codex,
-        renamed: renamed.map((f) => f.path),
       },
     },
     humanLines: [...(installed.humanLines ?? []), REPLACED_LINE],

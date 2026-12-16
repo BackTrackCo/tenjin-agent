@@ -86,6 +86,8 @@ Learn more:
           o.refresh === true
             ? null
             : await (await import('../router/tenjin-swap')).checkTenjin(ctx);
+        // Then each rule and agent tool list names EverVerb's tool beside Tenjin's, whatever stops the run.
+        if (tenjin !== null) await (await import('../router/tenjin-swap')).coverBoth(tenjin);
         const hosts = await installHosts(hostArgs, ctx);
         const funding = fundingOncePerRun();
         // Both hosts run from the same runtime: it is set up, and said, once.
