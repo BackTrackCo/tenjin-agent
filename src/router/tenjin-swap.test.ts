@@ -12,7 +12,7 @@ import { accessOf } from './agent-tools';
 import {
   checkTenjin,
   coverBoth,
-  offWhereTenjinOff,
+  installThenReplace,
   REPLACED_LINE,
   replaceTenjin,
   type TenjinSwapDeps,
@@ -152,7 +152,7 @@ const record = async () =>
 const callLines = async () =>
   (await readFile(calls, 'utf8').catch(() => '')).split('\n').filter((l) => l.length > 0);
 
-/** `eververb install`'s calls around its own install (`install`), as `src/cli/core.ts` makes them. */
+/** `eververb install`'s calls around its own install (`install`), through the functions `src/cli/core.ts` calls. */
 async function swap(
   extraEnv: Record<string, string> = {},
   install: () => Promise<CommandResult> = async () => ({
@@ -181,13 +181,10 @@ async function swap(
     ...more,
   };
   const setup = await checkTenjin(testCtx(data), deps);
-  if (setup === null) return install();
-  await coverBoth(setup);
-  try {
-    return await replaceTenjin(await install(), testCtx(data), setup, ['claude'], deps);
-  } finally {
-    await offWhereTenjinOff(setup.off).catch(() => undefined);
-  }
+  if (setup !== null) await coverBoth(setup);
+  return installThenReplace(setup, install, (installed, found) =>
+    replaceTenjin(installed, testCtx(data), found, ['claude'], deps),
+  );
 }
 
 /** Tenjin set up for Codex too, with a `codex` on PATH (never run: the tests inject its commands). */

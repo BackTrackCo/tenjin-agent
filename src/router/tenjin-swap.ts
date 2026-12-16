@@ -39,7 +39,7 @@ import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-r
  *   2. removes Tenjin's plugins, then its marketplace entry, launcher and runtime,
  *      and never the shared data.
  *
- * Then, whatever failed, EverVerb goes off there again.
+ * Then, whatever failed, EverVerb goes off there again ({@link installThenReplace}).
  *
  * No `claude` or `codex` to remove Tenjin's plugin with, or agent frontmatter
  * this cannot add EverVerb's tool to, refuses before anything is written. A
@@ -445,9 +445,9 @@ async function rewrite(path: string, text: string): Promise<void> {
  * Claude Code's install turns EverVerb on in its scope's settings file. In each
  * settings file that turned Tenjin off ({@link TenjinSetup.off}), EverVerb goes
  * off too. {@link replaceTenjin} runs this before it removes anything of
- * Tenjin's, and `eververb install` again after its install step, whatever fails.
+ * Tenjin's, and {@link installThenReplace} again, whatever failed.
  */
-export async function offWhereTenjinOff(paths: readonly string[]): Promise<void> {
+async function offWhereTenjinOff(paths: readonly string[]): Promise<void> {
   for (const path of paths) {
     const json = settingsJson(await readFile(path, 'utf8'));
     const plugins = json?.enabledPlugins;
@@ -628,4 +628,25 @@ export async function replaceTenjin(
     },
     humanLines: [...(installed.humanLines ?? []), REPLACED_LINE],
   };
+}
+
+/**
+ * `eververb install`'s own install step (`install`), then, where Tenjin is set
+ * up, its replacement (`replace`, {@link replaceTenjin}). Claude Code's install
+ * turns EverVerb on, so where Tenjin was off EverVerb goes off again, whatever
+ * failed. That last step never throws: a run that got as far as removing Tenjin
+ * already ran it, so a failure there follows an earlier one, and that earlier
+ * error is the one to report.
+ */
+export async function installThenReplace(
+  tenjin: TenjinSetup | null,
+  install: () => Promise<CommandResult>,
+  replace: (installed: CommandResult, tenjin: TenjinSetup) => Promise<CommandResult>,
+): Promise<CommandResult> {
+  try {
+    const installed = await install();
+    return tenjin === null ? installed : await replace(installed, tenjin);
+  } finally {
+    if (tenjin !== null) await offWhereTenjinOff(tenjin.off).catch(() => undefined);
+  }
 }
