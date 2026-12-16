@@ -174,7 +174,7 @@ export async function installHosts(
   if (!interactive) return found;
   const picked = await (deps.ask ?? askHosts)(found);
   if (picked === null || picked.length === 0) {
-    throw new CliError('REFUSED', 'Install cancelled before anything was written.', {
+    throw new CliError('REFUSED', 'Install cancelled. EverVerb was not set up.', {
       fix: 'Re-run `eververb install` and pick at least one agent.',
     });
   }

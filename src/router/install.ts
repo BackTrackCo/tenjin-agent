@@ -1119,7 +1119,7 @@ function parseLimit(answer: string, per: 'call' | 'day'): { value: string } | { 
 }
 
 function installCancelled(): CliError {
-  return new CliError('REFUSED', 'Install cancelled before anything was written.', {
+  return new CliError('REFUSED', 'Install cancelled. EverVerb was not set up.', {
     fix: 'Re-run `eververb install` and choose the defaults or your own limits.',
   });
 }
