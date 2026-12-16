@@ -11,7 +11,7 @@ import { resolveCodex } from '../lib/codex-bin';
 import { codexHome } from '../lib/codex-home';
 import { loadRawConfig } from '../lib/config';
 import { CliError } from '../lib/errors';
-import { launcherDir, tilde } from '../lib/paths';
+import { launcherDir } from '../lib/paths';
 import type { RuntimeSetup, setupRuntime } from '../lib/runtime';
 import { claudeConfigDir, findClaudeBinary, jsonResult, runClaude } from './claude-cli';
 import type { ClaudeBinary } from './claude-cli';
@@ -674,14 +674,10 @@ export async function replaceTenjin(
   await rm(join(ctx.dataDir, TENJIN_HOSTS_FILE), { force: true }).catch(() => undefined);
   for (const path of setup.launchers) await rm(path, { force: true }).catch(() => undefined);
   // A Tenjin process still running from its runtime (on Windows, the move
-  // itself) keeps what it holds; that is left for later, never an error.
-  let runtimeLeft: string[] = [];
+  // itself) keeps what it holds; that is left, never an error.
   if (setup.runtime !== null) {
     const { removeRuntime } = await import('../lib/runtime-activate');
-    runtimeLeft = await removeRuntime(setup.runtime, { lockWaitMs: 10_000 }).then(
-      (r) => r.left,
-      () => [setup.runtime!],
-    );
+    await removeRuntime(setup.runtime, { lockWaitMs: 10_000 }).catch(() => undefined);
   }
   const data = (installed.data ?? {}) as Record<string, unknown>;
   return {
@@ -692,15 +688,8 @@ export async function replaceTenjin(
         claude: setup.targets.map(keyOf),
         codex: setup.codex,
         renamed: renamed.map((f) => f.path),
-        ...(runtimeLeft.length > 0 ? { runtimeLeft } : {}),
       },
     },
-    humanLines: [
-      ...(installed.humanLines ?? []),
-      REPLACED_LINE,
-      ...(runtimeLeft.length > 0
-        ? [`Delete ${tilde(setup.runtime!, home)} once Tenjin's last process exits.`]
-        : []),
-    ],
+    humanLines: [...(installed.humanLines ?? []), REPLACED_LINE],
   };
 }
