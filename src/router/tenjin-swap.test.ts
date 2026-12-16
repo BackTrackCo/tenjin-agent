@@ -186,7 +186,7 @@ async function swap(
   try {
     return await replaceTenjin(await install(), testCtx(data), setup, ['claude'], deps);
   } finally {
-    await offWhereTenjinOff(setup.off);
+    await offWhereTenjinOff(setup.off).catch(() => undefined);
   }
 }
 
@@ -462,6 +462,25 @@ describe('eververb install where Tenjin is set up', () => {
     expect(await json(join(cfg, 'settings.json'))).toEqual({
       enabledPlugins: { ...off, 'eververb@eververb-cli': false },
     });
+  });
+
+  it("ends with the install step's error when EverVerb cannot be turned off after it", async () => {
+    const dir = join(work, '.claude');
+    await writeJson(join(dir, 'settings.local.json'), {
+      enabledPlugins: { 'tenjin@tenjin': false },
+    });
+    // Claude Code's install turns EverVerb on, then the folder turns read-only and the Codex install fails.
+    const install = async (): Promise<CommandResult> => {
+      await writeJson(join(dir, 'settings.local.json'), {
+        enabledPlugins: { 'tenjin@tenjin': false, 'eververb@eververb-cli': true },
+      });
+      await chmod(dir, 0o555);
+      throw new Error('codex plugin add failed');
+    };
+    const err = await swap({}, install).catch((e: unknown) => e);
+    await chmod(dir, 0o755);
+
+    expect((err as Error).message).toBe('codex plugin add failed');
   });
 
   it('names each tool once when a retry finishes what a failed run began', async () => {

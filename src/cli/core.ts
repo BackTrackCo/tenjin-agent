@@ -135,8 +135,12 @@ Learn more:
                 ).replaceTenjin(installed, ctx, tenjin, hosts, { runtime });
         } finally {
           // Claude Code's install turns EverVerb on: where Tenjin was off, it goes off, whatever failed.
-          if (tenjin !== null)
-            await (await import('../router/tenjin-swap')).offWhereTenjinOff(tenjin.off);
+          // It never throws here: a run that got as far as removing Tenjin already ran it, so a
+          // failure here follows an earlier one, and that earlier error is the one to report.
+          if (tenjin !== null) {
+            const { offWhereTenjinOff } = await import('../router/tenjin-swap');
+            await offWhereTenjinOff(tenjin.off).catch(() => undefined);
+          }
         }
         const finished =
           o.refresh === true
