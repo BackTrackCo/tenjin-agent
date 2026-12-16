@@ -312,24 +312,34 @@ describe('eververb install where Tenjin is set up', () => {
     await expectTenjinKept();
   });
 
-  it("removes Tenjin's Codex plugin only once Codex lists EverVerb's", async () => {
+  it("removes nothing while the Codex step fails, and Tenjin's Codex plugin once Codex lists EverVerb's", async () => {
     await withCodex();
     const codexCalls: string[] = [];
     const runCodex = async (args: string[]) => {
       codexCalls.push(args.join(' '));
       return { code: 0, stdout: '{}', stderr: '' };
     };
-    // A Codex install that returned without adding the plugin.
-    const err = await swap({}, undefined, { codexInstall: async () => undefined, runCodex }).catch(
-      (e: unknown) => e,
-    );
+    const failing = [
+      async () => {
+        throw new Error('codex plugin add failed');
+      },
+      // An install that returned without adding the plugin.
+      async () => undefined,
+    ];
+    for (const codexInstall of failing) {
+      const err = await swap({}, undefined, { codexInstall, runCodex }).catch((e: unknown) => e);
 
-    expect((err as CliError).message).toMatch(
-      /^Tenjin was not fully replaced: Codex does not list/,
-    );
-    expect(codexCalls).toEqual([]);
-    await expectTenjinKept();
-    expect(await exists(join(data, 'installed-hosts.json'))).toBe(true);
+      expect((err as CliError).message).toMatch(/^Tenjin was not fully replaced: /);
+      // Claude Code keeps Tenjin's plugin beside EverVerb's, and each rule names both.
+      expect(codexCalls).toEqual([]);
+      expect((await callLines()).some((l) => l.startsWith('plugin uninstall'))).toBe(false);
+      await expectTenjinKept();
+      expect((await record()).plugins['eververb@eververb-cli']).toHaveLength(2);
+      expect(await json(join(cfg, 'settings.json'))).toEqual({
+        permissions: { deny: [TENJIN, EVERVERB, 'WebFetch'] },
+      });
+      expect(await exists(join(data, 'installed-hosts.json'))).toBe(true);
+    }
 
     const register = async () =>
       writeFile(
