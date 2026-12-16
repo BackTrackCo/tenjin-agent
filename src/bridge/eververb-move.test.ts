@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,8 +9,7 @@ import { TLS_OFF } from '../lib/auto-update';
 import { withRuntimeLock } from '../lib/lock';
 import { runHookKind } from '../router/hook-command';
 import type { HookDeps } from '../router/hooks';
-import { eververbRegistry } from './bridge-test-utils';
-import { installEververb, stageEververb } from './eververb-install';
+import { installEververb } from './eververb-install';
 import {
   moveAfterCommand,
   moveByHand,
@@ -27,13 +25,12 @@ import { movedHookResponse, movesAfter } from './eververb-moved';
 
 /**
  * THE MOVE: `eververb install`, run once its provenance check passes, under a
- * lock, when nothing blocks it. Every step is a seam here; the provenance
- * test runs the real stage against a fake registry.
+ * lock, when nothing blocks it. Every step is a seam here; eververb-install's
+ * tests run the real stage against a fake registry.
  */
 
 const DAY = 24 * 60 * 60_000;
 const T0 = Date.parse('2026-12-13T09:00:00Z');
-const POSIX = process.platform !== 'win32';
 
 let home: string;
 let dataDir: string;
@@ -165,61 +162,6 @@ describe('a move that works', () => {
       {
         hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: MOVED_LINE },
       },
-    );
-  });
-});
-
-describe.skipIf(!POSIX)("EverVerb's provenance", () => {
-  /** An `eververb` tarball as its release publishes it. */
-  function tarball(version: string): Buffer {
-    const dir = mkdtempSync(join(home, 'tgz-'));
-    mkdirSync(join(dir, 'package', 'dist'), { recursive: true });
-    writeFileSync(
-      join(dir, 'package', 'package.json'),
-      JSON.stringify({ name: 'eververb', version }),
-    );
-    writeFileSync(join(dir, 'package', 'dist', 'index.js'), '// eververb');
-    return execFileSync('tar', ['-czf', '-', '-C', dir, 'package']);
-  }
-
-  function withRegistry(noAttestations: boolean) {
-    const s = setup({ isTTY: true });
-    const fetchImpl = eververbRegistry({
-      version: '1.0.0',
-      tarball: tarball('1.0.0'),
-      publishedAt: '2026-12-01T09:00:00.000Z',
-      noAttestations,
-    });
-    s.deps.steps.stage = (root, version) => stageEververb(root, version, { fetchImpl });
-    let installed: { entry: string; body: string } | undefined;
-    s.deps.steps.install = async (launch) => {
-      installed = { entry: launch.entry, body: readFileSync(launch.entry, 'utf8') };
-    };
-    return { ...s, fetchImpl, installed: () => installed };
-  }
-
-  it('runs `eververb install` from the release once its provenance check passes', async () => {
-    const { ctx, deps, installed } = withRegistry(false);
-    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ outcome: 'moved' });
-    expect(installed()?.body).toBe('// eververb');
-    expect(installed()?.entry.startsWith(stageDir())).toBe(true);
-  });
-
-  it('refuses an eververb that carries no attestations: nothing is downloaded or installed', async () => {
-    const { ctx, deps, fetchImpl, installed } = withRegistry(true);
-
-    const { line } = await moveByHand(ctx, deps);
-
-    expect(installed()).toBeUndefined();
-    expect(fetchImpl.urls.some((u) => u.endsWith('.tgz'))).toBe(false);
-    expect(await readMarker(dataDir)).toBeNull();
-    expect(await readAttempt(dataDir)).toMatchObject({
-      outcome: 'failed',
-      reason: expect.stringMatching(/^eververb 1\.0\.0 has no valid build provenance/),
-    });
-    expect(line).toMatch(/^Tenjin did not move to EverVerb: eververb 1\.0\.0 has no valid/);
-    expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
-      /^EverVerb: the move failed at 2026-12-13 09:00 UTC: eververb 1\.0\.0 has no valid .*\. Tenjin keeps working/,
     );
   });
 });

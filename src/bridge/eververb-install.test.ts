@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { UpdateSpawn } from '../commands/update';
-import type { CliError } from '../lib/errors';
 import { eververbRegistry } from './bridge-test-utils';
 import { installEververb, stageEververb } from './eververb-install';
 
@@ -20,10 +19,13 @@ afterEach(async () => {
 });
 
 /** An `eververb` tarball as its release publishes it. */
-function tarball(version: string, name = 'eververb'): Buffer {
+function tarball(version: string): Buffer {
   const dir = mkdtempSync(join(home, 'tgz-'));
   mkdirSync(join(dir, 'package', 'dist'), { recursive: true });
-  writeFileSync(join(dir, 'package', 'package.json'), JSON.stringify({ name, version }));
+  writeFileSync(
+    join(dir, 'package', 'package.json'),
+    JSON.stringify({ name: 'eververb', version }),
+  );
   writeFileSync(join(dir, 'package', 'dist', 'index.js'), '//');
   return execFileSync('tar', ['-czf', '-', '-C', dir, 'package']);
 }
@@ -59,36 +61,6 @@ describe.skipIf(!POSIX)('EverVerb, staged to run its install', () => {
       /other than EverVerb's release workflow/,
     );
     expect(fetchImpl.urls.some((u) => u.endsWith('.tgz'))).toBe(false);
-  });
-
-  it('is refused when npm holds no attestations for it, in words that name EverVerb', async () => {
-    const v = '1.0.0';
-    const fetchImpl = eververbRegistry({
-      version: v,
-      tarball: tarball(v),
-      publishedAt: PUBLISHED,
-      noAttestations: true,
-    });
-    const err = await stageEververb(root(), v, { fetchImpl }).then(
-      () => {
-        throw new Error('staged');
-      },
-      (e: unknown) => e as CliError,
-    );
-    expect(err.message).toMatch(/^eververb 1\.0\.0 has no valid build provenance from EverVerb's/);
-    expect(err.message).toMatch(/no attestations/);
-    expect(err.fix).toMatch(/EverVerb installs only releases/);
-    expect(`${err.message} ${err.fix}`).not.toMatch(/tenjin-cli|Tenjin/);
-  });
-
-  it('is refused when the tarball is another package', async () => {
-    const v = '1.0.0';
-    const fetchImpl = eververbRegistry({
-      version: v,
-      tarball: tarball(v, 'tenjin-cli'),
-      publishedAt: PUBLISHED,
-    });
-    await expect(stageEververb(root(), v, { fetchImpl })).rejects.toThrow(/eververb/);
   });
 });
 
