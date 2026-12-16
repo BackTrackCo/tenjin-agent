@@ -32,8 +32,7 @@ import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-r
  *   2. renames Tenjin's router tools to EverVerb's in the settings files and agent
  *      definitions of the user and of every project Claude Code knows;
  *   3. removes Tenjin's plugins, then its marketplace entries, launcher, runtime
- *      and program files, and never the shared data. A global npm `tenjin-cli`
- *      is named, never removed.
+ *      and program files, and never the shared data.
  *
  * What would refuse every time (no `claude` or `codex` to remove Tenjin's plugin
  * with, a file the rename cannot write) refuses before anything is written. A
@@ -69,14 +68,11 @@ const TENJIN_HOSTS_FILE = 'installed-hosts.json';
 const TENJIN_RUNTIME = 'runtime';
 /** Tenjin's update cache and plugin stamp in the shared data dir: its program's files, not the person's. */
 const TENJIN_PROGRAM_FILES = ['update-check.json', join('alive', 'plugin-loaded.json')];
-const NPM_TENJIN = /node_modules[\\/]tenjin-cli[\\/]/;
 /** The entries one agents folder may hold for the rename to check it whole. */
 const MAX_AGENT_ENTRIES = 5_000;
 
 export const REPLACED_LINE =
   'Replaced Tenjin with EverVerb. Your wallet, balance and settings stay the same.';
-const NPM_LINE =
-  "Tenjin's npm package is still installed. Remove it with `npm uninstall -g tenjin-cli`.";
 
 export interface TenjinDeps {
   homeDir?: string;
@@ -555,23 +551,6 @@ async function coverBoth(files: readonly string[]): Promise<void> {
   }
 }
 
-/** Is a `tenjin` on PATH npm's own, from a global `tenjin-cli`? */
-async function npmTenjin(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): Promise<boolean> {
-  const win = platform === 'win32';
-  for (const dir of (env.PATH ?? '').split(win ? ';' : ':')) {
-    if (dir.length === 0) continue;
-    for (const name of win ? ['tenjin.cmd', 'tenjin'] : ['tenjin']) {
-      const path = join(dir, name);
-      const real = await realpath(path).catch(() => null);
-      if (real === null) continue;
-      if (NPM_TENJIN.test(real) || NPM_TENJIN.test(await readFile(path, 'utf8').catch(() => ''))) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 async function defaultRunCodex(args: string[]): Promise<CodexRun> {
   const { runCodex } = await import('./codex-install');
   return runCodex(args);
@@ -591,7 +570,6 @@ export async function replaceTenjin(
 ): Promise<CommandResult> {
   const env = deps.env ?? process.env;
   const home = deps.homeDir ?? homedir();
-  const platform = deps.platform ?? process.platform;
   const { binary } = setup;
   const runCodex = deps.runCodex ?? defaultRunCodex;
   let renamed: Renamed[] = [];
@@ -718,7 +696,6 @@ export async function replaceTenjin(
       () => [setup.runtime!],
     );
   }
-  const npm = await npmTenjin(env, platform);
   const data = (installed.data ?? {}) as Record<string, unknown>;
   return {
     ...installed,
@@ -729,7 +706,6 @@ export async function replaceTenjin(
         codex: setup.codex,
         renamed: renamed.map((f) => f.path),
         ...(runtimeLeft.length > 0 ? { runtimeLeft } : {}),
-        ...(npm ? { npmPackage: 'tenjin-cli' } : {}),
       },
     },
     humanLines: [
@@ -738,7 +714,6 @@ export async function replaceTenjin(
       ...(runtimeLeft.length > 0
         ? [`Delete ${tilde(setup.runtime!, home)} once Tenjin's last process exits.`]
         : []),
-      ...(npm ? [NPM_LINE] : []),
     ],
   };
 }
