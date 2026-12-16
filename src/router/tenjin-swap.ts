@@ -66,8 +66,6 @@ const TENJIN_TOOLS = 'mcp__plugin_tenjin_router';
 const TENJIN_LAUNCHER_MARKER = 'tenjin-runtime-launcher';
 const TENJIN_HOSTS_FILE = 'installed-hosts.json';
 const TENJIN_RUNTIME = 'runtime';
-/** The entries one agents folder may hold for the rename to check it whole. */
-const MAX_AGENT_ENTRIES = 5_000;
 
 export const REPLACED_LINE =
   'Replaced Tenjin with EverVerb. Your wallet, balance and settings stay the same.';
@@ -162,18 +160,11 @@ async function claudeProjects(env: NodeJS.ProcessEnv, home: string): Promise<str
 /** Every `.md` under an agents folder, `.git` skipped and no nested folder link followed. */
 async function agentFiles(dir: string): Promise<string[]> {
   const files: string[] = [];
-  let entries = 0;
   const walk = async (current: string): Promise<void> => {
     const opened = await opendir(current).catch(() => null);
     if (opened === null) return;
     for await (const entry of opened) {
       if (entry.name === '.git') continue;
-      if (++entries > MAX_AGENT_ENTRIES) {
-        throw new SwapRefused(
-          `${dir} holds more than ${MAX_AGENT_ENTRIES} entries, too many to check for Tenjin's tool names`,
-          `Move entries out of ${dir} until it holds ${MAX_AGENT_ENTRIES} or fewer, then run \`eververb install\` again.`,
-        );
-      }
       const path = join(current, entry.name);
       if (entry.isDirectory()) await walk(path);
       else if ((entry.isFile() || entry.isSymbolicLink()) && entry.name.endsWith('.md')) {
