@@ -62,6 +62,24 @@ describe.skipIf(!POSIX)('EverVerb, staged to run its install', () => {
     );
     expect(fetchImpl.urls.some((u) => u.endsWith('.tgz'))).toBe(false);
   });
+
+  it('gives its metadata, attestations and tarball one deadline together, not one each', async () => {
+    const v = '1.0.0';
+    const registry = eververbRegistry({ version: v, tarball: tarball(v), publishedAt: PUBLISHED });
+    // Each read takes 200 ms: alone each fits in 500 ms, but the third ends past it.
+    const slow = ((input: string, init?: RequestInit) =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => resolve(registry(input)), 200);
+        init?.signal?.addEventListener('abort', () => {
+          clearTimeout(timer);
+          reject(init.signal?.reason);
+        });
+      })) as typeof fetch;
+
+    await expect(stageEververb(root(), v, { fetchImpl: slow, deadlineMs: 500 })).rejects.toThrow(
+      /timed out/,
+    );
+  });
 });
 
 describe('`eververb install`', () => {

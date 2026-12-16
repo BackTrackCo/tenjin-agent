@@ -19,9 +19,11 @@ import { sentence } from './eververb-moved';
 export const EVERVERB_RELEASE: ReleaseSource = { name: 'eververb', owner: 'EverVerb' };
 
 /**
- * The download and `eververb install` (about 11 s in practice), after two
- * registry reads at the default 10 s, end inside the runtime lock's 10 minutes.
+ * Two registry reads of at most 20 s each, the stage's three reads in 2 minutes
+ * together and `eververb install` in 7 (about 11 s in practice) end inside the
+ * runtime lock's 10 minutes.
  */
+export const READ_TIMEOUT_MS = 20_000;
 const STAGE_TIMEOUT_MS = 2 * 60_000;
 const INSTALL_TIMEOUT_MS = 7 * 60_000;
 const TAIL = 600;
@@ -59,13 +61,21 @@ export async function eververbLatest(
 export async function stageEververb(
   root: string,
   version: string,
-  deps: { fetchImpl?: typeof fetch } = {},
+  deps: { fetchImpl?: typeof fetch; deadlineMs?: number } = {},
 ): Promise<Launch> {
   await rm(root, { recursive: true, force: true });
+  // One deadline for the metadata, attestations and tarball: each read gets the time left.
+  const ms = deps.deadlineMs ?? STAGE_TIMEOUT_MS;
+  const deadline = AbortSignal.timeout(ms);
+  const fetchImpl = deps.fetchImpl ?? fetch;
   const stage = await stageTarball(root, version, {
-    timeoutMs: STAGE_TIMEOUT_MS,
+    timeoutMs: ms,
     release: EVERVERB_RELEASE,
-    ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
+    fetchImpl: (input, init) =>
+      fetchImpl(input, {
+        ...init,
+        signal: init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline,
+      }),
   });
   return { node: process.execPath, entry: join(stage, 'dist', 'index.js'), version };
 }
