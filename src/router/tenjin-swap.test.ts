@@ -352,6 +352,19 @@ describe('eververb install where Tenjin is set up', () => {
     expect((await record()).plugins['tenjin@tenjin']).toEqual([]);
   });
 
+  it('keeps EverVerb off in a project that turned Tenjin off, unless the project names EverVerb', async () => {
+    const off = { enabledPlugins: { 'tenjin@tenjin': false } };
+    const named = { enabledPlugins: { 'tenjin@tenjin': false, 'eververb@eververb-cli': true } };
+    await writeJson(join(work, '.claude', 'settings.json'), off);
+    await writeJson(join(other, '.claude', 'settings.json'), named);
+    await swap();
+
+    expect(await json(join(work, '.claude', 'settings.json'))).toEqual({
+      enabledPlugins: { 'tenjin@tenjin': false, 'eververb@eververb-cli': false },
+    });
+    expect(await json(join(other, '.claude', 'settings.json'))).toEqual(named);
+  });
+
   it('names each tool once when a retry finishes what a failed run began', async () => {
     await writeFile(join(cfg, 'agents', 'guarded.md'), GUARDED);
     await swap({ FAKE_FAIL: 'uninstall' }).catch(() => undefined);

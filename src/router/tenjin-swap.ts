@@ -204,7 +204,8 @@ async function filesToCover(
     if (path === null || files.has(path)) continue;
     if ((await stat(path).catch(() => null))?.isFile() !== true) continue;
     const text = await readFile(path, 'utf8').catch(() => null);
-    if (text === null || !text.includes(TENJIN_TOOLS)) continue;
+    if (text === null || !(text.includes(TENJIN_TOOLS) || text.includes(`"${TENJIN_PLUGIN}"`)))
+      continue;
     if (!path.endsWith('.json') && uneditableList(text)) {
       throw new SwapRefused(
         `${path} names Tenjin's tools in a \`tools\` or \`disallowedTools\` list written with a comment, in quotes or over several lines, which this cannot edit`,
@@ -435,32 +436,33 @@ function uneditableList(text: string): boolean {
 }
 
 /**
- * A settings file's permission rules with EverVerb's name added beside each of
- * Tenjin's, or null when none needs it: after a failure both routers can be
- * set up, and a rule must hold for both.
+ * A settings file with EverVerb's name added beside each of Tenjin's in its
+ * permission rules, and EverVerb turned off where Tenjin is (`enabledPlugins`),
+ * or null when it needs neither.
  */
 function withBoth(text: string): string | null {
   const json = settingsJson(text);
-  const permissions = json?.permissions;
-  if (!isRecord(permissions)) return null;
+  if (json === null) return null;
   let changed = false;
-  const next: Record<string, unknown> = { ...permissions };
+  const permissions = json.permissions;
   for (const key of ['allow', 'deny', 'ask']) {
-    const list = next[key];
+    const list = isRecord(permissions) ? permissions[key] : undefined;
     if (!Array.isArray(list)) continue;
-    const out: unknown[] = [];
-    for (const rule of list) {
-      out.push(rule);
-      if (typeof rule !== 'string' || !rule.startsWith(TENJIN_TOOLS)) continue;
-      const renamed = asEverVerb(rule);
-      if (!list.includes(renamed)) {
-        out.push(renamed);
-        changed = true;
-      }
-    }
-    next[key] = out;
+    const out = list.flatMap((rule: unknown) =>
+      typeof rule === 'string' && rule.startsWith(TENJIN_TOOLS) && !list.includes(asEverVerb(rule))
+        ? [rule, asEverVerb(rule)]
+        : [rule],
+    );
+    if (out.length === list.length) continue;
+    (permissions as Record<string, unknown>)[key] = out;
+    changed = true;
   }
-  return changed ? `${JSON.stringify({ ...json, permissions: next }, null, 2)}\n` : null;
+  const plugins = json.enabledPlugins;
+  if (isRecord(plugins) && plugins[TENJIN_PLUGIN] === false && !(PLUGIN_ID in plugins)) {
+    plugins[PLUGIN_ID] = false;
+    changed = true;
+  }
+  return changed ? `${JSON.stringify(json, null, 2)}\n` : null;
 }
 
 /** A settings file's rules, or an agent's tool lists, naming EverVerb's tool beside each of Tenjin's. */
