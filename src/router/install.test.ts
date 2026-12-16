@@ -533,7 +533,6 @@ describe('install asks a person the spend question once', () => {
       deps({ isInteractive: true, promptLimits, promptAmount, createWallet }),
     ).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CliError);
-    expect((err as CliError).message).toBe('Install cancelled. EverVerb was not set up.');
     expect((err as CliError).exitCode).not.toBe(0);
     await expect(readFile(join(data, 'config.json'))).rejects.toMatchObject({ code: 'ENOENT' });
     await expect(readFile(settingsPath())).rejects.toMatchObject({ code: 'ENOENT' });

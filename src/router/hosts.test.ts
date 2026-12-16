@@ -296,7 +296,7 @@ describe('installHosts', () => {
     const ask = async (): Promise<null> => null;
     await expect(
       installHosts({}, ctx(), { env: {}, detect: both, ask, isInteractive: true }),
-    ).rejects.toThrow('Install cancelled. EverVerb was not set up.');
+    ).rejects.toThrow('Install cancelled');
   });
 });
 

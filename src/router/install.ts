@@ -1053,9 +1053,11 @@ export interface QuestionStep {
 }
 
 /**
- * The one question install asks, before anything is written: the defaults, or
- * your own limits. It is asked only when the file names neither limit. The
- * question names the routing fee and its deposits too. Cancelling at any step writes nothing.
+ * The one question install asks, before it writes its own files: the defaults,
+ * or your own limits. It is asked only when the file names neither limit. The
+ * question names the routing fee and its deposits too. Cancelling at any step
+ * sets nothing up. Where Tenjin is set up, EverVerb's tool names were already
+ * added beside Tenjin's.
  */
 export async function approveLimits(
   deps: Pick<RouterInstallDeps, 'promptLimits' | 'promptAmount'>,
