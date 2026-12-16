@@ -1,7 +1,7 @@
 import { constants, existsSync } from 'node:fs';
 import { access, lstat, opendir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../package.json';
 import { persistRouterProject } from '../commands/config';
@@ -555,33 +555,6 @@ async function coverBoth(files: readonly string[]): Promise<void> {
   }
 }
 
-/**
- * A project's Claude Code settings without the entry for Tenjin's marketplace
- * where it points into Tenjin's runtime. `claude plugin marketplace remove`
- * clears only the user's settings, and from a project finds no marketplace.
- */
-async function dropMarketplace(project: string, runtime: string): Promise<void> {
-  for (const name of ['settings.local.json', 'settings.json']) {
-    // Written through a link, so settings shared from elsewhere stay shared.
-    const path = await realpath(join(project, '.claude', name)).catch(() => null);
-    if (path === null) continue;
-    const text = await readFile(path, 'utf8').catch(() => null);
-    const json = text === null ? null : settingsJson(text);
-    const markets = json?.extraKnownMarketplaces;
-    if (!isRecord(markets)) continue;
-    const entry = markets[TENJIN_MARKETPLACE];
-    const at = isRecord(entry) && isRecord(entry.source) ? entry.source.path : undefined;
-    if (typeof at !== 'string') continue;
-    const rel = relative(runtime, resolve(at));
-    if (rel.startsWith('..') || isAbsolute(rel)) continue;
-    delete markets[TENJIN_MARKETPLACE];
-    const mode = ((await stat(path).catch(() => null))?.mode ?? 0o644) & 0o777 || 0o644;
-    await writeFileAtomic(path, `${JSON.stringify(json, null, 2)}\n`, { mode }).catch(
-      () => undefined,
-    );
-  }
-}
-
 /** Is a `tenjin` on PATH npm's own, from a global `tenjin-cli`? */
 async function npmTenjin(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): Promise<boolean> {
   const win = platform === 'win32';
@@ -730,11 +703,6 @@ export async function replaceTenjin(
       env,
       cwd: home,
     });
-  }
-  for (const target of setup.targets) {
-    if (target.projectPath !== null) {
-      await dropMarketplace(target.projectPath, join(ctx.dataDir, TENJIN_RUNTIME));
-    }
   }
   for (const file of [TENJIN_HOSTS_FILE, ...TENJIN_PROGRAM_FILES]) {
     await rm(join(ctx.dataDir, file), { force: true }).catch(() => undefined);
