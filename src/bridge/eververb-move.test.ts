@@ -222,7 +222,7 @@ process.exitCode = 3;`,
     const reason = `\`eververb install\` failed: ${message} ${fix}`;
     await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ moved: false, reason });
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(
-      `EverVerb: the move did not finish at 2026-12-13 09:00 UTC: ${reason} Tenjin keeps working.`,
+      `EverVerb: not moved yet (tried 2026-12-13 09:00 UTC): ${reason} Tenjin keeps working and tries again a day later.`,
     );
   });
 });
@@ -264,7 +264,7 @@ describe('when the move runs', () => {
     m.failAt = 'install';
     await runEververbMove(ctx, 'background', deps);
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
-      /the move did not finish at .*: install broke\. Tenjin keeps working\.$/,
+      /not moved yet \(tried .*\): install broke\. Tenjin keeps working and tries again a day later\.$/,
     );
     m.failAt = undefined;
     m.calls.length = 0;
@@ -300,7 +300,7 @@ describe('when the move runs', () => {
     }
     expect(m.calls).not.toContain('install');
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
-      /did not finish .*: eververb 1\.0\.0 was/,
+      /not moved yet \(tried .*\): eververb 1\.0\.0 was published under 24 hours ago\./,
     );
   });
 });
@@ -315,10 +315,12 @@ describe('installs that do not move by themselves', () => {
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
       /`update.mode nudge` keeps this install from moving by itself\. Run `tenjin update` to move it\.$/,
     );
-    // A failed `tenjin update` shows before that line.
+    // A failed `tenjin update` shows before that line, with the step that tries again.
     m.failAt = 'install';
     expect((await runEververbMove(ctx, 'manual', deps)).moved).toBe(false);
-    expect(await moveDoctorLine(dataDir, {}, home)).toMatch(/did not finish .*: install broke\./);
+    expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
+      /: install broke\. Tenjin keeps working; run `tenjin update` to try again\.$/,
+    );
     m.failAt = undefined;
     expect((await runEververbMove(ctx, 'manual', deps)).moved).toBe(true);
   });

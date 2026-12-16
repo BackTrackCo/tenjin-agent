@@ -272,9 +272,14 @@ export async function moveDoctorLine(
   const blocker = await moveBlocker(dataDir, env, home).catch(() => null);
   if (blocker !== null) return `EverVerb: this install does not move by itself. ${blocker}`;
   const attempt = await readAttempt(dataDir);
+  const byHand = env.TENJIN_NO_UPDATE_CHECK === '1' || mode === 'nudge';
   if (attempt !== null) {
+    // A release under a day old is recorded as a try too, so the line reads as a wait or a failure.
     const at = new Date(attempt.attemptedAt).toISOString().slice(0, 16).replace('T', ' ');
-    return `EverVerb: the move did not finish at ${at} UTC: ${sentence(attempt.reason)} Tenjin keeps working.`;
+    const next = byHand
+      ? 'Tenjin keeps working; run `tenjin update` to try again.'
+      : 'Tenjin keeps working and tries again a day later.';
+    return `EverVerb: not moved yet (tried ${at} UTC): ${sentence(attempt.reason)} ${next}`;
   }
   const by =
     env.TENJIN_NO_UPDATE_CHECK === '1'
