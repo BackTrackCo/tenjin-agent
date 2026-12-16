@@ -12,6 +12,7 @@ import { accessOf } from './agent-tools';
 import {
   checkTenjin,
   coverBoth,
+  offWhereTenjinOff,
   REPLACED_LINE,
   replaceTenjin,
   type TenjinSwapDeps,
@@ -147,10 +148,13 @@ const record = async () =>
 const callLines = async () =>
   (await readFile(calls, 'utf8').catch(() => '')).split('\n').filter((l) => l.length > 0);
 
-/** `eververb install`'s calls around its own install, as `src/cli/core.ts` makes them. */
+/** `eververb install`'s calls around its own install (`install`), as `src/cli/core.ts` makes them. */
 async function swap(
   extraEnv: Record<string, string> = {},
-  installed: CommandResult = { data: {}, humanLines: ['EverVerb is installed.'] },
+  install: () => Promise<CommandResult> = async () => ({
+    data: {},
+    humanLines: ['EverVerb is installed.'],
+  }),
   more: Partial<TenjinSwapDeps> = {},
 ) {
   const deps = {
@@ -173,9 +177,13 @@ async function swap(
     ...more,
   };
   const setup = await checkTenjin(testCtx(data), deps);
-  if (setup === null) return installed;
+  if (setup === null) return install();
   await coverBoth(setup);
-  return replaceTenjin(installed, testCtx(data), setup, ['claude'], deps);
+  try {
+    return await replaceTenjin(await install(), testCtx(data), setup, ['claude'], deps);
+  } finally {
+    await offWhereTenjinOff(setup.off);
+  }
 }
 
 /** Tenjin set up for Codex too, with a `codex` on PATH (never run: the tests inject its commands). */
@@ -423,6 +431,25 @@ describe('eververb install where Tenjin is set up', () => {
     });
   });
 
+  it('keeps EverVerb off where Tenjin was turned off when the install step fails after Claude Code', async () => {
+    const off = { 'tenjin@tenjin': false };
+    await writeJson(join(cfg, 'settings.json'), { enabledPlugins: off });
+    // Claude Code's install turns EverVerb on at user scope, then the Codex install fails.
+    const install = async (): Promise<CommandResult> => {
+      await writeJson(join(cfg, 'settings.json'), {
+        enabledPlugins: { ...off, 'eververb@eververb-cli': true },
+      });
+      throw new Error('codex plugin add failed');
+    };
+    const err = await swap({}, install).catch((e: unknown) => e);
+
+    expect((err as Error).message).toBe('codex plugin add failed');
+    await expectTenjinKept();
+    expect(await json(join(cfg, 'settings.json'))).toEqual({
+      enabledPlugins: { ...off, 'eververb@eververb-cli': false },
+    });
+  });
+
   it('names each tool once when a retry finishes what a failed run began', async () => {
     await writeFile(join(cfg, 'agents', 'guarded.md'), GUARDED);
     await swap({ FAKE_FAIL: 'uninstall' }).catch(() => undefined);
@@ -461,7 +488,7 @@ describe('eververb install where Tenjin is set up', () => {
     await rm(join(home, '.local', 'bin', 'tenjin'));
     const installed = { data: {}, humanLines: ['EverVerb is installed.'] };
 
-    expect(await swap({}, installed)).toBe(installed);
+    expect(await swap({}, async () => installed)).toBe(installed);
     expect(await callLines()).toEqual([]);
     expect(await json(join(cfg, 'settings.json'))).toEqual(DENY);
   });

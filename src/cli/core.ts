@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { Option, type Command } from 'commander';
+import type { CommandResult } from '../context';
 import { CliError } from '../lib/errors';
 import { PERMISSIONS_DOC_URL, SETTINGS_DOC_URL } from '../lib/permissions';
 import { closestNames } from '../lib/name-match';
@@ -122,14 +123,21 @@ Learn more:
             if (o.refresh !== true) await recordInstalledHost(ctx.dataDir, host);
             return one;
           });
-        const installed = await installAll();
-        // Then EverVerb takes Tenjin's place, before any funding step.
-        const swapped =
-          tenjin === null
-            ? installed
-            : await (
-                await import('../router/tenjin-swap')
-              ).replaceTenjin(installed, ctx, tenjin, hosts, { runtime });
+        let swapped: CommandResult;
+        try {
+          const installed = await installAll();
+          // Then EverVerb takes Tenjin's place, before any funding step.
+          swapped =
+            tenjin === null
+              ? installed
+              : await (
+                  await import('../router/tenjin-swap')
+                ).replaceTenjin(installed, ctx, tenjin, hosts, { runtime });
+        } finally {
+          // Claude Code's install turns EverVerb on: where Tenjin was off, it goes off, whatever failed.
+          if (tenjin !== null)
+            await (await import('../router/tenjin-swap')).offWhereTenjinOff(tenjin.off);
+        }
         const finished =
           o.refresh === true
             ? swapped

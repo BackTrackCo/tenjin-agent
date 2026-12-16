@@ -33,10 +33,12 @@ import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-r
  * routers whatever stops the run. After its own install ({@link replaceTenjin})
  * it:
  *
- *   1. sets EverVerb up for the same agents, scopes and projects, and checks each,
- *      then turns it off in each settings file that turns Tenjin off;
+ *   1. sets EverVerb up for the same agents, scopes and projects, and checks each;
  *   2. removes Tenjin's plugins, then its marketplace entry, launcher and runtime,
  *      and never the shared data.
+ *
+ * Then, whatever failed, EverVerb goes off in each settings file that turned
+ * Tenjin off ({@link offWhereTenjinOff}).
  *
  * What would refuse every time (no `claude` or `codex` to remove Tenjin's plugin
  * with, a file that cannot take EverVerb's name) refuses before anything is
@@ -453,10 +455,12 @@ async function rewrite(path: string, text: string): Promise<void> {
 }
 
 /**
- * Claude Code's install turns EverVerb on in its scope's settings file. Where a
- * settings file turns Tenjin off, EverVerb goes off there too.
+ * Claude Code's install turns EverVerb on in its scope's settings file. In each
+ * settings file that turned Tenjin off ({@link TenjinSetup.off}), EverVerb goes
+ * off too. `eververb install` runs this after its install and
+ * {@link replaceTenjin}, whatever fails.
  */
-async function offWhereTenjinOff(paths: readonly string[]): Promise<void> {
+export async function offWhereTenjinOff(paths: readonly string[]): Promise<void> {
   for (const path of paths) {
     const json = settingsJson(await readFile(path, 'utf8'));
     const plugins = json?.enabledPlugins;
@@ -522,34 +526,29 @@ export async function replaceTenjin(
       refresh: false,
     });
     const launch = runtimeLaunch(rt);
-    try {
-      for (const target of setup.targets) {
-        const plugin = await registerPlugin({
-          binary,
-          scope: target.scope,
-          version: launch?.version ?? pkg.version,
-          env,
-          home,
-          cwd: target.projectPath ?? home,
-          ...(launch !== null
-            ? { hostsDir: launch.hostsDir, cliEntry: launch.cliEntry, node: launch.node }
-            : {
-                ...(deps.hostsDir !== undefined ? { hostsDir: deps.hostsDir } : {}),
-                ...(deps.cliEntry !== undefined ? { cliEntry: deps.cliEntry } : {}),
-              }),
-        });
-        if (plugin.state === 'failed') {
-          throw new Error(
-            `EverVerb could not be set up for ${labelOf(target)}: ${plugin.reason ?? 'unknown reason'}`,
-          );
-        }
-        if (target.projectPath !== null) {
-          await persistRouterProject(ctx.dataDir, target.projectPath).catch(() => undefined);
-        }
+    for (const target of setup.targets) {
+      const plugin = await registerPlugin({
+        binary,
+        scope: target.scope,
+        version: launch?.version ?? pkg.version,
+        env,
+        home,
+        cwd: target.projectPath ?? home,
+        ...(launch !== null
+          ? { hostsDir: launch.hostsDir, cliEntry: launch.cliEntry, node: launch.node }
+          : {
+              ...(deps.hostsDir !== undefined ? { hostsDir: deps.hostsDir } : {}),
+              ...(deps.cliEntry !== undefined ? { cliEntry: deps.cliEntry } : {}),
+            }),
+      });
+      if (plugin.state === 'failed') {
+        throw new Error(
+          `EverVerb could not be set up for ${labelOf(target)}: ${plugin.reason ?? 'unknown reason'}`,
+        );
       }
-    } finally {
-      // Whether or not each install went through, EverVerb stays off where Tenjin is off.
-      await offWhereTenjinOff(setup.off);
+      if (target.projectPath !== null) {
+        await persistRouterProject(ctx.dataDir, target.projectPath).catch(() => undefined);
+      }
     }
     if (setup.targets.length > 0) await recordInstalledHost(ctx.dataDir, 'claude');
     if (setup.codex) {
