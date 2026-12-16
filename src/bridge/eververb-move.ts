@@ -38,8 +38,8 @@ export const MOVING_LINE =
   "Moving Tenjin to EverVerb. This can take a few minutes; don't close the terminal.";
 
 export type MoveTrigger = 'background' | 'interactive' | 'manual';
-export type MoveOutcome = 'moved' | 'already' | 'blocked' | 'waiting' | 'failed' | 'busy' | 'off';
-type MoveResult = { outcome: MoveOutcome; reason?: string };
+/** Moved, now or before; otherwise why not, when there is something to say. */
+export type MoveResult = { moved: boolean; reason?: string };
 
 const DAY_MS = 24 * 60 * 60_000;
 /** Room for `eververb install`'s error message and its fix, whole. */
@@ -102,7 +102,7 @@ export async function moveBlocker(
 /** The steps, each its own seam: tests replace them one at a time. */
 export interface MoveSteps {
   latest(): Promise<string>;
-  /** Background only: why `version` is too new to take today, or null. */
+  /** Why `version` is too new to take today, or null. */
   tooNew(version: string): Promise<string | null>;
   /** `version` unpacked under `root`, only once its provenance check passes. */
   stage(root: string, version: string): Promise<Launch>;
@@ -149,27 +149,24 @@ export async function runEververbMove(
     const env = deps.env ?? process.env;
     const home = deps.homeDir ?? homedir();
     const now = deps.now ?? Date.now;
-    if (env.CI !== undefined && env.CI.length > 0) return { outcome: 'blocked' };
     // The person's opt-out of updates, as the background update reads it. The
     // background run is past that check already: it was started with this set,
     // so its own children start nothing.
-    if (trigger === 'interactive' && env.TENJIN_NO_UPDATE_CHECK === '1') {
-      return { outcome: 'blocked' };
-    }
+    if (trigger === 'interactive' && env.TENJIN_NO_UPDATE_CHECK === '1') return { moved: false };
     // Not by itself with TLS certificate checks off, as the background update
     // refuses too: anyone on the network path could then answer for the
     // registry, the attestations and the tarball alike.
     if (trigger === 'interactive' && env.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
-      return { outcome: 'blocked', reason: TLS_OFF };
+      return { moved: false, reason: TLS_OFF };
     }
-    if (hasMoved(ctx.dataDir)) return { outcome: 'already' };
+    if (hasMoved(ctx.dataDir)) return { moved: true };
     const mode = storedUpdateMode(ctx.dataDir);
-    if (mode === 'off' || (mode === 'nudge' && trigger !== 'manual')) return { outcome: 'off' };
+    if (mode === 'off' || (mode === 'nudge' && trigger !== 'manual')) return { moved: false };
     const blocker = await moveBlocker(ctx.dataDir, env, home);
-    if (blocker !== null) return { outcome: 'blocked', reason: blocker };
+    if (blocker !== null) return { moved: false, reason: blocker };
     const before = await readAttempt(ctx.dataDir);
     if (before !== null && trigger !== 'manual' && now() - before.attemptedAt < DAY_MS) {
-      return { outcome: 'waiting', reason: before.reason };
+      return { moved: false, reason: before.reason };
     }
     return await withRuntimeLock(
       moveDir(ctx.dataDir),
@@ -177,8 +174,9 @@ export async function runEververbMove(
       { lockWaitMs: 0 },
     );
   } catch (err) {
-    if (err instanceof LockTimeoutError) return { outcome: 'busy' };
-    return { outcome: 'failed', reason: reasonOf(err) };
+    return err instanceof LockTimeoutError
+      ? { moved: false }
+      : { moved: false, reason: reasonOf(err) };
   }
 }
 
@@ -192,19 +190,19 @@ async function attemptMove(
   },
 ): Promise<MoveResult> {
   const { dataDir } = ctx;
-  if (hasMoved(dataDir)) return { outcome: 'already' };
+  if (hasMoved(dataDir)) return { moved: true };
   const steps: MoveSteps = { ...(await realSteps(ctx, o.home)), ...o.steps };
   const attemptedAt = o.now();
-  const record = async (outcome: 'waiting' | 'failed', reason: string): Promise<MoveResult> => {
+  const record = async (reason: string): Promise<MoveResult> => {
     await writeAttempt(dataDir, { v: 1, attemptedAt, reason });
-    return { outcome, reason };
+    return { moved: false, reason };
   };
   const root = stageRoot(dataDir);
   try {
     const version = await steps.latest();
     // A day for a bad release to be pulled, on every trigger.
     const tooNew = await steps.tooNew(version);
-    if (tooNew !== null) return await record('waiting', tooNew);
+    if (tooNew !== null) return await record(tooNew);
     o.onStart?.();
     const launch = await steps.stage(root, version);
     await steps.install(launch);
@@ -212,15 +210,16 @@ async function attemptMove(
     // from may be gone too: only code already loaded runs from here.
     await writePrivate(movedMarkerPath(dataDir), JSON.stringify({ movedAt: o.now(), version }));
     await rm(attemptPath(dataDir), { force: true });
-    return { outcome: 'moved' };
+    return { moved: true };
   } catch (err) {
-    return await record('failed', reasonOf(err));
+    return await record(reasonOf(err));
   } finally {
     await rm(root, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
-const didNotMove = (reason: string) =>
+/** What `tenjin update`, or a move a terminal command started, says when it did not move. */
+export const didNotMove = (reason: string) =>
   `Tenjin did not move to EverVerb: ${sentence(reason)} \`tenjin doctor\` shows this until it moves.`;
 
 /**
@@ -228,44 +227,28 @@ const didNotMove = (reason: string) =>
  * that it has moved, or why a move that started failed.
  */
 export async function moveAfterCommand(ctx: CommandContext, deps: MoveDeps = {}): Promise<void> {
-  try {
-    let started = false;
-    const result = await runEververbMove(ctx, 'interactive', {
-      ...deps,
-      onStart: () => {
-        started = true;
-        emitNotice(ctx.io, MOVING_LINE);
-      },
-    });
-    if (result.outcome === 'moved' || result.outcome === 'already') {
-      emitNotice(ctx.io, MOVED_LINE);
-    } else if (started && result.outcome === 'failed' && result.reason !== undefined) {
-      emitNotice(ctx.io, didNotMove(result.reason));
-    }
-  } catch {
-    // The command's own result stands.
-  }
+  let started = false;
+  const { moved, reason } = await runEververbMove(ctx, 'interactive', {
+    ...deps,
+    onStart: () => {
+      started = true;
+      emitNotice(ctx.io, MOVING_LINE);
+    },
+  });
+  if (moved) emitNotice(ctx.io, MOVED_LINE);
+  else if (started && reason !== undefined) emitNotice(ctx.io, didNotMove(reason));
 }
 
-/**
- * `tenjin update` run by hand, at a terminal or not: the move, and the line
- * its result carries. Only a terminal sees {@link MOVING_LINE} first.
- */
-export async function moveByHand(
+/** `tenjin update`'s move, by hand or in the background. Only a terminal sees {@link MOVING_LINE}. */
+export const moveForUpdate = (
   ctx: CommandContext,
+  trigger: 'background' | 'manual',
   deps: MoveDeps = {},
-): Promise<{ moved: boolean; line?: string }> {
-  const result = await runEververbMove(ctx, 'manual', {
+): Promise<MoveResult> =>
+  runEververbMove(ctx, trigger, {
     ...deps,
     onStart: () => emitNotice(ctx.io, MOVING_LINE, { json: ctx.flags.json }),
   });
-  if (result.outcome === 'moved' || result.outcome === 'already') {
-    return { moved: true, line: MOVED_LINE };
-  }
-  return result.reason !== undefined
-    ? { moved: false, line: didNotMove(result.reason) }
-    : { moved: false };
-}
 
 /** `tenjin doctor`'s line about the move, or null before there is anything to say. */
 export async function moveDoctorLine(

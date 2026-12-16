@@ -145,10 +145,11 @@ function resolveManager(manager: Delegable, deps: UpdateDeps): ResolvedManager {
 
 export interface UpdateDeps {
   fetchImpl?: typeof fetch;
-  /** The background run's move to EverVerb (`src/bridge`); tests replace it. */
-  move?: (ctx: CommandContext) => Promise<{ outcome: string }>;
-  /** `tenjin update` by hand's move to EverVerb; tests replace it. */
-  moveByHand?: (ctx: CommandContext) => Promise<{ moved: boolean; line?: string }>;
+  /** The move to EverVerb (`src/bridge`), by hand or in the background; tests replace it. */
+  move?: (
+    ctx: CommandContext,
+    trigger: 'background' | 'manual',
+  ) => Promise<{ moved: boolean; reason?: string }>;
   spawnImpl?: UpdateSpawn;
   /** Where this build's code lives on disk; tests point it at fixture trees. */
   moduleDir?: string;
@@ -200,18 +201,15 @@ export async function runUpdate(
     // run tries it, at a terminal or not, and said in the result. Loaded
     // before it runs: the move can remove the runtime this code runs from.
     const bridge = await import('../bridge/eververb-move');
-    const move = await (deps.moveByHand ?? ((c) => bridge.moveByHand(c)))(ctx);
-    if (move.moved) return { data: { movedToEververb: true }, humanLines: [bridge.MOVED_LINE] };
+    const { moved, reason } = await (deps.move ?? bridge.moveForUpdate)(ctx, 'manual');
+    if (moved) return { data: { movedToEververb: true }, humanLines: [bridge.MOVED_LINE] };
+    const line = reason === undefined ? [] : [bridge.didNotMove(reason)];
     const result = await update(opts, ctx, deps);
     return {
       ...result,
-      data: {
-        ...(result.data as object),
-        movedToEververb: false,
-        // An agent's run prints no human lines, so the reason rides in the data too.
-        ...(move.line !== undefined ? { notMovedReason: move.line } : {}),
-      },
-      humanTail: [...(result.humanTail ?? []), ...(move.line !== undefined ? [move.line] : [])],
+      // An agent's run prints no human lines, so the reason rides in the data too.
+      data: { ...(result.data as object), movedToEververb: false, notMovedReason: line[0] },
+      humanTail: [...(result.humanTail ?? []), ...line],
     };
   }
   // THE BACKGROUND RUN records how it ended for doctor, then answers as any
@@ -235,8 +233,7 @@ export async function runUpdate(
   // once Tenjin has moved, it has nothing left to update. Loaded before it
   // runs: the move can remove the runtime this code runs from.
   const bridge = await import('../bridge/eververb-move');
-  const moved = await (deps.move ?? ((c) => bridge.runEververbMove(c, 'background')))(ctx);
-  if (moved.outcome === 'moved' || moved.outcome === 'already') {
+  if ((await (deps.move ?? bridge.moveForUpdate)(ctx, 'background')).moved) {
     record({ outcome: 'skipped', reason: 'moved to EverVerb' });
     return { data: { movedToEververb: true }, humanLines: [bridge.MOVED_LINE] };
   }

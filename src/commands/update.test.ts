@@ -132,7 +132,7 @@ async function deps(overrides: Partial<UpdateDeps> = {}): Promise<UpdateDeps> {
     refreshCommand: join(dir, 'bin', 'tenjin.js'),
     listMcpProcesses: async () => [],
     // No test here moves this machine to EverVerb; the tests that need the move name it.
-    moveByHand: async () => ({ moved: false }),
+    move: async () => ({ moved: false }),
     ...overrides,
   };
 }
@@ -286,7 +286,7 @@ describe('runUpdate', () => {
         fetchImpl: async () => {
           throw new Error('no registry read');
         },
-        moveByHand: async () => ({ moved: true, line: MOVED_LINE }),
+        move: async () => ({ moved: true }),
       }),
     );
     expect(result.data).toEqual({ movedToEververb: true });
@@ -302,7 +302,7 @@ describe('runUpdate', () => {
       ctx,
       await deps({
         fetchImpl: registry({ latest: '0.1.0-alpha.6' }).fetchImpl,
-        moveByHand: async () => ({ moved: false, line }),
+        move: async () => ({ moved: false, reason: 'it broke' }),
       }),
     );
     expect(result.data).toMatchObject({
@@ -319,7 +319,7 @@ describe('runUpdate', () => {
       { check: true },
       ctx,
       await deps({
-        moveByHand: async () => {
+        move: async () => {
           throw new Error('`--check` tries no move');
         },
       }),
@@ -2004,7 +2004,7 @@ describe('runUpdate: the runtime branch', () => {
             npmCalls.push(String(input));
             throw new Error('no registry read');
           },
-          move: async () => ({ outcome: 'moved' }),
+          move: async () => ({ moved: true }),
         }),
       );
       expect(result.data).toEqual({ movedToEververb: true });

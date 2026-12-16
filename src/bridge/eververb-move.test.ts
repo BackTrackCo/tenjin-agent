@@ -12,7 +12,7 @@ import type { HookDeps } from '../router/hooks';
 import { installEververb } from './eververb-install';
 import {
   moveAfterCommand,
-  moveByHand,
+  moveForUpdate,
   moveDoctorLine,
   MOVED_LINE,
   MOVING_LINE,
@@ -94,7 +94,7 @@ describe('a move that works', () => {
   it('runs `eververb install`, marks it moved, and never runs again', async () => {
     const { m, ctx, deps } = setup();
 
-    await expect(runEververbMove(ctx, 'background', deps)).resolves.toEqual({ outcome: 'moved' });
+    await expect(runEververbMove(ctx, 'background', deps)).resolves.toEqual({ moved: true });
 
     expect(m.calls).toEqual(['latest', 'tooNew', 'stage', 'install']);
     expect(existsSync(join(dataDir, 'eververb-move', 'moved.json'))).toBe(true);
@@ -102,7 +102,7 @@ describe('a move that works', () => {
     expect(existsSync(stageDir())).toBe(false);
 
     m.calls.length = 0;
-    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ outcome: 'already' });
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ moved: true });
     expect(m.calls).toEqual([]);
   });
 
@@ -124,7 +124,7 @@ describe('a move that works', () => {
   it('`tenjin update` by hand moves at a terminal or not; only a terminal sees it start', async () => {
     for (const isTTY of [false, true]) {
       const { ctx, deps, stderr } = setup({ isTTY });
-      await expect(moveByHand(ctx, deps)).resolves.toEqual({ moved: true, line: MOVED_LINE });
+      await expect(moveForUpdate(ctx, 'manual', deps)).resolves.toEqual({ moved: true });
       expect(stderr().includes(MOVING_LINE)).toBe(isTTY);
       await rm(join(dataDir, 'eververb-move'), { recursive: true });
     }
@@ -152,7 +152,7 @@ describe('a move that works', () => {
       writeFileSync(join(dataDir, 'eververb-installed-hosts.json'), '{"hosts":["claude"]}');
       throw new Error("Tenjin's plugin could not be removed");
     };
-    expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('failed');
+    expect((await runEververbMove(ctx, 'manual', deps)).moved).toBe(false);
     expect(existsSync(join(dataDir, 'eververb-move', 'moved.json'))).toBe(false);
 
     const event = { session_id: 'open', hook_event_name: 'UserPromptSubmit', prompt: 'find x' };
@@ -219,12 +219,8 @@ process.exitCode = 3;`,
     deps.steps.install = () =>
       installEververb({ node: process.execPath, entry: script, version: '1.0.0' }, home);
 
-    const { line } = await moveByHand(ctx, deps);
-
     const reason = `\`eververb install\` failed: ${message} ${fix}`;
-    expect(line).toBe(
-      `Tenjin did not move to EverVerb: ${reason} \`tenjin doctor\` shows this until it moves.`,
-    );
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ moved: false, reason });
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(
       `EverVerb: the move did not finish at 2026-12-13 09:00 UTC: ${reason} Tenjin keeps working.`,
     );
@@ -241,7 +237,7 @@ describe('when the move runs', () => {
       { lockWaitMs: 0 },
     );
     await new Promise((r) => setImmediate(r));
-    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ outcome: 'busy' });
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ moved: false });
     expect(m.calls).toEqual([]);
     release();
     await held;
@@ -258,13 +254,13 @@ describe('when the move runs', () => {
     m.calls.length = 0;
 
     later(DAY - 60_000);
-    expect((await runEververbMove(ctx, 'background', deps)).outcome).toBe('waiting');
+    expect((await runEververbMove(ctx, 'background', deps)).moved).toBe(false);
     await moveAfterCommand(ctx, deps);
     expect(m.calls).toEqual([]);
     expect(stderr()).toBe('');
 
     later(60_000);
-    expect((await runEververbMove(ctx, 'interactive', deps)).outcome).toBe('moved');
+    expect((await runEververbMove(ctx, 'interactive', deps)).moved).toBe(true);
   });
 
   it('`tenjin update` run by hand does not wait', async () => {
@@ -272,7 +268,7 @@ describe('when the move runs', () => {
     m.failAt = 'install';
     await runEververbMove(ctx, 'interactive', deps);
     m.failAt = undefined;
-    expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('moved');
+    expect((await runEververbMove(ctx, 'manual', deps)).moved).toBe(true);
   });
 
   it('on every trigger, waits for a release a day old, and `tenjin update` says why', async () => {
@@ -282,16 +278,13 @@ describe('when the move runs', () => {
     for (const trigger of ['background', 'interactive', 'manual'] as const) {
       await rm(join(dataDir, 'eververb-move'), { recursive: true, force: true });
       await expect(runEververbMove(ctx, trigger, deps)).resolves.toEqual({
-        outcome: 'waiting',
+        moved: false,
         reason: m.tooNew,
       });
     }
     expect(m.calls).not.toContain('install');
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
       /did not finish .*: eververb 1\.0\.0 was/,
-    );
-    expect((await moveByHand(ctx, deps)).line).toBe(
-      `Tenjin did not move to EverVerb: ${m.tooNew}. \`tenjin doctor\` shows this until it moves.`,
     );
   });
 });
@@ -300,24 +293,24 @@ describe('installs that do not move by themselves', () => {
   it('with `update.mode nudge`, moves only for `tenjin update` run by hand, and doctor says so', async () => {
     const { m, ctx, deps } = setup();
     await writeFile(join(dataDir, 'config.json'), JSON.stringify({ update: { mode: 'nudge' } }));
-    expect((await runEververbMove(ctx, 'interactive', deps)).outcome).toBe('off');
-    expect((await runEververbMove(ctx, 'background', deps)).outcome).toBe('off');
+    expect((await runEververbMove(ctx, 'interactive', deps)).moved).toBe(false);
+    expect((await runEververbMove(ctx, 'background', deps)).moved).toBe(false);
     expect(m.calls).toEqual([]);
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
       /`update.mode nudge` keeps this install from moving by itself\. Run `tenjin update` to move it\.$/,
     );
     // A failed `tenjin update` shows before that line.
     m.failAt = 'install';
-    expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('failed');
+    expect((await runEververbMove(ctx, 'manual', deps)).moved).toBe(false);
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(/did not finish .*: install broke\./);
     m.failAt = undefined;
-    expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('moved');
+    expect((await runEververbMove(ctx, 'manual', deps)).moved).toBe(true);
   });
 
   it('never moves with updates off, and doctor says how to turn them on', async () => {
     const { m, ctx, deps } = setup();
     await writeFile(join(dataDir, 'config.json'), JSON.stringify({ update: { mode: 'off' } }));
-    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ outcome: 'off' });
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ moved: false });
     expect(m.calls).toEqual([]);
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(/updates are off here/);
   });
@@ -331,7 +324,7 @@ describe('installs that do not move by themselves', () => {
     ]) {
       await writeFile(join(dataDir, 'config.json'), text);
       for (const trigger of ['interactive', 'manual'] as const) {
-        await expect(runEververbMove(ctx, trigger, deps)).resolves.toEqual({ outcome: 'off' });
+        await expect(runEververbMove(ctx, trigger, deps)).resolves.toEqual({ moved: false });
       }
     }
     expect(m.calls).toEqual([]);
@@ -352,26 +345,19 @@ describe('installs that do not move by themselves', () => {
     const { m, ctx, deps } = setup();
     await arrange();
 
-    const { line } = await moveByHand(ctx, deps);
-
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ moved: false, reason });
     expect(m.calls).toEqual([]);
-    expect(line).toBe(
-      `Tenjin did not move to EverVerb: ${reason} \`tenjin doctor\` shows this until it moves.`,
-    );
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(
       `EverVerb: this install does not move by itself. ${reason}`,
     );
   });
 
-  it('stays quiet in CI, and for a person who opted out of updates', async () => {
+  it('stays quiet after a command for a person who opted out of updates', async () => {
     const { m, ctx, deps } = setup();
-    expect(
-      (await runEververbMove(ctx, 'background', { ...deps, env: { CI: 'true' } })).outcome,
-    ).toBe('blocked');
     const optOut = { TENJIN_NO_UPDATE_CHECK: '1' };
-    expect((await runEververbMove(ctx, 'interactive', { ...deps, env: optOut })).outcome).toBe(
-      'blocked',
-    );
+    await expect(runEververbMove(ctx, 'interactive', { ...deps, env: optOut })).resolves.toEqual({
+      moved: false,
+    });
     expect(m.calls).toEqual([]);
     expect(await moveDoctorLine(dataDir, optOut, home)).toMatch(/Run `tenjin update` to move it/);
   });
@@ -381,12 +367,12 @@ describe('installs that do not move by themselves', () => {
     const tlsOff = { ...deps, env: { NODE_TLS_REJECT_UNAUTHORIZED: '0' } };
 
     await expect(runEververbMove(ctx, 'interactive', tlsOff)).resolves.toEqual({
-      outcome: 'blocked',
+      moved: false,
       reason: TLS_OFF,
     });
     expect(m.calls).toEqual([]);
 
-    await expect(runEververbMove(ctx, 'manual', tlsOff)).resolves.toEqual({ outcome: 'moved' });
+    await expect(runEververbMove(ctx, 'manual', tlsOff)).resolves.toEqual({ moved: true });
     expect(m.calls).toContain('install');
   });
 });
