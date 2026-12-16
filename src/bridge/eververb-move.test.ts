@@ -18,7 +18,6 @@ import {
   MOVING_LINE,
   type MoveSteps,
   readAttempt,
-  readMarker,
   runEververbMove,
 } from './eververb-move';
 import { eververbRoutes, movedHookResponse } from './eververb-moved';
@@ -98,7 +97,7 @@ describe('a move that works', () => {
     await expect(runEververbMove(ctx, 'background', deps)).resolves.toEqual({ outcome: 'moved' });
 
     expect(m.calls).toEqual(['latest', 'tooNew', 'stage', 'install']);
-    expect((await readMarker(dataDir))?.version).toBe('1.0.0');
+    expect(existsSync(join(dataDir, 'eververb-move', 'moved.json'))).toBe(true);
     expect(await readAttempt(dataDir)).toBeNull();
     expect(existsSync(stageDir())).toBe(false);
 
@@ -107,18 +106,18 @@ describe('a move that works', () => {
     expect(m.calls).toEqual([]);
   });
 
-  it('at a terminal, says it starts before the install runs, and that it moved, once', async () => {
+  it('at a terminal, says it starts before the install runs, then that it moved, each time', async () => {
     const { m, ctx, deps, stderr } = setup({ isTTY: true });
     let atInstall = '';
     m.onInstall = () => void (atInstall = stderr());
 
-    await moveAfterCommand(ctx, false, deps);
-    await moveAfterCommand(ctx, false, deps);
+    await moveAfterCommand(ctx, deps);
+    await moveAfterCommand(ctx, deps);
 
     expect(atInstall).toContain(MOVING_LINE);
     expect(atInstall).not.toContain(MOVED_LINE);
     expect(stderr().split(MOVING_LINE)).toHaveLength(2);
-    expect(stderr().split(MOVED_LINE)).toHaveLength(2);
+    expect(stderr().split(MOVED_LINE)).toHaveLength(3);
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(MOVED_LINE);
   });
 
@@ -154,7 +153,7 @@ describe('a move that works', () => {
       throw new Error("Tenjin's plugin could not be removed");
     };
     expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('failed');
-    expect(await readMarker(dataDir)).toBeNull();
+    expect(existsSync(join(dataDir, 'eververb-move', 'moved.json'))).toBe(false);
 
     const event = { session_id: 'open', hook_event_name: 'UserPromptSubmit', prompt: 'find x' };
     // Only the data dir: a leg that routed would need the rest and fail.
@@ -260,7 +259,7 @@ describe('when the move runs', () => {
 
     later(DAY - 60_000);
     expect((await runEververbMove(ctx, 'background', deps)).outcome).toBe('waiting');
-    await moveAfterCommand(ctx, false, deps);
+    await moveAfterCommand(ctx, deps);
     expect(m.calls).toEqual([]);
     expect(stderr()).toBe('');
 

@@ -203,7 +203,7 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
     const movesAfter = !['install', 'uninstall', 'doctor', 'update'].includes(command);
     if (ctx !== undefined && io.isTTY && !json && movesAfter) {
       const { moveAfterCommand } = await import('./bridge/eververb-move');
-      await moveAfterCommand(ctx, json);
+      await moveAfterCommand(ctx);
     }
   };
 

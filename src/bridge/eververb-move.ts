@@ -58,13 +58,6 @@ const attemptSchema = z.object({
   reason: z.string(),
 });
 type Attempt = z.infer<typeof attemptSchema>;
-const markerSchema = z.object({
-  v: z.literal(1),
-  movedAt: z.number(),
-  version: z.string(),
-  told: z.boolean().optional(),
-});
-type Marker = z.infer<typeof markerSchema>;
 
 async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
   try {
@@ -76,11 +69,8 @@ async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<T | null
 }
 
 export const readAttempt = (dataDir: string) => readJson(attemptPath(dataDir), attemptSchema);
-export const readMarker = (dataDir: string) => readJson(movedMarkerPath(dataDir), markerSchema);
 const writeAttempt = (dataDir: string, a: Attempt) =>
   writePrivate(attemptPath(dataDir), JSON.stringify(a));
-const writeMarker = (dataDir: string, m: Marker) =>
-  writePrivate(movedMarkerPath(dataDir), JSON.stringify(m));
 
 function reasonOf(err: unknown): string {
   const text = err instanceof Error ? err.message : String(err);
@@ -225,7 +215,7 @@ async function attemptMove(
     await steps.install(launch);
     // EverVerb is set up and Tenjin's plugin is gone. The runtime this runs
     // from may be gone too: only code already loaded runs from here.
-    await writeMarker(dataDir, { v: 1, movedAt: o.now(), version });
+    await writePrivate(movedMarkerPath(dataDir), JSON.stringify({ movedAt: o.now(), version }));
     await rm(attemptPath(dataDir), { force: true });
     return { outcome: 'moved' };
   } catch (err) {
@@ -239,27 +229,23 @@ const didNotMove = (reason: string) =>
   `Tenjin did not move to EverVerb: ${sentence(reason)} \`tenjin doctor\` shows this until it moves.`;
 
 /**
- * After a command at a terminal: try the move, saying first that it runs, and
- * say so once it has moved, or why a move that started failed.
+ * After a command at a terminal: try the move, saying first that it runs, then
+ * that it has moved, or why a move that started failed.
  */
-export async function moveAfterCommand(
-  ctx: CommandContext,
-  json: boolean,
-  deps: MoveDeps = {},
-): Promise<void> {
+export async function moveAfterCommand(ctx: CommandContext, deps: MoveDeps = {}): Promise<void> {
   try {
     let started = false;
     const result = await runEververbMove(ctx, 'interactive', {
       ...deps,
       onStart: () => {
         started = true;
-        emitNotice(ctx.io, MOVING_LINE, { json });
+        emitNotice(ctx.io, MOVING_LINE);
       },
     });
     if (result.outcome === 'moved' || result.outcome === 'already') {
-      await tellOnce(ctx, json);
+      emitNotice(ctx.io, MOVED_LINE);
     } else if (started && result.outcome === 'failed' && result.reason !== undefined) {
-      emitNotice(ctx.io, didNotMove(result.reason), { json });
+      emitNotice(ctx.io, didNotMove(result.reason));
     }
   } catch {
     // The command's own result stands.
@@ -284,14 +270,6 @@ export async function moveByHand(
   return result.reason !== undefined
     ? { moved: false, line: didNotMove(result.reason) }
     : { moved: false };
-}
-
-/** {@link MOVED_LINE}, once, to a person at a terminal. */
-async function tellOnce(ctx: CommandContext, json: boolean): Promise<void> {
-  const marker = await readMarker(ctx.dataDir);
-  if (marker === null || marker.told === true || json || !ctx.io.isTTY) return;
-  emitNotice(ctx.io, MOVED_LINE, { json });
-  await writeMarker(ctx.dataDir, { ...marker, told: true });
 }
 
 /** `tenjin doctor`'s line about the move, or null before there is anything to say. */
