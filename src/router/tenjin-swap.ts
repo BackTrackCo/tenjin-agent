@@ -15,7 +15,7 @@ import { launcherDir } from '../lib/paths';
 import type { RuntimeSetup, setupRuntime } from '../lib/runtime';
 import { claudeConfigDir, findClaudeBinary, jsonResult, runClaude } from './claude-cli';
 import type { ClaudeBinary } from './claude-cli';
-import { accessOf, frontmatterKeys } from './agent-tools';
+import { accessOf, frontmatterKeys, frontmatterOf } from './agent-tools';
 import type { CodexRun } from './codex-install';
 import { recordInstalledHost } from './hosts';
 import { runtimeLaunch } from './install';
@@ -213,6 +213,8 @@ async function filesToCover(
     const text = await readFile(path, 'utf8').catch(() => null);
     if (text === null || !text.includes(TENJIN_TOOLS)) continue;
     const agent = !path.endsWith('.json');
+    // A file with no frontmatter (a README, notes) is no agent to Claude Code.
+    if (agent && frontmatterOf(text) === null) continue;
     const next = bothNames(path, text);
     // An agent must give EverVerb's tool what it gives Tenjin's, as Claude Code reads it.
     if (

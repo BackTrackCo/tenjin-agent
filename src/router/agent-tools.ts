@@ -516,7 +516,7 @@ async function readBounded(path: string): Promise<string | null> {
   }
 }
 
-function frontmatterOf(text: string): string[] | null {
+export function frontmatterOf(text: string): string[] | null {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const open = lines.findIndex((l) => l.trim().length > 0);
   if (open === -1 || lines[open]?.trim() !== '---') return null;

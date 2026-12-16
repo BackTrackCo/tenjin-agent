@@ -342,6 +342,15 @@ describe('eververb install where Tenjin is set up', () => {
     },
   );
 
+  it('leaves a file with no frontmatter in an agents folder as it is', async () => {
+    const notes = `Agents here never call ${TENJIN}.\n`;
+    await writeFile(join(cfg, 'agents', 'README.md'), notes);
+    await swap();
+
+    expect(await readFile(join(cfg, 'agents', 'README.md'), 'utf8')).toBe(notes);
+    expect((await record()).plugins['tenjin@tenjin']).toEqual([]);
+  });
+
   it("removes nothing while the Codex step fails, and Tenjin's Codex plugin once Codex lists EverVerb's", async () => {
     await withCodex();
     const codexCalls: string[] = [];
