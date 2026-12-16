@@ -125,12 +125,10 @@ async function realSteps(ctx: CommandContext, home: string): Promise<MoveSteps> 
     import('./eververb-install'),
     import('../commands/update'),
   ]);
-  // A command's `--timeout` can be long; the move's reads stay inside the lock's age.
-  const timeout = Math.min(ctx.flags.timeout, install.READ_TIMEOUT_MS);
-  const capped = { ...ctx, flags: { ...ctx.flags, timeout } };
+  const timeoutMs = ctx.flags.timeout;
   return {
-    latest: () => install.eververbLatest(timeout),
-    tooNew: (version) => update.tooNewForBackground(version, capped, {}, 'eververb'),
+    latest: () => install.eververbLatest(timeoutMs),
+    tooNew: (version) => update.tooNewForBackground(version, ctx, {}, 'eververb'),
     stage: (root, version) => install.stageEververb(root, version),
     install: (launch) => install.installEververb(launch, home),
   };
