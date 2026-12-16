@@ -226,7 +226,7 @@ process.exitCode = 3;`,
       `Tenjin did not move to EverVerb: ${reason} \`tenjin doctor\` shows this until it moves.`,
     );
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(
-      `EverVerb: the move failed at 2026-12-13 09:00 UTC: ${reason} Tenjin keeps working and tries again a day later.`,
+      `EverVerb: the move did not finish at 2026-12-13 09:00 UTC: ${reason} Tenjin keeps working.`,
     );
   });
 });
@@ -252,7 +252,7 @@ describe('when the move runs', () => {
     m.failAt = 'install';
     await runEververbMove(ctx, 'background', deps);
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
-      /the move failed at .*: install broke\. Tenjin keeps working and tries again a day later\.$/,
+      /the move did not finish at .*: install broke\. Tenjin keeps working\.$/,
     );
     m.failAt = undefined;
     m.calls.length = 0;
@@ -287,7 +287,9 @@ describe('when the move runs', () => {
       });
     }
     expect(m.calls).not.toContain('install');
-    expect(await moveDoctorLine(dataDir, {}, home)).toMatch(/the move waits \(eververb 1.0.0/);
+    expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
+      /did not finish .*: eververb 1\.0\.0 was/,
+    );
     expect((await moveByHand(ctx, deps)).line).toBe(
       `Tenjin did not move to EverVerb: ${m.tooNew}. \`tenjin doctor\` shows this until it moves.`,
     );
@@ -304,20 +306,12 @@ describe('installs that do not move by themselves', () => {
     expect(await moveDoctorLine(dataDir, {}, home)).toMatch(
       /`update.mode nudge` keeps this install from moving by itself\. Run `tenjin update` to move it\.$/,
     );
-    expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('moved');
-  });
-
-  it('doctor shows a failed `tenjin update` before the nudge and opt-out lines', async () => {
-    const { m, ctx, deps } = setup();
-    await writeFile(join(dataDir, 'config.json'), JSON.stringify({ update: { mode: 'nudge' } }));
+    // A failed `tenjin update` shows before that line.
     m.failAt = 'install';
     expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('failed');
-
-    const failed =
-      'EverVerb: the move failed at 2026-12-13 09:00 UTC: install broke. Tenjin keeps working; run `tenjin update` to try again.';
-    expect(await moveDoctorLine(dataDir, {}, home)).toBe(failed);
-    await rm(join(dataDir, 'config.json'));
-    expect(await moveDoctorLine(dataDir, { TENJIN_NO_UPDATE_CHECK: '1' }, home)).toBe(failed);
+    expect(await moveDoctorLine(dataDir, {}, home)).toMatch(/did not finish .*: install broke\./);
+    m.failAt = undefined;
+    expect((await runEververbMove(ctx, 'manual', deps)).outcome).toBe('moved');
   });
 
   it('never moves with updates off, and doctor says how to turn them on', async () => {

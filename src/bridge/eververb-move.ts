@@ -51,12 +51,7 @@ const attemptPath = (dataDir: string) => join(moveDir(dataDir), 'attempt.json');
 const stageRoot = (dataDir: string) => join(moveDir(dataDir), 'stage');
 
 /** The last attempt that did not move: why, for doctor and the day's wait. */
-const attemptSchema = z.object({
-  v: z.literal(1),
-  attemptedAt: z.number(),
-  outcome: z.enum(['failed', 'waiting']),
-  reason: z.string(),
-});
+const attemptSchema = z.object({ v: z.literal(1), attemptedAt: z.number(), reason: z.string() });
 type Attempt = z.infer<typeof attemptSchema>;
 
 async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<T | null> {
@@ -200,8 +195,8 @@ async function attemptMove(
   if (hasMoved(dataDir)) return { outcome: 'already' };
   const steps: MoveSteps = { ...(await realSteps(ctx, o.home)), ...o.steps };
   const attemptedAt = o.now();
-  const record = async (outcome: Attempt['outcome'], reason: string): Promise<MoveResult> => {
-    await writeAttempt(dataDir, { v: 1, attemptedAt, outcome, reason });
+  const record = async (outcome: 'waiting' | 'failed', reason: string): Promise<MoveResult> => {
+    await writeAttempt(dataDir, { v: 1, attemptedAt, reason });
     return { outcome, reason };
   };
   const root = stageRoot(dataDir);
@@ -286,18 +281,17 @@ export async function moveDoctorLine(
   const blocker = await moveBlocker(dataDir, env, home).catch(() => null);
   if (blocker !== null) return `EverVerb: this install does not move by itself. ${blocker}`;
   const attempt = await readAttempt(dataDir);
-  const at = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
-  const byHand = env.TENJIN_NO_UPDATE_CHECK === '1' || mode === 'nudge';
-  if (attempt?.outcome === 'failed') {
-    return `EverVerb: the move failed at ${at(attempt.attemptedAt)} UTC: ${sentence(attempt.reason)} ${byHand ? 'Tenjin keeps working; run `tenjin update` to try again.' : 'Tenjin keeps working and tries again a day later.'}`;
+  if (attempt !== null) {
+    const at = new Date(attempt.attemptedAt).toISOString().slice(0, 16).replace('T', ' ');
+    return `EverVerb: the move did not finish at ${at} UTC: ${sentence(attempt.reason)} Tenjin keeps working.`;
   }
-  if (env.TENJIN_NO_UPDATE_CHECK === '1') {
-    return 'EverVerb: Tenjin is now EverVerb, and TENJIN_NO_UPDATE_CHECK=1 keeps this install from moving by itself. Run `tenjin update` to move it.';
-  }
-  if (mode === 'nudge') {
-    return 'EverVerb: Tenjin is now EverVerb, and `update.mode nudge` keeps this install from moving by itself. Run `tenjin update` to move it.';
-  }
-  return attempt === null
+  const by =
+    env.TENJIN_NO_UPDATE_CHECK === '1'
+      ? 'TENJIN_NO_UPDATE_CHECK=1'
+      : mode === 'nudge'
+        ? '`update.mode nudge`'
+        : null;
+  return by === null
     ? null
-    : `EverVerb: the move waits (${attempt.reason}), checked ${at(attempt.attemptedAt)} UTC.`;
+    : `EverVerb: Tenjin is now EverVerb, and ${by} keeps this install from moving by itself. Run \`tenjin update\` to move it.`;
 }
