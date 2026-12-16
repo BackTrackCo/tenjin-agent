@@ -15,6 +15,7 @@ import { launcherDir } from '../lib/paths';
 import type { RuntimeSetup, setupRuntime } from '../lib/runtime';
 import { claudeConfigDir, findClaudeBinary, jsonResult, runClaude } from './claude-cli';
 import type { ClaudeBinary } from './claude-cli';
+import { accessOf } from './agent-tools';
 import type { CodexRun } from './codex-install';
 import { recordInstalledHost } from './hosts';
 import { runtimeLaunch } from './install';
@@ -206,13 +207,16 @@ async function filesToCover(
     const text = await readFile(path, 'utf8').catch(() => null);
     if (text === null || !(text.includes(TENJIN_TOOLS) || text.includes(`"${TENJIN_PLUGIN}"`)))
       continue;
-    if (!path.endsWith('.json') && uneditableList(text)) {
+    const next = bothNames(path, text);
+    if (next === text) continue;
+    // An agent's edit must give EverVerb's tool what Tenjin's has, as Claude Code reads it.
+    const was = path.endsWith('.json') ? null : accessOf(text, `${TENJIN_TOOLS}__request`);
+    if (was === 'unknown' || (was !== null && accessOf(next, `${TOOL_PREFIX}__request`) !== was)) {
       throw new SwapRefused(
-        `${path} names Tenjin's tools in a \`tools\` or \`disallowedTools\` list written with a comment, in quotes or over several lines, which this cannot edit`,
-        `Write that list on one line or as \`- item\` lines, with no comment and no quotes, then run \`eververb install\` again.`,
+        `${path} names Tenjin's tools in agent frontmatter that this cannot add EverVerb's tool to`,
+        `Write its \`tools\` and \`disallowedTools\` lists on one line or as \`- item\` lines, then run \`eververb install\` again.`,
       );
     }
-    if (bothNames(path, text) === text) continue;
     const writable = await Promise.all(
       [path, dirname(path)].map((p) =>
         access(p, constants.W_OK).then(
@@ -223,7 +227,7 @@ async function filesToCover(
     );
     if (writable.includes(false)) {
       throw new SwapRefused(
-        `${path} names Tenjin's tools and cannot be written`,
+        `${path} needs EverVerb's name beside Tenjin's and cannot be written`,
         `Make ${path} writable, then run \`eververb install\` again.`,
       );
     }
@@ -350,89 +354,32 @@ function settingsJson(text: string): Record<string, unknown> | null {
 }
 
 const asEverVerb = (entry: string): string => TOOL_PREFIX + entry.slice(TENJIN_TOOLS.length);
-/** EverVerb's entry beside each of Tenjin's, while both plugins can run. */
-const withEverVerb = (entries: string[]): string[] =>
-  entries.flatMap((e) =>
-    e.startsWith(TENJIN_TOOLS) && !entries.includes(asEverVerb(e)) ? [e, asEverVerb(e)] : [e],
-  );
-const unquote = (v: string): string => (/^(['"]).*\1$/.test(v) ? v.slice(1, -1) : v);
-const same = (a: string[], b: string[]): boolean =>
-  a.length === b.length && a.every((v, i) => v === b[i]);
+/** One of Tenjin's tool names in agent frontmatter, with the quote around it. */
+const TENJIN_TOKEN = /(['"]?)mcp__plugin_tenjin_router([\w*]*)\1/g;
 
 /**
- * An agent file with each `tools:` and `disallowedTools:` list in its
- * frontmatter rewritten by `edit`, or null when none changes. A list is one
- * line, bracketed or not, or `- item` lines, as `agent-tools.ts` reads them;
- * each entry kept is written back as it was, and a line with a comment is
- * left alone.
+ * An agent file with EverVerb's tool beside each of Tenjin's in its
+ * frontmatter: a `- item` line naming Tenjin's tool is copied below it, and on
+ * any other line each of Tenjin's names gets EverVerb's after it, in the same
+ * quotes. What already names EverVerb's tool is left as it is.
  */
-function editAgentLists(text: string, edit: (entries: string[]) => string[]): string | null {
+function withEverVerbTokens(text: string): string {
   const lines = text.split('\n');
-  const bare = (line: string): string => line.replace(/\r$/, '');
-  if (bare(lines[0] ?? '').trim() !== '---') return null;
-  let changed = false;
-  for (let i = 1; i < lines.length && bare(lines[i]!).trim() !== '---'; i++) {
-    const field = /^(tools|disallowedTools)(\s*:\s*)(.*?)\s*$/.exec(bare(lines[i]!));
-    if (field === null) continue;
-    const [, key, colon, value] = field as unknown as [string, string, string, string];
-    const cr = lines[i]!.endsWith('\r') ? '\r' : '';
-    if (value !== '') {
-      if (/\s#/.test(` ${value}`)) continue;
-      const bracketed = value.startsWith('[') && value.endsWith(']');
-      const raws = ((bracketed ? value.slice(1, -1) : value).match(/(?:[^,(]|\([^()]*\))+/g) ?? [])
-        .map((t) => t.trim())
-        .filter((t) => t.length > 0);
-      const values = raws.map(unquote);
-      const next = edit(values);
-      if (same(next, values)) continue;
-      const list = next.map((v) => raws[values.indexOf(v)] ?? v).join(', ');
-      lines[i] = `${key}${colon}${bracketed ? `[${list}]` : list}${cr}`;
-      changed = true;
+  if (lines[0]?.trim() !== '---') return text;
+  for (let i = 1; i < lines.length && lines[i]!.trim() !== '---'; i++) {
+    const line = lines[i]!;
+    if (!line.includes(TENJIN_TOOLS)) continue;
+    if (/^\s*-\s/.test(line)) {
+      const copy = line.replaceAll(TENJIN_TOOLS, TOOL_PREFIX);
+      if (!lines.includes(copy)) lines.splice(++i, 0, copy);
       continue;
     }
-    let end = i + 1;
-    while (end < lines.length && /^\s*-\s+\S/.test(bare(lines[end]!))) end++;
-    const items = lines.slice(i + 1, end);
-    const parsed = items.map((line) => /^(\s*-\s+)(.*?)\s*$/.exec(bare(line))!);
-    const values = parsed.map((m) => unquote(m[2]!));
-    const next = edit(values);
-    if (items.length === 0 || same(next, values)) continue;
-    const prefix = parsed[0]![1]!;
-    const itemCr = items[0]!.endsWith('\r') ? '\r' : '';
-    const written = next.map((v) => items[values.indexOf(v)] ?? `${prefix}${v}${itemCr}`);
-    lines.splice(i + 1, items.length, ...written);
-    i += written.length;
-    changed = true;
+    lines[i] = line.replace(TENJIN_TOKEN, (token, quote: string, rest: string) => {
+      const eververb = `${quote}${TOOL_PREFIX}${rest}${quote}`;
+      return line.includes(eververb) ? token : `${token}, ${eververb}`;
+    });
   }
-  return changed ? lines.join('\n') : null;
-}
-
-/**
- * Whether an agent file names Tenjin's tools in a `tools` or `disallowedTools`
- * value that {@link editAgentLists} cannot edit: a one-line value with a
- * comment or in quotes, a value that goes on over more lines (a bracketed
- * list), or an entry past a comment among `- item` lines. After a failed swap
- * such a list would name only one of the two routers.
- */
-function uneditableList(text: string): boolean {
-  const lines = text.split('\n').map((line) => line.replace(/\r$/, ''));
-  if (lines[0]?.trim() !== '---') return false;
-  for (let i = 1; i < lines.length && lines[i]!.trim() !== '---'; i++) {
-    const value = /^(?:tools|disallowedTools)\s*:\s*(.*?)\s*$/.exec(lines[i]!)?.[1];
-    if (value === undefined) continue;
-    // The value's lines run on to the next key or the end of the frontmatter.
-    let end = i + 1;
-    while (end < lines.length && lines[end]!.trim() !== '---' && !/^[^\s#\-\]]/.test(lines[end]!))
-      end++;
-    if (!lines.slice(i, end).some((line) => line.includes(TENJIN_TOOLS))) continue;
-    let read = i + 1;
-    if (value === '') while (read < end && /^\s*-\s+\S/.test(lines[read]!)) read++;
-    const past = lines.slice(read, end).filter((line) => !/^\s*(#|$)/.test(line));
-    if (value === '' ? past.some((line) => line.includes(TENJIN_TOOLS)) : past.length > 0)
-      return true;
-    if (/^['"#]|\s#/.test(value)) return true;
-  }
-  return false;
+  return lines.join('\n');
 }
 
 /**
@@ -467,7 +414,7 @@ function withBoth(text: string): string | null {
 
 /** A settings file's rules, or an agent's tool lists, naming EverVerb's tool beside each of Tenjin's. */
 function bothNames(path: string, text: string): string {
-  return (path.endsWith('.json') ? withBoth(text) : editAgentLists(text, withEverVerb)) ?? text;
+  return path.endsWith('.json') ? (withBoth(text) ?? text) : withEverVerbTokens(text);
 }
 
 /**

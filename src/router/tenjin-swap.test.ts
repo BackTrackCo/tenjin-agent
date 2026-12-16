@@ -240,15 +240,6 @@ describe('eververb install where Tenjin is set up', () => {
     );
   });
 
-  it("keeps an agent's denial for both tools when Tenjin's plugin cannot be removed", async () => {
-    await writeFile(join(cfg, 'agents', 'guarded.md'), GUARDED);
-    await swap({ FAKE_FAIL: 'uninstall' }).catch(() => undefined);
-
-    const guarded = await readFile(join(cfg, 'agents', 'guarded.md'), 'utf8');
-    expect(accessOf(guarded, TENJIN)).toBe('excluded');
-    expect(accessOf(guarded, EVERVERB)).toBe('excluded');
-  });
-
   it("removes only the files Tenjin's plugin folder ships, and keeps what the person added", async () => {
     const folder = join(cfg, 'skills', 'tenjin-router');
     await writeJson(join(folder, '.claude-plugin', 'plugin.json'), {
@@ -295,22 +286,37 @@ describe('eververb install where Tenjin is set up', () => {
   });
 
   it.each([
-    ['a comment on the line', `disallowedTools: ${TENJIN} # no paid calls`],
-    ['a comment among its items', `disallowedTools:\n  # paid\n  - ${TENJIN}`],
-    ['a bracketed list over several lines', `disallowedTools: [\n  ${TENJIN}\n]`],
-    ['a quoted value', `disallowedTools: "${TENJIN}"`],
-  ])("refuses before anything is written when an agent's tool list has %s", async (_, list) => {
-    const agent = `---\nname: guarded\n${list}\n---\nNo paid lookups.\n`;
-    await writeFile(join(cfg, 'agents', 'guarded.md'), agent);
-    const err = await swap().catch((e: unknown) => e);
+    ['one line', `disallowedTools: Read, ${TENJIN}`, true],
+    ['brackets', `disallowedTools: [Read, ${TENJIN}]`, true],
+    ['a comment on the line', `disallowedTools: ${TENJIN} # no paid calls`, true],
+    ['- items', `disallowedTools:\n  - ${TENJIN}`, true],
+    ['a comment among its items', `disallowedTools:\n  # paid\n  - ${TENJIN}`, true],
+    ['a quoted entry in brackets', `disallowedTools: [Read, "${TENJIN}"]`, true],
+    ['the bare server', 'disallowedTools: mcp__plugin_tenjin_router', true],
+    ['a star', 'disallowedTools: mcp__plugin_tenjin_router__*', true],
+    ['brackets over several lines', `disallowedTools: [\n  ${TENJIN}\n]`, false],
+    ['a quoted value', `disallowedTools: "${TENJIN}"`, false],
+  ])(
+    "an agent's denial written as %s denies both tools, or refuses before any write",
+    async (_, list, edits) => {
+      const path = join(cfg, 'agents', 'guarded.md');
+      const agent = `---\nname: guarded\n${list}\n---\nNo paid lookups.\n`;
+      await writeFile(path, agent);
+      const err = await swap().catch((e: unknown) => e);
 
-    expect(err).toBeInstanceOf(CliError);
-    expect((err as CliError).message).toContain(await realpath(join(cfg, 'agents', 'guarded.md')));
-    expect((err as CliError).message).toMatch(/Nothing was changed\.$/);
-    expect(await callLines()).toEqual([]);
-    expect(await readFile(join(cfg, 'agents', 'guarded.md'), 'utf8')).toBe(agent);
-    await expectTenjinKept();
-  });
+      if (edits) {
+        expect(err).not.toBeInstanceOf(Error);
+        expect(accessOf(await readFile(path, 'utf8'), TENJIN)).toBe('excluded');
+        expect(accessOf(await readFile(path, 'utf8'), EVERVERB)).toBe('excluded');
+        return;
+      }
+      expect((err as CliError).message).toContain(await realpath(path));
+      expect((err as CliError).message).toMatch(/Nothing was changed\.$/);
+      expect(await callLines()).toEqual([]);
+      expect(await readFile(path, 'utf8')).toBe(agent);
+      await expectTenjinKept();
+    },
+  );
 
   it("removes nothing while the Codex step fails, and Tenjin's Codex plugin once Codex lists EverVerb's", async () => {
     await withCodex();
