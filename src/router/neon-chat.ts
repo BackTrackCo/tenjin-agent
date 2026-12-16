@@ -11,11 +11,42 @@ import { tokenCostAtomic, type NeonTerms } from './neon-terms';
  */
 
 /**
- * THE OUTPUT CAP OF ONE NEON TURN. Gemini 4 thinks before it writes, and its thought counts as
- * output: 8,192 tokens failed live, so a turn asks for 16,000. The cap is then fitted to what the
- * job, the daily budget and one channel deposit leave (see {@link fittingNeonTokens}).
+ * THE MOST ONE GEMINI 4 NEON RESPONSE MAY WRITE, thought included: the model's own limit, as the
+ * provider's model list gives it (`max_output_tokens`, 65,536 combined thinking and output tokens
+ * per response, read 2026-12-08). Tenjin sets no output cap of its own below it.
  */
-export const NEON_TURN_MAX_TOKENS = 16_000;
+export const NEON_MODEL_MAX_TOKENS = 65_536;
+/**
+ * THE LONGEST TURN THAT CARRIES ITS OWN DEPOSIT: what the seller's payment window is expected to
+ * hold. Only such a turn is held by it: a side request, and a long turn whose funding call did not
+ * show its deposit landed or whose channel still cannot hold it. A deposit authorization is valid
+ * for the seller's `maxTimeoutSeconds` (331 s on 2026-12-08, 330 s on 2026-12-09), and the seller
+ * settles a streamed reply only after it ends. One live turn wrote 27,000 tokens in 344.7 s (78.3
+ * tokens a second, its time to the first token included), ran past the window, and the seller
+ * could not take its deposit. So such a turn asks for what ends inside the window at 70 tokens a
+ * second, below that measure, with 30 s of margin:
+ * (330 - 30) x 70 = 21,000. A token count only stands in for time: a turn that still runs past
+ * the window is not passed on as paid (see `neonPaymentNotTaken`). The window is a constant
+ * here because the output is sized before the seller's 402 names it.
+ */
+export const NEON_WINDOW_MAX_TOKENS = 21_000;
+/**
+ * THE OUTPUT ONE NEON TURN MAY ASK FOR: the model's own limit. It is then fitted to what the job's
+ * ceiling, the per-call limit or approval and the daily budget leave (see
+ * {@link fittingNeonTokens}), the only limit the person's money sets. A turn above
+ * {@link NEON_WINDOW_MAX_TOKENS} is paid from the channel by a voucher only, which the seller's
+ * window does not hold: live on 2026-12-09, a voucher-only turn of 39,000 tokens ran 451 s and was
+ * charged its usage, and one the seller's stream broke at 465 s was charged nothing.
+ */
+export const NEON_TURN_MAX_TOKENS = NEON_MODEL_MAX_TOKENS;
+/**
+ * THE CALL THAT FUNDS A CHANNEL BEFORE A LONG TURN: a question with a one-word answer, so its reply
+ * has content (a turn that spent all of 600 tokens on thought wrote nothing, and its deposit was
+ * not taken). It asked 1,500 tokens and used 36 in a live run, in 11 s, with its deposit read
+ * as landed in 4.4 s.
+ */
+export const NEON_FUNDING_PROMPT = 'Reply with the single word OK.';
+export const NEON_FUNDING_TOKENS = 1_500;
 /** The least a turn is stepped down to when the room cannot hold more. */
 export const NEON_TURN_FLOOR_TOKENS = 1_024;
 /** Bytes of request body counted as one input token in the estimate: an upper bound. */
@@ -35,8 +66,14 @@ export const NEON_DEFAULT_EFFORT: NeonEffort = 'low';
  * the verdict, so `medium` waits for a live test.
  */
 export const NEON_CLASSIFIER_EFFORT: NeonEffort = 'low';
-/** How long one paid call waits. */
-export const NEON_CALL_TIMEOUT_MS = 300_000;
+/**
+ * THE LONGEST WAIT FOR THE NEXT BYTES OF A PAID CALL, from the request to its first byte and
+ * between any two chunks of the streamed reply. There is no limit on the whole call: a reply runs
+ * as long as bytes keep coming. The seller's edge ends a request that sends nothing for about
+ * 127 s (127.1 s, measured twice on 2026-12-08), so this is longer, by the 30 s margin the DeepSeek
+ * stream keeps too: the seller's own end, a 524 or an error frame, reaches the call and is kept.
+ */
+export const NEON_STREAM_IDLE_MS = 160_000;
 
 /**
  * What a request body of `bytes` asking for `outputTokens` can cost at most, by the row's price
@@ -62,16 +99,18 @@ export const neonMinimumJobAtomic = (terms: Parameters<typeof neonPeakQuoteAtomi
 
 /**
  * THE LARGEST OUTPUT CAP, FROM `asked` DOWN, WHOSE ESTIMATED QUOTE FITS `room`, never above
- * {@link NEON_TURN_MAX_TOKENS} and never below the floor. Null when even the floor does not fit:
- * the call is not sent.
+ * `limit` ({@link NEON_TURN_MAX_TOKENS}, or the window's for a turn that carries its own deposit)
+ * and never below the floor. Null
+ * when even the floor does not fit: the call is not sent.
  */
 export function fittingNeonTokens(
   terms: Parameters<typeof neonPeakQuoteAtomic>[0],
   bytes: number,
   asked: number,
   room: bigint,
+  limit: number = NEON_TURN_MAX_TOKENS,
 ): number | null {
-  const capped = Math.max(1, Math.min(asked, NEON_TURN_MAX_TOKENS));
+  const capped = Math.max(1, Math.min(asked, limit));
   if (neonPeakQuoteAtomic(terms, bytes, capped) <= room) return capped;
   if (
     capped <= NEON_TURN_FLOOR_TOKENS ||
@@ -123,8 +162,13 @@ export const NEON_CAPTURE_ENV = 'TENJIN_NEON_CAPTURE';
 export type ChatBody = {
   model: string;
   max_tokens: number;
-  /** Never streamed: the seller answers once, with the real charge on the reply's headers. */
-  stream: false;
+  /**
+   * Always streamed, with the usage chunk asked for: a reply that sends no byte for 127 s is cut
+   * at the seller's edge. A streamed reply carries no charge header; the charge is the usage
+   * priced by the row's rule ({@link neonMeteredAtomic}).
+   */
+  stream: true;
+  stream_options: { include_usage: true };
   reasoning_effort?: string;
   messages: Record<string, unknown>[];
   tools?: Record<string, unknown>[];
@@ -251,7 +295,8 @@ export function chatBody(
   return {
     model,
     max_tokens: maxTokens,
-    stream: false,
+    stream: true,
+    stream_options: { include_usage: true },
     reasoning_effort: effort,
     messages,
     ...(tools.length > 0 ? { tools } : {}),
@@ -295,6 +340,30 @@ export function chatUsage(reply: unknown, dialect: NeonTerms['usage'] = 'standar
         : 0,
     ),
   };
+}
+
+/**
+ * WHAT A STREAMED CALL COST, by the row's price rule: the fresh input at the input price, the
+ * cached input at the cache price, the output (thought included) at the output price, rounded up
+ * once. A streamed reply carries no `X-Request-Cost-Atomic`; this rule gave exactly the seller's
+ * figure on every settled call checked (189,498, 262,862 and 171,912 on 2026-12-08). Null where
+ * the reply named no usage.
+ */
+export function neonMeteredAtomic(
+  reply: unknown,
+  terms: Pick<
+    NeonTerms,
+    'inputAtomicPerMillion' | 'outputAtomicPerMillion' | 'cacheReadAtomicPerMillion' | 'usage'
+  >,
+): bigint | null {
+  if (!isRecord(reply) || !isRecord(reply.usage)) return null;
+  const usage = chatUsage(reply, terms.usage);
+  const fresh = BigInt(usage.inputTokens - usage.cachedInputTokens);
+  const parts =
+    fresh * BigInt(terms.inputAtomicPerMillion) +
+    BigInt(usage.cachedInputTokens) * BigInt(terms.cacheReadAtomicPerMillion) +
+    BigInt(usage.outputTokens) * BigInt(terms.outputAtomicPerMillion);
+  return (parts + 999_999n) / 1_000_000n;
 }
 
 export class NeonReplyInvalid extends Error {}

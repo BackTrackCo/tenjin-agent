@@ -1378,7 +1378,7 @@ export async function runConfigReplacement(
   const explanation =
     args.state === 'off'
       ? [
-          `${SAVED_PREFIX} ${effective.text} Tenjin's offers and the requests you make stay available; to stop Tenjin altogether, run \`tenjin config set router.enabled false\`.`,
+          `${SAVED_PREFIX} ${effective.text} Tenjin's offers and the requests you make stay available; to stop every offer, run \`tenjin config set router.enabled false\`.`,
         ]
       : [
           `${SAVED_PREFIX} ${REPLACEMENT_NAME} is on${scope !== undefined ? `, only when Tenjin picks ${either.format(scope.map((target) => labelOf(target, identities)))}` : ' for any allowed provider'}.`,

@@ -50,7 +50,8 @@ export function disclosureCovers(repositories: readonly string[], path: string):
  * What a worker's job runs under.
  *
  * A NEON JOB needs no consent: the person or a skill they run asks for it, and only the
- * router's own off switch and the person's spend limits apply. From the person's side a job is
+ * person's spend limits apply. `router.enabled false` stops the hooks' offers, not a job
+ * the agent starts itself, so it is not read here; settings that cannot be read stop the job. From the person's side a job is
  * one call, so its cap is their per-call spend limit, read fresh.
  *
  * NO SAVED SETTING TURNS A DEEPSEEK OFFER ON. `router.subagents`, `router.subagentConsent` and
@@ -67,7 +68,7 @@ export async function modelSettings(
   if (provider !== 'neon') return null;
   const config = await loadRawConfig(dataDir);
   const settings = await routerSettings({ cwd, dataDir, config });
-  const root = settings.enabled.value ? await realpath(cwd).catch(() => null) : null;
+  const root = await realpath(cwd).catch(() => null);
   if (!root) return null;
   return {
     version: 1,

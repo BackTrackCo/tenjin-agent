@@ -492,51 +492,54 @@ export async function verifyAgainstRegistries(
   return { outcome: 'unlisted' };
 }
 
-/** Null when some advertised accept covers the live requirement; else why not. */
+/** Null when some advertised accept covers the live requirement; else why not,
+ *  from the accept that matched the most terms. A listing with a Base and a
+ *  Solana accept names the Base one's real gap, such as its amount, not
+ *  whichever network came last. */
 function acceptsMismatch(
   advertised: PaymentRequirements[],
   live: PaymentRequirements,
 ): string | null {
-  let closest = 'the listing advertises no payment terms';
+  let closest = { matched: -1, detail: 'the listing advertises no payment terms' };
   for (const raw of advertised) {
-    const parsed = paymentTerms.safeParse(raw);
-    if (!parsed.success) {
-      closest = 'malformed advertised payment terms';
-      continue;
-    }
-    const adv = parsed.data;
-    if (adv.scheme !== live.scheme) {
-      closest = `advertised scheme ${adv.scheme}, live ${live.scheme}`;
-      continue;
-    }
-    if (adv.network !== live.network) {
-      closest = `advertised network ${adv.network}, live ${live.network}`;
-      continue;
-    }
-    if (!sameAddress(adv.asset, live.asset)) {
-      closest = `advertised asset ${adv.asset}, live ${live.asset}`;
-      continue;
-    }
-    if (!sameAddress(adv.payTo, live.payTo)) {
-      closest = `advertised payTo ${adv.payTo}, live ${live.payTo}`;
-      continue;
-    }
-    let advertisedAmount: bigint;
-    let liveAmount: bigint;
-    try {
-      advertisedAmount = BigInt(adv.amount);
-      liveAmount = BigInt(live.amount);
-    } catch {
-      closest = 'a non-integer amount in the listing or the live 402';
-      continue;
-    }
-    if (liveAmount > advertisedAmount) {
-      closest = `live amount ${live.amount} exceeds the advertised ${adv.amount}`;
-      continue;
-    }
-    return null;
+    const gap = acceptGap(raw, live);
+    if (gap === null) return null;
+    if (gap.matched > closest.matched) closest = gap;
   }
-  return closest;
+  return closest.detail;
+}
+
+/** Why one advertised accept does not cover the live requirement, with how
+ *  many of its terms matched first; null when it covers it. */
+function acceptGap(
+  raw: PaymentRequirements,
+  live: PaymentRequirements,
+): { matched: number; detail: string } | null {
+  const parsed = paymentTerms.safeParse(raw);
+  if (!parsed.success) return { matched: 0, detail: 'malformed advertised payment terms' };
+  const adv = parsed.data;
+  if (adv.scheme !== live.scheme)
+    return { matched: 1, detail: `advertised scheme ${adv.scheme}, live ${live.scheme}` };
+  if (adv.network !== live.network)
+    return { matched: 2, detail: `advertised network ${adv.network}, live ${live.network}` };
+  if (!sameAddress(adv.asset, live.asset))
+    return { matched: 3, detail: `advertised asset ${adv.asset}, live ${live.asset}` };
+  if (!sameAddress(adv.payTo, live.payTo))
+    return { matched: 4, detail: `advertised payTo ${adv.payTo}, live ${live.payTo}` };
+  let advertisedAmount: bigint;
+  let liveAmount: bigint;
+  try {
+    advertisedAmount = BigInt(adv.amount);
+    liveAmount = BigInt(live.amount);
+  } catch {
+    return { matched: 5, detail: 'a non-integer amount in the listing or the live 402' };
+  }
+  if (liveAmount > advertisedAmount)
+    return {
+      matched: 6,
+      detail: `live amount ${live.amount} exceeds the advertised ${adv.amount}`,
+    };
+  return null;
 }
 
 function sameAddress(a: string, b: string): boolean {

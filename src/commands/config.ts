@@ -96,7 +96,7 @@ const KEY_DESCRIPTIONS: Record<string, string> = {
   'update.mode':
     "auto=update in the background where Tenjin's runtime is set up (else as nudge), nudge=report a newer version (stderr line, JSON envelope, hook output), off=neither report nor ask npm",
   'router.enabled':
-    'false stops every router hook and the request tool; --project sets it for this repository, --project --local for you alone in it',
+    'false stops every router hook; --project sets it for this repository, --project --local for you alone in it',
   'router.context':
     'session=a hook packet carries up to six prior messages, turn=the current turn only; --project and --local as for router.enabled',
   'router.improve':
@@ -269,8 +269,8 @@ function listingLines(
   if (!enabled.value) {
     lines.push(
       enabled.source === 'project' || enabled.source === 'local'
-        ? `○ Tenjin is paused here by ${enabled.path ?? 'a project file'}, so none of this applies`
-        : '○ Tenjin is paused, so none of this applies: tenjin config set router.enabled true',
+        ? `○ Tenjin is paused here by ${enabled.path ?? 'a project file'}`
+        : '○ Tenjin is paused: tenjin config set router.enabled true',
       '',
     );
   }
@@ -631,6 +631,18 @@ export async function persistRouterDefaults(
     return next;
   });
   return result;
+}
+
+/**
+ * `tenjin install --no-router`: write `router.enabled false` in the same locked
+ * merge every set uses. Only false is ever written here; an install without
+ * the flag, and `--refresh`, leave a saved value as it is.
+ */
+export async function persistRouterEnabledOff(dir: string): Promise<void> {
+  await persist(dir, (existing) => ({
+    ...existing,
+    router: { ...existing.router, enabled: false },
+  }));
 }
 
 /** The effective settings: the global file, `--base-url` and the env. */

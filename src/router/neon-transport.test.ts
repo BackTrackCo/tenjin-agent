@@ -8,20 +8,33 @@ import type { CommandContext } from '../context';
 import { ModelJobStore, type ModelJob } from './model-job';
 import {
   ModelCallFailed,
+  ModelWorkerStopped,
+  modelCallStop,
+  neonPaymentEnd,
   retryableModelCall,
   withModelRetry,
   workerEndText,
 } from './model-worker-control';
-import { neonMinimumJobAtomic, NEON_CLASSIFIER_EFFORT, NEON_TURN_MAX_TOKENS } from './neon-chat';
+import {
+  neonMinimumJobAtomic,
+  NEON_CLASSIFIER_EFFORT,
+  NEON_MODEL_MAX_TOKENS,
+  NEON_TURN_MAX_TOKENS,
+  NEON_WINDOW_MAX_TOKENS,
+} from './neon-chat';
 import {
   depositAdmitter,
   freshNeonRecord,
   grantNeonRoom,
   neonNextCallNeedAtomic,
   NeonTransport,
+  type NeonTransportOptions,
   isSideRequest,
   sameChannel,
   readNeonRecord,
+  NEON_VOUCHER_REFUSED,
+  neonPaymentNotTaken,
+  resolveNeonVoucherCalls,
 } from './neon-transport';
 import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
 import { readSpendSummary, spentOf } from '../lib/spend-ledger';
@@ -29,11 +42,18 @@ import {
   VoucherSpend,
   channelDeposit,
   ChannelDepositRefused,
-  NEON_CHANNEL_DEPOSIT_CAP_ATOMIC,
+  channelDirectory,
+  neonVoucherKey,
   PayeeMismatch,
   unspentInChannel,
 } from './neon-seller';
 import { NeonRefunds } from './neon-refund';
+import { runRefund } from '../commands/refund';
+import { MAX_CHANNEL_DEPOSIT_ATOMIC } from './fee';
+import { channelConfigOf } from './neon-withdraw';
+import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
+import { appendPaidRecord, reconcilePayments } from './paid';
+import type { StreamRead } from './neon-seller';
 import type { NeonTerms } from './neon-terms';
 
 let dir: string;
@@ -98,9 +118,11 @@ const job = (
   expiresAt: Date.now() + 60_000,
 });
 
+// A turn at or under the window's limit, which carries its own deposit: one paid request. A turn
+// over it goes after a call that funds the channel (see 'a deposit before a long turn').
 const MESSAGES = {
   model: 'deepseek-flash',
-  max_tokens: 65_536,
+  max_tokens: 16_000,
   messages: [{ role: 'user', content: [{ type: 'text', text: 'Write it.' }] }],
 };
 
@@ -117,6 +139,12 @@ const batchAnswer = (
     costAtomic: bigint;
     depositedAtomic: bigint;
     channel: { payer: string; receiverAuthorizer: string; withdrawDelay: number };
+    metered: true;
+    ray: string;
+    deposit: 'expired' | 'unknown';
+    depositRead: { outcome: 'landed' | 'expired' | 'unknown'; ms: number };
+    notCharged: true;
+    voucherRefused: true;
   }> = {},
 ) => ({
   status: 200,
@@ -134,16 +162,34 @@ function withBatch(
     body: string,
     signal: AbortSignal,
     room: bigint,
+    read?: (response: Response) => Promise<StreamRead>,
+    fund?: bigint,
   ) => Promise<ReturnType<typeof batchAnswer>>,
-  state: { transmitted: boolean } = { transmitted: false },
+  state: {
+    transmitted: boolean;
+    signed?: Record<string, unknown>;
+    ceilingAtomic?: bigint;
+    voucher?: { channelId: string; maxClaimableAtomic: bigint };
+  } = { transmitted: false },
   refund: () => Promise<unknown> = async () => ({ success: true, transaction: '0xrefund' }),
+  options: Partial<NeonTransportOptions> = {},
 ) {
   const made: NeonTerms[] = [];
   const batch = {
     post: vi.fn(post),
     refund: vi.fn(refund),
+    renew: vi.fn(async () => undefined),
     get transmitted() {
       return state.transmitted;
+    },
+    get signed() {
+      return state.signed;
+    },
+    get ceilingAtomic() {
+      return state.ceilingAtomic;
+    },
+    get voucher() {
+      return state.voucher;
     },
   };
   return {
@@ -158,6 +204,7 @@ function withBatch(
         made.push(terms);
         return batch as never;
       },
+      ...options,
     }),
   };
 }
@@ -171,16 +218,17 @@ it('posts chat completions to the row, and records the real charge beside the ce
   const message = await neon.messages(sent, MESSAGES, signal());
   expect(message).toMatchObject({ stop_reason: 'end_turn', content: [{ text: 'Release notes.' }] });
   const [body, , room] = batch.post.mock.calls[0]!;
-  // The model and the seller are the job's saved terms, and the turn asks for the cap.
+  // The model and the seller are the job's saved terms, and the turn asks for what it asked.
   expect(JSON.parse(body)).toMatchObject({
     model: 'test/model',
-    stream: false,
+    stream: true,
     reasoning_effort: 'low',
-    max_tokens: NEON_TURN_MAX_TOKENS,
+    max_tokens: MESSAGES.max_tokens,
   });
   expect(made[0]).toEqual(TERMS);
-  // The room of a turn is under the channel's deposit cap.
-  expect(room).toBe(NEON_CHANNEL_DEPOSIT_CAP_ATOMIC);
+  // The room of a turn is the person's limit for one call ($1.00 by default), stepped down by the
+  // job's ceiling ($1.00 here) and the day: no constant of ours bounds it.
+  expect(room).toBe(1_000_000n);
   const record = await readNeonRecord(data, sent.id);
   // The job counts what was charged, not the ceiling the voucher allowed.
   expect(record).toMatchObject({
@@ -554,6 +602,57 @@ it('refuses a call and a grant over a record or a journal it cannot read, and ke
   expect(await readFile(journal, 'utf8')).toBe(oversized);
 });
 
+// Live run 2026-12-09: a voucher-only turn of 39,000 tokens ran 451 s, past the seller's 330 s
+// window, and settled at its usage. So the product's own turn asks up to the model's limit: the
+// window holds only a turn that carries its own deposit.
+it('sends a product turn over the window as a voucher where the channel holds it', async () => {
+  const { ctx, repo } = await fixture({ maxAutoSpend: '1000000' });
+  const long = { ...MESSAGES, max_tokens: 27_000 };
+  const product = withBatch(
+    ctx,
+    async () => batchAnswer({ depositedAtomic: 0n }),
+    undefined,
+    undefined,
+    // A channel that already holds the turn: it goes as a voucher, with no funding call.
+    { unspent: async () => 1_000_000n },
+  );
+  await product.transport.messages(job(repo), long, signal());
+  expect(product.batch.post).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(product.batch.post.mock.calls[0]![0]).max_tokens).toBe(27_000);
+  expect(NEON_TURN_MAX_TOKENS).toBe(NEON_MODEL_MAX_TOKENS);
+  // What the probe prints of the call: no deposit, so a voucher only.
+  expect(product.transport.paidCalls).toMatchObject([{ n: 1, depositedAtomic: 0n }]);
+});
+
+// Owner decision on the review (option b): the spend hold of a call lives as long as its stream.
+it("renews the call's spend hold at each chunk its stream sends", async () => {
+  const { ctx, repo } = await fixture();
+  const chunks = [
+    'data: {"choices":[{"delta":{"content":"Hi"}}]}\n\n',
+    ': keep-alive\n\n',
+    'data: {"choices":[{"delta":{"content":" there"},"finish_reason":"stop"}]}\n\n',
+    'data: [DONE]\n\n',
+  ];
+  const { batch, transport: neon } = withBatch(ctx, async (_body, _signal, _room, read) => {
+    const bytes = new TextEncoder();
+    await read!(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const chunk of chunks) controller.enqueue(bytes.encode(chunk));
+            controller.close();
+          },
+        }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      ),
+    );
+    return batchAnswer();
+  });
+  await neon.messages(job(repo), MESSAGES, signal());
+  // Once before the request, once at the response, and at each chunk, keep-alives included.
+  expect(batch.renew.mock.calls.length).toBeGreaterThanOrEqual(2 + chunks.length);
+});
+
 it('sends the effort the door saved with the job', async () => {
   const { ctx, repo } = await fixture();
   const { batch, transport: neon } = withBatch(ctx, async () => batchAnswer());
@@ -687,32 +786,52 @@ it('keeps a call raw reply and request only when asked, and never the system pro
   expect(JSON.parse(request).messages[0]).toMatchObject({ role: 'system', content: { bytes: 22 } });
 });
 
-it('keeps a deposit at the channel cap and inside the person limits', async () => {
+// Owner ruling (A1igator): a Neon channel gets $0.25 at a time, as the routing channel does, and
+// more only where one turn needs more, up to the person's limit for one call (stepped down by the
+// job's ceiling and the day's budget). The seller's own minimum is met.
+it('deposits $0.25 at a time, more only for a turn that needs more, inside the room', async () => {
   const admitted: bigint[] = [];
   const admit = async (amount: bigint) => void admitted.push(amount);
-  // The cap sits above the quote of a full 16,000-token turn.
-  expect(NEON_CHANNEL_DEPOSIT_CAP_ATOMIC).toBeGreaterThan(252_000n);
-  expect(await channelDeposit({ minimumDepositAmount: '40000', currentBalance: '0' }, admit)).toBe(
-    NEON_CHANNEL_DEPOSIT_CAP_ATOMIC,
+  const at = (currentBalance: string, extra: Record<string, unknown> = {}) => ({
+    minimumDepositAmount: '40000',
+    currentBalance,
+    capAtomic: 1_000_000n,
+    ...extra,
+  });
+  // The routing channel's own top-up size.
+  expect(MAX_CHANNEL_DEPOSIT_ATOMIC).toBe(250_000n);
+  expect(await channelDeposit(at('0'), admit)).toBe(250_000n);
+  expect(admitted).toEqual([250_000n]);
+  // A channel part full gets the same $0.25, and a nearly full one only what its room leaves.
+  expect(await channelDeposit(at('400000'), admit)).toBe(250_000n);
+  expect(await channelDeposit(at('900000'), admit)).toBe(100_000n);
+  // A turn whose ceiling needs $0.60 more than the channel holds gets $0.60.
+  expect(await channelDeposit(at('0', { minimumDepositAmount: '600000' }), admit)).toBe(600_000n);
+  // A funding call puts in what the long turn after it needs, never past the room.
+  expect(await channelDeposit(at('0', { wantAtomic: 700_000n }), admit)).toBe(700_000n);
+  expect(await channelDeposit(at('0', { wantAtomic: 1_500_000n }), admit)).toBe(1_000_000n);
+  // A room under $0.25 (a low limit for one call) gives what the room leaves.
+  expect(await channelDeposit(at('0', { capAtomic: 100_000n }), admit)).toBe(100_000n);
+  // The SDK's own ceiling on a deposit is kept, and a call the room cannot cover is refused.
+  expect(await channelDeposit(at('0', { maxDeposit: '90000' }), admit)).toBe(90_000n);
+  await expect(channelDeposit(at('980000'), admit)).rejects.toThrow(/limit for one call/);
+  // The seller's minimum ($0.01 in its 402 on 2026-12-09) is met, or the call is refused.
+  const small = (capAtomic: bigint) => ({
+    minimumDepositAmount: '1000',
+    currentBalance: '0',
+    capAtomic,
+    sellerMinimumAtomic: 10_000n,
+  });
+  expect(await channelDeposit(small(10_000n), admit)).toBe(10_000n);
+  await expect(channelDeposit(small(8_000n), admit)).rejects.toThrow(
+    /seller takes a deposit of at least \$0\.01/,
   );
-  expect(admitted).toEqual([NEON_CHANNEL_DEPOSIT_CAP_ATOMIC]);
-  // A channel part full tops up to the cap only.
-  expect(
-    await channelDeposit({ minimumDepositAmount: '40000', currentBalance: '400000' }, admit),
-  ).toBe(100_000n);
-  // The seller's own ceiling on a deposit is kept, and a call it cannot cover is refused.
-  expect(
-    await channelDeposit(
-      { minimumDepositAmount: '40000', currentBalance: '0', maxDeposit: '90000' },
-      admit,
-    ),
-  ).toBe(90_000n);
-  await expect(
-    channelDeposit({ minimumDepositAmount: '40000', currentBalance: '480000' }, admit),
-  ).rejects.toThrow(ChannelDepositRefused);
+  await expect(channelDeposit(small(1_000_000n), async () => 5_000n)).rejects.toBeInstanceOf(
+    ChannelDepositRefused,
+  );
   // A deposit over the person's limits stops before it is signed.
   await expect(
-    channelDeposit({ minimumDepositAmount: '1', currentBalance: '0' }, async () => {
+    channelDeposit({ minimumDepositAmount: '1', currentBalance: '0', capAtomic: 1n }, async () => {
       throw new Error('over limits');
     }),
   ).rejects.toThrow('over limits');
@@ -731,11 +850,15 @@ it('bounds the deposit by what is unspent in the channel, not by its whole balan
   const admit = async () => undefined;
   expect(
     await channelDeposit(
-      { minimumDepositAmount: '40000', currentBalance: unspentInChannel(drained).toString() },
+      {
+        minimumDepositAmount: '40000',
+        currentBalance: unspentInChannel(drained).toString(),
+        capAtomic: 500_000n,
+      },
       admit,
     ),
-  ).toBe(NEON_CHANNEL_DEPOSIT_CAP_ATOMIC);
-  // A channel that still holds 100,000 unspent tops up to the cap only; the claimed amount never
+  ).toBe(250_000n);
+  // A channel that still holds 100,000 unspent tops up to the room only; the claimed amount never
   // counts as unspent, and a record that shows more charged than the balance reads as empty.
   expect(
     unspentInChannel({
@@ -756,7 +879,9 @@ it('reads a refused deposit through the error that wraps it, and keeps why a cal
     ctx,
     async () => {
       throw new Error('Failed to create payment payload', {
-        cause: new ChannelDepositRefused('The channel is at its deposit cap'),
+        cause: new ChannelDepositRefused(
+          'The channel already holds what your limit for one call allows, and this call needs more',
+        ),
       });
     },
     { transmitted: false },
@@ -767,17 +892,23 @@ it('reads a refused deposit through the error that wraps it, and keeps why a cal
     .catch((e: unknown) => e);
   // A refused deposit is a budget end, not a failure to retry, and says why.
   expect((failure as ModelCallFailed).detail).toMatchObject({ cause: 'budget', uncharged: true });
-  expect((failure as ModelCallFailed).message).toContain('deposit cap');
+  expect((failure as ModelCallFailed).message).toContain('limit for one call');
   expect((await readNeonRecord(data, sent.id))!.notSent[0]).toContain('call 1 not sent');
 });
 
 // Failure caught by review: the deposit always filled the channel to its 0.50 USD cap and was
 // admitted as one automatic payment, so a call that fit the job was refused whenever the per-call
 // limit was under 0.50, or the day's budget had less than that left (`POLICY_REFUSED deposit
-// 500000`). The deposit is now the most the limits admit, never above the cap and never below what
-// the call itself needs, and a call that cannot fit is refused with the reason and nothing signed.
+// 500000`). The deposit is now the most the limits admit, never above the call's room and never
+// below what the call itself needs, and a call that cannot fit is refused with the reason and
+// nothing signed.
 describe('the size of a channel deposit', () => {
-  const needs = (minimumDepositAmount: string) => ({ minimumDepositAmount, currentBalance: '0' });
+  const CAP = 1_000_000n;
+  const needs = (minimumDepositAmount: string) => ({
+    minimumDepositAmount,
+    currentBalance: '0',
+    capAtomic: CAP,
+  });
   const admits =
     (limit: bigint | undefined, seen: bigint[] = []) =>
     async (amount: bigint) => {
@@ -785,19 +916,17 @@ describe('the size of a channel deposit', () => {
       return limit !== undefined && amount > limit ? limit : undefined;
     };
 
-  it('fills the channel to its cap when the limits admit it', async () => {
+  it('puts in $0.25 when the limits admit it', async () => {
     const seen: bigint[] = [];
-    expect(await channelDeposit(needs('40000'), admits(undefined, seen))).toBe(
-      NEON_CHANNEL_DEPOSIT_CAP_ATOMIC,
-    );
-    expect(seen).toEqual([NEON_CHANNEL_DEPOSIT_CAP_ATOMIC]);
+    expect(await channelDeposit(needs('40000'), admits(undefined, seen))).toBe(250_000n);
+    expect(seen).toEqual([250_000n]);
   });
 
-  it('shrinks to a per-call limit under the cap, and the limits see the amount that is signed', async () => {
+  it('shrinks to a per-call limit under it, and the limits see the amount that is signed', async () => {
     const seen: bigint[] = [];
-    expect(await channelDeposit(needs('40000'), admits(300_000n, seen))).toBe(300_000n);
+    expect(await channelDeposit(needs('40000'), admits(150_000n, seen))).toBe(150_000n);
     // The first ask is refused down to the limit, the amount that is signed is admitted again.
-    expect(seen).toEqual([NEON_CHANNEL_DEPOSIT_CAP_ATOMIC, 300_000n]);
+    expect(seen).toEqual([250_000n, 150_000n]);
   });
 
   it('shrinks to what a low day budget has left', async () => {
@@ -1316,5 +1445,877 @@ describe('a side request goes to the classifier model', () => {
     await transport.messages(sent, MESSAGES, signal());
     expect(JSON.parse(batch.post.mock.calls[0]![0]).model).toBe('test/model');
     expect((await readNeonRecord(data, sent.id))!.calls[0]!.model).toBe('test/model');
+  });
+});
+
+/** A streamed reply as the seller's edge sends it. */
+const streamed = (...frames: string[]) =>
+  new Response(frames.join(''), { headers: { 'content-type': 'text/event-stream' } });
+const frame = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
+
+// A long Neon reply sent whole was cut at the seller's edge after 127 s with nothing sent back
+// (a 524), and its charge was never known. Streamed, the reply carries no charge header: the
+// charge is its usage priced by the row's rule, which matched the seller's figure exactly.
+it('reads a streamed reply to its end, and settles it at its usage priced by the row', async () => {
+  const { ctx, repo, data } = await fixture();
+  let read: StreamRead | undefined;
+  const { transport: neon } = withBatch(ctx, async (_body, _signal, _room, reader) => {
+    read = await reader!(
+      streamed(
+        frame({ choices: [{ index: 0, delta: { role: 'assistant', content: 'Release ' } }] }),
+        frame({ choices: [{ index: 0, delta: { content: 'notes.' }, finish_reason: 'stop' }] }),
+        frame({
+          choices: [],
+          usage: {
+            prompt_tokens: 1_200,
+            completion_tokens: 500,
+            prompt_tokens_details: { cached_tokens: 200 },
+          },
+        }),
+        'data: [DONE]\n\n',
+      ),
+    );
+    return batchAnswer({ text: read.text, costAtomic: read.costAtomic!, metered: true, ray: 'r1' });
+  });
+  const sent = job(repo);
+  const message = await neon.messages(sent, MESSAGES, signal());
+  expect(message).toMatchObject({ content: [{ text: 'Release notes.' }] });
+  // 1,000 fresh input tokens at 3.15, 200 cached at 0.1575 and 500 output at 15.75 per million,
+  // rounded up once: 3,150 + 31.5 + 7,875.
+  expect(read!.costAtomic).toBe(11_057n);
+  const record = await readNeonRecord(data, sent.id);
+  expect(record!.calls[0]).toMatchObject({
+    settledAtomic: '11057',
+    settlement: 'settled',
+    metered: true,
+    ray: 'r1',
+  });
+});
+
+it("keeps what a cut stream wrote beside the job, and names the seller's time limit a timeout", async () => {
+  const { ctx, repo, data } = await fixture();
+  const state = { transmitted: false };
+  const { transport: neon } = withBatch(
+    ctx,
+    async (_body, _signal, _room, reader) => {
+      state.transmitted = true;
+      await reader!(
+        streamed(
+          frame({ choices: [{ index: 0, delta: { content: 'Half of the notes' } }] }),
+          'event: error\ndata: {"error":{"code":"upstream_timeout","message":"timed out"}}\n\n',
+        ),
+      );
+      return batchAnswer();
+    },
+    state,
+  );
+  const sent = job(repo);
+  const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
+  expect(failed).toBeInstanceOf(ModelCallFailed);
+  expect((failed as ModelCallFailed).detail).toMatchObject({ cause: 'timeout' });
+  expect(await readFile(join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`), 'utf8')).toBe(
+    'Half of the notes',
+  );
+  // Paid and not answered with a charge: it stays counted at its ceiling.
+  expect((await readNeonRecord(data, sent.id))!.calls[0]).toMatchObject({
+    ok: false,
+    settledAtomic: null,
+  });
+});
+
+it("names the seller edge's 524 a timeout, not a failure", async () => {
+  const { ctx, repo } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async () => batchAnswer({ status: 524, text: 'error code: 524', ray: 'r2' }),
+    { transmitted: true },
+  );
+  const failed = await neon
+    .messages(job(repo), MESSAGES, signal())
+    .catch((error: unknown) => error);
+  expect((failed as ModelCallFailed).detail).toMatchObject({ cause: 'timeout' });
+});
+
+const SIGNED = {
+  from: '0x00000000000000000000000000000000000000a1',
+  nonce: `0x${'1'.repeat(64)}`,
+  validBefore: '1900000000',
+  network: 'eip155:8453',
+  asset: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  onlyThroughDeposit: true,
+};
+const paidRows = async (data: string) =>
+  (await readFile(join(data, 'paid', 'ledger.jsonl'), 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+it('does not pass on a reply that outlasted the payment window, keeps its text, and says why', async () => {
+  const { ctx, repo, data } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async () => batchAnswer({ costAtomic: undefined, deposit: 'expired', notCharged: true }),
+    { transmitted: true, signed: SIGNED },
+  );
+  const sent = job(repo);
+  const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
+  expect(failed).toBeInstanceOf(ModelCallFailed);
+  // The caller is told the full path of the file that keeps the reply's text, as this machine
+  // names it: the parent can read it with no search for the data folder.
+  const path = join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`);
+  expect((failed as ModelCallFailed).message).toBe(neonPaymentNotTaken(path));
+  expect((failed as ModelCallFailed).message).toContain(`Its text is kept in \`${path}\`.`);
+  expect((failed as ModelCallFailed).detail).toMatchObject({ code: 'payment_not_taken' });
+  expect(await readFile(join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`), 'utf8')).toBe(
+    'Release notes.',
+  );
+  expect((await readNeonRecord(data, sent.id))!.calls[0]).toMatchObject({
+    settledAtomic: '0',
+    notCharged: true,
+    ok: false,
+  });
+  expect((await paidRows(data)).at(-1)).toMatchObject({ settlement: 'not_charged' });
+});
+
+// Review finding: a stream that topped up a channel that still held money, and ended after the
+// window, wrote its paid row with the deposit authorization. Reconcile then marked the row not
+// charged, though the voucher can be claimed from the money that was already in the channel.
+it('keeps a late stream that topped up a funded channel counted, with no authorization to release it', async () => {
+  const { ctx, repo, data } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async () => batchAnswer({ costAtomic: undefined, deposit: 'expired' }),
+    { transmitted: true, signed: { ...SIGNED, onlyThroughDeposit: false } },
+  );
+  const sent = job(repo);
+  const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
+  expect((failed as ModelCallFailed).detail).toMatchObject({ code: 'payment_not_taken' });
+  expect((await readNeonRecord(data, sent.id))!.calls[0]).toMatchObject({
+    settledAtomic: null,
+    settlement: 'unknown',
+  });
+  const row = (await paidRows(data)).at(-1)!;
+  expect(row).toMatchObject({ settlement: 'unknown' });
+  expect(row.authorization).toBeUndefined();
+  // Reconcile has nothing to ask the chain about, so the row stays unknown.
+  const outcome = await reconcilePayments(data, {
+    rpcUrl: 'https://rpc.invalid',
+    fetchImpl: async () => {
+      throw new Error('no chain read is expected');
+    },
+    now: () => 2_000_000_000_000,
+    recheckMs: 0,
+  });
+  expect(outcome).toMatchObject({ checked: 0, notCharged: 0 });
+  expect((await paidRows(data)).at(-1)).toMatchObject({ settlement: 'unknown' });
+});
+
+it('delivers a streamed reply whose deposit no read proved, and leaves it to reconcile', async () => {
+  const { ctx, repo, data } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async () =>
+      batchAnswer({
+        costAtomic: undefined,
+        deposit: 'unknown',
+        depositRead: { outcome: 'unknown', ms: 30_012 },
+      }),
+    { transmitted: true, signed: SIGNED },
+  );
+  const sent = job(repo);
+  await expect(neon.messages(sent, MESSAGES, signal())).resolves.toMatchObject({
+    content: [{ text: 'Release notes.' }],
+  });
+  expect((await readNeonRecord(data, sent.id))!.calls[0]).toMatchObject({
+    settledAtomic: null,
+    settlement: 'unknown',
+    resolvesAt: 1_900_000_000_000,
+    // What the probe prints for the deposit read.
+    depositRead: { outcome: 'unknown', ms: 30_012 },
+  });
+  // Reconcile finds the authorization on the row and asks the token about it.
+  expect((await paidRows(data)).at(-1)).toMatchObject({
+    settlement: 'unknown',
+    authorization: { nonce: SIGNED.nonce, validBefore: SIGNED.validBefore },
+  });
+});
+
+// Review finding: a refused voucher was released from the limits on the seller's 402, but the
+// seller keeps the signed voucher, which has no expiry, and can claim it from the channel.
+it('keeps a call whose voucher the seller refused with a 402 counted, and retires its channel', async () => {
+  const { ctx, repo, data } = await fixture();
+  const { transport: neon } = withBatch(
+    ctx,
+    async () =>
+      batchAnswer({
+        status: 402,
+        costAtomic: undefined,
+        voucherRefused: true,
+        text: '{"error":"invalid_batch_settlement_evm_cumulative_exceeds_balance"}',
+      }),
+    { transmitted: true },
+  );
+  const sent = job(repo);
+  const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
+  expect((failed as ModelCallFailed).message).toBe(NEON_VOUCHER_REFUSED);
+  expect((failed as ModelCallFailed).message).not.toMatch(/nothing was charged/i);
+  expect((failed as ModelCallFailed).detail).toEqual({
+    cause: 'failed',
+    status: 402,
+    code: 'voucher_refused',
+  });
+  const [call] = (await readNeonRecord(data, sent.id))!.calls;
+  expect(call).toMatchObject({ quotedAtomic: '40000', settledAtomic: null, settlement: 'unknown' });
+  expect(call!.notCharged).toBeUndefined();
+  const journal = await new NeonRefunds({
+    dataDir: data,
+    payer: () => ({ refund: async () => ({}) }),
+  }).entries();
+  expect(journal.length).toBeGreaterThan(0);
+  expect(journal.every((entry) => entry.retired)).toBe(true);
+});
+
+// Live run 2026-12-09: a voucher-only call of 27,000 tokens settled at its metered charge, and a
+// deposit is taken only inside the seller's 330 s window. So a long turn on a channel that cannot
+// pay it is sent after a small call that carries the deposit, and only as a voucher once that
+// deposit landed. A turn at or under the window's limit carries its own deposit, as before.
+describe('a deposit before a long turn', () => {
+  const LONG = { ...MESSAGES, max_tokens: 40_000 };
+  const body = (batch: { post: { mock: { calls: unknown[][] } } }, i: number) =>
+    JSON.parse(batch.post.mock.calls[i]![0] as string) as {
+      max_tokens: number;
+      messages: { content: unknown }[];
+    };
+  const landed = () =>
+    batchAnswer({
+      depositedAtomic: 1_000_000n,
+      depositRead: { outcome: 'landed', ms: 4_445 },
+      costAtomic: 697n,
+    });
+  const open = (unspent: bigint[]) => {
+    const left = [...unspent];
+    // The product's own transport: no option lifts its limit.
+    return { unspent: async () => left.shift() ?? 0n };
+  };
+
+  it('funds a fresh channel with a small call first, then sends the long turn as a voucher', async () => {
+    const { ctx, repo, data } = await fixture();
+    const answers = [landed(), batchAnswer({ depositedAtomic: 0n, costAtomic: 600_000n })];
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => answers.shift()!,
+      undefined,
+      undefined,
+      open([0n, 999_303n]),
+    );
+    const sent = job(repo);
+    const message = await neon.messages(sent, LONG, signal());
+    expect(batch.post).toHaveBeenCalledTimes(2);
+    // The small call asks a question with an answer in words, so its reply has content.
+    expect(body(batch, 0).max_tokens).toBe(1_500);
+    expect(JSON.stringify(body(batch, 0).messages)).toContain('Reply with the single word OK.');
+    // Its deposit is sized to the long turn after it (40,000 tokens at $15.75 a million, and
+    // its input), not to the $0.25 a call gets at a time.
+    expect(batch.post.mock.calls[0]![4]).toBeGreaterThan(630_000n);
+    expect(batch.post.mock.calls[1]![4]).toBeUndefined();
+    expect(body(batch, 1).max_tokens).toBe(40_000);
+    expect(message.content).toEqual([{ type: 'text', text: 'Release notes.' }]);
+    const record = (await readNeonRecord(data, sent.id))!;
+    // Both calls are counted and on record, each with its paid row.
+    expect(record.calls.map((call) => [call.n, call.maxTokens])).toEqual([
+      [1, 1_500],
+      [2, 40_000],
+    ]);
+    expect(record.spentAtomic).toBe('600697');
+    expect(record.notSent.join('\n')).toContain('to fund the channel');
+    expect((await paidRows(data)).length).toBe(2);
+    // The probe sees both: the deposit of the first and the voucher of the second.
+    expect(neon.paidCalls.map((paid) => [paid.n, paid.depositedAtomic])).toEqual([
+      [1, 1_000_000n],
+      [2, 0n],
+    ]);
+  });
+
+  it('tops up a channel that holds too little, with a small call whose ceiling passes what it holds', async () => {
+    const { ctx, repo } = await fixture();
+    const answers = [landed(), batchAnswer({ depositedAtomic: 0n })];
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => answers.shift()!,
+      undefined,
+      undefined,
+      open([300_000n, 999_303n]),
+    );
+    await neon.messages(job(repo), LONG, signal());
+    // $0.30 at $15.75 per million output tokens is 19,047.6 tokens: 19,048 asks for more than that.
+    expect(body(batch, 0).max_tokens).toBe(19_048);
+    expect(body(batch, 1).max_tokens).toBe(40_000);
+  });
+
+  it('sends a long turn as a voucher with no small call where the channel already holds it', async () => {
+    const { ctx, repo } = await fixture();
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => batchAnswer(),
+      undefined,
+      undefined,
+      open([900_000n]),
+    );
+    await neon.messages(job(repo), LONG, signal());
+    expect(batch.post).toHaveBeenCalledTimes(1);
+    expect(body(batch, 0).max_tokens).toBe(40_000);
+  });
+
+  it("reads what the channel holds from the channel's own record", async () => {
+    const { ctx, repo, data } = await fixture();
+    const payer = '0x00000000000000000000000000000000000000a1';
+    const channel = {
+      payer,
+      receiverAuthorizer: '0x00000000000000000000000000000000000000b2',
+      withdrawDelay: 900,
+    };
+    const answers = [batchAnswer({ channel }), batchAnswer()];
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => answers.shift()!,
+      undefined,
+      undefined,
+      {},
+    );
+    // A short first turn funds the channel, and its record keeps the channel's config.
+    await neon.messages(job(repo), { ...MESSAGES, max_tokens: 1_000 }, signal());
+    const [entry] = JSON.parse(await readFile(join(data, 'neon-channels.json'), 'utf8')).channels;
+    const { id } = await channelConfigOf(entry.terms, entry.channel, {
+      signer: { address: payer },
+    } as never);
+    await new FileClientChannelStorage({
+      directory: join(channelDirectory(data, TERMS), payer),
+    }).set(id.toLowerCase(), { balance: '900000', chargedCumulativeAmount: '100000' } as never);
+    // It holds 800,000 unspent: a long turn goes as a voucher with no funding call.
+    await neon.messages(job(repo), LONG, signal());
+    expect(batch.post).toHaveBeenCalledTimes(2);
+    expect(body(batch, 1).max_tokens).toBe(40_000);
+  });
+
+  it('holds the turn to the window where the small call did not show its deposit landed', async () => {
+    for (const first of [
+      batchAnswer({
+        depositedAtomic: 1_000_000n,
+        deposit: 'unknown',
+        depositRead: { outcome: 'unknown', ms: 31_650 },
+        costAtomic: undefined,
+      }),
+      batchAnswer({
+        depositedAtomic: 1_000_000n,
+        deposit: 'expired',
+        depositRead: { outcome: 'expired', ms: 2_000 },
+        costAtomic: undefined,
+        notCharged: true,
+      }),
+    ]) {
+      const { ctx, repo, data } = await fixture();
+      const answers = [first, batchAnswer()];
+      const { batch, transport: neon } = withBatch(
+        ctx,
+        async () => answers.shift()!,
+        { transmitted: true, signed: SIGNED },
+        undefined,
+        open([0n, 0n]),
+      );
+      const sent = job(repo);
+      await neon.messages(sent, LONG, signal());
+      expect(batch.post).toHaveBeenCalledTimes(2);
+      expect(body(batch, 1).max_tokens).toBe(NEON_WINDOW_MAX_TOKENS);
+      expect((await readNeonRecord(data, sent.id))!.notSent.join('\n')).toContain(
+        `at most ${NEON_WINDOW_MAX_TOKENS.toLocaleString('en-US')} tokens`,
+      );
+    }
+  });
+
+  it('holds the turn to the window where the small call failed, and stops on an abort', async () => {
+    const { ctx, repo } = await fixture();
+    let calls = 0;
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => {
+        calls++;
+        if (calls === 1) throw new Error('connect ECONNREFUSED');
+        return batchAnswer();
+      },
+      undefined,
+      undefined,
+      open([0n, 0n]),
+    );
+    await neon.messages(job(repo), LONG, signal());
+    expect(batch.post).toHaveBeenCalledTimes(2);
+    expect(body(batch, 1).max_tokens).toBe(NEON_WINDOW_MAX_TOKENS);
+    // An abort during the small call ends the turn: the long turn is not sent.
+    const abort = new AbortController();
+    const stopped = withBatch(
+      ctx,
+      async () => {
+        abort.abort(new Error('cancelled'));
+        throw new Error('cancelled');
+      },
+      undefined,
+      undefined,
+      open([0n]),
+    );
+    const other = job(repo, '1000000', TERMS, '7a3e9c1d-4b5f-4e6a-8c7d-2f1e0b9a8c7e');
+    await expect(stopped.transport.messages(other, LONG, abort.signal)).rejects.toThrow();
+    expect(stopped.batch.post).toHaveBeenCalledTimes(1);
+  });
+
+  // Review (greptile-apps): the long turn is a new send. The small call takes seconds, so the
+  // worker's own check (its permission mode, its workspace and a cancel) runs again before it.
+  it("runs the worker's check before the small call, and again before the long turn", async () => {
+    const { ctx, repo } = await fixture();
+    const order: string[] = [];
+    const answers = [landed(), batchAnswer({ depositedAtomic: 0n })];
+    const { transport: neon } = withBatch(
+      ctx,
+      async () => {
+        order.push('post');
+        return answers.shift()!;
+      },
+      undefined,
+      undefined,
+      open([0n, 999_303n]),
+    );
+    await neon.messages(job(repo), LONG, signal(), async () => {
+      order.push('check');
+    });
+    expect(order).toEqual(['check', 'check', 'post', 'check', 'post']);
+  });
+
+  it('sends no long turn and signs nothing more when the check refuses after the small call', async () => {
+    const { ctx, repo, data } = await fixture();
+    const answers = [landed(), batchAnswer({ depositedAtomic: 0n })];
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => answers.shift()!,
+      undefined,
+      undefined,
+      open([0n, 999_303n]),
+    );
+    let checks = 0;
+    const sent = job(repo);
+    const refused = await neon
+      .messages(sent, LONG, signal(), async () => {
+        if (++checks === 3) throw new Error('The permission mode changed; keep native');
+      })
+      .catch((error: unknown) => error);
+    // Only the small call went out: the long prompt was not sent, and no payment was signed for it.
+    expect(batch.post).toHaveBeenCalledTimes(1);
+    expect(refused).toBeInstanceOf(ModelCallFailed);
+    expect((refused as ModelCallFailed).detail).toMatchObject({
+      cause: 'failed',
+      code: 'check_refused',
+    });
+    expect(retryableModelCall(refused)).toBe(false);
+    const said = (refused as Error).message;
+    expect(said).toContain('The permission mode changed; keep native');
+    expect(said).toContain('comes back with the refund when the job ends');
+    const record = (await readNeonRecord(data, sent.id))!;
+    expect(record.calls).toHaveLength(1);
+    expect(record.spentAtomic).toBe('697');
+    expect(await paidRows(data)).toHaveLength(1);
+    expect(record.notSent.join('\n')).toContain('was not sent');
+    // The parent reads these words as the job's end.
+    expect(neonPaymentEnd(modelCallStop(refused))).toBe(said);
+  });
+
+  it('sends no fallback turn when the check refuses after a small call whose deposit did not land', async () => {
+    const { ctx, repo } = await fixture();
+    const answers = [
+      batchAnswer({
+        depositedAtomic: 1_000_000n,
+        deposit: 'unknown',
+        depositRead: { outcome: 'unknown', ms: 31_650 },
+        costAtomic: undefined,
+      }),
+      batchAnswer(),
+    ];
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => answers.shift()!,
+      { transmitted: true, signed: SIGNED },
+      undefined,
+      open([0n, 0n]),
+    );
+    let checks = 0;
+    const refused = await neon
+      .messages(job(repo), LONG, signal(), async () => {
+        if (++checks === 3) throw new Error('The workspace changed; keep native');
+      })
+      .catch((error: unknown) => error);
+    expect(batch.post).toHaveBeenCalledTimes(1);
+    expect((refused as ModelCallFailed).detail).toMatchObject({ code: 'check_refused' });
+  });
+
+  it('sends nothing at all when the check refuses before the small call', async () => {
+    const { ctx, repo } = await fixture();
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => batchAnswer(),
+      undefined,
+      undefined,
+      open([0n, 0n]),
+    );
+    let checks = 0;
+    const refused = await neon
+      .messages(job(repo), LONG, signal(), async () => {
+        if (++checks === 2) throw new Error('The permission mode changed; keep native');
+      })
+      .catch((error: unknown) => error);
+    // The check's own refusal, as for any call it stops before anything is sent: no window turn.
+    expect(batch.post).not.toHaveBeenCalled();
+    expect(refused).not.toBeInstanceOf(ModelCallFailed);
+    expect((refused as Error).message).toBe('The permission mode changed; keep native');
+  });
+
+  it('fits the long turn to what the limits leave after the small call', async () => {
+    // A day's budget of $0.40 holds a turn of about 25,000 tokens, but no more.
+    const { ctx, repo } = await fixture({ sessionBudget: '400000' });
+    const answers = [landed(), batchAnswer({ depositedAtomic: 0n })];
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async () => answers.shift()!,
+      undefined,
+      undefined,
+      open([0n, 399_303n]),
+    );
+    await neon.messages(job(repo), LONG, signal());
+    expect(body(batch, 1).max_tokens).toBeGreaterThan(NEON_WINDOW_MAX_TOKENS);
+    expect(body(batch, 1).max_tokens).toBeLessThan(25_400);
+  });
+});
+
+// Live run 2026-12-09, try 1: a first turn on a fresh channel wrote nothing (all 600 tokens went
+// to thought), and no read showed its deposit landed. The SDK's record calls that channel funded,
+// so its next turn must not sign a voucher on it: the channel is retired, and the next turn opens
+// a channel of its own with a deposit.
+it('opens a new channel for the next turn after an empty first turn whose deposit is not proven', async () => {
+  const { ctx, repo, data } = await fixture();
+  const empty = JSON.stringify({
+    choices: [{ finish_reason: 'length', message: { role: 'assistant', content: null } }],
+    usage: { prompt_tokens: 40, completion_tokens: 600 },
+  });
+  const answers = [
+    batchAnswer({
+      text: empty,
+      depositedAtomic: 1_000_000n,
+      deposit: 'unknown',
+      depositRead: { outcome: 'unknown', ms: 31_650 },
+      costAtomic: undefined,
+    }),
+    batchAnswer(),
+  ];
+  const { transport: neon } = withBatch(ctx, async () => answers.shift()!, {
+    transmitted: true,
+    signed: SIGNED,
+  });
+  const sent = job(repo);
+  await expect(neon.messages(sent, MESSAGES, signal())).rejects.toMatchObject({
+    stop: { reason: 'output_limit' },
+  });
+  await neon.messages(sent, MESSAGES, signal());
+  const channels = JSON.parse(await readFile(join(data, 'neon-channels.json'), 'utf8'))
+    .channels as {
+    retired?: boolean;
+    salt?: string;
+  }[];
+  expect(channels.map((entry) => entry.retired === true)).toEqual([true, false]);
+  expect(channels[1]!.salt).not.toBe(channels[0]!.salt);
+});
+
+// Live run 2026-12-09: a voucher-only turn of 39,000 tokens streamed for 465 s, and then the
+// seller's stream carried `upstream_error: upstream stream failed part-way through`. The voucher
+// was signed for the seller's own ceiling, but the call was recorded and counted in the job at
+// the call's room (the per-call limit less the first call's charge), its end said that time ran
+// out, and no paid row named it.
+describe('a voucher-only stream that the seller ends with an error', () => {
+  const VOUCHER = {
+    channelId: `0x${'c'.repeat(64)}`,
+    maxClaimableAtomic: 428_100n + 616_949n,
+  };
+  const cut = async (frameText: string) => {
+    const { ctx, repo, data } = await fixture();
+    const state = {
+      transmitted: false,
+      ceilingAtomic: undefined as bigint | undefined,
+      voucher: undefined as typeof VOUCHER | undefined,
+    };
+    let now = 1_000_000;
+    const { transport: neon } = withBatch(
+      ctx,
+      async (_body, _signal, _room, reader) => {
+        state.transmitted = true;
+        state.ceilingAtomic = 616_949n;
+        state.voucher = VOUCHER;
+        await reader!(
+          streamed(
+            frame({ choices: [{ index: 0, delta: { content: 'Letters 1 to 59' } }] }),
+            frameText,
+          ),
+        );
+        return batchAnswer();
+      },
+      state,
+      undefined,
+      { now: () => (now += 1_000) },
+    );
+    const sent = job(repo);
+    const failed = await neon.messages(sent, MESSAGES, signal()).catch((error: unknown) => error);
+    return { failed, data, sent };
+  };
+  const UPSTREAM =
+    'event: error\ndata: {"error":{"code":"upstream_error","message":"upstream stream failed part-way through; output is incomplete"}}\n\n';
+
+  it("records and counts the call at the seller's ceiling, never at the room", async () => {
+    const { data, sent } = await cut(UPSTREAM);
+    const record = (await readNeonRecord(data, sent.id))!;
+    expect(record.calls[0]).toMatchObject({ quotedAtomic: '616949', settlement: 'unknown' });
+    expect(record.spentAtomic).toBe('616949');
+  });
+
+  it('tells the parent the seller ended the stream, and where its text is, not that time ran out', async () => {
+    const { failed, data, sent } = await cut(UPSTREAM);
+    expect((failed as ModelCallFailed).detail).toMatchObject({
+      cause: 'failed',
+      code: 'stream_cut',
+    });
+    const end = neonPaymentEnd(
+      new ModelWorkerStopped({ kind: 'failed' } as never, { cause: failed }),
+    )!;
+    expect(end).toContain('upstream stream failed part-way through');
+    expect(end).not.toMatch(/ran out of time/);
+    expect(end).toContain(join(data, 'model-jobs', `${sent.id}.neon-partial-1.txt`));
+    expect(end).toMatch(/stays counted/);
+  });
+
+  it('keeps a paid row for the voucher, by the key its spend is counted under', async () => {
+    const { data, sent } = await cut(UPSTREAM);
+    const rows = (await paidRows(data)) as Record<string, unknown>[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      amountAtomic: '616949',
+      settlement: 'unknown',
+      voucher: { key: neonVoucherKey(VOUCHER), channelId: VOUCHER.channelId },
+    });
+    expect(rows[0]!.authorization).toBeUndefined();
+    expect((await readNeonRecord(data, sent.id))!.calls[0]!.voucher).toEqual({
+      channelId: VOUCHER.channelId,
+      maxClaimableAtomic: '1045049',
+      key: neonVoucherKey(VOUCHER),
+    });
+  });
+
+  it('records how much text the cut stream kept and when its last byte came', async () => {
+    const { data, sent } = await cut(UPSTREAM);
+    expect((await readNeonRecord(data, sent.id))!.calls[0]!.cut).toMatchObject({
+      end: 'error',
+      partialBytes: Buffer.byteLength('Letters 1 to 59'),
+    });
+    expect((await readNeonRecord(data, sent.id))!.calls[0]!.cut!.lastByteMs).toBeGreaterThan(0);
+  });
+
+  // Review (vraspar): the same on the normal path, a turn of up to 21,000 tokens that carries its
+  // own deposit. Its paid row, its record and the job count the seller's ceiling, not the room.
+  it("counts a cut turn that carried its deposit at the seller's ceiling in its row, record and job", async () => {
+    const { ctx, repo, data } = await fixture();
+    const state = {
+      transmitted: false,
+      signed: undefined as typeof SIGNED | undefined,
+      ceilingAtomic: undefined as bigint | undefined,
+    };
+    const { batch, transport: neon } = withBatch(
+      ctx,
+      async (_body, _signal, _room, reader) => {
+        state.transmitted = true;
+        state.signed = SIGNED;
+        state.ceilingAtomic = 40_000n;
+        await reader!(streamed(frame({ choices: [{ index: 0, delta: { content: 'Half' } }] })));
+        return batchAnswer();
+      },
+      state,
+    );
+    const sent = job(repo);
+    await neon.messages(sent, MESSAGES, signal()).catch(() => undefined);
+    // The room the call was sent with was far larger than the seller's ceiling.
+    expect(batch.post.mock.calls[0]![2]).toBe(1_000_000n);
+    const rows = (await paidRows(data)) as Record<string, unknown>[];
+    expect(rows).toEqual([
+      expect.objectContaining({ amountAtomic: '40000', settlement: 'unknown' }),
+    ]);
+    expect(rows[0]!.authorization).toMatchObject({ nonce: SIGNED.nonce });
+    const record = (await readNeonRecord(data, sent.id))!;
+    expect(record.calls[0]).toMatchObject({ quotedAtomic: '40000' });
+    expect(record.spentAtomic).toBe('40000');
+  });
+
+  it("still calls a seller's time limit a timeout", async () => {
+    const { failed } = await cut(
+      'event: error\ndata: {"error":{"code":"upstream_timeout","message":"timed out"}}\n\n',
+    );
+    expect((failed as ModelCallFailed).detail).toMatchObject({
+      cause: 'timeout',
+      code: 'stream_cut',
+    });
+  });
+});
+
+// After a refund that returned a retired channel's whole remainder, the chain's claimed total is
+// all the seller can ever take from it. A call whose voucher began at a charged total the seller
+// did not pass charged nothing: its count is given back, in the job, the ledger and its row.
+describe('a voucher left unknown, after its channel is provably finished', () => {
+  const CHANNEL = `0x${'c'.repeat(64)}`;
+  const voucher = { channelId: CHANNEL, maxClaimableAtomic: 428_100n + 616_949n };
+  const setUp = async () => {
+    const { data, ctx } = await fixture();
+    const id = '7a3e9c1d-4b5f-4e6a-8c7d-2f1e0b9a8c71';
+    const key = neonVoucherKey(voucher);
+    const record = {
+      ...freshNeonRecord(id, 1),
+      spentAtomic: '617520',
+      settledAtomic: '571',
+      calls: [
+        {
+          n: 1,
+          at: 1,
+          inputTokens: 41,
+          cachedInputTokens: 0,
+          outputTokens: 28,
+          maxTokens: 1_500,
+          quotedAtomic: '23681',
+          settledAtomic: '571',
+          settlement: 'settled',
+          ok: true,
+          ms: 6_944,
+        },
+        {
+          n: 2,
+          at: 2,
+          inputTokens: 0,
+          cachedInputTokens: 0,
+          outputTokens: 0,
+          maxTokens: 39_000,
+          quotedAtomic: '616949',
+          settledAtomic: null,
+          settlement: 'unknown',
+          ok: false,
+          ms: 465_438,
+          voucher: { channelId: CHANNEL, maxClaimableAtomic: '1045049', key },
+        },
+      ],
+    };
+    await mkdir(join(data, 'model-jobs'), { recursive: true });
+    await writeFile(join(data, 'model-jobs', `${id}.neon.json`), JSON.stringify(record));
+    const authorizer = createLocalSpendAuthorizer({
+      dir: data,
+      policy: { maxAutoSpendAtomic: 1_000_000n, sessionBudgetAtomic: null, allowlistCreators: [] },
+    });
+    await authorizer.commit(undefined, 571n);
+    await authorizer.commit(undefined, 616_949n, { nonce: key });
+    await appendPaidRecord(data, {
+      version: 1,
+      ts: new Date(0).toISOString(),
+      capabilityId: 'neon-worker',
+      provider: 'seller.example',
+      url: 'https://seller.example/chat',
+      sent: 'neon worker job call 2',
+      amountAtomic: '616949',
+      settlement: 'unknown',
+      savedFiles: [],
+      voucher: { key, channelId: CHANNEL, maxClaimableAtomic: '1045049' },
+    });
+    return { data, id, ctx };
+  };
+
+  it('gives the count back where the seller claimed nothing past where the voucher began', async () => {
+    const { data, id } = await setUp();
+    expect(spentOf((await readSpendSummary(data))!)).toBe(617_520n);
+    expect(
+      await resolveNeonVoucherCalls(data, {
+        channelId: CHANNEL,
+        claimedAtomic: 428_100n,
+        jobIds: [id],
+      }),
+    ).toBe(true);
+    const record = (await readNeonRecord(data, id))!;
+    expect(record.calls[1]).toMatchObject({
+      settlement: 'settled',
+      settledAtomic: '0',
+      notCharged: true,
+    });
+    expect(record.spentAtomic).toBe('571');
+    expect(spentOf((await readSpendSummary(data))!)).toBe(571n);
+    expect((await paidRows(data))[0]).toMatchObject({ settlement: 'not_charged' });
+    // A second pass finds nothing left to do, and gives nothing back twice.
+    expect(
+      await resolveNeonVoucherCalls(data, {
+        channelId: CHANNEL,
+        claimedAtomic: 428_100n,
+        jobIds: [id],
+      }),
+    ).toBe(true);
+    expect(spentOf((await readSpendSummary(data))!)).toBe(571n);
+    expect((await readNeonRecord(data, id))!.spentAtomic).toBe('571');
+  });
+
+  it('is run by `tenjin refund` once the chain shows the retired channel finished', async () => {
+    const { data, id, ctx } = await setUp();
+    const refunds = new NeonRefunds({ dataDir: data, payer: () => ({ refund: async () => ({}) }) });
+    const { salt } = await refunds.open(id, TERMS);
+    await refunds.saveChannel(TERMS, salt, {
+      payer: '0x00000000000000000000000000000000000000c1',
+      receiverAuthorizer: '0x3721824a31197dcDD2984cF43b92B6cc8A87c0Fb',
+      withdrawDelay: 900,
+    });
+    await refunds.retire(TERMS, salt);
+    // The job's end refunded it: the journal says so, as the live run left it.
+    const journal = join(data, 'neon-channels.json');
+    const kept = JSON.parse(await readFile(journal, 'utf8')) as { channels: { state: string }[] };
+    await writeFile(
+      journal,
+      JSON.stringify({
+        ...kept,
+        channels: kept.channels.map((c) => ({ ...c, state: 'refunded' })),
+      }),
+    );
+    const chain = {
+      channel: async () => ({
+        id: CHANNEL,
+        balanceAtomic: 428_100n,
+        claimedAtomic: 428_100n,
+        pendingAtomic: 0n,
+        initiatedAt: 0,
+        delayS: 900,
+        nowS: 1_800_000_000,
+      }),
+      initiate: async () => '0x',
+      finalize: async () => '0x',
+    };
+    await runRefund(ctx, { chain: chain as never });
+    expect((await readNeonRecord(data, id))!.calls[1]).toMatchObject({ notCharged: true });
+    expect(spentOf((await readSpendSummary(data))!)).toBe(571n);
+  });
+
+  it('leaves the call counted where the seller claimed past where its voucher began', async () => {
+    const { data, id } = await setUp();
+    await resolveNeonVoucherCalls(data, {
+      channelId: CHANNEL,
+      claimedAtomic: 500_000n,
+      jobIds: [id],
+    });
+    expect((await readNeonRecord(data, id))!.calls[1]).toMatchObject({ settlement: 'unknown' });
+    expect(spentOf((await readSpendSummary(data))!)).toBe(617_520n);
+    // Another channel's proof changes nothing here.
+    await resolveNeonVoucherCalls(data, {
+      channelId: `0x${'d'.repeat(64)}`,
+      claimedAtomic: 0n,
+      jobIds: [id],
+    });
+    expect((await readNeonRecord(data, id))!.calls[1]).toMatchObject({ settlement: 'unknown' });
   });
 });
