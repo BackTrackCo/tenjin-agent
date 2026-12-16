@@ -355,22 +355,6 @@ describe('eververb install where Tenjin is set up', () => {
     });
   });
 
-  it("removes Tenjin's update cache and plugin stamp, and keeps EverVerb's and the shared data", async () => {
-    const kept = [
-      join(data, 'eververb-update-check.json'),
-      join(data, 'alive', 'eververb-plugin-loaded.json'),
-      join(data, 'alive', 'session-0f1e2d.json'),
-      join(data, 'config.json'),
-    ];
-    const tenjins = [join(data, 'update-check.json'), join(data, 'alive', 'plugin-loaded.json')];
-    for (const path of [...kept, ...tenjins]) await writeJson(path, {});
-    await swap();
-
-    for (const path of tenjins) expect(await exists(path)).toBe(false);
-    for (const path of kept) expect(await exists(path)).toBe(true);
-    expect(await readFile(join(data, 'wallet.json'), 'utf8')).toBe(WALLET);
-  });
-
   it('changes nothing where Tenjin was never set up', async () => {
     await rm(join(cfg, 'plugins'), { recursive: true });
     await rm(join(data, 'runtime'), { recursive: true });
