@@ -33,7 +33,8 @@ import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-r
  * routers whatever stops the run. After its own install ({@link replaceTenjin})
  * it:
  *
- *   1. sets EverVerb up for the same agents, scopes and projects, and checks each;
+ *   1. sets EverVerb up for the same agents, scopes and projects, and checks each,
+ *      then turns it off in each settings file that turns Tenjin off;
  *   2. removes Tenjin's plugins, then its marketplace entry, launcher and runtime,
  *      and never the shared data.
  *
@@ -107,6 +108,8 @@ export interface TenjinSetup {
   runtime: string | null;
   /** The settings files and agent definitions that need EverVerb's name beside Tenjin's, links resolved. */
   files: string[];
+  /** The settings files that turn Tenjin's plugin off (`enabledPlugins`), links resolved. */
+  off: string[];
 }
 
 class SwapRefused extends Error {
@@ -179,6 +182,15 @@ async function agentFiles(dir: string): Promise<string[]> {
   return files;
 }
 
+/** The settings files of the user and of each project. */
+const settingsFiles = (config: string, projects: readonly string[]): string[] => [
+  join(config, 'settings.json'),
+  ...projects.flatMap((p) => [
+    join(p, '.claude', 'settings.json'),
+    join(p, '.claude', 'settings.local.json'),
+  ]),
+];
+
 /** The files that need EverVerb's name beside Tenjin's, each once by its real path; refuses one this cannot write. */
 async function filesToCover(
   env: NodeJS.ProcessEnv,
@@ -186,13 +198,7 @@ async function filesToCover(
   projects: readonly string[],
 ): Promise<string[]> {
   const config = claudeConfigDir(env, home);
-  const candidates = [
-    join(config, 'settings.json'),
-    ...projects.flatMap((p) => [
-      join(p, '.claude', 'settings.json'),
-      join(p, '.claude', 'settings.local.json'),
-    ]),
-  ];
+  const candidates = settingsFiles(config, projects);
   for (const dir of [
     join(config, 'agents'),
     ...projects.map((p) => join(p, '.claude', 'agents')),
@@ -205,8 +211,7 @@ async function filesToCover(
     if (path === null || files.has(path)) continue;
     if ((await stat(path).catch(() => null))?.isFile() !== true) continue;
     const text = await readFile(path, 'utf8').catch(() => null);
-    if (text === null || !(text.includes(TENJIN_TOOLS) || text.includes(`"${TENJIN_PLUGIN}"`)))
-      continue;
+    if (text === null || !text.includes(TENJIN_TOOLS)) continue;
     const next = bothNames(path, text);
     // An agent must give EverVerb's tool what it gives Tenjin's, as Claude Code reads it, edited or not.
     const was = path.endsWith('.json') ? null : accessOf(text, `${TENJIN_TOOLS}__request`);
@@ -234,6 +239,18 @@ async function filesToCover(
     files.add(path);
   }
   return [...files];
+}
+
+/** The settings files that turn Tenjin's plugin off, each once by its real path. */
+async function tenjinOff(paths: readonly string[]): Promise<string[]> {
+  const off = new Set<string>();
+  for (const candidate of paths) {
+    const path = await realpath(candidate).catch(() => null);
+    if (path === null) continue;
+    const plugins = settingsJson(await readFile(path, 'utf8').catch(() => ''))?.enabledPlugins;
+    if (isRecord(plugins) && plugins[TENJIN_PLUGIN] === false) off.add(path);
+  }
+  return [...off];
 }
 
 const refusedBefore = (err: SwapRefused): CliError =>
@@ -334,6 +351,7 @@ export async function checkTenjin(
       launchers,
       runtime: existsSync(runtime) ? runtime : null,
       files: await filesToCover(env, home, projects),
+      off: await tenjinOff(settingsFiles(claudeConfigDir(env, home), projects)),
     };
   } catch (err) {
     if (err instanceof SwapRefused) throw refusedBefore(err);
@@ -388,11 +406,7 @@ function withEverVerbTokens(text: string): string {
   return lines.join('\n');
 }
 
-/**
- * A settings file with EverVerb's name added beside each of Tenjin's in its
- * permission rules, and EverVerb turned off where Tenjin is (`enabledPlugins`),
- * or null when it needs neither.
- */
+/** A settings file with EverVerb's name added beside each of Tenjin's in its permission rules, or null when it needs none. */
 function withBoth(text: string): string | null {
   const json = settingsJson(text);
   if (json === null) return null;
@@ -410,17 +424,32 @@ function withBoth(text: string): string | null {
     (permissions as Record<string, unknown>)[key] = out;
     changed = true;
   }
-  const plugins = json.enabledPlugins;
-  if (isRecord(plugins) && plugins[TENJIN_PLUGIN] === false && !(PLUGIN_ID in plugins)) {
-    plugins[PLUGIN_ID] = false;
-    changed = true;
-  }
   return changed ? `${JSON.stringify(json, null, 2)}\n` : null;
 }
 
 /** A settings file's rules, or an agent's tool lists, naming EverVerb's tool beside each of Tenjin's. */
 function bothNames(path: string, text: string): string {
   return path.endsWith('.json') ? (withBoth(text) ?? text) : withEverVerbTokens(text);
+}
+
+/** Writes `text` over `path` in one step, keeping its mode. */
+async function rewrite(path: string, text: string): Promise<void> {
+  const mode = ((await stat(path).catch(() => null))?.mode ?? 0o644) & 0o777 || 0o644;
+  await writeFileAtomic(path, text, { mode });
+}
+
+/**
+ * Claude Code's install turns EverVerb on in its scope's settings file. Where a
+ * settings file turns Tenjin off, EverVerb goes off there too.
+ */
+async function offWhereTenjinOff(paths: readonly string[]): Promise<void> {
+  for (const path of paths) {
+    const json = settingsJson(await readFile(path, 'utf8'));
+    const plugins = json?.enabledPlugins;
+    if (!isRecord(plugins) || plugins[PLUGIN_ID] === false) continue;
+    plugins[PLUGIN_ID] = false;
+    await rewrite(path, `${JSON.stringify(json, null, 2)}\n`);
+  }
 }
 
 /**
@@ -435,9 +464,8 @@ export async function coverBoth(setup: TenjinSetup): Promise<void> {
     if (text === null) continue;
     const next = bothNames(path, text);
     if (next === text) continue;
-    const mode = ((await stat(path).catch(() => null))?.mode ?? 0o644) & 0o777 || 0o644;
     try {
-      await writeFileAtomic(path, next, { mode });
+      await rewrite(path, next);
     } catch (err) {
       throw new CliError(
         'REFUSED',
@@ -480,29 +508,34 @@ export async function replaceTenjin(
       refresh: false,
     });
     const launch = runtimeLaunch(rt);
-    for (const target of setup.targets) {
-      const plugin = await registerPlugin({
-        binary,
-        scope: target.scope,
-        version: launch?.version ?? pkg.version,
-        env,
-        home,
-        cwd: target.projectPath ?? home,
-        ...(launch !== null
-          ? { hostsDir: launch.hostsDir, cliEntry: launch.cliEntry, node: launch.node }
-          : {
-              ...(deps.hostsDir !== undefined ? { hostsDir: deps.hostsDir } : {}),
-              ...(deps.cliEntry !== undefined ? { cliEntry: deps.cliEntry } : {}),
-            }),
-      });
-      if (plugin.state === 'failed') {
-        throw new Error(
-          `EverVerb could not be set up for ${labelOf(target)}: ${plugin.reason ?? 'unknown reason'}`,
-        );
+    try {
+      for (const target of setup.targets) {
+        const plugin = await registerPlugin({
+          binary,
+          scope: target.scope,
+          version: launch?.version ?? pkg.version,
+          env,
+          home,
+          cwd: target.projectPath ?? home,
+          ...(launch !== null
+            ? { hostsDir: launch.hostsDir, cliEntry: launch.cliEntry, node: launch.node }
+            : {
+                ...(deps.hostsDir !== undefined ? { hostsDir: deps.hostsDir } : {}),
+                ...(deps.cliEntry !== undefined ? { cliEntry: deps.cliEntry } : {}),
+              }),
+        });
+        if (plugin.state === 'failed') {
+          throw new Error(
+            `EverVerb could not be set up for ${labelOf(target)}: ${plugin.reason ?? 'unknown reason'}`,
+          );
+        }
+        if (target.projectPath !== null) {
+          await persistRouterProject(ctx.dataDir, target.projectPath).catch(() => undefined);
+        }
       }
-      if (target.projectPath !== null) {
-        await persistRouterProject(ctx.dataDir, target.projectPath).catch(() => undefined);
-      }
+    } finally {
+      // Whether or not each install went through, EverVerb stays off where Tenjin is off.
+      await offWhereTenjinOff(setup.off);
     }
     if (setup.targets.length > 0) await recordInstalledHost(ctx.dataDir, 'claude');
     if (setup.codex) {

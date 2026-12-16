@@ -37,8 +37,10 @@ let other: string;
 /**
  * A `claude` that records each command line and keeps `installed_plugins.json`
  * as Claude Code does: `plugin install` adds the scope's entry (a local one
- * names the folder it ran in), `plugin uninstall` removes it. `FAKE_FAIL`
- * names a command (`install`, `uninstall`) that fails instead.
+ * names the folder it ran in) and turns the plugin on in that scope's settings
+ * file, `plugin uninstall` removes the entry. `FAKE_FAIL` names a command
+ * (`install`, `uninstall`), or a command at one scope (`install local`), that
+ * fails instead.
  */
 const FAKE = (log: string) => `#!${process.execPath}
 const fs = require('node:fs');
@@ -48,14 +50,14 @@ const line = args.join(' ');
 fs.appendFileSync(${JSON.stringify(log)}, line + '\\n');
 const file = path.join(process.env.CLAUDE_CONFIG_DIR, 'plugins', 'installed_plugins.json');
 const verb = args[0] === 'plugin' ? args[1] : args[0];
-if (process.env.FAKE_FAIL === verb) {
+const scope = args.includes('--scope') ? args[args.indexOf('--scope') + 1] : undefined;
+if ([verb, verb + ' ' + scope].includes(process.env.FAKE_FAIL)) {
   console.log(JSON.stringify({ outcome: 'error', message: verb + ' failed' }));
   process.exit(1);
 }
 if (line === '--version') console.log('2.1.296 (Claude Code)');
 else if (line.startsWith('plugin marketplace list')) console.log('[]');
 else if (verb === 'install' || verb === 'uninstall') {
-  const scope = args[args.indexOf('--scope') + 1];
   const here = (e) => e.scope === scope && (scope !== 'local' || e.projectPath === process.cwd());
   let record = { version: 2, plugins: {} };
   try { record = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
@@ -64,6 +66,17 @@ else if (verb === 'install' || verb === 'uninstall') {
     verb === 'install' ? [...kept, scope === 'local' ? { scope, projectPath: process.cwd() } : { scope }] : kept;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(record));
+  if (verb === 'install') {
+    const settings =
+      scope === 'user'
+        ? path.join(process.env.CLAUDE_CONFIG_DIR, 'settings.json')
+        : path.join(process.cwd(), '.claude', scope === 'local' ? 'settings.local.json' : 'settings.json');
+    let json = {};
+    try { json = JSON.parse(fs.readFileSync(settings, 'utf8')); } catch {}
+    json.enabledPlugins = { ...json.enabledPlugins, [args[2]]: true };
+    fs.mkdirSync(path.dirname(settings), { recursive: true });
+    fs.writeFileSync(settings, JSON.stringify(json, null, 2));
+  }
   console.log(JSON.stringify({ outcome: 'ok' }));
 } else console.log(JSON.stringify({ outcome: 'ok' }));
 `;
@@ -192,7 +205,7 @@ describe('eververb install where Tenjin is set up', () => {
     expect(firstRemoval).toBeGreaterThan(lastInstall);
     expect(lines).toContain('plugin marketplace remove tenjin --json');
 
-    expect(await json(join(cfg, 'settings.json'))).toEqual({
+    expect(await json(join(cfg, 'settings.json'))).toMatchObject({
       permissions: { deny: [TENJIN, EVERVERB, 'WebFetch'] },
     });
     expect(await json(join(other, '.claude', 'settings.local.json'))).toEqual({
@@ -219,7 +232,7 @@ describe('eververb install where Tenjin is set up', () => {
     expect((err as CliError).message).toMatch(/^Tenjin was not fully replaced: /);
     expect((await callLines()).some((l) => l.startsWith('plugin uninstall'))).toBe(false);
     await expectTenjinKept();
-    expect(await json(join(cfg, 'settings.json'))).toEqual({
+    expect(await json(join(cfg, 'settings.json'))).toMatchObject({
       permissions: { deny: [TENJIN, EVERVERB, 'WebFetch'] },
     });
   });
@@ -229,7 +242,7 @@ describe('eververb install where Tenjin is set up', () => {
 
     expect(err).toBeInstanceOf(CliError);
     await expectTenjinKept();
-    expect(await json(join(cfg, 'settings.json'))).toEqual({
+    expect(await json(join(cfg, 'settings.json'))).toMatchObject({
       permissions: { deny: [TENJIN, EVERVERB, 'WebFetch'] },
     });
     expect(await json(join(other, '.claude', 'settings.local.json'))).toEqual({
@@ -346,7 +359,7 @@ describe('eververb install where Tenjin is set up', () => {
       expect((await callLines()).some((l) => l.startsWith('plugin uninstall'))).toBe(false);
       await expectTenjinKept();
       expect((await record()).plugins['eververb@eververb-cli']).toHaveLength(2);
-      expect(await json(join(cfg, 'settings.json'))).toEqual({
+      expect(await json(join(cfg, 'settings.json'))).toMatchObject({
         permissions: { deny: [TENJIN, EVERVERB, 'WebFetch'] },
       });
       expect(await exists(join(data, 'installed-hosts.json'))).toBe(true);
@@ -363,17 +376,36 @@ describe('eververb install where Tenjin is set up', () => {
     expect((await record()).plugins['tenjin@tenjin']).toEqual([]);
   });
 
-  it('keeps EverVerb off in a project that turned Tenjin off, unless the project names EverVerb', async () => {
-    const off = { enabledPlugins: { 'tenjin@tenjin': false } };
-    const named = { enabledPlugins: { 'tenjin@tenjin': false, 'eververb@eververb-cli': true } };
-    await writeJson(join(work, '.claude', 'settings.json'), off);
-    await writeJson(join(other, '.claude', 'settings.json'), named);
+  it.each([
+    ['at local scope in the project it is set up for', 'local', 'user'],
+    ['at user scope, while a project keeps it on', 'user', 'local'],
+  ] as const)('keeps EverVerb off where Tenjin was turned off %s', async (_, offAt, onAt) => {
+    const at = {
+      user: join(cfg, 'settings.json'),
+      local: join(work, '.claude', 'settings.local.json'),
+    };
+    await writeJson(at[offAt], { enabledPlugins: { 'tenjin@tenjin': false } });
     await swap();
 
-    expect(await json(join(work, '.claude', 'settings.json'))).toEqual({
+    expect(await json(at[offAt])).toEqual({
       enabledPlugins: { 'tenjin@tenjin': false, 'eververb@eververb-cli': false },
     });
-    expect(await json(join(other, '.claude', 'settings.json'))).toEqual(named);
+    expect(await json(at[onAt])).toMatchObject({
+      enabledPlugins: { 'eververb@eververb-cli': true },
+    });
+  });
+
+  it('keeps EverVerb off where Tenjin was turned off when a later install fails', async () => {
+    await writeJson(join(cfg, 'settings.json'), { enabledPlugins: { 'tenjin@tenjin': false } });
+    // The project install fails, and the folder it would fall back to is somebody else's file.
+    await mkdir(join(work, '.claude', 'skills'), { recursive: true });
+    await writeFile(join(work, '.claude', 'skills', 'eververb-router'), 'not ours');
+    const err = await swap({ FAKE_FAIL: 'install local' }).catch((e: unknown) => e);
+
+    expect((err as CliError).message).toMatch(/^Tenjin was not fully replaced: /);
+    expect(await json(join(cfg, 'settings.json'))).toEqual({
+      enabledPlugins: { 'tenjin@tenjin': false, 'eververb@eververb-cli': false },
+    });
   });
 
   it('names each tool once when a retry finishes what a failed run began', async () => {
@@ -387,7 +419,7 @@ describe('eververb install where Tenjin is set up', () => {
     expect(await readFile(join(cfg, 'agents', 'guarded.md'), 'utf8')).toBe(
       GUARDED.replace(`  - ${TENJIN}`, `  - ${TENJIN}\n  - ${EVERVERB}`),
     );
-    expect(await json(join(cfg, 'settings.json'))).toEqual({
+    expect(await json(join(cfg, 'settings.json'))).toMatchObject({
       permissions: { deny: [TENJIN, EVERVERB, 'WebFetch'] },
     });
   });
