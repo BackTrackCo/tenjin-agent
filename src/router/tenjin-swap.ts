@@ -208,8 +208,7 @@ async function filesToCover(
     if (text === null || !(text.includes(TENJIN_TOOLS) || text.includes(`"${TENJIN_PLUGIN}"`)))
       continue;
     const next = bothNames(path, text);
-    if (next === text) continue;
-    // An agent's edit must give EverVerb's tool what Tenjin's has, as Claude Code reads it.
+    // An agent must give EverVerb's tool what it gives Tenjin's, as Claude Code reads it, edited or not.
     const was = path.endsWith('.json') ? null : accessOf(text, `${TENJIN_TOOLS}__request`);
     if (was === 'unknown' || (was !== null && accessOf(next, `${TOOL_PREFIX}__request`) !== was)) {
       throw new SwapRefused(
@@ -217,6 +216,7 @@ async function filesToCover(
         `Write its \`tools\` and \`disallowedTools\` lists on one line or as \`- item\` lines, then run \`eververb install\` again.`,
       );
     }
+    if (next === text) continue;
     const writable = await Promise.all(
       [path, dirname(path)].map((p) =>
         access(p, constants.W_OK).then(
@@ -354,6 +354,7 @@ function settingsJson(text: string): Record<string, unknown> | null {
 }
 
 const asEverVerb = (entry: string): string => TOOL_PREFIX + entry.slice(TENJIN_TOOLS.length);
+const isItem = (line: string | undefined): boolean => line !== undefined && /^\s*-\s/.test(line);
 /** One of Tenjin's tool names in agent frontmatter, with the quote around it. */
 const TENJIN_TOKEN = /(['"]?)mcp__plugin_tenjin_router([\w*]*)\1/g;
 
@@ -369,9 +370,14 @@ function withEverVerbTokens(text: string): string {
   for (let i = 1; i < lines.length && lines[i]!.trim() !== '---'; i++) {
     const line = lines[i]!;
     if (!line.includes(TENJIN_TOOLS)) continue;
-    if (/^\s*-\s/.test(line)) {
+    if (isItem(line)) {
+      // Only this list counts: the same entry under another key is another list.
+      let start = i;
+      while (isItem(lines[start - 1])) start--;
+      let end = i;
+      while (isItem(lines[end + 1])) end++;
       const copy = line.replaceAll(TENJIN_TOOLS, TOOL_PREFIX);
-      if (!lines.includes(copy)) lines.splice(++i, 0, copy);
+      if (!lines.slice(start, end + 1).includes(copy)) lines.splice(++i, 0, copy);
       continue;
     }
     lines[i] = line.replace(TENJIN_TOKEN, (token, quote: string, rest: string) => {

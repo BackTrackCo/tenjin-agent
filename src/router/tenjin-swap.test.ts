@@ -294,6 +294,11 @@ describe('eververb install where Tenjin is set up', () => {
     ['a quoted entry in brackets', `disallowedTools: [Read, "${TENJIN}"]`, true],
     ['the bare server', 'disallowedTools: mcp__plugin_tenjin_router', true],
     ['a star', 'disallowedTools: mcp__plugin_tenjin_router__*', true],
+    [
+      "- items, with EverVerb's tool allowed in another list",
+      `tools:\n  - Read\n  - ${EVERVERB}\ndisallowedTools:\n  - ${TENJIN}`,
+      true,
+    ],
     ['brackets over several lines', `disallowedTools: [\n  ${TENJIN}\n]`, false],
     ['a quoted value', `disallowedTools: "${TENJIN}"`, false],
   ])(
