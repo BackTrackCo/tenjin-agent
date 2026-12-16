@@ -15,7 +15,7 @@ import { launcherDir } from '../lib/paths';
 import type { RuntimeSetup, setupRuntime } from '../lib/runtime';
 import { claudeConfigDir, findClaudeBinary, jsonResult, runClaude } from './claude-cli';
 import type { ClaudeBinary } from './claude-cli';
-import { accessOf } from './agent-tools';
+import { accessOf, frontmatterKeys } from './agent-tools';
 import type { CodexRun } from './codex-install';
 import { recordInstalledHost } from './hosts';
 import { runtimeLaunch } from './install';
@@ -212,13 +212,17 @@ async function filesToCover(
     if ((await stat(path).catch(() => null))?.isFile() !== true) continue;
     const text = await readFile(path, 'utf8').catch(() => null);
     if (text === null || !text.includes(TENJIN_TOOLS)) continue;
+    const agent = !path.endsWith('.json');
     const next = bothNames(path, text);
-    // An agent must give EverVerb's tool what it gives Tenjin's, as Claude Code reads it, edited or not.
-    const was = path.endsWith('.json') ? null : accessOf(text, `${TENJIN_TOOLS}__request`);
-    if (was === 'unknown' || (was !== null && accessOf(next, `${TOOL_PREFIX}__request`) !== was)) {
+    // An agent must give EverVerb's tool what it gives Tenjin's, as Claude Code reads it.
+    if (
+      next === null ||
+      (agent &&
+        accessOf(next, `${TOOL_PREFIX}__request`) !== accessOf(text, `${TENJIN_TOOLS}__request`))
+    ) {
       throw new SwapRefused(
         `${path} names Tenjin's tools in agent frontmatter that this cannot add EverVerb's tool to`,
-        `Write its \`tools\` and \`disallowedTools\` lists on one line or as \`- item\` lines, then run \`eververb install\` again.`,
+        `Write its \`tools\` and \`disallowedTools\` lists on one line or as \`- item\` lines, name EverVerb's tool in place of Tenjin's anywhere else in its frontmatter, then run \`eververb install\` again.`,
       );
     }
     if (next === text) continue;
@@ -372,38 +376,46 @@ function settingsJson(text: string): Record<string, unknown> | null {
 }
 
 const asEverVerb = (entry: string): string => TOOL_PREFIX + entry.slice(TENJIN_TOOLS.length);
-const isItem = (line: string | undefined): boolean => line !== undefined && /^\s*-\s/.test(line);
+const isItem = (line: string): boolean => /^\s*-\s/.test(line);
 /** One of Tenjin's tool names in agent frontmatter, with the quote around it. */
 const TENJIN_TOKEN = /(['"]?)mcp__plugin_tenjin_router([\w*]*)\1/g;
 
 /**
- * An agent file with EverVerb's tool beside each of Tenjin's in its
- * frontmatter: a `- item` line naming Tenjin's tool is copied below it, and on
- * any other line each of Tenjin's names gets EverVerb's after it, in the same
- * quotes. What already names EverVerb's tool is left as it is.
+ * An agent file with EverVerb's tool beside each of Tenjin's in its `tools`
+ * and `disallowedTools` lists: a `- item` naming Tenjin's tool is copied below
+ * it, and on a one-line list each of Tenjin's names gets EverVerb's after it,
+ * in the same quotes. What already names EverVerb's tool is left as it is.
+ * Null where another frontmatter key (a hook's `matcher`, `description`) names
+ * Tenjin's tool, or the frontmatter cannot be read.
  */
-function withEverVerbTokens(text: string): string {
+function withEverVerbTokens(text: string): string | null {
   const lines = text.split('\n');
-  if (lines[0]?.trim() !== '---') return text;
-  for (let i = 1; i < lines.length && lines[i]!.trim() !== '---'; i++) {
-    const line = lines[i]!;
-    if (!line.includes(TENJIN_TOOLS)) continue;
-    if (isItem(line)) {
-      // Only this list counts: the same entry under another key is another list.
-      let start = i;
-      while (isItem(lines[start - 1])) start--;
-      let end = i;
-      while (isItem(lines[end + 1])) end++;
-      const copy = line.replaceAll(TENJIN_TOOLS, TOOL_PREFIX);
-      if (!lines.slice(start, end + 1).includes(copy)) lines.splice(++i, 0, copy);
+  const keys = frontmatterKeys(text);
+  if (keys === null || lines[0]?.trim() !== '---') return null;
+  const out: string[] = [];
+  for (const [i, line] of lines.entries()) {
+    // The frontmatter starts on the line after the opening `---`.
+    const key = keys[i - 1];
+    if (key === undefined || !line.includes(TENJIN_TOOLS)) {
+      out.push(line);
       continue;
     }
-    lines[i] = line.replace(TENJIN_TOKEN, (token, quote: string, rest: string) => {
-      const eververb = `${quote}${TOOL_PREFIX}${rest}${quote}`;
-      return line.includes(eververb) ? token : `${token}, ${eververb}`;
-    });
+    if (key !== 'tools' && key !== 'disallowedTools') return null;
+    if (!isItem(line)) {
+      out.push(
+        line.replace(TENJIN_TOKEN, (token, quote: string, rest: string) => {
+          const eververb = `${quote}${TOOL_PREFIX}${rest}${quote}`;
+          return line.includes(eververb) ? token : `${token}, ${eververb}`;
+        }),
+      );
+      continue;
+    }
+    const copy = line.replaceAll(TENJIN_TOOLS, TOOL_PREFIX);
+    // Only this list counts: the same entry under another key is another list.
+    const listed = lines.some((other, j) => other === copy && keys[j - 1] === key);
+    out.push(...(listed ? [line] : [line, copy]));
   }
-  return lines.join('\n');
+  return out.join('\n');
 }
 
 /** A settings file with EverVerb's name added beside each of Tenjin's in its permission rules, or null when it needs none. */
@@ -427,8 +439,8 @@ function withBoth(text: string): string | null {
   return changed ? `${JSON.stringify(json, null, 2)}\n` : null;
 }
 
-/** A settings file's rules, or an agent's tool lists, naming EverVerb's tool beside each of Tenjin's. */
-function bothNames(path: string, text: string): string {
+/** A settings file's rules, or an agent's tool lists, naming EverVerb's tool beside each of Tenjin's; null for an agent this cannot edit. */
+function bothNames(path: string, text: string): string | null {
   return path.endsWith('.json') ? (withBoth(text) ?? text) : withEverVerbTokens(text);
 }
 
@@ -463,7 +475,7 @@ export async function coverBoth(setup: TenjinSetup): Promise<void> {
     const text = await readFile(path, 'utf8').catch(() => null);
     if (text === null) continue;
     const next = bothNames(path, text);
-    if (next === text) continue;
+    if (next === null || next === text) continue;
     try {
       await rewrite(path, next);
     } catch (err) {

@@ -88,6 +88,9 @@ const ALLOW = { permissions: { allow: [TENJIN] } };
 const AGENT = `---\nname: researcher\ntools: Read, ${TENJIN}\n---\nLook things up.\n`;
 /** An agent denied the router's tool in a `- item` list, with no allowlist. */
 const GUARDED = `---\nname: guarded\ndisallowedTools:\n  - ${TENJIN}\n---\nNo paid lookups.\n`;
+/** A hook in agent frontmatter that blocks the tools `matcher` names. */
+const HOOK = (matcher: string) =>
+  `hooks:\n  PreToolUse:\n    - matcher: ${matcher}\n      hooks:\n        - type: command\n          command: exit 2`;
 const WALLET =
   '{"schemaVersion":2,"provider":"local","address":"0x3c0D84055994c3062819Ce8730869D0aDeA4c3Bf"}\n';
 
@@ -314,6 +317,9 @@ describe('eververb install where Tenjin is set up', () => {
     ],
     ['brackets over several lines', `disallowedTools: [\n  ${TENJIN}\n]`, false],
     ['a quoted value', `disallowedTools: "${TENJIN}"`, false],
+    ['a hook matcher', HOOK(TENJIN), false],
+    ['a quoted hook matcher', HOOK(`"${TENJIN}"`), false],
+    ['a description', `description: "${TENJIN}"`, false],
   ])(
     "an agent's denial written as %s denies both tools, or refuses before any write",
     async (_, list, edits) => {

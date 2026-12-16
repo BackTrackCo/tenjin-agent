@@ -95,6 +95,21 @@ export function accessOf(definition: string, tool: string = requestToolName()): 
 }
 
 /**
+ * The key each frontmatter line of a definition belongs to, by its line in the
+ * frontmatter (from the line after the opening `---`): its own, or the key
+ * above an indented line or `- item`. A blank or comment line has none. Null
+ * where {@link accessOf} gives `unknown`.
+ */
+export function frontmatterKeys(definition: string): string[] | null {
+  const frontmatter = frontmatterOf(definition);
+  const keys: string[] = [];
+  if (frontmatter === null || 'unmatched' in readFrontmatter(frontmatter, ANY_AGENT, keys)) {
+    return null;
+  }
+  return keys;
+}
+
+/**
  * Does one `tools:` or `disallowedTools:` entry cover an MCP tool, such as the
  * request tool? The tool itself, its bare server (`mcp__plugin_eververb_router`),
  * or any `*`-suffixed pattern the tool's name starts with: `*`, `mcp__*`,
@@ -202,16 +217,19 @@ function entriesOf(value: string): string[] {
 function readFrontmatter(
   frontmatter: string[],
   rules: FrontmatterRules = WORKER_AGENT,
+  /** Filled, by line, with the key each line belongs to. */
+  keys: string[] = [],
 ): Frontmatter | { unmatched: string } {
   const read: Frontmatter = {};
   const seen = new Set<string>();
   /** The key the lines below belong to, and whether it is an open tool list. */
   let under: { key: string; list: boolean } | undefined;
-  for (const line of frontmatter) {
+  for (const [i, line] of frontmatter.entries()) {
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
     // Indented lines, and list items at any indent, belong to the key above them.
     if (/^(\s|-\s)/.test(line)) {
       if (!under) return { unmatched: 'frontmatter' };
+      keys[i] = under.key;
       if (!under.list) continue;
       const entry = scalar(/^\s*-\s+(.+)$/.exec(line)?.[1] ?? '');
       if (!entry || !rules.entry(entry)) return { unmatched: 'frontmatter' };
@@ -221,6 +239,7 @@ function readFrontmatter(
     const field = /^([A-Za-z][\w-]*)\s*:(.*)$/.exec(line);
     if (field === null) return { unmatched: 'frontmatter' };
     const [, key, raw] = field as unknown as [string, string, string];
+    keys[i] = key;
     if (seen.has(key)) return { unmatched: 'frontmatter' };
     seen.add(key);
     const list = key === 'tools' || key === 'disallowedTools';
