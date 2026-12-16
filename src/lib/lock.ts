@@ -110,8 +110,6 @@ export interface RuntimeLockOptions {
   /** Is this pid running? Defaults to `process.kill(pid, 0)`, where EPERM is alive. */
   isAlive?: (pid: number) => boolean;
   now?: () => number;
-  /** How old a live holder's lock must be to be taken over. Default {@link LOCK_STALE_MS}. */
-  staleMs?: number;
 }
 
 /** No holder runs this long: the Node download, the longest step, is capped at 300 s. */
@@ -158,12 +156,7 @@ export function pidAlive(pid: number): boolean {
  * running. The identity is its inode plus its `owner.json` bytes, so a takeover
  * renames only the exact lock it judged, never one a new holder made since.
  */
-function staleLock(
-  lock: string,
-  isAlive: (pid: number) => boolean,
-  now: number,
-  staleMs: number,
-): string | null {
+function staleLock(lock: string, isAlive: (pid: number) => boolean, now: number): string | null {
   let info;
   try {
     info = statSync(lock);
@@ -184,7 +177,7 @@ function staleLock(
   }
   const started = typeof owner.startedAt === 'string' ? Date.parse(owner.startedAt) : NaN;
   const dead = typeof owner.pid === 'number' && !isAlive(owner.pid);
-  const old = Number.isNaN(started) || now - started > staleMs;
+  const old = Number.isNaN(started) || now - started > LOCK_STALE_MS;
   return dead || old ? `${info.ino}:${text}` : null;
 }
 
@@ -215,7 +208,7 @@ function takeOver(
     return false;
   }
   try {
-    if (staleLock(lock, o.isAlive, o.now(), o.staleMs) !== judged) return false;
+    if (staleLock(lock, o.isAlive, o.now()) !== judged) return false;
     mkdirSync(join(root, 'tmp'), { recursive: true });
     renameSync(lock, join(root, 'tmp', `trash-lock-${randomBytes(6).toString('hex')}`));
     return true;
@@ -241,7 +234,6 @@ export async function withRuntimeLock<T>(
     lockWaitMs: o.lockWaitMs ?? 300_000,
     isAlive: o.isAlive ?? pidAlive,
     now: o.now ?? Date.now,
-    staleMs: o.staleMs ?? LOCK_STALE_MS,
   };
   const lock = join(root, '.lock');
   const deadline = opts.now() + opts.lockWaitMs;
@@ -252,7 +244,7 @@ export async function withRuntimeLock<T>(
     retryMs: LOCK_POLL_MS,
     now: opts.now,
     onBusy: () => {
-      const judged = staleLock(lock, opts.isAlive, opts.now(), opts.staleMs);
+      const judged = staleLock(lock, opts.isAlive, opts.now());
       return judged !== null && takeOver(root, lock, judged, opts);
     },
   });

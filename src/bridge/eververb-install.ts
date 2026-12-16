@@ -18,12 +18,12 @@ import { sentence } from './eververb-moved';
 /** Built by this repository's release workflow, as tenjin-cli is. */
 export const EVERVERB_RELEASE: ReleaseSource = { name: 'eververb', owner: 'EverVerb' };
 
-const STAGE_TIMEOUT_MS = 120_000;
 /**
- * `eververb install`: its runtime and Node, then EverVerb set up for every
- * agent and project Tenjin had, and Tenjin removed.
+ * The download and `eververb install` (about 11 s in practice), after two
+ * registry reads at the default 10 s, end inside the runtime lock's 10 minutes.
  */
-const INSTALL_TIMEOUT_MS = 15 * 60_000;
+const STAGE_TIMEOUT_MS = 2 * 60_000;
+const INSTALL_TIMEOUT_MS = 7 * 60_000;
 const TAIL = 600;
 /** Its JSON result is one small object; more than this is not one. */
 const STDOUT_LIMIT = 64 * 1024;
