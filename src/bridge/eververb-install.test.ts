@@ -44,7 +44,7 @@ describe.skipIf(!POSIX)('EverVerb, staged to run its install', () => {
   });
 
   it.each([
-    ['Tenjin’s repository', { repository: 'https://github.com/BackTrackCo/tenjin-agent' }],
+    ['another repository', { repository: 'https://github.com/someone/eververb-cli' }],
     ['another workflow', { path: '.github/workflows/ci.yml' }],
     ['another branch', { ref: 'refs/heads/x' }],
   ])('is refused, before any download, when its provenance names %s', async (_, workflow) => {

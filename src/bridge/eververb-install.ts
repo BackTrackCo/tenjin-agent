@@ -15,15 +15,8 @@ import { sentence } from './eververb-moved';
  * Bridge code: "Rename the CLI to EverVerb" deletes it.
  */
 
-export const EVERVERB_RELEASE: ReleaseSource = {
-  name: 'eververb',
-  workflow: {
-    repositories: ['https://github.com/BackTrackCo/eververb-cli'],
-    path: '.github/workflows/release.yml',
-    ref: 'refs/heads/main',
-  },
-  owner: 'EverVerb',
-};
+/** Built by this repository's release workflow, as tenjin-cli is. */
+export const EVERVERB_RELEASE: ReleaseSource = { name: 'eververb', owner: 'EverVerb' };
 
 const STAGE_TIMEOUT_MS = 120_000;
 /**

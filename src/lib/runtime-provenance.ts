@@ -26,13 +26,7 @@ const REGISTRY_FIX = 'Check access to registry.npmjs.org and run `tenjin update`
  * an attacker would set.
  */
 const RELEASE_WORKFLOW = {
-  /**
-   * This repository, under either of its names: it is renamed to
-   * `eververb-cli` on EverVerb's release day, and a tenjin-cli release built
-   * after that names the new URL. Accepting both lets a fix to the move to
-   * EverVerb (`src/bridge`) still reach a machine on this release. Same org,
-   * same workflow file, same branch; no other repository.
-   */
+  /** This repository under either name: it becomes `eververb-cli` on EverVerb's release day. */
   repositories: [
     'https://github.com/BackTrackCo/tenjin-agent',
     'https://github.com/BackTrackCo/eververb-cli',
@@ -41,42 +35,25 @@ const RELEASE_WORKFLOW = {
   ref: 'refs/heads/main',
 } as const;
 
-/**
- * ONE PACKAGE THE RUNTIME MAY INSTALL: its npm name, the workflow that may
- * build it, and the name the messages give it. Tenjin's own is the default
- * everywhere; only the move to EverVerb (`src/bridge`) names another, and it
- * gets the same checks.
- */
+/** A package the runtime may install, built by {@link RELEASE_WORKFLOW}: its npm name and its owner's. */
 export interface ReleaseSource {
   name: string;
-  workflow: {
-    readonly repositories: readonly string[];
-    readonly path: string;
-    readonly ref: string;
-  };
   owner: string;
 }
-export const TENJIN_RELEASE: ReleaseSource = {
-  name: 'tenjin-cli',
-  workflow: RELEASE_WORKFLOW,
-  owner: 'Tenjin',
-};
+export const TENJIN_RELEASE: ReleaseSource = { name: 'tenjin-cli', owner: 'Tenjin' };
 const SLSA_PROVENANCE = 'https://slsa.dev/provenance/v1';
 const ATTESTATIONS = 'https://registry.npmjs.org/-/npm/v1/attestations';
 
-/**
- * Is `workflow` one of `expected`'s repositories with exactly its path and ref
- * ({@link RELEASE_WORKFLOW} for Tenjin), no key more or less?
- */
-function isReleaseWorkflow(workflow: unknown, expected: ReleaseSource['workflow']): boolean {
+/** Is `workflow` {@link RELEASE_WORKFLOW}, under either repository name, no key more or less? */
+function isReleaseWorkflow(workflow: unknown): boolean {
   if (typeof workflow !== 'object' || workflow === null || Array.isArray(workflow)) return false;
   const named = workflow as Record<string, unknown>;
   return (
     Object.keys(named).length === 3 &&
     typeof named.repository === 'string' &&
-    expected.repositories.includes(named.repository) &&
-    named.path === expected.path &&
-    named.ref === expected.ref
+    RELEASE_WORKFLOW.repositories.some((r) => r === named.repository) &&
+    named.path === RELEASE_WORKFLOW.path &&
+    named.ref === RELEASE_WORKFLOW.ref
   );
 }
 
@@ -124,12 +101,7 @@ export function provenanceProblem(
   if (typeof digest !== 'string' || digest.toLowerCase() !== sha512Hex) {
     return 'its provenance names another sha512 than the registry does';
   }
-  if (
-    !isReleaseWorkflow(
-      statement.predicate?.buildDefinition?.externalParameters?.workflow,
-      release.workflow,
-    )
-  ) {
+  if (!isReleaseWorkflow(statement.predicate?.buildDefinition?.externalParameters?.workflow)) {
     return `it was built by something other than ${release.owner}'s release workflow on main`;
   }
   return null;
