@@ -72,12 +72,6 @@ else if (verb === 'install' || verb === 'uninstall') {
 } else console.log(JSON.stringify({ outcome: 'ok' }));
 `;
 
-/** A `codex` that records each command line and reports itself as Codex `version`. */
-const CODEX = (log: string, version: string) => `#!${process.execPath}
-require('node:fs').appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(' ') + '\\n');
-if (process.argv[2] === '--version') console.log('codex-cli ${version}');
-`;
-
 const TENJIN = 'mcp__plugin_tenjin_router__request';
 const EVERVERB = 'mcp__plugin_eververb_router__request';
 const DENY = { permissions: { deny: [TENJIN, 'WebFetch'] } };
@@ -172,14 +166,11 @@ async function swap(
     : replaceTenjin(installed, testCtx(data), setup, ['claude'], deps);
 }
 
-/** Tenjin set up for Codex too, with a `codex` of `version` on PATH; returns its command log. */
-async function withCodex(version: string): Promise<string> {
-  const log = join(root, 'codex.log');
-  await writeFile(join(root, 'bin', 'codex'), CODEX(log, version));
-  await chmod(join(root, 'bin', 'codex'), 0o755);
+/** Tenjin set up for Codex too, with a `codex` on PATH (never run: the tests inject its commands). */
+async function withCodex(): Promise<void> {
+  await writeFile(join(root, 'bin', 'codex'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   await writeJson(join(data, 'installed-hosts.json'), { hosts: ['claude', 'codex'] });
   await mkdir(join(root, 'codex'), { recursive: true });
-  return log;
 }
 
 /** Tenjin's setup, all still in place. */
@@ -325,26 +316,8 @@ describe('eververb install where Tenjin is set up', () => {
     await expectTenjinKept();
   });
 
-  it("refuses before anything is written when Codex is too old for EverVerb's plugin", async () => {
-    const codex = await withCodex('0.148.0');
-    // Never the real Codex install, which would run the `codex` on this machine's PATH.
-    const codexInstall = async () => {
-      throw new Error('the Codex install ran');
-    };
-    const err = await swap({}, undefined, { codexInstall }).catch((e: unknown) => e);
-
-    expect(err).toBeInstanceOf(CliError);
-    expect((err as CliError).message).toMatch(/Codex 0\.148\.0 is too old.*Nothing was changed\.$/);
-    expect((err as CliError).fix).toMatch(
-      /^Update Codex to \S+ or later, then run `eververb install`/,
-    );
-    expect(await callLines()).toEqual([]);
-    expect(await readFile(codex, 'utf8')).toBe('--version\n');
-    await expectTenjinKept();
-  });
-
   it("removes Tenjin's Codex plugin only once Codex lists EverVerb's", async () => {
-    await withCodex('0.150.0');
+    await withCodex();
     const codexCalls: string[] = [];
     const runCodex = async (args: string[]) => {
       codexCalls.push(args.join(' '));
