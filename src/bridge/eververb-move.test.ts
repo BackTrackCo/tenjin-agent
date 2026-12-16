@@ -21,7 +21,7 @@ import {
   readMarker,
   runEververbMove,
 } from './eververb-move';
-import { movedHookResponse, movesAfter } from './eververb-moved';
+import { eververbRoutes, movedHookResponse, movesAfter } from './eververb-moved';
 
 /**
  * THE MOVE: `eververb install`, run once its provenance check passes, under a
@@ -163,6 +163,38 @@ describe('a move that works', () => {
         hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: MOVED_LINE },
       },
     );
+  });
+});
+
+describe("Tenjin's hooks while EverVerb is set up beside it", () => {
+  const hostsFile = () => join(dataDir, 'eververb-installed-hosts.json');
+
+  it.each([
+    ['codex', '{"hosts":["codex"]}', { claude: false, codex: true }],
+    ['claude', '{"hosts":["claude"]}', { claude: true, codex: false }],
+    ['an empty file', '', { claude: false, codex: false }],
+    ['a file that does not parse', '{"hosts":', { claude: false, codex: false }],
+  ])('stand down only on the hosts it names: %s', async (_, text, standsDown) => {
+    await writeFile(hostsFile(), text);
+    expect({
+      claude: eververbRoutes(dataDir, 'claude'),
+      codex: eververbRoutes(dataDir, 'codex'),
+    }).toEqual(standsDown);
+  });
+
+  it('stand down on the Codex leg when the record names only Codex', async () => {
+    await writeFile(hostsFile(), '{"hosts":["codex"]}');
+    const event = { session_id: 'open', hook_event_name: 'UserPromptSubmit', prompt: 'find x' };
+    const deps = { dataDir, harness: 'codex' } as unknown as HookDeps;
+    await expect(runHookKind('prompt', event, deps)).resolves.toEqual({
+      hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: MOVED_LINE },
+    });
+  });
+
+  it('keep routing with no record, or a folder in its place', async () => {
+    expect(eververbRoutes(dataDir, 'claude')).toBe(false);
+    await mkdir(hostsFile());
+    expect(eververbRoutes(dataDir, 'codex')).toBe(false);
   });
 });
 

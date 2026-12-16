@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -21,13 +21,20 @@ export function hasMoved(dataDir: string): boolean {
 }
 
 /**
- * Whether Tenjin's hooks stand down: it has moved, or `eververb install` set
- * EverVerb up here (#641 records its hosts in the data dir both share first)
- * and has not finished. Either way EverVerb routes, so one prompt never pays
- * two routing fees.
+ * Whether Tenjin's hooks for `host` stand down: it has moved, or `eververb
+ * install` set EverVerb up for that host (#641 records its hosts in the data
+ * dir both share) and has not finished. One prompt never pays two routing
+ * fees, and a host EverVerb does not serve yet keeps Tenjin.
  */
-export function eververbRoutes(dataDir: string): boolean {
-  return hasMoved(dataDir) || existsSync(join(dataDir, 'eververb-installed-hosts.json'));
+export function eververbRoutes(dataDir: string, host: 'claude' | 'codex'): boolean {
+  if (hasMoved(dataDir)) return true;
+  try {
+    const raw = readFileSync(join(dataDir, 'eververb-installed-hosts.json'), 'utf8');
+    const hosts = (JSON.parse(raw) as { hosts?: unknown }).hosts;
+    return Array.isArray(hosts) && hosts.includes(host);
+  } catch {
+    return false;
+  }
 }
 
 /**
