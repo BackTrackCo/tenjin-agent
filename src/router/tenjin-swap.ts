@@ -1,5 +1,5 @@
-import { constants, existsSync } from 'node:fs';
-import { access, lstat, opendir, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { lstat, opendir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,9 +40,10 @@ import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-r
  * Then, whatever failed, EverVerb goes off in each settings file that turned
  * Tenjin off ({@link offWhereTenjinOff}).
  *
- * What would refuse every time (no `claude` or `codex` to remove Tenjin's plugin
- * with, a file that cannot take EverVerb's name) refuses before anything is
- * written. A later failure leaves Tenjin's plugins in place. Tenjin's names stay
+ * No `claude` or `codex` to remove Tenjin's plugin with, or agent frontmatter
+ * this cannot add EverVerb's tool to, refuses before anything is written. A
+ * file that cannot take EverVerb's name stops the run before EverVerb is set
+ * up. A later failure leaves Tenjin's plugins in place. Tenjin's names stay
  * in the files. Nothing asks: a run with no terminal (Tenjin's own move runs
  * `eververb install` that way) does the same.
  *
@@ -193,7 +194,7 @@ const settingsFiles = (config: string, projects: readonly string[]): string[] =>
   ]),
 ];
 
-/** The files that need EverVerb's name beside Tenjin's, each once by its real path; refuses one this cannot write. */
+/** The files that need EverVerb's name beside Tenjin's, each once by its real path; refuses an agent this cannot edit. */
 async function filesToCover(
   env: NodeJS.ProcessEnv,
   home: string,
@@ -229,22 +230,7 @@ async function filesToCover(
         `Write its \`tools\` and \`disallowedTools\` lists on one line or as \`- item\` lines, name EverVerb's tool in place of Tenjin's anywhere else in its frontmatter, then run \`eververb install\` again.`,
       );
     }
-    if (next === text) continue;
-    const writable = await Promise.all(
-      [path, dirname(path)].map((p) =>
-        access(p, constants.W_OK).then(
-          () => true,
-          () => false,
-        ),
-      ),
-    );
-    if (writable.includes(false)) {
-      throw new SwapRefused(
-        `${path} needs EverVerb's name beside Tenjin's and cannot be written`,
-        `Make ${path} writable, then run \`eververb install\` again.`,
-      );
-    }
-    files.add(path);
+    if (next !== text) files.add(path);
   }
   return [...files];
 }
