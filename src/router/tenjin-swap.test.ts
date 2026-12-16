@@ -41,7 +41,8 @@ let other: string;
  * names the folder it ran in) and turns the plugin on in that scope's settings
  * file, `plugin uninstall` removes the entry. `FAKE_FAIL` names a command
  * (`install`, `uninstall`), or a command at one scope (`install local`), that
- * fails instead.
+ * fails instead. `FAKE_WATCH` names a file copied beside itself (`.at-uninstall`)
+ * when `plugin uninstall` runs.
  */
 const FAKE = (log: string) => `#!${process.execPath}
 const fs = require('node:fs');
@@ -67,6 +68,9 @@ else if (verb === 'install' || verb === 'uninstall') {
     verb === 'install' ? [...kept, scope === 'local' ? { scope, projectPath: process.cwd() } : { scope }] : kept;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(record));
+  if (verb === 'uninstall' && process.env.FAKE_WATCH) {
+    fs.copyFileSync(process.env.FAKE_WATCH, process.env.FAKE_WATCH + '.at-uninstall');
+  }
   if (verb === 'install') {
     const settings =
       scope === 'user'
@@ -428,6 +432,16 @@ describe('eververb install where Tenjin is set up', () => {
     expect((err as CliError).message).toMatch(/^Tenjin was not fully replaced: /);
     expect(await json(join(cfg, 'settings.json'))).toEqual({
       enabledPlugins: { 'tenjin@tenjin': false, 'eververb@eververb-cli': false },
+    });
+  });
+
+  it("turns EverVerb off where Tenjin was turned off before Tenjin's plugin is removed", async () => {
+    const settings = join(cfg, 'settings.json');
+    await writeJson(settings, { enabledPlugins: { 'tenjin@tenjin': false } });
+    await swap({ FAKE_WATCH: settings });
+
+    expect(await json(`${settings}.at-uninstall`)).toMatchObject({
+      enabledPlugins: { 'eververb@eververb-cli': false },
     });
   });
 

@@ -33,12 +33,13 @@ import { recordedInstalls, registerPlugin, type InstallRecord } from './plugin-r
  * routers whatever stops the run. After its own install ({@link replaceTenjin})
  * it:
  *
- *   1. sets EverVerb up for the same agents, scopes and projects, and checks each;
+ *   1. sets EverVerb up for the same agents, scopes and projects, checks each,
+ *      and turns EverVerb off in each settings file that turned Tenjin off
+ *      ({@link offWhereTenjinOff});
  *   2. removes Tenjin's plugins, then its marketplace entry, launcher and runtime,
  *      and never the shared data.
  *
- * Then, whatever failed, EverVerb goes off in each settings file that turned
- * Tenjin off ({@link offWhereTenjinOff}).
+ * Then, whatever failed, EverVerb goes off there again.
  *
  * No `claude` or `codex` to remove Tenjin's plugin with, or agent frontmatter
  * this cannot add EverVerb's tool to, refuses before anything is written. A
@@ -443,8 +444,8 @@ async function rewrite(path: string, text: string): Promise<void> {
 /**
  * Claude Code's install turns EverVerb on in its scope's settings file. In each
  * settings file that turned Tenjin off ({@link TenjinSetup.off}), EverVerb goes
- * off too. `eververb install` runs this after its install and
- * {@link replaceTenjin}, whatever fails.
+ * off too. {@link replaceTenjin} runs this before it removes anything of
+ * Tenjin's, and `eververb install` again after its install step, whatever fails.
  */
 export async function offWhereTenjinOff(paths: readonly string[]): Promise<void> {
   for (const path of paths) {
@@ -536,6 +537,8 @@ export async function replaceTenjin(
         await persistRouterProject(ctx.dataDir, target.projectPath).catch(() => undefined);
       }
     }
+    // Before anything of Tenjin's goes: a run killed after that point is never retried as a swap.
+    await offWhereTenjinOff(setup.off);
     if (setup.targets.length > 0) await recordInstalledHost(ctx.dataDir, 'claude');
     if (setup.codex) {
       if (!done.includes('codex')) {
