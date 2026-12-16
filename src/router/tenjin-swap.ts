@@ -411,11 +411,11 @@ function withEverVerbTokens(text: string): string | null {
 /** A settings file with EverVerb's name added beside each of Tenjin's in its permission rules, or null when it needs none. */
 function withBoth(text: string): string | null {
   const json = settingsJson(text);
-  if (json === null) return null;
+  const permissions = json?.permissions;
+  if (!isRecord(permissions)) return null;
   let changed = false;
-  const permissions = json.permissions;
   for (const key of ['allow', 'deny', 'ask']) {
-    const list = isRecord(permissions) ? permissions[key] : undefined;
+    const list = permissions[key];
     if (!Array.isArray(list)) continue;
     const out = list.flatMap((rule: unknown) =>
       typeof rule === 'string' && rule.startsWith(TENJIN_TOOLS) && !list.includes(asEverVerb(rule))
@@ -423,7 +423,7 @@ function withBoth(text: string): string | null {
         : [rule],
     );
     if (out.length === list.length) continue;
-    (permissions as Record<string, unknown>)[key] = out;
+    permissions[key] = out;
     changed = true;
   }
   return changed ? `${JSON.stringify(json, null, 2)}\n` : null;
