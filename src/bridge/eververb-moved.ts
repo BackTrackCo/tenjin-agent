@@ -37,14 +37,6 @@ export function eververbRoutes(dataDir: string, host: 'claude' | 'codex'): boole
   }
 }
 
-/**
- * Whether a command run at a terminal tries the move after it. `tenjin update`
- * tries it itself, by hand or in the background; the commands that set up,
- * remove or check the install try none.
- */
-export const movesAfter = (command: string): boolean =>
-  !['install', 'uninstall', 'doctor', 'update'].includes(command);
-
 /** `text` as a sentence, so the next one does not run into it. */
 export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 

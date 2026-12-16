@@ -21,7 +21,7 @@ import {
   readMarker,
   runEververbMove,
 } from './eververb-move';
-import { eververbRoutes, movedHookResponse, movesAfter } from './eververb-moved';
+import { eververbRoutes, movedHookResponse } from './eververb-moved';
 
 /**
  * THE MOVE: `eververb install`, run once its provenance check passes, under a
@@ -319,13 +319,6 @@ describe('installs that do not move by themselves', () => {
     expect(await moveDoctorLine(dataDir, {}, home)).toBe(failed);
     await rm(join(dataDir, 'config.json'));
     expect(await moveDoctorLine(dataDir, { TENJIN_NO_UPDATE_CHECK: '1' }, home)).toBe(failed);
-  });
-
-  it('`tenjin update` moves by itself, so no command tries the move after it', () => {
-    for (const command of ['update', 'install', 'uninstall', 'doctor']) {
-      expect(movesAfter(command)).toBe(false);
-    }
-    expect(movesAfter('balance')).toBe(true);
   });
 
   it('never moves with updates off, and doctor says how to turn them on', async () => {
