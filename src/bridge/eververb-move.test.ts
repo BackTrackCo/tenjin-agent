@@ -228,6 +228,22 @@ process.exitCode = 3;`,
 });
 
 describe('when the move runs', () => {
+  it("a live attempt keeps its lock past the runtime lock's 10 minutes", async () => {
+    const { m, ctx, deps } = setup();
+    // An attempt still installing, 11 minutes in.
+    const lock = join(dataDir, 'eververb-move', '.lock');
+    await mkdir(lock, { recursive: true });
+    await writeFile(
+      join(lock, 'owner.json'),
+      JSON.stringify({
+        pid: process.pid,
+        startedAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+      }),
+    );
+    await expect(runEververbMove(ctx, 'manual', deps)).resolves.toEqual({ moved: false });
+    expect(m.calls).toEqual([]);
+  });
+
   it('lets one process move at a time', async () => {
     const { m, ctx, deps } = setup();
     let release!: () => void;

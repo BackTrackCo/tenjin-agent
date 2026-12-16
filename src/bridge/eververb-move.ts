@@ -42,6 +42,14 @@ export type MoveTrigger = 'background' | 'interactive' | 'manual';
 export type MoveResult = { moved: boolean; reason?: string };
 
 const DAY_MS = 24 * 60 * 60_000;
+/**
+ * When another attempt may take over this move's lock from a holder whose pid
+ * still runs. A holder that died is taken over at once, by its pid; age frees
+ * only a lock whose pid was reused. So this sits far above the longest move:
+ * EverVerb's download (2 minutes) and its install (15). The runtime lock's 10
+ * minutes would let a second attempt start while the first still installs.
+ */
+const MOVE_LOCK_STALE_MS = 60 * 60_000;
 /** Room for `eververb install`'s error message and its fix, whole. */
 const REASON_LIMIT = 600;
 
@@ -171,7 +179,7 @@ export async function runEververbMove(
     return await withRuntimeLock(
       moveDir(ctx.dataDir),
       () => attemptMove(ctx, { home, now, steps: deps.steps, onStart: deps.onStart }),
-      { lockWaitMs: 0 },
+      { lockWaitMs: 0, staleMs: MOVE_LOCK_STALE_MS },
     );
   } catch (err) {
     return err instanceof LockTimeoutError
