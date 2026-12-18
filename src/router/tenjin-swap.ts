@@ -98,6 +98,12 @@ export interface TenjinSwapDeps extends TenjinDeps {
   runCodex?: (args: string[]) => Promise<CodexRun>;
 }
 
+/** A settings file or agent definition by its real path, its kind from where it was found: a link's target may have any name. */
+interface CoveredFile {
+  path: string;
+  agent: boolean;
+}
+
 /** What Tenjin set up here, as {@link checkTenjin} found it. */
 export interface TenjinSetup {
   binary: ClaudeBinary | null;
@@ -111,7 +117,7 @@ export interface TenjinSetup {
   launchers: string[];
   runtime: string | null;
   /** The settings files and agent definitions that need EverVerb's name beside Tenjin's, links resolved. */
-  files: string[];
+  files: CoveredFile[];
   /** The settings files that turn Tenjin's plugin off (`enabledPlugins`), links resolved. */
   off: string[];
 }
@@ -121,7 +127,7 @@ class SwapRefused extends Error {
     why: string,
     readonly fix: string,
   ) {
-    super(why);
+    super(why.replace(/\.$/, ''));
   }
 }
 
@@ -200,26 +206,25 @@ async function filesToCover(
   env: NodeJS.ProcessEnv,
   home: string,
   projects: readonly string[],
-): Promise<string[]> {
+): Promise<CoveredFile[]> {
   const config = claudeConfigDir(env, home);
-  const candidates = settingsFiles(config, projects);
+  const candidates = settingsFiles(config, projects).map((path) => ({ path, agent: false }));
   for (const dir of [
     join(config, 'agents'),
     ...projects.map((p) => join(p, '.claude', 'agents')),
   ]) {
-    candidates.push(...(await agentFiles(dir)));
+    for (const path of await agentFiles(dir)) candidates.push({ path, agent: true });
   }
-  const files = new Set<string>();
-  for (const candidate of candidates) {
+  const files = new Map<string, CoveredFile>();
+  for (const { path: candidate, agent } of candidates) {
     const path = await realpath(candidate).catch(() => null);
     if (path === null || files.has(path)) continue;
     if ((await stat(path).catch(() => null))?.isFile() !== true) continue;
     const text = await readFile(path, 'utf8').catch(() => null);
     if (text === null || !text.includes(TENJIN_TOOLS)) continue;
-    const agent = !path.endsWith('.json');
     // A file with no frontmatter (a README, notes) is no agent to Claude Code.
     if (agent && frontmatterOf(text) === null) continue;
-    const next = bothNames(path, text);
+    const next = bothNames(agent, text);
     // An agent must give EverVerb's tool what it gives Tenjin's, as Claude Code reads it.
     if (
       next === null ||
@@ -231,9 +236,9 @@ async function filesToCover(
         `Write its \`tools\` and \`disallowedTools\` lists on one line or as \`- item\` lines, name EverVerb's tool in place of Tenjin's anywhere else in its frontmatter, then run \`eververb install\` again.`,
       );
     }
-    if (next !== text) files.add(path);
+    if (next !== text) files.set(path, { path, agent });
   }
-  return [...files];
+  return [...files.values()];
 }
 
 /** The settings files that turn Tenjin's plugin off, each once by its real path. */
@@ -431,8 +436,8 @@ function withBoth(text: string): string | null {
 }
 
 /** A settings file's rules, or an agent's tool lists, naming EverVerb's tool beside each of Tenjin's; null for an agent this cannot edit. */
-function bothNames(path: string, text: string): string | null {
-  return path.endsWith('.json') ? (withBoth(text) ?? text) : withEverVerbTokens(text);
+function bothNames(agent: boolean, text: string): string | null {
+  return agent ? withEverVerbTokens(text) : (withBoth(text) ?? text);
 }
 
 /** Writes `text` over `path` in one step, keeping its mode. */
@@ -464,10 +469,10 @@ async function offWhereTenjinOff(paths: readonly string[]): Promise<void> {
  * Tenjin's names stay. A file that cannot be written stops the run.
  */
 export async function coverBoth(setup: TenjinSetup): Promise<void> {
-  for (const path of setup.files) {
+  for (const { path, agent } of setup.files) {
     const text = await readFile(path, 'utf8').catch(() => null);
     if (text === null) continue;
-    const next = bothNames(path, text);
+    const next = bothNames(agent, text);
     if (next === null || next === text) continue;
     try {
       await rewrite(path, next);
@@ -596,7 +601,7 @@ export async function replaceTenjin(
     // Tenjin may still run beside EverVerb: each rule and agent tool list already names both.
     throw new CliError(
       'REFUSED',
-      `Tenjin was not fully replaced: ${err instanceof Error ? err.message : String(err)}. EverVerb is set up beside it, and your permission rules and agents name both.`,
+      `Tenjin was not fully replaced: ${(err instanceof Error ? err.message : String(err)).replace(/\.$/, '')}. EverVerb is set up beside it, and your permission rules and agents name both.`,
       { fix: AGAIN },
     );
   }

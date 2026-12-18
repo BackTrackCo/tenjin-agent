@@ -360,6 +360,16 @@ describe('eververb install where Tenjin is set up', () => {
     expect((await record()).plugins['tenjin@tenjin']).toEqual([]);
   });
 
+  it("names EverVerb's tool in a project settings file linked to a file not named .json", async () => {
+    const target = join(root, 'dotfiles', 'claude-settings');
+    await writeFile(target, `${JSON.stringify(DENY, null, 2)}\n`);
+    await mkdir(join(work, '.claude'), { recursive: true });
+    await symlink(target, join(work, '.claude', 'settings.json'));
+    await swap();
+
+    expect(await json(target)).toEqual({ permissions: { deny: [TENJIN, EVERVERB, 'WebFetch'] } });
+  });
+
   it("removes nothing while the Codex step fails, and Tenjin's Codex plugin once Codex lists EverVerb's", async () => {
     await withCodex();
     const codexCalls: string[] = [];
