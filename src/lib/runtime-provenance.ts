@@ -1,15 +1,15 @@
 import { CliError } from './errors';
 
-const REGISTRY = 'https://registry.npmjs.org/tenjin-cli';
-const REGISTRY_FIX = 'Check access to registry.npmjs.org and run `tenjin update` again.';
+const REGISTRY = 'https://registry.npmjs.org/eververb';
+const REGISTRY_FIX = 'Check access to registry.npmjs.org and run `eververb update` again.';
 
 /**
- * Was this release built by Tenjin's release workflow? `dist.integrity` alone
+ * Was this release built by EverVerb's release workflow? `dist.integrity` alone
  * cannot say: the publisher writes it, so whoever holds npm credentials (a
  * phished maintainer, a leftover token) names both the tarball and its hash,
  * and every self-updating runtime would run their release within a day. So a
  * release must also carry npm's SLSA provenance, whose signed statement names
- * `pkg:npm/tenjin-cli@<version>` with that same sha512, built by exactly
+ * `pkg:npm/eververb@<version>` with that same sha512, built by exactly
  * {@link RELEASE_WORKFLOW}.
  *
  * This trusts npm, which verifies the Sigstore bundle and the workflow's
@@ -26,7 +26,7 @@ const REGISTRY_FIX = 'Check access to registry.npmjs.org and run `tenjin update`
  * an attacker would set.
  */
 const RELEASE_WORKFLOW = {
-  repository: 'https://github.com/BackTrackCo/tenjin-agent',
+  repository: 'https://github.com/BackTrackCo/eververb-cli',
   path: '.github/workflows/release.yml',
   ref: 'refs/heads/main',
 } as const;
@@ -44,8 +44,8 @@ function isReleaseWorkflow(workflow: unknown): boolean {
 }
 
 /**
- * Why the registry's attestations for `tenjin-cli@<version>` do not show that
- * `version`, with the sha512 `sha512Hex`, was built by Tenjin's release
+ * Why the registry's attestations for `eververb@<version>` do not show that
+ * `version`, with the sha512 `sha512Hex`, was built by EverVerb's release
  * workflow, or null when they do. Null `attestations` is the registry's 404:
  * the version carries none. See {@link RELEASE_WORKFLOW}.
  */
@@ -74,7 +74,7 @@ export function provenanceProblem(
     return 'its provenance statement is not JSON';
   }
   if (statement?.predicateType !== SLSA_PROVENANCE) return 'its statement is not SLSA provenance';
-  const name = `pkg:npm/tenjin-cli@${version}`;
+  const name = `pkg:npm/eververb@${version}`;
   const subject = Array.isArray(statement.subject)
     ? (statement.subject as { name?: unknown; digest?: { sha512?: unknown } }[]).find(
         (s) => s?.name === name,
@@ -86,13 +86,13 @@ export function provenanceProblem(
     return 'its provenance names another sha512 than the registry does';
   }
   if (!isReleaseWorkflow(statement.predicate?.buildDefinition?.externalParameters?.workflow)) {
-    return "it was built by something other than Tenjin's release workflow on main";
+    return "it was built by something other than EverVerb's release workflow on main";
   }
   return null;
 }
 
 /**
- * The registry's attestations for `tenjin-cli@<version>`, or null when it has
+ * The registry's attestations for `eververb@<version>`, or null when it has
  * none (a 404), from the registry the tarball comes from, with the same fetch,
  * timeout and proxy. Anything else that fails is the network's.
  */
@@ -101,7 +101,7 @@ async function attestationsOf(
   o: { timeoutMs: number; fetchImpl: typeof fetch },
 ): Promise<unknown> {
   try {
-    const res = await o.fetchImpl(`${ATTESTATIONS}/tenjin-cli@${version}`, {
+    const res = await o.fetchImpl(`${ATTESTATIONS}/eververb@${version}`, {
       signal: AbortSignal.timeout(o.timeoutMs),
       headers: { accept: 'application/json' },
     });
@@ -111,7 +111,7 @@ async function attestationsOf(
   } catch (err) {
     throw new CliError(
       'NETWORK_ERROR',
-      `could not read the build provenance of tenjin-cli ${version} from the npm registry: ${err instanceof Error ? err.message : String(err)}`,
+      `could not read the build provenance of eververb ${version} from the npm registry: ${err instanceof Error ? err.message : String(err)}`,
       { fix: REGISTRY_FIX, cause: err },
     );
   }
@@ -130,11 +130,11 @@ export interface AttestedRelease {
 /**
  * The gate every registry release passes before anything is downloaded or
  * installed: the metadata must name a tarball on the registry itself and its
- * sha512, and npm's provenance must show Tenjin's release workflow built that
+ * sha512, and npm's provenance must show EverVerb's release workflow built that
  * sha512 (see {@link RELEASE_WORKFLOW}), or this throws UPDATE_FAILED and the
  * running version keeps running. Callers: `stageTarball` (`runtime-place.ts`),
  * which then checks the downloaded bytes against the result, and the npm
- * branch of `tenjin update`, which installs that exact version.
+ * branch of `eververb update`, which installs that exact version.
  */
 export async function checkReleaseProvenance(
   version: string,
@@ -152,7 +152,7 @@ export async function checkReleaseProvenance(
   } catch (err) {
     throw new CliError(
       'NETWORK_ERROR',
-      `could not read tenjin-cli ${version} from the npm registry: ${err instanceof Error ? err.message : String(err)}`,
+      `could not read eververb ${version} from the npm registry: ${err instanceof Error ? err.message : String(err)}`,
       { fix: REGISTRY_FIX, cause: err },
     );
   }
@@ -164,11 +164,11 @@ export async function checkReleaseProvenance(
   if (typeof tarball !== 'string' || !tarball.startsWith(`${REGISTRY}/-/`)) {
     throw new CliError(
       'UPDATE_FAILED',
-      `tenjin-cli ${version} names a tarball outside the npm registry`,
+      `eververb ${version} names a tarball outside the npm registry`,
     );
   }
   if (integrity === undefined) {
-    throw new CliError('UPDATE_FAILED', `tenjin-cli ${version} carries no sha512 integrity`);
+    throw new CliError('UPDATE_FAILED', `eververb ${version} carries no sha512 integrity`);
   }
   const sha512Hex = Buffer.from(integrity.slice('sha512-'.length), 'base64').toString('hex');
   const problem = provenanceProblem(
@@ -179,9 +179,9 @@ export async function checkReleaseProvenance(
   if (problem !== null) {
     throw new CliError(
       'UPDATE_FAILED',
-      `tenjin-cli ${version} has no valid build provenance from Tenjin's release workflow (${problem}), so it was not installed`,
+      `eververb ${version} has no valid build provenance from EverVerb's release workflow (${problem}), so it was not installed`,
       {
-        fix: 'Nothing to do: the version you have keeps running. Tenjin installs only releases npm shows were built by its own release workflow.',
+        fix: 'Nothing to do: the version you have keeps running. EverVerb installs only releases npm shows were built by its own release workflow.',
       },
     );
   }

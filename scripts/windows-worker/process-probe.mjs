@@ -51,7 +51,7 @@ function startLauncher(launcher, sid, directory, cancelFile, activityFile) {
 
 async function child(activityFile) {
   if (activityFile) await writeFile(activityFile, 'worker code started');
-  process.stderr.write('tenjin Windows qualification: node probe started\n');
+  process.stderr.write('eververb Windows qualification: node probe started\n');
   const input = createInterface({ input: process.stdin });
   const incoming = once(input, 'line');
   const leaf = spawn(process.execPath, [script, '--leaf'], {
@@ -60,7 +60,7 @@ async function child(activityFile) {
     windowsHide: true,
   });
   await once(leaf.stdout, 'data');
-  process.stderr.write('tenjin Windows qualification: probe grandchild ready\n');
+  process.stderr.write('eververb Windows qualification: probe grandchild ready\n');
   const [roundTrip] = await incoming;
   process.stdout.write(
     JSON.stringify({
@@ -71,7 +71,7 @@ async function child(activityFile) {
       controllerValueAbsent: process.env[canary] === undefined,
     }) + '\n',
   );
-  process.stderr.write('tenjin Windows qualification: probe received stdio\n');
+  process.stderr.write('eververb Windows qualification: probe received stdio\n');
   await wait(90_000);
 }
 
@@ -122,7 +122,7 @@ async function verify(probe, cancel) {
   const exited = once(probe, 'exit', { signal: AbortSignal.timeout(80_000) });
   const diagnostics = createInterface({ input: probe.stderr });
   diagnostics.on('line', (line) => {
-    if (/^tenjin Windows (qualification|worker): [\w ()-]{1,100}$/.test(line)) console.log(line);
+    if (/^eververb Windows (qualification|worker): [\w ()-]{1,100}$/.test(line)) console.log(line);
   });
   try {
     probe.stdin.write('stdio probe\n');
@@ -167,11 +167,11 @@ async function waitForReadyMarker(proc, marker) {
 }
 
 async function verifyInterruptedLogin(launcher, sid, directory, ownerLoss) {
-  const controllerArea = await mkdtemp(join(tmpdir(), 'tenjin-logon-probe-'));
+  const controllerArea = await mkdtemp(join(tmpdir(), 'eververb-logon-probe-'));
   const cancelFile = join(controllerArea, 'cancel');
   const readyFile = join(controllerArea, 'ready');
   const releaseFile = join(controllerArea, 'release');
-  const activityFile = join(directory, 'tenjin-probe-' + randomUUID());
+  const activityFile = join(directory, 'eververb-probe-' + randomUUID());
   const proc = startController([launcher, sid, directory, cancelFile, activityFile], {
     TENJIN_TEST_LOGIN_READY: readyFile,
     TENJIN_TEST_LOGIN_RELEASE: releaseFile,
@@ -242,7 +242,7 @@ if (first === '--child') {
   if (!first || !isAbsolute(first) || !sid || !directory || !isAbsolute(directory)) {
     throw new Error('Expected absolute launcher path, worker SID and shared workspace');
   }
-  const controllerArea = await mkdtemp(join(tmpdir(), 'tenjin-worker-probe-'));
+  const controllerArea = await mkdtemp(join(tmpdir(), 'eververb-worker-probe-'));
   try {
     const directCancel = join(controllerArea, 'direct');
     const direct = startLauncher(first, sid, directory, directCancel);

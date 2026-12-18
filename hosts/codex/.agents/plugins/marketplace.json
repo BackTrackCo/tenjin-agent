@@ -1,14 +1,14 @@
 {
-  "name": "tenjin",
+  "name": "eververb-cli",
   "interface": {
-    "displayName": "Tenjin"
+    "displayName": "EverVerb"
   },
   "plugins": [
     {
-      "name": "tenjin",
+      "name": "eververb",
       "source": {
         "source": "local",
-        "path": "./tenjin"
+        "path": "./eververb"
       },
       "policy": {
         "installation": "AVAILABLE",

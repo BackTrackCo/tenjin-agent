@@ -94,7 +94,7 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Environment named in the npm Trusted Publishing config for tenjin-cli. Its
+    # Environment named in the npm Trusted Publishing config for eververb. Its
     # protection rules are the publish gate: deployment from `main` only and a
     # required reviewer (RELEASING.md, One-time owner setup). The name must stay
     # regardless, for OIDC scope.
@@ -171,7 +171,7 @@ jobs:
           # The action reads published packages from the CHANGESETS_OUTPUT file
           # it sets in this script's environment, not from stdout.
           publish-script: pnpm exec changeset publish
-          # Release notes only. The installers carry no GitHub asset: tenjin.sh
+          # Release notes only. The installers carry no GitHub asset: eververb.com
           # fills them from the templates in the npm tarball (RELEASING.md).
           create-github-releases: true
           github-token: ${{ steps.app-token.outputs.token }}

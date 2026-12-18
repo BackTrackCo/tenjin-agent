@@ -5,7 +5,7 @@
  * check's config and output modules.
  */
 
-/** `major.minor.patch` with an optional `-alpha.N` — every version tenjin-cli
+/** `major.minor.patch` with an optional `-alpha.N` — every version eververb
  *  has ever published. Anything else is unparseable ON PURPOSE (see isNewer). */
 const VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-alpha\.(\d+))?$/;
 
@@ -35,7 +35,7 @@ export function parseVersion(raw: string): Version | null {
  * "not newer": the registry is untrusted input, and the failure mode of guessing
  * is nagging every single command with a line the user cannot act on. A true
  * return therefore also certifies that BOTH sides parse, which is what lets
- * `tenjin update` splice the candidate into an npm argv without re-validating.
+ * `eververb update` splice the candidate into an npm argv without re-validating.
  */
 export function isNewer(candidate: string, current: string): boolean {
   const a = parseVersion(candidate);

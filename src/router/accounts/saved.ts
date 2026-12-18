@@ -18,12 +18,12 @@ export interface SavedAccount {
   mcpUrl: string;
   signIn: SignIn;
   keyScheme?: KeyScheme;
-  /** `tenjin`: when this account refuses a call before anything ran on it,
-   *  Tenjin's own tool for the same job runs in its place, and the receipt
+  /** `eververb`: when this account refuses a call before anything ran on it,
+   *  EverVerb's own tool for the same job runs in its place, and the receipt
    *  says so. Absent: the call stops and offers it. */
   onRefusal?: 'tenjin';
   /** The router's identities read listed it as connectable when it was
-   *  connected: Tenjin has jobs mapped to it. Only such an account is named to
+   *  connected: EverVerb has jobs mapped to it. Only such an account is named to
    *  the router (`settings.sources`); one connected by an address alone stays
    *  on this machine and runs only when the user names it. */
   mapped?: true;

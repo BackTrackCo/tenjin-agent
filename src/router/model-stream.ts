@@ -95,7 +95,7 @@ function parseFrame(frame: string): { name: string; data: string } | null {
   return data.length === 0 ? null : { name, data: data.join('\n') };
 }
 
-/** The response a `tenjin_result` or `tenjin_error` event stands for. */
+/** The response an `tenjin_result` or `tenjin_error` event stands for. */
 function terminalResponse(data: string): Response {
   let parsed: unknown;
   try {

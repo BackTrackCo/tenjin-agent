@@ -53,7 +53,7 @@ export const REFUSALS: readonly Refusal[] = [
   {
     test: isSourceCheckout,
     error: () =>
-      new CliError('REFUSED', 'tenjin-cli is running from a source checkout, not an install', {
+      new CliError('REFUSED', 'eververb is running from a source checkout, not an install', {
         fix: 'Update the checkout instead: git pull && pnpm install',
       }),
     needsVersion: false,
@@ -62,9 +62,9 @@ export const REFUSALS: readonly Refusal[] = [
   {
     test: (moduleDir) => moduleDir.split(sep).includes('_npx'),
     error: (spec) =>
-      new CliError('REFUSED', 'tenjin-cli is running from the npx cache, not an install', {
+      new CliError('REFUSED', 'eververb is running from the npx cache, not an install', {
         // Writing a global here would "succeed" and change nothing: the next
-        // `npx tenjin` still resolves its own cached copy.
+        // `npx eververb` still resolves its own cached copy.
         fix: `npx fetches its own copy every time. To keep one: npm i -g ${spec}`,
       }),
     needsVersion: true,
@@ -79,7 +79,7 @@ export const REFUSALS: readonly Refusal[] = [
     error: (spec) =>
       new CliError(
         'REFUSED',
-        'This tenjin-cli was installed with yarn, whose global install exists only in yarn 1',
+        'This eververb was installed with yarn, whose global install exists only in yarn 1',
         { fix: `yarn global add ${spec}` },
       ),
     needsVersion: true,
@@ -92,13 +92,9 @@ export const REFUSALS: readonly Refusal[] = [
     // as a project-local install and refuse the very case we now delegate.
     test: (moduleDir) => classifyManager(moduleDir) === 'npm' && !isGlobalTree(moduleDir),
     error: (spec) =>
-      new CliError(
-        'REFUSED',
-        'This tenjin-cli is a project-local dependency, not a global install',
-        {
-          fix: `Update it where it is declared: npm i ${spec}`,
-        },
-      ),
+      new CliError('REFUSED', 'This eververb is a project-local dependency, not a global install', {
+        fix: `Update it where it is declared: npm i ${spec}`,
+      }),
     needsVersion: true,
     appliesToCheck: false,
   },
@@ -106,7 +102,7 @@ export const REFUSALS: readonly Refusal[] = [
 
 /**
  * Evaluate the refusal set, once per stage. `spec` is null before the registry
- * has been asked and the resolved `tenjin-cli@<version>` after, which is what
+ * has been asked and the resolved `eververb@<version>` after, which is what
  * selects the eligible entries: every entry runs in exactly one stage, so no
  * refusal can be reached twice or, as in round three, be written twice and
  * reached once.
@@ -137,8 +133,8 @@ export function isSourceCheckout(moduleDir: string): boolean {
 
 /**
  * Is this a GLOBAL npm tree? A global install sits under a prefix directory that
- * is not itself a package (`<prefix>/lib/node_modules/tenjin-cli` on POSIX,
- * `<prefix>\node_modules\tenjin-cli` on win32), while a project-local one sits
+ * is not itself a package (`<prefix>/lib/node_modules/eververb` on POSIX,
+ * `<prefix>\node_modules\eververb` on win32), while a project-local one sits
  * under the project root, which by definition has a package.json. That parent is
  * the whole test, which is why it holds for homebrew, nvm, volta and a
  * user-set `npm config prefix` alike without this code enumerating any of them.

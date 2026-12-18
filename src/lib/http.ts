@@ -13,43 +13,43 @@ const PROTECTION_BYPASS_HEADER = 'x-vercel-protection-bypass';
 export const INSTALL_ID_HEADER = 'tenjin-install-id';
 
 /**
- * Who is using the router, for Tenjin's own request telemetry: an anonymous
+ * Who is using the router, for EverVerb's own request telemetry: an anonymous
  * install id, random and tied to nothing but the data dir.
  *
  * The transport decides where it goes, from the REQUEST URL, so a call site
- * cannot send it to a provider by believing it is talking to Tenjin. `pay` runs over this transport
+ * cannot send it to a provider by believing it is talking to EverVerb. `pay` runs over this transport
  * to third-party sellers, and none of them gets the header.
  *
  * Process-wide rather than a per-call option because it is not a per-call
- * decision: every request to Tenjin carries it, and threading it through forty
+ * decision: every request to EverVerb carries it, and threading it through forty
  * call sites is forty chances to forget one. Set only by the process entry (the
  * CLI's `index.ts`), so an in-process test that never sets it sends exactly
  * what it always did.
  *
  * Redirects are left to the request's usual transport: an unpinned request
- * follows them as `fetch` does, headers and all. Tenjin's origins redirect only
- * to Tenjin's own hosts, and the id is not a credential, so it is not worth the
+ * follows them as `fetch` does, headers and all. EverVerb's origins redirect only
+ * to EverVerb's own hosts, and the id is not a credential, so it is not worth the
  * redirect pin signed headers get.
  */
-export interface TenjinIdentity {
-  /** The origins that are Tenjin's own for this process. */
+export interface EverVerbIdentity {
+  /** The origins that are EverVerb's own for this process. */
   origins: () => Promise<readonly string[]>;
   /** The install id; absent when it could not be read or created. */
   installId: () => Promise<string | undefined>;
 }
 
-let tenjinIdentity: TenjinIdentity | undefined;
+let eververbIdentity: EverVerbIdentity | undefined;
 
-export function setTenjinIdentity(identity: TenjinIdentity | undefined): void {
-  tenjinIdentity = identity;
+export function setEverVerbIdentity(identity: EverVerbIdentity | undefined): void {
+  eververbIdentity = identity;
 }
 
 /**
  * The telemetry headers for `url`, or nothing. NEVER THROWS: a data dir that
  * cannot be read costs the request its telemetry and nothing else.
  */
-export async function tenjinIdentityHeaders(url: string): Promise<Record<string, string>> {
-  const identity = tenjinIdentity;
+export async function eververbIdentityHeaders(url: string): Promise<Record<string, string>> {
+  const identity = eververbIdentity;
   if (identity === undefined) return {};
   try {
     if (!(await identity.origins()).includes(new URL(url).origin)) return {};
@@ -238,7 +238,7 @@ export interface HttpRequestOptions {
    * Keep a binary body as bytes. A sound, an image or any other non-text
    * payload decoded as text is corrupted, so with this set a response whose
    * content type is not text ({@link isBinaryContentType}) comes back with
-   * `bytes` and an empty `text`. `tenjin pay` sets it on every lane (the
+   * `bytes` and an empty `text`. `eververb pay` sets it on every lane (the
    * router's provider leg and a direct pay); every other caller reads text as
    * before.
    */
@@ -248,7 +248,7 @@ export interface HttpRequestOptions {
   maxBinaryBytes?: number;
   /**
    * Send no install id, and mint none. For a request that checks the network
-   * rather than uses Tenjin (the reachability probe), so it never counts as an
+   * rather than uses EverVerb (the reachability probe), so it never counts as an
    * install in request telemetry.
    */
   anonymous?: boolean;
@@ -395,7 +395,9 @@ export async function httpRequest(url: string, opts: HttpRequestOptions): Promis
       res = await doFetch(url, {
         method: opts.method ?? 'GET',
         headers:
-          opts.anonymous === true ? headers : { ...headers, ...(await tenjinIdentityHeaders(url)) },
+          opts.anonymous === true
+            ? headers
+            : { ...headers, ...(await eververbIdentityHeaders(url)) },
         body,
         signal: controller.signal,
         ...(pinned ? { redirect: 'manual' as const } : {}),

@@ -108,7 +108,7 @@ it("clears the session's own GitHub tokens from a worker that was named a token,
   // The worker's environment is its parent's with this laid over it.
   const worker = (env: Record<string, string | undefined>) => ({ ...session, ...env });
   prepared = await prepareWorkerGithub(
-    { ...session, TENJIN_WORKER_GITHUB_TOKEN_FILE: join(tmpdir(), 'tenjin-no-such-token') },
+    { ...session, TENJIN_WORKER_GITHUB_TOKEN_FILE: join(tmpdir(), 'eververb-no-such-token') },
     { run: runner({ token: broad }) },
   );
   expect(prepared.authenticated).toBe(false);
@@ -157,7 +157,7 @@ it("names every job's GitHub folder by each spelling of the temp folder, for the
   }
 });
 
-// Failure caught: a job's GitHub folder that a kill of `tenjin mcp` left behind could not
+// Failure caught: a job's GitHub folder that a kill of `eververb mcp` left behind could not
 // be told from one a live job of another process still uses, so it stayed for good.
 it('names the process that made the job folder, and removes the folder on close', async () => {
   prepared = await prepareWorkerGithub({}, { run: runner() });

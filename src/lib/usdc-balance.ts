@@ -1,6 +1,6 @@
 /**
  * Base USDC's address and one `balanceOf` over plain JSON-RPC, for the
- * commands that read a balance on request (`tenjin status`, `tenjin doctor`)
+ * commands that read a balance on request (`eververb status`, `eververb doctor`)
  * and the once-a-day session-start notice (`router/alive.ts`, which must stay
  * free of viem: `src/router/dist-chunks.test.ts`). No viem on purpose: one
  * `eth_call` needs nothing viem adds. Routing reads only before a channel

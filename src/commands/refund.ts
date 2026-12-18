@@ -26,16 +26,16 @@ function line(entry: ChannelEntry): string {
     case 'withdrawal_started': {
       const w = entry.withdrawal;
       return w
-        ? `◐ ${who}: withdrawal of ${dollars(w.amountAtomic)} started; it can be finished ${w.delayS} seconds after it began. Run \`tenjin refund\` again then.`
-        : `◐ ${who}: withdrawal started. Run \`tenjin refund\` again after its wait.`;
+        ? `◐ ${who}: withdrawal of ${dollars(w.amountAtomic)} started; it can be finished ${w.delayS} seconds after it began. Run \`eververb refund\` again then.`
+        : `◐ ${who}: withdrawal started. Run \`eververb refund\` again after its wait.`;
     }
     default:
-      return `✗ ${who}: not refunded yet${entry.note ? ` (${entry.note})` : ''}. Run \`tenjin refund\` again.`;
+      return `✗ ${who}: not refunded yet${entry.note ? ` (${entry.note})` : ''}. Run \`eververb refund\` again.`;
   }
 }
 
 /**
- * `tenjin refund`: asks again for the remainder of every Neon channel a job left, from the seller
+ * `eververb refund`: asks again for the remainder of every Neon channel a job left, from the seller
  * and payee each job was paid under (saved with the job, never looked up again). A seller that
  * does not answer the cooperative refund gets the channel's timed on-chain withdrawal, which
  * costs a little gas and waits the channel's delay before it can be finished.

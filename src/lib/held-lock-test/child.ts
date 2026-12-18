@@ -84,7 +84,7 @@ export async function probe(
 
 /**
  * The job sweep's cleanup of `lockPath`, run in another process while this one waits: what a
- * sweep in another Tenjin process does between two steps of a taker here. True when it deleted.
+ * sweep in another EverVerb process does between two steps of a taker here. True when it deleted.
  */
 export function discardElsewhere(lockPath: string, primitive?: 'sqlite'): boolean {
   const run = spawnSync(

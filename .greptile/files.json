@@ -10,7 +10,7 @@
     },
     {
       "path": "src/schemas.ts",
-      "description": "Wire schemas shared with the Tenjin API.",
+      "description": "Wire schemas shared with the EverVerb API.",
       "scope": ["src/**"]
     }
   ]

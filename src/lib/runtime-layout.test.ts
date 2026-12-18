@@ -19,7 +19,7 @@ let root: string;
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'runtime-layout-'));
-  root = join(home, '.tenjin', 'runtime');
+  root = join(home, '.tenjin', 'eververb-runtime');
   mkdirSync(root, { recursive: true });
 });
 
@@ -42,7 +42,7 @@ const place = (cli: string, node: string): void => {
 };
 
 const NPM_MODULE = (): string =>
-  pathToFileURL(join(home, 'npm', 'lib', 'node_modules', 'tenjin-cli', 'dist', 'index.js')).href;
+  pathToFileURL(join(home, 'npm', 'lib', 'node_modules', 'eververb', 'dist', 'index.js')).href;
 
 describe('readRuntimeState', () => {
   const ok = { cli: '0.1.0-alpha.32', node: '24.14.1' };
@@ -100,7 +100,7 @@ describe('runtimeBuild', () => {
       join(root, 'versions', 'latest', 'dist'),
       join(root, 'cli', '0.1.0-alpha.32', 'dist'),
       join(root, 'versions', '0.1.0-alpha.32', 'dist', 'hosts'),
-      join(home, 'npm', 'lib', 'node_modules', 'tenjin-cli', 'dist'),
+      join(home, 'npm', 'lib', 'node_modules', 'eververb', 'dist'),
     ]) {
       expect(runtimeBuild(dir), dir).toBeNull();
     }

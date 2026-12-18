@@ -9,7 +9,7 @@ import { startWorkerProgress, workerProgressPath } from './model-worker-progress
 let dir: string;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-worker-progress-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-worker-progress-'));
 });
 afterEach(async () => {
   vi.useRealTimers();
@@ -22,7 +22,7 @@ function worker() {
     root: join(dir, 'repo'),
     configDir: join(dir, 'native'),
     offerId: randomUUID(),
-    workerHandle: 'tenjin-worker-' + randomUUID(),
+    workerHandle: 'eververb-worker-' + randomUUID(),
     nativeProfile: 'general-purpose' as const,
     continuationId: randomUUID(),
     sdkSessionId: randomUUID(),
@@ -43,7 +43,7 @@ function worker() {
 it('writes the running activity and settled spend where the plugin reads it, then removes it', async () => {
   const w = worker();
   const sha = (text: string) => createHash('sha256').update(text).digest('hex');
-  // The plugin computes this path itself (hosts/claude/tenjin/hooks/model-viewer.tsx).
+  // The plugin computes this path itself (hosts/claude/eververb/hooks/model-viewer.tsx).
   expect(w.path).toBe(
     join(
       dir,

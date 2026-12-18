@@ -5,7 +5,7 @@ import { CliError } from './errors';
  * it, the routing payer skips with it, the hooks gate and word notices with it,
  * and doctor renders it, so every surface names the same cause the same way.
  *
- * HOOK-SAFE ON PURPOSE: it imports `./errors` and nothing else. `tenjin hook`,
+ * HOOK-SAFE ON PURPOSE: it imports `./errors` and nothing else. `eververb hook`,
  * `alive` and the status line read these reasons, and their chunk graph must
  * stay free of `src/lib/wallet/`, viem, ox and the x402 SDK
  * (`src/router/dist-chunks.test.ts`). That is why the reasons live here and not
@@ -83,7 +83,7 @@ export const DEFINITE_UNLOCK: ReadonlySet<UnlockReason> = new Set<UnlockReason>(
 export const ENV_PASSPHRASE_WRONG = 'TENJIN_WALLET_PASSPHRASE is set but wrong; remove it.';
 
 /**
- * Carried by every person-facing string that names `tenjin wallet repair`. A
+ * Carried by every person-facing string that names `eververb wallet repair`. A
  * passphrase never goes on a command line or into chat: repair
  * asks for it at a hidden prompt, and this clause tells the person so before an
  * agent can suggest otherwise.
@@ -93,7 +93,7 @@ export const REPAIR_CLAUSE =
 
 /** The person's fix for a wallet whose saved passphrase is gone or wrong. */
 export const REPAIR_IN_TERMINAL =
-  `Run \`tenjin wallet repair\` yourself ${REPAIR_CLAUSE}.` as const;
+  `Run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE}.` as const;
 
 /**
  * The only fix for a keychain that exists but did not answer. It never
@@ -110,7 +110,7 @@ export const KEYCHAIN_LOCKED_FIX =
 export function FILE_STORE_FAILED_FIX(path: string): string {
   // The file's own folder (`TENJIN_DATA_DIR` moves it), cut by hand: this module imports nothing.
   const dir = path.replace(/[/\\][^/\\]*$/, '') || '/';
-  return `Tenjin could not save the passphrase to ${path}; check that ${dir} is writable.`;
+  return `EverVerb could not save the passphrase to ${path}; check that ${dir} is writable.`;
 }
 
 /** Shown once when create or repair has waited on the keychain for a second at a terminal. */

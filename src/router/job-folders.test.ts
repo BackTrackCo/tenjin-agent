@@ -60,7 +60,7 @@ it('marks a folder with the process that made it, readable by this user alone', 
 });
 
 it('removes the folder of a job whose process is gone, in each of the three kinds', async () => {
-  // Failure caught: a crash or a kill of `tenjin mcp` left the job's settings folder, which
+  // Failure caught: a crash or a kill of `eververb mcp` left the job's settings folder, which
   // holds its bridge token and GitHub token, in the temp folder for good.
   const owner = { pid: 4_000_001, startedAt: now - 9 * HOUR };
   const settings = await folder('tenjin-worker-settings-AbCdEf', { ageMs: 3 * HOUR, owner });

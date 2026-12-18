@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { hostname } from 'node:os';
 
 /**
- * THIS COMPUTER'S NAME, for the fund page to show ("Tenjin on Ada's MacBook
+ * THIS COMPUTER'S NAME, for the fund page to show ("EverVerb on Ada's MacBook
  * Pro"), so a person paying can see which machine the link is for. Display
  * only: the server signs it into the link and stores nothing.
  *
@@ -10,7 +10,7 @@ import { hostname } from 'node:os';
  * because `os.hostname()` there is the network name (`adas-mbp.local`).
  * Windows and Linux report the hostname, which is often one the machine made
  * up (`DESKTOP-7F3K2LQ`, `ip-172-31-5-10`, a container id): those read as noise
- * on a payment page, so they are left out and the page says just "tenjin". A
+ * on a payment page, so they are left out and the page says just "eververb". A
  * trailing `.local` is dropped, controls and anything past 64 characters are
  * cut, and nothing here ever throws: a fund link never fails over its label.
  */

@@ -276,7 +276,7 @@ it('keeps the funded channel config the seller named, for a withdrawal that cann
 });
 
 // Failure caught by review: the channel config was kept only after a paid reply succeeded, so a
-// funded first request that got a 503 left a deposit that `tenjin refund` and the timed
+// funded first request that got a 503 left a deposit that `eververb refund` and the timed
 // withdrawal could not recover while the seller was offline. It is kept before the payment leaves.
 it('keeps the channel config and deposit deadline before sending a paid request', async () => {
   const { ctx, repo, data } = await fixture();
@@ -431,7 +431,7 @@ it('sends nothing at all to a seller the allowlist does not name', async () => {
 
 // A 402 to a paid request is the seller's word, not proof: the call stays counted against the job's
 // ceiling, and the deposit authorization it signed goes to the paid record that
-// `tenjin payments reconcile` reads, with the time after which the chain can prove it unused.
+// `eververb payments reconcile` reads, with the time after which the chain can prove it unused.
 it('keeps a call the seller answered 402 uncharged-unproven: counted, with its authorization on record', async () => {
   const { ctx, repo, data } = await fixture();
   const account = privateKeyToAccount(generatePrivateKey());
@@ -1112,7 +1112,7 @@ it('refunds after the provider row changes, from the terms the job was paid unde
   await first.transport.withInferenceRun(sent.id, signal(), (t) =>
     t.messages(sent, MESSAGES, signal()),
   );
-  // `tenjin refund` is built from the journal alone: it never reads the catalog, so a row that
+  // `eververb refund` is built from the journal alone: it never reads the catalog, so a row that
   // now names another seller changes nothing.
   const retry = new NeonRefunds({
     dataDir: data,
@@ -1239,7 +1239,7 @@ it('waits with the refund where the store cannot say whether another job runs', 
       ({ post: async () => batchAnswer(), refund: vi.fn(), transmitted: false }) as never,
   });
   await unsure.withInferenceRun(a.id, signal(), (t) => t.messages(a, MESSAGES, signal()));
-  // Not refunded, not lost: the channel stays open for `tenjin refund`.
+  // Not refunded, not lost: the channel stays open for `eververb refund`.
   expect((await refunds.entries())[0]).toMatchObject({ state: 'open' });
 });
 
@@ -1580,7 +1580,7 @@ it('does not pass on a reply that outlasted the payment window, keeps its text, 
 
 // Review finding 2026-12-11: a streamed reply that outlasted the window reached the worker as it
 // arrived, so the parent was told a second text, that the worker had read it. The worker now gets
-// a Neon reply only from the message a call returns, so the one text, that Tenjin did not pass it
+// a Neon reply only from the message a call returns, so the one text, that EverVerb did not pass it
 // on, is true of a streamed reply too.
 it('tells the parent a streamed reply that outlasted the payment window was not passed on', async () => {
   const { ctx, repo, data } = await fixture();
@@ -2303,7 +2303,7 @@ describe('a voucher left unknown, after its channel is provably finished', () =>
     expect((await readNeonRecord(data, id))!.spentAtomic).toBe('571');
   });
 
-  it('is run by `tenjin refund` once the chain shows the retired channel finished', async () => {
+  it('is run by `eververb refund` once the chain shows the retired channel finished', async () => {
     const { data, id, ctx } = await setUp();
     const refunds = new NeonRefunds({ dataDir: data, payer: () => ({ refund: async () => ({}) }) });
     const { salt } = await refunds.open(id, TERMS);

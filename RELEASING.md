@@ -33,7 +33,7 @@ Routing ready / provider payment / funds arrived:
 Evidence links; failures; explicitly untested cases:
 ```
 
-Mark each outcome passed, failed or untested. A connected MCP server is not a useful result; native fallback is not Tenjin execution. An open checkout is not payment, and a balance is not proof the current host can sign. Keep private keys, passphrases, account tokens and signed checkout URLs out of receipts.
+Mark each outcome passed, failed or untested. A connected MCP server is not a useful result; native fallback is not EverVerb execution. An open checkout is not payment, and a balance is not proof the current host can sign. Keep private keys, passphrases, account tokens and signed checkout URLs out of receipts.
 
 For every release, exercise the exact packed candidate with a cold Claude Code session and a cold Codex session: follow the public install instructions, preserve default/custom choices and a funding decline, activate in the real host, then complete a supported useful task. Record native terminal, headless and Desktop evidence separately. A changed host flow requires its native walkthrough; a fixture or renderer test cannot establish it. An unfunded task is required only when the released server/client pair promises that task can run free.
 
@@ -51,8 +51,8 @@ Publishing to npm uses Changesets and npm Trusted Publishing (OIDC), driven by
 the two-job `workflow_dispatch`-only `.github/workflows/release.yml`. Nothing
 auto-fires from a push or a tag: a maintainer clicks Run workflow at each step.
 
-**Moving the Node pin.** Tenjin's runtime downloads the Node that
-`package.json` `tenjinRuntime.node` pins, checked against the sha256 recorded
+**Moving the Node pin.** EverVerb's runtime downloads the Node that
+`package.json` `eververbRuntime.node` pins, checked against the sha256 recorded
 there. Before each release, check nodejs.org for a newer Node 24 security
 release; when there is one, run `node scripts/pin-node.mjs <24.x.y>` and commit
 the result before the release PR. Auto-update then delivers that Node with the
@@ -63,10 +63,9 @@ pins. It runs at release time only, never in CI or during install.
 **Version grammar.** Versions must be `X.Y.Z` or `X.Y.Z-alpha.N`, the only
 shapes installed runtimes read on `latest` (`VERSION_RE` in
 `src/lib/version-order.ts`). Any other version there strands every one of
-them: their daily update throws on it and installs refuse it, and tenjin.sh
+them: their daily update throws on it and installs refuse it, and eververb.com
 serves no installer for it. So never hand-edit the version PR to another
-prerelease (`-beta.1`, `-rc.1`); to leave alpha, run `changeset pre exit`,
-which makes the next version a plain `X.Y.Z`. `src/lib/version-order.test.ts`
+prerelease (`-beta.1`, `-rc.1`). `src/lib/version-order.test.ts`
 fails CI on any other version. It checks the version against a frozen copy of
 the shipped grammar, not `VERSION_RE` itself, because widening `VERSION_RE`
 helps only once a build carrying it has reached users; widen the copy only
@@ -81,7 +80,7 @@ shipped: `src/lib/auto-update.ts`, the runtime branch of
 (`withRuntimeLock`), `src/lib/runtime-layout.ts`, `src/lib/runtime-fetch.ts`,
 `src/lib/version-order.ts`, and the `install --refresh` entry the old build
 spawns the new one with. So must what the old build reads from the new
-release: `package.json` `tenjinRuntime.node` (an `X.Y.Z` Node version and a
+release: `package.json` `eververbRuntime.node` (an `X.Y.Z` Node version and a
 sha256 for every platform key shipped builds support; never drop a key or
 change the shape), the `dist/index.js` entry, and `state.json`, which the new
 build writes and the old one reads back to confirm the switch. A release that
@@ -115,17 +114,16 @@ To cut a release (two clicks):
 3. **Dispatch (click 2)**: same path. With no pending changesets, the `publish`
    job builds, runs the check suite plus `pnpm audit` plus the packed-artifact
    and installer smokes as a pre-publish gate, then `changeset publish` ships
-   `tenjin-cli` with provenance and creates the GitHub release, which carries
-   the release notes only. Publishes land on `latest` only because every
-   published version so far is an alpha: in pre mode, the pinned changesets
-   (`getReleaseTag` in `@changesets/cli`) publishes to `latest` while every
-   published version's prerelease id equals `.changeset/pre.json`'s `"tag"`,
-   and to that tag otherwise. So `changeset pre enter beta` would publish to
-   `beta`, and after a plain `X.Y.Z` ships, `changeset pre enter alpha`
-   publishes to `alpha`. The CLI updater reads `latest` alone, so publish
-   tagging and `src/lib/update-check.ts` must change together.
+   `eververb` with provenance and creates the GitHub release, which carries
+   the release notes only. Publishes land on the `latest` dist-tag because the
+   repository is not in Changesets pre mode. Do not enter it: `eververb`
+   already has plain versions on npm, so the pinned changesets
+   (`getReleaseTag` in `@changesets/cli`) would publish every pre-mode version
+   to the pre-mode tag, not `latest`. The CLI updater resolves against
+   `latest` alone, so publish tagging and `src/lib/update-check.ts` must change
+   together.
 
-**Installers.** tenjin.sh builds `install.sh` and `install.ps1` from npm's
+**Installers.** eververb.com builds `install.sh` and `install.ps1` from npm's
 `latest`, with no copy of its own: it requires that version's npm provenance to
 name `release.yml` on `refs/heads/main`, checks the tarball against its sha512,
 reads the templates at `package/scripts/installers`, and takes the Node pins
@@ -135,7 +133,7 @@ does. The five tokens (`@CLI_VERSION@`, `@CLI_SHA512@`, `@NODE_VERSION@`,
 `@NODE_CHECKSUM_CASES@`, `@NODE_POWERSHELL_HASHES@`) are a contract with the
 website, which refuses a template carrying any other: a new token lands on the
 website first, and in a template only after that has deployed. A release
-without templates makes tenjin.sh return 503; the packed-artifact smoke refuses
+without templates makes eververb.com return 503; the packed-artifact smoke refuses
 to publish one. Renaming `release.yml` or releasing from another branch
 strands every updater (see What the updater trusts, below) and 503s the
 installer.
@@ -151,51 +149,50 @@ token, so there is **no `NPM_TOKEN`** to store or rotate.
 
 ## Pausing a bad release
 
-**What the updater trusts.** `tenjin update` and the background auto-update
+**What the updater trusts.** `eververb update` and the background auto-update
 install a release only when its npm provenance names exactly
-`BackTrackCo/tenjin-agent`, `.github/workflows/release.yml` and
+`BackTrackCo/eververb-cli`, `.github/workflows/release.yml` and
 `refs/heads/main` (`RELEASE_WORKFLOW` in `src/lib/runtime-provenance.ts`), whether the
 update downloads it into the runtime or has npm install it (an npm mirror the
-user configured is outside that check). Every CLI since that check shipped
-carries the triple, so a release published any other way (a manual
-`npm publish`, a renamed workflow file, another branch) is refused by every
-updater that has the check. 0.1.0-alpha.32 and older check neither provenance
-nor age, and take a new `latest` at their next daily run. Changing the triple
+user configured is outside that check). Every `eververb` build carries the
+triple, so a release published any other way (a manual `npm publish`, a
+renamed workflow file, another branch) is refused by every updater. Changing the triple
 means shipping the new one first and waiting for adoption. Provenance cannot catch a compromised release workflow, so the
 background run also waits until a release is 24 hours old before taking it. A
-manual `tenjin update` does not wait.
+manual `eververb update` does not wait.
 
 To pull a bad release inside that day, point `latest` back at the last good
-version that ships `scripts/installers` (needs an npm owner of `tenjin-cli`):
+version that ships `scripts/installers` (needs an npm owner of `eververb`):
 
 ```sh
-npm dist-tag add tenjin-cli@<last good version> latest
+npm dist-tag add eververb@<last good version> latest
 ```
 
 - Background updates stop taking the bad version at their next daily check.
-  Machines already on it, by a manual `tenjin update` or after the 24 hours,
+  Machines already on it, by a manual `eververb update` or after the 24 hours,
   stay there until a higher, fixed version ships, because updates never
   downgrade.
-- tenjin.sh follows within about an hour, as its cached installer expires. To
+- eververb.com follows within about an hour, as its cached installer expires. To
   make it immediate, redeploy, or Purge CDN Cache in Vercel. A version without
   `scripts/installers` there makes it return 503.
 - Never unpublish: fix forward with a new release through `release.yml`.
 
 ## One-time owner setup
 
-Credentials are configured on this repo (`gh variable list` / `gh secret list` to
-verify) and `tenjin-cli` is published to npm, so releases run without further
-setup. For a fork or a re-setup, the steps are:
+The App, its variable and secret, and the `npm-publish` environment stay with
+this repository when it is renamed (`gh variable list` / `gh secret list` to
+verify). The npm package `eververb` needs its own Trusted Publisher (step 2)
+before its first release. For a fork or a re-setup, the steps are:
 
 1. **Install the shared `backtrack-release-bot` GitHub App on
-   `BackTrackCo/tenjin-agent`** (permissions: Contents write, Pull requests write;
+   `BackTrackCo/eververb-cli`** (permissions: Contents write, Pull requests write;
    no webhook; also installed on `BackTrackCo/x402r-sdk`), then set repo
    **variable** `RELEASE_APP_CLIENT_ID` and repo **secret**
    `RELEASE_APP_PRIVATE_KEY`. Required because Changesets' version PR must be
    opened by an App identity to trigger CI (the default `GITHUB_TOKEN` cannot, by
    GitHub's anti-recursion rule).
-2. **Add a Trusted Publisher** to `tenjin-cli` on npmjs.com: provider GitHub
-   Actions, organization `BackTrackCo`, repository `tenjin-agent`, workflow
+2. **Add a Trusted Publisher** to `eververb` on npmjs.com: provider GitHub
+   Actions, organization `BackTrackCo`, repository `eververb-cli`, workflow
    filename `release.yml`, environment `npm-publish`. Then set the package's
    **Publishing access** to "Require two-factor authentication and disallow
    tokens"; Trusted Publishing keeps working under it, and no token can

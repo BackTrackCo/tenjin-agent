@@ -181,7 +181,7 @@ it('never throws into the relay: a failed report is skipped and logged once', ()
     vi.advanceTimersByTime(LIVE_UPDATE_MS);
     live.end();
   }).not.toThrow();
-  expect(warned).toEqual(['Tenjin worker: the live row skipped an update (Error)']);
+  expect(warned).toEqual(['EverVerb worker: the live row skipped an update (Error)']);
   // A masking that throws is skipped the same way.
   const masked = new LiveReply({
     report: () => undefined,

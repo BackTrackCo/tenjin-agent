@@ -11,7 +11,7 @@ const other = '66666666-7777-4888-9999-000000000000';
 let base: string;
 let root: string;
 beforeEach(async () => {
-  base = await realpath(await mkdtemp(join(tmpdir(), 'tenjin-parent-temp-')));
+  base = await realpath(await mkdtemp(join(tmpdir(), 'eververb-parent-temp-')));
   root = join(base, 'claude-root');
   await mkdir(root);
 });

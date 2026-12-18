@@ -8,7 +8,7 @@ import { loadRawConfig } from '../lib/config';
 import { DISCLOSURE } from '../router/install';
 import type { RuntimeSetup } from '../lib/runtime';
 
-// What a person meets on a fresh setup and in `tenjin config`: no subagent question, no
+// What a person meets on a fresh setup and in `eververb config`: no subagent question, no
 // subagent command. Real core, host installers, config locks, registration files and receipts.
 // Only native processes, runtime download, wallet and network are seams.
 const seams = vi.hoisted(() => ({
@@ -31,10 +31,10 @@ vi.mock('../router/hosts', async (original) => {
   };
 });
 async function fakeRuntime(): Promise<RuntimeSetup> {
-  await mkdir(join(seams.data, 'runtime'), { recursive: true });
+  await mkdir(join(seams.data, 'eververb-runtime'), { recursive: true });
   return {
     state: seams.failRuntime ? 'failed' : 'skipped',
-    root: join(seams.data, 'runtime'),
+    root: join(seams.data, 'eververb-runtime'),
     firstTime: false,
     launcher: null,
   };
@@ -97,7 +97,7 @@ vi.mock('../router/codex-install', async (original) => {
 
 let root: string;
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'tenjin-core-new-install-'));
+  root = await mkdtemp(join(tmpdir(), 'eververb-core-new-install-'));
   Object.assign(seams, {
     home: join(root, 'home'),
     work: join(root, 'work'),
@@ -172,14 +172,14 @@ it.each([
   },
 );
 
-it('refuses `tenjin install --subagents`: the flag is gone', async () => {
+it('refuses `eververb install --subagents`: the flag is gone', async () => {
   const out = await install(['--yes', '--subagents', 'on']);
   expect(out.code).not.toBe(0);
   expect(out.stderr + out.stdout).toMatch(/unknown option/i);
   expect(out.config.router ?? {}).not.toHaveProperty('subagents');
 });
 
-it('`tenjin config subagents` is gone from the help and from the commands', async () => {
+it('`eververb config subagents` is gone from the help and from the commands', async () => {
   const help = await run(['config', '--help']);
   expect(help.code).toBe(0);
   expect(help.stdout).not.toMatch(/subagent/i);
@@ -196,7 +196,7 @@ it('an install and a config change leave a saved subagent setting and its consen
       version: 2,
       instructions: 'applicable',
       reads: 'claude-home',
-      recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+      recipients: ['EverVerb', 'DeepSeek', 'Exa'],
       routerOrigin: 'https://tenjin.sh',
       repositories: ['/somewhere/else'],
       maxJobAtomic: '500000',

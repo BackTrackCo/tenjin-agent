@@ -122,7 +122,7 @@ it.each([
     '/repo/native config/.credentials.json',
   ],
   ['a folder that holds protected files', '/repo/native config/projects', '/repo/native config'],
-  ["Tenjin's own data folder", '/repo/native config/history.jsonl', '/repo/private/wallet.json'],
+  ["EverVerb's own data folder", '/repo/native config/history.jsonl', '/repo/private/wallet.json'],
 ])('keeps an opened name closed when it is a link to %s', async (_label, name, target) => {
   vi.stubEnv('CLAUDE_CONFIG_DIR', '/repo/native config');
   links[name] = target;

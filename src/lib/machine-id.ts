@@ -5,7 +5,7 @@ import { win32 } from 'node:path';
 
 /**
  * A HASH THAT NAMES THIS COMPUTER, for the one-per-computer check on event
- * codes in the fund page's "Have a code?" box. `tenjin fund` signs it into the
+ * codes in the fund page's "Have a code?" box. `eververb fund` signs it into the
  * link. The server
  * sees only the hash: the operating system's own machine ID never leaves this
  * module, and the prefix keeps the hash from matching any other product's
@@ -23,7 +23,7 @@ import { win32 } from 'node:path';
  *   from the 64-bit registry view so a 32-bit Node reads the same key.
  */
 
-/** Changing it lets every computer that already redeemed a code redeem it again. */
+/** Changing it lets a computer redeem a code again with a new wallet, unless the code needs a GitHub account: the server still allows one redemption per (code, wallet) and per (code, GitHub user). */
 const HASH_PREFIX = 'tenjin-promo-machine-v1:';
 const READ_TIMEOUT_MS = 1_500;
 const IOREG = '/usr/sbin/ioreg';

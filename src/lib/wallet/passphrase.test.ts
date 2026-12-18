@@ -144,7 +144,7 @@ const neverPrompt: PromptFn = async () => {
 
 let tmp: string;
 beforeEach(async () => {
-  tmp = await mkdtemp(join(tmpdir(), 'tenjin-pass-'));
+  tmp = await mkdtemp(join(tmpdir(), 'eververb-pass-'));
 });
 afterEach(async () => {
   vi.useRealTimers();
@@ -1233,7 +1233,12 @@ describe('resolvePassphraseForCreate (never prompts, Q1)', () => {
 
       // The same failure for an env secret still creates, not durably.
       const res = await resolvePassphraseForCreate(
-        { env: { TENJIN_WALLET_PASSPHRASE: 'mine' }, dir: tmp, platform: 'freebsd', isTTY: false },
+        {
+          env: { TENJIN_WALLET_PASSPHRASE: 'mine' },
+          dir: tmp,
+          platform: 'freebsd',
+          isTTY: false,
+        },
         ADDRESS,
       );
       expect(res).toMatchObject({ durable: false, attempted: 'file', source: 'env' });
@@ -1449,7 +1454,7 @@ describe('argv hygiene across every backend', () => {
     const recorded: { call: ExecCall; secret: string }[] = [];
 
     for (const platform of ['darwin', 'linux', 'win32'] as NodeJS.Platform[]) {
-      const dir = await mkdtemp(join(tmpdir(), 'tenjin-pass-x-'));
+      const dir = await mkdtemp(join(tmpdir(), 'eververb-pass-x-'));
       let kept = ''; // stands in for the darwin/linux OS store between store and read
 
       const exec: ExecFn = async (file, args, stdin) => {
@@ -1610,7 +1615,7 @@ describe('defaultExecFor', () => {
   });
 
   it('a missing binary is enoent', async () => {
-    const err = await defaultExecFor()('tenjin-no-such-binary-xyz', []).catch((e) => e);
+    const err = await defaultExecFor()('eververb-no-such-binary-xyz', []).catch((e) => e);
     expect(err).toBeInstanceOf(StoreExecError);
     expect((err as StoreExecError).enoent).toBe(true);
   });

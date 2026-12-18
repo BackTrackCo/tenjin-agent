@@ -106,7 +106,7 @@ export async function readNativeAgentPrompt(input: {
   input.signal.throwIfAborted();
   const token = randomBytes(32).toString('hex');
   // The subagent's whole task, so its first request is told apart from the main thread's.
-  const task = `Tenjin agent prompt read ${randomBytes(8).toString('hex')}`;
+  const task = `EverVerb agent prompt read ${randomBytes(8).toString('hex')}`;
   let main: Request | undefined;
   let captured!: (request: Request) => void;
   const subagent = new Promise<Request>((resolve) => {

@@ -55,13 +55,13 @@ export function limitsUsd(limits: RouterLimits): { maxAutoSpend: string; session
 
 /** The fee terms shown with the spending-limit question. */
 export const ROUTING_FEE_TERMS =
-  'Tenjin charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately. Routing top-ups count toward your limits.';
+  'EverVerb charges 15% of the estimated tool cost for paid recommendations. Tool use is billed separately. Routing top-ups count toward your limits.';
 
 const DEFAULTS_USD = limitsUsd(ROUTER_DEFAULTS);
 
 /** The question, for the agent to put to the person as written. It leads with what a card is charged for. */
 export const SPEND_QUESTION =
-  'Tenjin pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance?';
+  'EverVerb pays for tools from a balance you add. Your card is charged only when you add funds. Nothing renews. How much can your agent spend from its balance?';
 
 /** What the defaults are: ceilings on the balance, not charges. */
 export const DEFAULTS_HINT =

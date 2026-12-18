@@ -76,9 +76,9 @@ const INODE_RETRIES = 5;
 /**
  * One acquisition: one connection, `BEGIN EXCLUSIVE` retried on it, `ROLLBACK` and close to release.
  *
- * Tenjin never deletes this file (see `discardHeldLock`): a connection cannot show which file it
+ * EverVerb never deletes this file (see `discardHeldLock`): a connection cannot show which file it
  * has open, so no check can make a deletion safe. The two inode reads below only catch a file
- * that something outside Tenjin removed and that came back with another inode number:
+ * that something outside EverVerb removed and that came back with another inode number:
  *
  * 1. The taker reads the file's inode BEFORE it opens the file, and creates the file first when
  *    there is none. Read after the open, the path could already name a replacement.
@@ -86,7 +86,7 @@ const INODE_RETRIES = 5;
  *    holds is gone, so it lets go and starts over.
  *
  * A replacement that got the old inode number back (ext4 reuses a freed number at once) passes
- * both reads, which is why nothing in Tenjin deletes a lock file on Linux.
+ * both reads, which is why nothing in EverVerb deletes a lock file on Linux.
  */
 export function sqliteAttempt(file: string, sqlite: Sqlite): Attempt {
   let db: DatabaseSync | undefined;

@@ -24,7 +24,7 @@ export class LockTimeoutError extends Error {
   readonly lockPath: string;
   constructor(lockPath: string, timeoutMs: number) {
     super(
-      `Timed out waiting for lock at ${lockPath} after ${timeoutMs}ms; if no other tenjin process is running, remove that directory and retry.`,
+      `Timed out waiting for lock at ${lockPath} after ${timeoutMs}ms; if no other eververb process is running, remove that directory and retry.`,
     );
     this.name = 'LockTimeoutError';
     this.lockPath = lockPath;

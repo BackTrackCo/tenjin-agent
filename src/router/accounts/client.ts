@@ -7,8 +7,8 @@ import { accountFetch } from './fetch';
  * dynamic import, so no hook chunk ever parses them.
  *
  * The credential goes in the request headers and nowhere else. No
- * `authProvider` is given to the transport: it would refresh outside Tenjin's
- * lock and could start a browser sign-in from inside `tenjin mcp`. A 401 comes
+ * `authProvider` is given to the transport: it would refresh outside EverVerb's
+ * lock and could start a browser sign-in from inside `eververb mcp`. A 401 comes
  * back to the caller as {@link AccountRefused}, which decides what it means;
  * a 402 or 429 as {@link AccountLimited}, and arguments the server refused as
  * {@link AccountBadInput}.
@@ -72,7 +72,7 @@ export interface SessionDeps {
   /** The transport's fetch; tests pass a scripted one. Production sends on
    *  {@link accountFetch}. */
   fetchImpl?: typeof fetch;
-  /** The user typed `mcpUrl` at `tenjin connect`: its own origin is theirs
+  /** The user typed `mcpUrl` at `eververb connect`: its own origin is theirs
    *  to name ({@link accountFetch}). */
   typed?: boolean;
   /** Each request's own deadline. */
@@ -127,7 +127,7 @@ export const openAccountSession: OpenAccountSession = async (mcpUrl, headers, de
     requestInit: { headers },
     fetch: deps.fetchImpl ?? accountFetch({ mcpUrl, typed: deps.typed === true }),
   });
-  const client = new Client({ name: 'tenjin', version: pkg.version }, { capabilities: {} });
+  const client = new Client({ name: 'eververb', version: pkg.version }, { capabilities: {} });
   try {
     await client.connect(transport, { timeout });
   } catch (err) {

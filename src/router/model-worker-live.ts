@@ -227,7 +227,7 @@ export class LiveReply {
     this.warned = true;
     try {
       (this.options.warn ?? ((line: string) => process.stderr.write(`${line}\n`)))(
-        `Tenjin worker: the live row skipped an update (${error instanceof Error ? error.name : 'error'})`,
+        `EverVerb worker: the live row skipped an update (${error instanceof Error ? error.name : 'error'})`,
       );
     } catch {
       // Display only.

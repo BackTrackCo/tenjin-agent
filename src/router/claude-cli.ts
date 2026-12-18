@@ -18,28 +18,12 @@ export const CLAUDE_CODE_FLOOR = '2.1.287';
 /**
  * Claude Code's config directory: `CLAUDE_CONFIG_DIR` when set, else
  * `~/.claude`. Every path this CLI reads or writes for Claude Code goes through
- * here, so the plugin, the migration and doctor see the config the `claude`
- * commands they run see.
+ * here, so the plugin and doctor see the config the `claude` commands they run
+ * see.
  */
 export function claudeConfigDir(env: NodeJS.ProcessEnv, home: string = homedir()): string {
   const dir = env.CLAUDE_CONFIG_DIR;
   return dir !== undefined && dir.length > 0 ? dir : join(home, '.claude');
-}
-
-/** The user settings file, under {@link claudeConfigDir}. */
-export function userSettingsPath(env: NodeJS.ProcessEnv, home: string = homedir()): string {
-  return join(claudeConfigDir(env, home), 'settings.json');
-}
-
-/**
- * Where `claude mcp add -s user` writes: `.claude.json` inside
- * `CLAUDE_CONFIG_DIR` when it is set, else `~/.claude.json` beside `~/.claude`.
- */
-export function userMcpFile(env: NodeJS.ProcessEnv, home: string = homedir()): string {
-  const dir = env.CLAUDE_CONFIG_DIR;
-  return dir !== undefined && dir.length > 0
-    ? join(dir, '.claude.json')
-    : join(home, '.claude.json');
 }
 
 export interface ClaudeBinary {

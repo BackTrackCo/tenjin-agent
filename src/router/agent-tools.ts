@@ -1,7 +1,7 @@
 import type { Dir } from 'node:fs';
 import { opendir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { LEGACY_MCP_SERVER_NAME, LEGACY_REQUEST_TOOL, requestToolName } from './names';
+import { requestToolName } from './names';
 
 /**
  * CAN THIS SUBAGENT CALL `request` AT ALL? An offer to an agent whose definition
@@ -82,12 +82,6 @@ export async function requestToolAccess(
 /**
  * What one definition's frontmatter says about the request tool, named as the
  * leg's harness exposes it (`tool`).
- *
- * THE OLD NAME, AFTER THE RENAME. An agent whose `tools:` names only
- * `mcp__x402__request` cannot call the plugin's tool, so it counts as excluded
- * and doctor names the new name to add. One whose `disallowedTools:` names the
- * old tool or server meant to keep paid lookups out, so it stays excluded.
- * SHIM: the old-name branch goes on or after 2026-12-01.
  */
 export function accessOf(definition: string, tool: string = requestToolName()): RequestToolAccess {
   const frontmatter = frontmatterOf(definition);
@@ -95,29 +89,36 @@ export function accessOf(definition: string, tool: string = requestToolName()): 
   // redirect an agent to a tool it cannot call, and `unknown` gets no router call.
   const read = frontmatter === null ? null : readFrontmatter(frontmatter, ANY_AGENT);
   if (read === null || 'unmatched' in read) return 'unknown';
-  if (
-    read.disallowedTools?.some((entry) => namesRequestTool(entry, tool) || namesLegacyTool(entry))
-  )
-    return 'excluded';
+  if (read.disallowedTools?.some((entry) => namesRequestTool(entry, tool))) return 'excluded';
   if (read.tools === undefined) return 'allowed';
   return read.tools.some((entry) => namesRequestTool(entry, tool)) ? 'allowed' : 'excluded';
 }
 
 /**
+ * The key each frontmatter line of a definition belongs to, by its line in the
+ * frontmatter (from the line after the opening `---`): its own, or the key
+ * above an indented line or `- item`. A blank or comment line has none. Null
+ * where {@link accessOf} gives `unknown`.
+ */
+export function frontmatterKeys(definition: string): string[] | null {
+  const frontmatter = frontmatterOf(definition);
+  const keys: string[] = [];
+  if (frontmatter === null || 'unmatched' in readFrontmatter(frontmatter, ANY_AGENT, keys)) {
+    return null;
+  }
+  return keys;
+}
+
+/**
  * Does one `tools:` or `disallowedTools:` entry cover an MCP tool, such as the
- * request tool? The tool itself, its bare server (`mcp__plugin_tenjin_router`),
+ * request tool? The tool itself, its bare server (`mcp__plugin_eververb_router`),
  * or any `*`-suffixed pattern the tool's name starts with: `*`, `mcp__*`,
- * `mcp__plugin_tenjin_router__*` and every prefix between.
+ * `mcp__plugin_eververb_router__*` and every prefix between.
  */
 function namesRequestTool(entry: string, tool: string): boolean {
   const server = tool.lastIndexOf('__');
   if (entry === tool || (server > 0 && entry === tool.slice(0, server))) return true;
   return entry.endsWith('*') && tool.startsWith(entry.slice(0, -1));
-}
-
-/** The settings install's tool or server, by literal or wildcard. */
-function namesLegacyTool(entry: string): boolean {
-  return namesRequestTool(entry, LEGACY_REQUEST_TOOL) || entry === `mcp__${LEGACY_MCP_SERVER_NAME}`;
 }
 
 /**
@@ -216,16 +217,19 @@ function entriesOf(value: string): string[] {
 function readFrontmatter(
   frontmatter: string[],
   rules: FrontmatterRules = WORKER_AGENT,
+  /** Filled, by line, with the key each line belongs to. */
+  keys: string[] = [],
 ): Frontmatter | { unmatched: string } {
   const read: Frontmatter = {};
   const seen = new Set<string>();
   /** The key the lines below belong to, and whether it is an open tool list. */
   let under: { key: string; list: boolean } | undefined;
-  for (const line of frontmatter) {
+  for (const [i, line] of frontmatter.entries()) {
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
     // Indented lines, and list items at any indent, belong to the key above them.
     if (/^(\s|-\s)/.test(line)) {
       if (!under) return { unmatched: 'frontmatter' };
+      keys[i] = under.key;
       if (!under.list) continue;
       const entry = scalar(/^\s*-\s+(.+)$/.exec(line)?.[1] ?? '');
       if (!entry || !rules.entry(entry)) return { unmatched: 'frontmatter' };
@@ -235,6 +239,7 @@ function readFrontmatter(
     const field = /^([A-Za-z][\w-]*)\s*:(.*)$/.exec(line);
     if (field === null) return { unmatched: 'frontmatter' };
     const [, key, raw] = field as unknown as [string, string, string];
+    keys[i] = key;
     if (seen.has(key)) return { unmatched: 'frontmatter' };
     seen.add(key);
     const list = key === 'tools' || key === 'disallowedTools';
@@ -511,7 +516,7 @@ async function readBounded(path: string): Promise<string | null> {
   }
 }
 
-function frontmatterOf(text: string): string[] | null {
+export function frontmatterOf(text: string): string[] | null {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const open = lines.findIndex((l) => l.trim().length > 0);
   if (open === -1 || lines[open]?.trim() !== '---') return null;

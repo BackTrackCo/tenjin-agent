@@ -27,7 +27,7 @@ vi.mock('./config', async (importOriginal) => {
 });
 
 /**
- * `tenjin connect` and `tenjin disconnect` end to end, on a real data dir,
+ * `eververb connect` and `eververb disconnect` end to end, on a real data dir,
  * against the identities read an `mcp` client gets (the shared fixture), a
  * scripted account server behind the injected fetch, a fake keychain and a
  * scripted MCP session. Nothing touches a real keychain, browser or network:
@@ -69,7 +69,7 @@ let out: ReturnType<typeof captureCtx>;
 let keychain: ReturnType<typeof fakeKeychain>;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-connect-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-connect-'));
   work = join(dir, 'work');
   await mkdir(join(work, '.git'), { recursive: true });
   out = captureCtx(dir, { json: false, timeout: 10_000, baseUrl: ROUTER });
@@ -132,7 +132,7 @@ function deps(over: Partial<ConnectDeps> = {}): ConnectDeps {
     exec: keychain.exec,
     ports: [0],
     waitMs: 5_000,
-    clientMetadataUrl: 'https://tenjin.example.test/oauth/client-metadata.json',
+    clientMetadataUrl: 'https://eververb.example.test/oauth/client-metadata.json',
     stdinIsTTY: false,
     env: {},
     now: () => Date.parse('2026-11-11T10:00:00.000Z'),
@@ -165,14 +165,14 @@ function userWords(result: CommandResult): void {
   // A command names what it acts on by id, as every readback does: in
   // backticks, or as the undo line.
   for (const line of lines(result).map((l) =>
-    l.replace(/`[^`]*`/g, '`…`').replace(/Undo: tenjin .*/, 'Undo: …'),
+    l.replace(/`[^`]*`/g, '`…`').replace(/Undo: eververb .*/, 'Undo: …'),
   )) {
     expect(line).not.toMatch(/\bwallet\b|x402|USDC|\bJev\b|\bsource\b/i);
     expect(line).not.toMatch(/\bapify\b|\bfirecrawl\b|apify\.google/);
   }
 }
 
-describe('tenjin connect', () => {
+describe('eververb connect', () => {
   it('signs in to Apify in the browser, checks its tools, saves it and puts it first', async () => {
     const account = fakeAccountServer({
       mcpUrl: 'https://mcp.apify.com',
@@ -192,33 +192,33 @@ describe('tenjin connect', () => {
     // sentences an agent reads stay in --json.
     expect(lines(result)).toEqual([
       '✓ Connected Apify',
-      '  2 tools, billed to your Apify plan, not your Tenjin balance.',
-      '  Tenjin uses your Apify first for these jobs.',
-      '  Undo: tenjin disconnect apify',
+      '  2 tools, billed to your Apify plan, not your EverVerb balance.',
+      '  EverVerb uses your Apify first for these jobs.',
+      '  Undo: eververb disconnect apify',
     ]);
     expect(explained(result)).toContain(
-      'Apify connected on this machine, for local business search and web research. Tenjin will use your Apify account first for those jobs.',
+      'Apify connected on this machine, for local business search and web research. EverVerb will use your Apify account first for those jobs.',
     );
     expect(explained(result)).toContain(
-      "Your Apify plan pays for these calls, which don't count toward your Tenjin limits.",
+      "Your Apify plan pays for these calls, which don't count toward your EverVerb limits.",
     );
     // The browser line, and the link whole on its own line to copy.
     expect(tty.stderr()).toMatch(
-      /^Opening your browser to approve Tenjin for Apify…\n {2}If it didn't open: https:\/\/\S+\n/m,
+      /^Opening your browser to approve EverVerb for Apify…\n {2}If it didn't open: https:\/\/\S+\n/m,
     );
     userWords(result);
     expect(data(result)).toMatchObject({
       operation: 'connect',
       changed: true,
       scope: 'user',
-      reset: 'tenjin disconnect apify',
+      reset: 'eververb disconnect apify',
       account: {
         id: 'apify',
         signIn: 'oauth',
         jobs: ['local business search', 'web research'],
         missingTools: [],
         preference: 'added',
-        undoPreference: 'tenjin config reset --source apify --preference',
+        undoPreference: 'eververb config reset --source apify --preference',
       },
     });
     // The free check ran on the new token.
@@ -298,7 +298,7 @@ describe('tenjin connect', () => {
     );
     expect(out.stderr()).not.toContain('fc-secret-123');
     expect(explained(result)).toContain(
-      'Tenjin can act on your Firecrawl account, and only runs the jobs above and the Firecrawl services you ask for by name.',
+      'EverVerb can act on your Firecrawl account, and only runs the jobs above and the Firecrawl services you ask for by name.',
     );
     userWords(result);
   });
@@ -319,10 +319,10 @@ describe('tenjin connect', () => {
     );
     expect(data(blocked)).toMatchObject({ account: { preference: 'blocked' } });
     expect(explained(blocked)).toContain(
-      "Tenjin won't offer your Firecrawl account on its own. You or your agent can still pick it by name.",
+      "EverVerb won't offer your Firecrawl account on its own. You or your agent can still pick it by name.",
     );
     expect(lines(blocked).at(-1)).toBe(
-      "! Your block on Firecrawl stays: Tenjin won't offer it on its own.",
+      "! Your block on Firecrawl stays: EverVerb won't offer it on its own.",
     );
     expect((await configJson()).router?.policy?.prefer).toBeUndefined();
 
@@ -416,7 +416,7 @@ describe('tenjin connect', () => {
     );
     expect(data(result)).toMatchObject({ account: { missingTools: ['get-actor-run'] } });
     expect(explained(result)).toContain(
-      "This Apify account doesn't have get-actor-run, so Tenjin leaves out the jobs that need it here.",
+      "This Apify account doesn't have get-actor-run, so EverVerb leaves out the jobs that need it here.",
     );
     expect(lines(result).at(-1)).toBe(
       '! This Apify account lacks get-actor-run, so jobs that need it are left out.',
@@ -503,7 +503,7 @@ describe('tenjin connect', () => {
       '--paste reads the key at a hidden prompt, which needs a terminal. Nothing was saved.',
     );
     expect(error.fix).toBe(
-      'Ask the user to run `tenjin connect apify --paste` in their own terminal. Never ask for a key in chat.',
+      'Ask the user to run `eververb connect apify --paste` in their own terminal. Never ask for a key in chat.',
     );
     const asked: string[] = [];
     const result = await runConnect(
@@ -541,10 +541,10 @@ describe('tenjin connect', () => {
       deps({ fetchImpl: network(), openSession: mcp.open, env: { EX_KEY: 'ex-1' } }),
     );
     expect(explained(result)).toContain(
-      "Connected mcp.example.test on this machine. Tenjin doesn't know this service's jobs yet, so it won't pick it on its own. Ask for it by name and Tenjin will run it.",
+      "Connected mcp.example.test on this machine. EverVerb doesn't know this service's jobs yet, so it won't pick it on its own. Ask for it by name and EverVerb will run it.",
     );
     expect(lines(result)).toContain(
-      "  Ask for it by name: Tenjin doesn't know its jobs, and its server isn't told about it.",
+      "  Ask for it by name: EverVerb doesn't know its jobs, and its server isn't told about it.",
     );
     expect(data(result)).toMatchObject({
       account: { id: 'mcp-example-test', mapped: false, preference: 'skipped' },
@@ -604,15 +604,15 @@ describe('tenjin connect', () => {
       runConnect('dropbox', {}, makeCtx(), deps({ fetchImpl: network() })),
     );
     expect(error.message).toBe(
-      'Tenjin doesn\'t know an account called "dropbox". Nothing was saved.',
+      'EverVerb doesn\'t know an account called "dropbox". Nothing was saved.',
     );
     expect(error.fix).toBe(
-      'Tenjin can connect Apify, fal, or Firecrawl, or any MCP server by its https address.',
+      'EverVerb can connect Apify, fal, or Firecrawl, or any MCP server by its https address.',
     );
   });
 });
 
-describe('tenjin disconnect', () => {
+describe('eververb disconnect', () => {
   it('signs out, deletes the sign-in, and takes the account out of every preference', async () => {
     const account = fakeAccountServer({
       mcpUrl: 'https://mcp.apify.com',
@@ -647,15 +647,15 @@ describe('tenjin disconnect', () => {
     expect(lines(result)).toEqual([
       '✓ Disconnected Apify',
       '  Signed out and forgotten on this machine.',
-      '  Undo: tenjin connect apify',
+      '  Undo: eververb connect apify',
     ]);
     expect(explained(result)).toContain(
-      "Apify is disconnected: Tenjin signed out of it and deleted the sign-in on this machine. It's no longer in your preferences.",
+      "Apify is disconnected: EverVerb signed out of it and deleted the sign-in on this machine. It's no longer in your preferences.",
     );
     expect(data(result)).toMatchObject({
       operation: 'disconnect',
       changed: true,
-      reset: 'tenjin connect apify',
+      reset: 'eververb connect apify',
       account: { id: 'apify', signedOut: 'revoked' },
     });
     expect(account.seen.filter(({ url }) => url.endsWith('/revoke'))).toHaveLength(2);
@@ -690,8 +690,8 @@ describe('tenjin disconnect', () => {
   });
 });
 
-describe('tenjin config fallback', () => {
-  it("saves, per account, whether Tenjin's tool runs when that account refuses, and reads it back", async () => {
+describe('eververb config fallback', () => {
+  it("saves, per account, whether EverVerb's tool runs when that account refuses, and reads it back", async () => {
     const mcp = sessions(SESSIONS);
     await runConnect(
       'apify',
@@ -705,7 +705,7 @@ describe('tenjin config fallback', () => {
     expect(data(on)).toMatchObject({
       operation: 'fallback',
       changed: true,
-      reset: 'tenjin config fallback off --source apify',
+      reset: 'eververb config fallback off --source apify',
       account: { id: 'apify', onRefusal: 'tenjin' },
       settings: {
         accounts: [{ id: 'apify', connected: true, preferred: true, onRefusal: 'tenjin' }],

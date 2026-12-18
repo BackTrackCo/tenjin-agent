@@ -69,7 +69,7 @@ export const STRANDED_HANDBACK = {
   ended: WORKER_ENDS.session_ended,
   stopReason: { kind: 'interrupted', reason: 'session_ended' },
   nextStep:
-    'This worker stopped when its session or Tenjin process ended, as a native subagent does. It cannot be continued. If the work is still needed, start a fresh assignment with the needed context.',
+    'This worker stopped when its session or EverVerb process ended, as a native subagent does. It cannot be continued. If the work is still needed, start a fresh assignment with the needed context.',
 } as const;
 
 /**

@@ -12,7 +12,7 @@ import { writePrivate } from './store-files';
 /**
  * WHERE EACH NEON CHANNEL STANDS, kept with the seller terms its jobs were paid under. A job's
  * end asks the seller for the channel's remainder through the cooperative refund. A refund that
- * fails stays here, with the saved terms, so `tenjin refund` asks again, and falls back to the
+ * fails stays here, with the saved terms, so `eververb refund` asks again, and falls back to the
  * channel's timed on-chain withdrawal, without a new provider lookup: a changed catalog row, a
  * failed lookup or a restart never moves a refund away from the channel the money is in.
  */
@@ -80,7 +80,7 @@ const JOURNAL_MAX_BYTES = 8_000_000;
 /**
  * THE JOURNAL, READ STRICTLY. A journal that is absent is empty; one that exists and cannot be
  * read (too big, damaged, or not what this build writes) is NEVER empty: reading it as empty and
- * then writing would erase the salts and saved configs `tenjin refund` needs to recover deposits.
+ * then writing would erase the salts and saved configs `eververb refund` needs to recover deposits.
  * It is refused with a message, and the file is left as it is.
  */
 async function readJournal(dataDir: string): Promise<ChannelEntry[]> {
@@ -95,7 +95,7 @@ async function readJournal(dataDir: string): Promise<ChannelEntry[]> {
   const unreadable = (why: string) =>
     new CliError(
       'CONFIG_INVALID',
-      `The record of Neon channels (${path}) exists but cannot be read (${why}). Nothing was changed and no call was made: it holds what \`tenjin refund\` needs to recover deposits, so it is kept as it is. Move it aside only after copying it.`,
+      `The record of Neon channels (${path}) exists but cannot be read (${why}). Nothing was changed and no call was made: it holds what \`eververb refund\` needs to recover deposits, so it is kept as it is. Move it aside only after copying it.`,
     );
   if (file === undefined) throw unreadable('it cannot be opened');
   try {
@@ -140,7 +140,7 @@ export const REFUND_TIMEOUT_MS = 60_000;
 /**
  * One cooperative refund, read as a result. It never throws. `signal` bounds it from outside (the
  * job's end gives it a few seconds): it reaches the seller's request, and where a payer ignores it
- * the wait still ends, with a refund that failed and stays on record for `tenjin refund`.
+ * the wait still ends, with a refund that failed and stays on record for `eververb refund`.
  */
 export async function cooperativeRefund(
   payer: { refund(signal: AbortSignal): Promise<unknown> },
@@ -152,7 +152,7 @@ export async function cooperativeRefund(
   ]);
   const ended = new Promise<never>((_, reject) => {
     const stop = () =>
-      reject(new Error('The refund took too long and was left for `tenjin refund`'));
+      reject(new Error('The refund took too long and was left for `eververb refund`'));
     if (bound.aborted) stop();
     else bound.addEventListener('abort', stop, { once: true });
   });
@@ -212,7 +212,7 @@ export type NeonRefundsOptions = {
   /**
    * Whether a job's runner is alive (the job store's runner lock). A job with no live runner
    * never holds a channel back, so a crashed job cannot block a refund for ever. Where this
-   * throws, the job counts as live: the refund waits, and `tenjin refund` still returns it.
+   * throws, the job counts as live: the refund waits, and `eververb refund` still returns it.
    */
   live?: (jobId: string) => Promise<boolean>;
   /**
@@ -395,7 +395,7 @@ export class NeonRefunds {
    * that ends while another job uses the channel leaves the remainder to that one. The marks and
    * the count are read and written under the journal's lock, so two jobs ending together cannot
    * both see the other alive. A job with no live runner does not count. Never throws: a refund
-   * that fails stays on record as `failed`, for `tenjin refund`.
+   * that fails stays on record as `failed`, for `eververb refund`.
    */
   async settle(jobIds: readonly string[], signal: AbortSignal): Promise<ChannelEntry[]> {
     const ids = new Set(jobIds);
@@ -446,7 +446,7 @@ export class NeonRefunds {
   }
 
   /**
-   * `tenjin refund`: every channel that still holds a remainder is asked again from its saved
+   * `eververb refund`: every channel that still holds a remainder is asked again from its saved
    * terms. Where the seller does not answer and a chain is given, the channel's timed withdrawal
    * starts, or finishes once its delay has passed. Nothing here reads the catalog.
    */
@@ -463,7 +463,7 @@ export class NeonRefunds {
             c.key === entry.key
               ? {
                   ...c,
-                  note: 'A Neon job still pays from this channel. Run `tenjin refund` again when it ends.',
+                  note: 'A Neon job still pays from this channel. Run `eververb refund` again when it ends.',
                 }
               : c,
           ),

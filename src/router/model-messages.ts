@@ -41,7 +41,7 @@ export function searchRefusedMessage(
 ): Record<string, unknown> {
   const toolUseId = `srvtoolu_${randomBytes(12).toString('hex')}`;
   return {
-    id: `msg_tenjin_${randomBytes(12).toString('hex')}`,
+    id: `msg_eververb_${randomBytes(12).toString('hex')}`,
     type: 'message',
     role: 'assistant',
     model: CLAUDE_DEEPSEEK_MODEL,
@@ -67,7 +67,7 @@ export function searchRefusedMessage(
     usage: { input_tokens: 0, output_tokens: 0 },
   };
 }
-/** The proxy's blocks, and the two of Tenjin's own answer to a worker's web search. */
+/** The proxy's blocks, and the two of EverVerb's own answer to a worker's web search. */
 const block = z.object({
   type: z.enum(['text', 'thinking', 'tool_use', 'server_tool_use', 'web_search_tool_result']),
   text: z.string().optional(),

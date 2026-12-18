@@ -35,20 +35,18 @@ async function bestCredit(dir: string): Promise<bigint> {
 
 /**
  * What the wallet has set aside in the active routing channel, or in the
- * reusable inference channel. Each directory may contain earlier channel
- * records, so take its largest available balance.
+ * model routing channel. Each directory may contain earlier channel records,
+ * so take its largest available balance.
  */
 export async function channelCredit(
   dataDir: string,
   address: string,
-  lane: 'tool' | 'model' | 'model-routing' = 'tool',
+  lane: 'tool' | 'model-routing' = 'tool',
   origin?: string,
 ): Promise<bigint> {
   if (lane === 'tool') return bestCredit(payerDir(dataDir, address));
   if (!origin) throw new Error('Model credit requires its server origin');
-  return bestCredit(
-    modelChannelDir(dataDir, address, lane === 'model' ? 'model-inference' : lane, origin),
-  );
+  return bestCredit(modelChannelDir(dataDir, address, lane, origin));
 }
 
 /**

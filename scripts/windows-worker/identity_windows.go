@@ -13,7 +13,7 @@ var readCredential = advapi.NewProc("CredReadW")
 var freeCredential = advapi.NewProc("CredFree")
 var launchWithLogon = advapi.NewProc("CreateProcessWithLogonW")
 
-const credentialTarget = "Tenjin.WindowsWorker"
+const credentialTarget = "EverVerb.WindowsWorker"
 
 type credential struct {
 	flags, kind             uint32

@@ -21,8 +21,8 @@ import { PRODUCTION_ORIGIN } from '../lib/production-origin';
  *   saw, never that the money is spendable.
  *
  * The last link this machine issued, or `--usdc` handoff, is remembered
- * (`fund-link.json`, mode 0600) so `tenjin balance --wait` can follow it from
- * another process and a rerun of `tenjin fund` can tell a payment already on
+ * (`fund-link.json`, mode 0600) so `eververb balance --wait` can follow it from
+ * another process and a rerun of `eververb fund` can tell a payment already on
  * its way from a fresh start. The token in it funds this wallet only and
  * expires with the link.
  */
@@ -110,7 +110,7 @@ export function parseStatus(json: unknown): LinkStatus | null {
   return out;
 }
 
-/** The token a Tenjin /fund link carries in its fragment; undefined for any other link. */
+/** The token an EverVerb /fund link carries in its fragment; undefined for any other link. */
 export function tokenOf(url: string): string | undefined {
   try {
     const parsed = new URL(url);
@@ -151,9 +151,9 @@ export interface RememberedLink {
    */
   url?: string;
   /**
-   * The Tenjin /fund link's token, for its payment status. A Coinbase-hosted
+   * The EverVerb /fund link's token, for its payment status. A Coinbase-hosted
    * link has none: it is remembered for its starting balance alone, so a
-   * payment that lands before `tenjin balance --wait` starts still counts.
+   * payment that lands before `eververb balance --wait` starts still counts.
    */
   token?: string;
   issuedAt: number;
@@ -290,7 +290,7 @@ export async function watchFunding(o: WatchOptions): Promise<WatchEnd> {
     if (o.view === 'usdc') return live.spin('Watching for it to arrive…');
     const left =
       o.expiresAt !== undefined && t < o.expiresAt ? timeLeft(o.expiresAt - t) : undefined;
-    // Only the Tenjin fund page, the link with a token, takes a code.
+    // Only the EverVerb fund page, the link with a token, takes a code.
     const waiting =
       o.token !== undefined ? 'Waiting for a payment or a code…' : 'Waiting for your payment…';
     if (!statusKnown) {

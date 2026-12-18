@@ -15,7 +15,7 @@ closes. Delivery goes directly from GitHub Actions to Discord.
 2. In the GitHub organization's **Settings → Secrets and variables → Actions**,
    create `DISCORD_PR_WEBHOOK_URL` with the PR channel's URL and
    `DISCORD_ISSUE_WEBHOOK_URL` with the issue channel's URL. Grant both secrets
-   access to `tenjin` and `tenjin-agent`, including the public repository.
+   access to `eververb` and `eververb-cli`, including the public repository.
 3. If the organization plan does not make organization secrets available to
    private repositories, create both secrets in each repository's
    **Settings → Secrets and variables → Actions** instead.

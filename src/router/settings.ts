@@ -28,7 +28,7 @@ import {
 /**
  * THE ONE READER OF THE ROUTER'S OWN KEYS, `router.enabled`,
  * `router.context` and `router.improve`. Both hooks, the `request` tool, doctor, the status line and
- * `tenjin config` call {@link routerSettings} first, and nothing reads a router
+ * `eververb config` call {@link routerSettings} first, and nothing reads a router
  * key any other way.
  *
  * THE LAYERS: the default, `~/.tenjin/config.json`, then EVERY
@@ -39,7 +39,7 @@ import {
  * EVERY LAYER IS A FLOOR. `enabled` is false when any layer says false, and
  * `context` is `turn` when any layer says turn; a key a file leaves out
  * inherits, and a looser value is not read. So a file a cloned repository
- * carries cannot undo `tenjin config set router.enabled false` on this
+ * carries cannot undo `eververb config set router.enabled false` on this
  * machine, a package in a monorepo cannot undo its root, and a
  * `config.local.json` a repository commits anyway cannot undo the committed
  * one. Both keys fail toward less data sent, and no project file has a spend
@@ -56,10 +56,10 @@ import {
  * SO ARE THE PERSONAL SETTINGS (plan 36): the routing rules (`router.policy`)
  * and automatic use with its provider scope (`router.nativeReplacement`,
  * `router.nativeReplacementProviders`). A project file cannot add a rule or
- * turn automatic use on, so a cloned repository never changes what Tenjin
+ * turn automatic use on, so a cloned repository never changes what EverVerb
  * may use or run on this machine. They are reread on every call, never
  * cached, so a change from another process applies to the next call without
- * restarting `tenjin mcp`.
+ * restarting `eververb mcp`.
  */
 
 /** The committed project file and the personal one beside it. */
@@ -87,7 +87,7 @@ export type ReplacementSetting = PersonalRouter['nativeReplacement'];
  * WHAT EVERY ROUTING CALL SENDS: the `settings` field with its hash, and
  * whether it carries any rule. `invalid` is fail-closed: rules this build
  * cannot read are never guessed, so nothing routes or runs until they are
- * fixed (`tenjin config` shows the problem, `reset --all` clears it).
+ * fixed (`eververb config` shows the problem, `reset --all` clears it).
  */
 export type WireState =
   | { status: 'ok'; settings: WireSettings; hasRules: boolean }
@@ -117,7 +117,7 @@ export interface RouterSettings extends PersonalSettings {
 
 /**
  * The personal settings from the global file's router block. The sources are
- * Tenjin's own and, with `dataDir`, every account connected on this machine
+ * EverVerb's own and, with `dataDir`, every account connected on this machine
  * that the router has jobs for (`accounts/presence.ts`): a saved descriptor
  * with a vault here. The hash covers them, so connecting or disconnecting an
  * account refuses every offer decided before it. A saved list this build
@@ -278,7 +278,7 @@ export async function readProjectRouterFile(
 }
 
 /**
- * Where `tenjin config set --project [--local]` writes from `cwd`: beside the
+ * Where `eververb config set --project [--local]` writes from `cwd`: beside the
  * layer {@link routerSettings} already reads there, else at the git root, else
  * in `cwd`. Never in $HOME, whose `.tenjin/config.json` is the global file.
  */

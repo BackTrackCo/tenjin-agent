@@ -17,9 +17,9 @@ import { releaseUnchargedExposure } from '../lib/wallet/spend';
 /**
  * WHAT A PAID ROUTER CALL BOUGHT, KEPT ON THIS MACHINE. One JSON line per paid
  * call in `~/.tenjin/paid/ledger.jsonl`: who was paid, for what, how much, the
- * settlement it carried and the files it saved. Every direct `tenjin pay`
+ * settlement it carried and the files it saved. Every direct `eververb pay`
  * that signed is a line too, delivered or not. It is the user's own record
- * and the receipt `tenjin payments reconcile` resolves an unknown settlement
+ * and the receipt `eververb payments reconcile` resolves an unknown settlement
  * against. Nothing here can fail a lookup: every write swallows its own error.
  */
 
@@ -47,7 +47,7 @@ export interface PaidRecord {
   provider: string;
   /** The service's display name, when its decision or spec carried one. */
   label?: string;
-  /** Who the call ran through: `tenjin` for Tenjin's own tools, or the id of
+  /** Who the call ran through: `tenjin` for EverVerb's own tools, or the id of
    *  the connected account that ran it (plan 37). Rows from before have none
    *  and read as `tenjin`. */
   source?: string;
