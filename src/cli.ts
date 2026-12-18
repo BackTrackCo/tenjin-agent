@@ -174,8 +174,9 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
     // has just answered the question.
     const updateAvailable =
       command === 'update' ? null : await readUpdateSignal(dataDir(process.env));
+    let ctx: CommandContext | undefined;
     try {
-      const ctx = buildContext(cmd, io);
+      ctx = buildContext(cmd, io);
       const result = await run(ctx);
       const human = [...(result.humanLines ?? []), ...(result.humanTail ?? [])];
       emitSuccess(ctx.io, command, result.data, human, {
@@ -196,6 +197,13 @@ export function buildProgram(io: Io, setExit: (code: number) => void): Command {
     // cache file is the one thing that mode may not create; see `refreshRun`.
     if (command !== 'update' && !refreshRun) {
       await maybeUpdate({ dir: dataDir(process.env), io, json });
+    }
+    // THE MOVE TO EVERVERB (src/bridge), after a command a person ran at a
+    // terminal. `update` moves itself; setting up, removing or checking moves nothing.
+    const movesAfter = !['install', 'uninstall', 'doctor', 'update'].includes(command);
+    if (ctx !== undefined && io.isTTY && !json && movesAfter) {
+      const { moveAfterCommand } = await import('./bridge/eververb-move');
+      await moveAfterCommand(ctx);
     }
   };
 

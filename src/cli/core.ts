@@ -216,19 +216,32 @@ Examples:
       await runCommand('doctor', this, async (ctx) => {
         const o = this.opts();
         const harness = o.harness as Harness | undefined;
-        const { checkEach, recordedHosts } = await import('../router/hosts');
+        const { checkEach, recordedHosts, withNote } = await import('../router/hosts');
         const hosts = await recordedHosts(
           { ...(harness !== undefined ? { harness } : {}), project: o.project === true },
           ctx.dataDir,
         );
-        return checkEach(hosts, async (host) =>
-          host === 'codex'
-            ? (await import('../router/codex-install')).runCodexDoctor(codexArgs(o), ctx)
-            : (await import('../router/doctor')).runRouterDoctor(
-                ctx,
-                o.project === true ? { project: true } : {},
-              ),
-        );
+        // The move to EverVerb (src/bridge): why it waits, failed or does not run here.
+        const { moveDoctorLine } = await import('../bridge/eververb-move');
+        const move = (await moveDoctorLine(ctx.dataDir)) ?? undefined;
+        let out;
+        try {
+          out = await checkEach(hosts, async (host) =>
+            host === 'codex'
+              ? (await import('../router/codex-install')).runCodexDoctor(codexArgs(o), ctx)
+              : (await import('../router/doctor')).runRouterDoctor(
+                  ctx,
+                  o.project === true ? { project: true } : {},
+                ),
+          );
+        } catch (err) {
+          if (move !== undefined) {
+            const { emitNotice } = await import('../lib/output');
+            emitNotice(ctx.io, move, { json: ctx.flags.json });
+          }
+          throw err;
+        }
+        return withNote(out, move);
       });
     });
 

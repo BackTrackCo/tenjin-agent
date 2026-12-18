@@ -92,7 +92,7 @@ function uncheckable(): CliError {
  * `recorded` counts the installs Claude Code itself records: only those need
  * `claude` to remove; a project only the list names is a folder install.
  */
-async function installRecords(
+export async function installRecords(
   dataDir: string,
   env: NodeJS.ProcessEnv,
   home: string,
