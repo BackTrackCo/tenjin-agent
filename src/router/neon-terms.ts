@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { INFERENCE_ACCEPT, requestToolSpec, type DecisionDeps, type OfferSpec } from './decision';
 
 /**
- * THE TERMS OF THE NEON WORKER'S SELLER, all of them from the Tenjin router's provider row. The
+ * THE TERMS OF THE NEON WORKER'S SELLER, all of them from the EverVerb router's provider row. The
  * CLI names no seller, URL, payee, model or price: the door reads the row through the router's
  * free `{tool}` lookup and keeps these terms with the job. Every payment, channel, deposit and
  * refund of that job uses the saved terms, and so does the price and model of every call but one
@@ -100,16 +100,16 @@ export async function lookupNeonTerms(
   try {
     outcome = await requestToolSpec(rowId, deps, undefined, [INFERENCE_ACCEPT]);
   } catch {
-    throw new NeonLookupFailed('The Tenjin router could not be reached for the provider row');
+    throw new NeonLookupFailed('The EverVerb router could not be reached for the provider row');
   }
   if (outcome.status !== 'decided')
-    throw new NeonLookupFailed('The Tenjin router did not give the provider row');
+    throw new NeonLookupFailed('The EverVerb router did not give the provider row');
   const decision = outcome.decision.decision;
   if (decision.action !== 'spec' || !('inference' in decision.spec))
-    throw new NeonLookupFailed('The Tenjin router gave no inference terms for that row');
+    throw new NeonLookupFailed('The EverVerb router gave no inference terms for that row');
   const spec: OfferSpec = { ...decision.spec, id: decision.id };
   if (spec.capabilityId !== rowId)
-    throw new NeonLookupFailed('The Tenjin router answered with another row');
+    throw new NeonLookupFailed('The EverVerb router answered with another row');
   return neonTermsOfSpec(rowId, spec);
 }
 

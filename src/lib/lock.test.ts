@@ -33,7 +33,7 @@ import { LockTimeoutError, withFileLock, withRuntimeLock } from './lock';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-lock-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-lock-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -130,7 +130,7 @@ describe('a lock that cannot be removed is reported, not swallowed', () => {
 describe('withRuntimeLock', () => {
   let root: string;
   beforeEach(() => {
-    root = join(dir, 'runtime');
+    root = join(dir, 'eververb-runtime');
   });
   const DEAD = 999_999;
   const lockAt = (pid: number, startedAt: Date): void => {

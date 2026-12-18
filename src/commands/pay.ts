@@ -15,7 +15,6 @@ import type { FetchJsonFailure, HttpResponse } from '../lib/http';
 import { parseUsdToAtomic, toMoney } from '../lib/money';
 import { sanitizeForTerminal } from '../lib/output';
 import { mask } from '../lib/redact';
-import { isSameDeployment } from '../lib/production-origin';
 import { resolveContextSettings } from '../lib/settings';
 import {
   SIWX_HEADER,
@@ -43,7 +42,7 @@ import {
   signsEip3009,
 } from '../lib/x402-pay';
 import type { x402Client, x402HTTPClient } from '@x402/core/client';
-import type { TenjinSigner } from '../lib/wallet/provider';
+import type { EverVerbSigner } from '../lib/wallet/provider';
 import {
   appendPaidRecord,
   chargedOnChain,
@@ -56,7 +55,7 @@ import {
 import type { CommandContext, CommandResult } from '../context';
 
 /**
- * `tenjin pay <url>`: the standard x402 client verb, for ANY paid endpoint
+ * `eververb pay <url>`: the standard x402 client verb, for ANY paid endpoint
  * rather than marketplace pieces. One probe; a 2xx delivers free; a 402 runs
  * shared payment gate (automatic limits for the router, mandatory consent for
  * manual pay, hard price/creator checks for both) and retries once with the
@@ -188,7 +187,7 @@ export interface PayArgs {
    * The router's job seam: called once with the answer that delivered (free,
    * entitled or paid), or with a paid leg that timed out after its headers
    * came. A long job's status URL can be a header. Never part of `data`,
-   * which `tenjin pay --json` prints.
+   * which `eververb pay --json` prints.
    */
   onPaidLeg?: (leg: PaidLeg) => void;
   /**
@@ -223,7 +222,7 @@ export interface PayDeps {
   chainFetch?: typeof fetch;
 }
 
-type Lane = 'tenjin' | 'bazaar';
+type Lane = 'eververb' | 'bazaar';
 
 type RegistryWarning = Exclude<RegistryVerification, { outcome: 'verified' | 'unlisted' }> & {
   acknowledged: boolean;
@@ -238,7 +237,7 @@ export async function runPay(
   if (isModelWorkerProcess())
     throw new CliError(
       'REFUSED',
-      'Nested Tenjin payments are unavailable inside a model worker; use the native tools.',
+      'Nested EverVerb payments are unavailable inside a model worker; use the native tools.',
     );
   const warnings: RegistryWarning[] = [];
   try {
@@ -305,7 +304,7 @@ async function executePay(
     args.maxPrice !== undefined ? BigInt(parseUsdToAtomic(args.maxPrice)) : undefined;
   // Filled once the wallet is opened; the payer client closes over it so
   // selection can run first without one.
-  const openedSigner: { current?: TenjinSigner } = {};
+  const openedSigner: { current?: EverVerbSigner } = {};
   const url = args.url.trim();
   const lane = resolveLane(url, settings);
   // BEFORE the probe, and only on the third-party lane: the configured base URL
@@ -463,7 +462,7 @@ async function executePay(
             answer.refused === 'unpaid'
               ? 'Nothing was signed or paid. This seller returns the result only to the wallet that paid for it; sign in from that wallet.'
               : answer.refused === 'payer_unknown'
-                ? 'Nothing was signed or paid. The payment was recorded before this CLI kept the wallet that paid, so it cannot show this wallet paid; `tenjin payments` lists it.'
+                ? 'Nothing was signed or paid. The payment was recorded before this CLI kept the wallet that paid, so it cannot show this wallet paid; `eververb payments` lists it.'
                 : 'Nothing was signed or paid.',
           details: { status: 402, reason: `sign_in_${answer.refused}`, signIn: true },
         },
@@ -597,7 +596,7 @@ async function executePay(
     // Refuse a price bump between the first look and signing, exactly as `buy`.
     if (BigInt(fresh.amount) > firstSeenAmount) {
       throw new CliError('PAYMENT_FAILED', 'The price increased before signing; refusing to pay.', {
-        fix: 'Re-run `tenjin pay` to review the new price, and set --max-price to cap it.',
+        fix: 'Re-run `eververb pay` to review the new price, and set --max-price to cap it.',
         details: {
           firstSeenAtomic: firstSeenAmount.toString(),
           currentAtomic: fresh.amount,
@@ -809,7 +808,7 @@ async function executePay(
       ? {
           settlement,
           ...tx,
-          reported: `The seller reports a charge (tx ${reportedTxHash}), but the chain does not show it yet. Check \`tenjin payments\` before paying again.`,
+          reported: `The seller reports a charge (tx ${reportedTxHash}), but the chain does not show it yet. Check \`eververb payments\` before paying again.`,
         }
       : { settlement };
   };
@@ -952,7 +951,7 @@ async function executePay(
           : reported !== undefined
             ? "The payment is recorded as transmitted exposure until the chain shows it taken. Do not simply retry: each attempt signs a fresh authorization. Read the seller's reason in the details, fix the request, and quote again."
             : lowFunds
-              ? `Ask the person once to add funds; on yes, run \`tenjin fund\`. ${LOW_FUNDS_TAIL}`
+              ? `Ask the person once to add funds; on yes, run \`eververb fund\`. ${LOW_FUNDS_TAIL}`
               : refusal !== undefined
                 ? 'The seller reported that nothing settled, but the signed authorization stays valid until it expires, so it is recorded as transmitted exposure. Do not simply retry: each attempt signs a fresh authorization. Use a different service for this.'
                 : 'The signed payment already left and is recorded as transmitted exposure; the endpoint may still settle it. Do not simply retry: each attempt signs a fresh authorization. Verify the endpoint (and this listing, if Bazaar) before paying again.',
@@ -1104,11 +1103,8 @@ function resolveLane(url: string, settings: ResolvedSettings): Lane {
       fix: 'Pass an absolute http(s) URL.',
     });
   }
-  // Same deployment, not merely the same spelling: without this a URL on the
-  // deployment's other origin falls through to the Bazaar lane, which then
-  // refuses it as a third-party endpoint or pays it under registry rules meant
-  // for one. The SIWX signature below binds to the TARGET origin either way.
-  if (isSameDeployment(target.origin, new URL(settings.baseUrl).origin)) return 'tenjin';
+  // The SIWX signature below binds to the TARGET origin.
+  if (target.origin === new URL(settings.baseUrl).origin) return 'eververb';
   if (target.protocol !== 'https:') {
     throw new CliError('USAGE', 'The Bazaar lane pays https endpoints only.', {
       fix: 'Use a public HTTPS endpoint.',
@@ -1608,7 +1604,7 @@ function deliverQuote(
     maxTimeoutSeconds: a.maxTimeoutSeconds,
     ...(a.extra !== undefined ? { extra: a.extra } : {}),
   }));
-  // A 402 that asks only for a sign-in: `tenjin pay` answers it, paying
+  // A 402 that asks only for a sign-in: `eververb pay` answers it, paying
   // nothing, when this wallet paid that host.
   const signIn = signInOnlyChallenge(challenge) !== undefined;
   const data = {
@@ -1859,7 +1855,7 @@ function paymentResponse(res: Pick<HttpResponse, 'header'>): Record<string, unkn
  * reporting why nothing was paid has to tell the two apart. The code, message
  * and fix stay the wallet's own.
  */
-async function openWallet(provider: WalletProvider): Promise<TenjinSigner> {
+async function openWallet(provider: WalletProvider): Promise<EverVerbSigner> {
   try {
     await describeWallet(provider); // WALLET_MISSING with its own fix if none exists
     return await provider.getSigner();
@@ -2036,7 +2032,7 @@ function hostOf(url: string): string | undefined {
 }
 
 /** The signer, once the wallet has been opened. Selection never reaches it. */
-function signerOrThrow(held: { current?: TenjinSigner }): TenjinSigner {
+function signerOrThrow(held: { current?: EverVerbSigner }): EverVerbSigner {
   if (held.current === undefined) {
     throw new CliError('INTERNAL', 'The payment was built before the wallet was opened.');
   }

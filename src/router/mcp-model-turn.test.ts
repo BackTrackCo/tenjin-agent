@@ -26,9 +26,9 @@ afterEach(async () => {
   dir = undefined;
 });
 
-/** One `tenjin mcp` process serving one hook event of a session: the session it then holds. */
+/** One `eververb mcp` process serving one hook event of a session: the session it then holds. */
 async function sessionAfter(kind: 'prompt' | 'agent', fields: Record<string, string>) {
-  dir ??= await realpath(await mkdtemp(join(tmpdir(), 'tenjin-model-turn-')));
+  dir ??= await realpath(await mkdtemp(join(tmpdir(), 'eververb-model-turn-')));
   const homeDir = join(dir, 'home');
   const project = join(homeDir, '.claude', 'projects', '-repo');
   await mkdir(project, { recursive: true });

@@ -1,6 +1,6 @@
 import { envProxySupported, proxyVariable } from '../lib/env-proxy';
 import { httpRequest, type HttpResponse } from '../lib/http';
-import { isSameDeployment, PRODUCTION_ORIGIN } from '../lib/production-origin';
+import { PRODUCTION_ORIGIN } from '../lib/production-origin';
 import { ROUTE_PAID_PATH } from './decision';
 import { ROUTING_FEE_CEILING_ATOMIC, usd } from './fee';
 
@@ -54,7 +54,7 @@ export async function probeRouter(
   } catch {
     return fail(
       `the base URL ${JSON.stringify(baseUrl)} is not a URL`,
-      `Check TENJIN_BASE_URL, or set it with \`tenjin config set baseUrl ${PRODUCTION_ORIGIN}\`.`,
+      `Check TENJIN_BASE_URL, or set it with \`eververb config set baseUrl ${PRODUCTION_ORIGIN}\`.`,
     );
   }
   const host = new URL(url).host;
@@ -67,10 +67,10 @@ export async function probeRouter(
     jsonBody: { schemaVersion: 1, warm: true },
     ...(opts.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
   });
-  const production = isSameDeployment(new URL(url).origin, PRODUCTION_ORIGIN);
+  const production = new URL(url).origin === PRODUCTION_ORIGIN;
   const checkBase = production
     ? 'Try again later.'
-    : 'Check that the configured base URL names the Tenjin router (`tenjin config get baseUrl`), then try again later.';
+    : 'Check that the configured base URL names the EverVerb router (`eververb config get baseUrl`), then try again later.';
   const env = opts.env ?? process.env;
   const network = networkFix(host, env, production, opts.proxySupported ?? envProxySupported());
   const credentials = proxyCredentialsFix(env);
@@ -146,7 +146,7 @@ export async function probeRouter(
   if (probe.status === 401 || probe.status === 403) {
     if (!fromDeployment(probe)) {
       return fail(
-        `${host} answered ${probe.status} without the headers a Tenjin deployment sends, so a proxy, firewall or VPN on the way most likely refused the request`,
+        `${host} answered ${probe.status} without the headers an EverVerb deployment sends, so a proxy, firewall or VPN on the way most likely refused the request`,
         network,
       );
     }
@@ -154,23 +154,23 @@ export async function probeRouter(
       return fail(`${url} refused this machine (${probe.status})`, checkBase);
     }
     return fail(
-      `${url} is not a Tenjin router (it asked for credentials)`,
-      `Set the router URL with \`tenjin config set baseUrl ${PRODUCTION_ORIGIN}\`.`,
+      `${url} is not an EverVerb router (it asked for credentials)`,
+      `Set the router URL with \`eververb config set baseUrl ${PRODUCTION_ORIGIN}\`.`,
     );
   }
   if (probe.status >= 500) {
     return fail(`the router at ${url} is unreachable or erroring (${probe.status})`, checkBase);
   }
   return fail(
-    `${url} answered ${probe.status}, which a Tenjin router does not`,
-    'Check that the configured base URL names a Tenjin deployment (`tenjin config get baseUrl`).',
+    `${url} answered ${probe.status}, which an EverVerb router does not`,
+    'Check that the configured base URL names an EverVerb deployment (`eververb config get baseUrl`).',
   );
 }
 
 /**
  * Did the origin send this, rather than something in front of it? Every Vercel
  * response carries `x-vercel-id` (its own access protection included), and
- * every Tenjin API route adds `x-request-id`. A block page from a proxy,
+ * every EverVerb API route adds `x-request-id`. A block page from a proxy,
  * firewall or VPN carries neither.
  */
 function fromDeployment(probe: HttpResponse): boolean {
@@ -184,9 +184,9 @@ function networkFix(
   proxySupported: boolean,
 ): string {
   const proxy = proxyVariable(env);
-  const config = production ? " Tenjin's own config is correct and needs no change." : '';
+  const config = production ? " EverVerb's own config is correct and needs no change." : '';
   if (proxy !== undefined && !proxySupported) {
-    return `This shell sets ${proxy}, but Node ${process.versions.node} cannot send Tenjin's requests through it. Upgrade to Node 24.14 or newer, or run from a network that reaches ${host} directly.${config}`;
+    return `This shell sets ${proxy}, but Node ${process.versions.node} cannot send EverVerb's requests through it. Upgrade to Node 24.14 or newer, or run from a network that reaches ${host} directly.${config}`;
   }
   const via = proxy !== undefined ? ` (this shell sets ${proxy})` : '';
   return `Allow ${host} through your proxy, firewall or VPN${via}, or run from a network that reaches it.${config}`;

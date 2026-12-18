@@ -28,7 +28,7 @@ const TERMS: NeonTerms = {
 
 // Failure caught by review: `settle` refunded outside the journal's lock and then wrote its result.
 // A second job that opened the channel while that refund was in flight, and deposited after it,
-// had its `open` state overwritten with `refunded`, so its own end and `tenjin refund` skipped the
+// had its `open` state overwritten with `refunded`, so its own end and `eververb refund` skipped the
 // money it had put in.
 it('keeps a channel open when another job used it while its refund was in flight', async () => {
   dir = await mkdtemp(join(tmpdir(), 'neon-refund-'));
@@ -49,7 +49,7 @@ it('keeps a channel open when another job used it while its refund was in flight
   const [entry] = await refunds.entries();
   // The old refund must not close a channel a newer job opened: it stays open for the new money.
   expect(entry).toMatchObject({ state: 'open', jobIds: ['job-a', 'job-b'] });
-  // The second job's own end refunds what it put in, and `tenjin refund` would too.
+  // The second job's own end refunds what it put in, and `eververb refund` would too.
   await refunds.settle(['job-b'], new AbortController().signal);
   expect(calls).toBe(2);
   expect((await refunds.entries())[0]).toMatchObject({ state: 'refunded' });
@@ -147,7 +147,7 @@ it('retires a channel and opens the next with a salt of its own, and refunds bot
 });
 
 // Failure caught by review: a journal over the read limit was read as EMPTY, and the next change
-// wrote an empty journal over it, losing the salts and saved configs `tenjin refund` needs. An
+// wrote an empty journal over it, losing the salts and saved configs `eververb refund` needs. An
 // unreadable journal is never empty: nothing is written, the file stays, and the person is told.
 it('refuses to write over a journal it cannot read, and keeps the file as it is', async () => {
   dir = await mkdtemp(join(tmpdir(), 'neon-refund-'));
@@ -412,7 +412,7 @@ it('hands the saved channel config to every withdrawal step, with no call to the
   });
 });
 
-// Failure caught by review: `tenjin refund` skipped the live-job check that a job's end makes, so
+// Failure caught by review: `eververb refund` skipped the live-job check that a job's end makes, so
 // it could refund, and on a failed refund start the on-chain withdrawal of, a channel that a Neon
 // job in another session still pays from.
 it('leaves a channel alone while a job in another session still runs on it, and takes it once that job is gone', async () => {
@@ -458,7 +458,7 @@ it('leaves a channel alone while a job in another session still runs on it, and 
 });
 
 // Failure caught by review: a slow seller held a finished job's result behind its refund, and the
-// refund that gave up was lost. A refund that is cut off is recorded as failed, for `tenjin refund`.
+// refund that gave up was lost. A refund that is cut off is recorded as failed, for `eververb refund`.
 it('ends the job-end refund when its signal aborts, even if the payer ignores it, and keeps it on record', async () => {
   dir = await mkdtemp(join(tmpdir(), 'neon-refund-'));
   const refunds = new NeonRefunds({
@@ -471,7 +471,7 @@ it('ends the job-end refund when its signal aborts, even if the payer ignores it
   stop.abort();
   const [entry] = await done;
   expect(entry).toMatchObject({ state: 'failed', note: expect.stringContaining('took too long') });
-  // `tenjin refund` asks again, and a seller that answers now is refunded.
+  // `eververb refund` asks again, and a seller that answers now is refunded.
   const again = new NeonRefunds({
     dataDir: dir,
     payer: () => ({ refund: async () => ({ success: true, amount: '700' }) }),

@@ -12,10 +12,10 @@ import { fakeKeychain } from './test-support';
 import { clearVaultKeyCache, writeVault } from './vault';
 
 /**
- * AN ACCOUNT TENJIN HAS NO MAP FOR, USED BECAUSE THE USER NAMED IT (plan 37):
+ * AN ACCOUNT EVERVERB HAS NO MAP FOR, USED BECAUSE THE USER NAMED IT (plan 37):
  * its tools listed free with their own words marked untrusted, one run
  * with the agent's arguments as written, under the user's settings, with the
- * note that Tenjin doesn't know its tools and the user's plan pays. The
+ * note that EverVerb doesn't know its tools and the user's plan pays. The
  * account is a scripted MCP session and the keychain a fake: nothing here
  * opens a socket.
  */
@@ -27,13 +27,13 @@ const ACCOUNT = {
   signIn: 'key',
   keyScheme: 'Bearer',
 };
-const WARNING = "Tenjin doesn't know this service's tools. Your plan pays.";
+const WARNING = "EverVerb doesn't know this service's tools. Your plan pays.";
 
 let dir: string;
 let keychain: ReturnType<typeof fakeKeychain>;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-account-named-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-account-named-'));
   await mkdir(join(dir, '.git'));
   keychain = fakeKeychain();
   clearVaultKeyCache();
@@ -130,7 +130,7 @@ describe('an account the user names, with no map', () => {
       run,
     );
     for (const result of [listed, ran])
-      expect(result.envelope).toMatchObject({ stop: 'tenjin disconnect mcp-example-com' });
+      expect(result.envelope).toMatchObject({ stop: 'eververb disconnect mcp-example-com' });
     expect(JSON.stringify([listed, ran])).not.toContain('block --source');
   });
 
@@ -222,7 +222,7 @@ describe('an account the user names, with no map', () => {
     expect(result.summary).toBe(`mcp.example.com · your account · 3 results\n${WARNING}`);
     expect(result.envelope).toMatchObject({
       status: 'fulfilled',
-      cost: ['billed to your mcp.example.com account, not the Tenjin balance'],
+      cost: ['billed to your mcp.example.com account, not the EverVerb balance'],
       warning: WARNING,
     });
     const [row] = await readPaidRecords(dir);
@@ -245,7 +245,7 @@ describe('an account the user names, with no map', () => {
     );
     expect(result.envelope).toMatchObject({
       providerError: 'quota hit',
-      cost: ['your mcp.example.com plan may have charged for this, not the Tenjin balance'],
+      cost: ['your mcp.example.com plan may have charged for this, not the EverVerb balance'],
     });
     expect(await readPaidRecords(dir)).toMatchObject([
       { source: 'mcp-example-com', settlement: 'account', charge: 'unknown' },
@@ -272,7 +272,7 @@ describe('an account the user names, with no map', () => {
     );
     expect(result.envelope).toMatchObject({
       status: 'failed',
-      cost: ['your mcp.example.com plan may have charged for this, not the Tenjin balance'],
+      cost: ['your mcp.example.com plan may have charged for this, not the EverVerb balance'],
     });
     expect(await readPaidRecords(dir)).toMatchObject([
       { source: 'mcp-example-com', settlement: 'account', charge: 'unknown' },
@@ -315,7 +315,7 @@ describe('an account the user names, with no map', () => {
   });
 
   it('runs under a block on the account, since the agent named it, and never under rules it can’t read', async () => {
-    // Owner decision (review round 1): a block stops only what Tenjin picks on
+    // Owner decision (review round 1): a block stops only what EverVerb picks on
     // its own; a call by name runs whatever the rules say.
     await connected({ version: 1, block: [{ kind: 'source', id: 'mcp-example-com' }] });
     const session = account();
@@ -330,7 +330,7 @@ describe('an account the user names, with no map', () => {
       { source: 'mcp-example-com', tool: 'lookup', input: { query: 'x' } },
       deps(session).run,
     );
-    expect(unreadable.summary).toContain("Your saved Tenjin rules can't be read");
+    expect(unreadable.summary).toContain("Your saved EverVerb rules can't be read");
     expect(session.called).toHaveLength(1);
   });
 
@@ -352,7 +352,7 @@ describe('an account the user names, with no map', () => {
       expect(result.summary).toContain(
         "The address saved for mcp.example.com isn't the one it was signed in for",
       );
-      expect(String(result.envelope.nextStep)).toContain('tenjin connect mcp-example-com');
+      expect(String(result.envelope.nextStep)).toContain('eververb connect mcp-example-com');
     }
     expect(session.opened).toEqual([]);
     expect(session.called).toEqual([]);
@@ -375,7 +375,7 @@ describe('an account the user names, with no map', () => {
  * arguments; the agent is handed the form that runs the job. Its other tools
  * run as they would on any account.
  */
-describe('an account Tenjin maps, named by the user', () => {
+describe('an account EverVerb maps, named by the user', () => {
   const APIFY = {
     id: 'apify',
     label: 'Apify',
@@ -408,7 +408,7 @@ describe('an account Tenjin maps, named by the user', () => {
   const FORM =
     'request({tool: "<one of "apify.google-maps-places", "apify.web-search">"}) for its spec, then request({id, input})';
 
-  /** The identities read kept on disk, as `tenjin config` keeps it. */
+  /** The identities read kept on disk, as `eververb config` keeps it. */
   async function identitiesKept(): Promise<void> {
     await writeFile(
       join(dir, 'router-identities.json'),
@@ -425,7 +425,7 @@ describe('an account Tenjin maps, named by the user', () => {
       deps(session).run,
     );
     expect(result.summary).toContain(
-      'Tenjin runs call-actor on your Apify account only through the jobs it maps it to',
+      'EverVerb runs call-actor on your Apify account only through the jobs it maps it to',
     );
     expect(String(result.envelope.nextStep)).toContain(FORM);
     expect(session.opened).toEqual([]);
@@ -442,7 +442,7 @@ describe('an account Tenjin maps, named by the user', () => {
       { source: 'apify', tool: 'lookup', input: { query: 'x' } },
       deps(session).run,
     );
-    expect(unknown.summary).toContain("Tenjin can't tell which of your Apify account's tools");
+    expect(unknown.summary).toContain("EverVerb can't tell which of your Apify account's tools");
     await identitiesKept();
     const viaCopy = await runRequestTool(
       { source: 'apify', tool: 'get-dataset-items', input: { datasetId: 'x' } },
@@ -472,10 +472,10 @@ describe('an account Tenjin maps, named by the user', () => {
       },
     );
     expect(listed.envelope).toMatchObject({ jobsOnly: ['call-actor'], jobForm: FORM });
-    // Tenjin maps this account, so nothing here carries the unmapped note.
+    // EverVerb maps this account, so nothing here carries the unmapped note.
     expect(listed.envelope).not.toHaveProperty('warning');
     expect(listed.summary).toContain(
-      `Tenjin runs call-actor only through its jobs on Apify: for those, call ${FORM}.`,
+      `EverVerb runs call-actor only through its jobs on Apify: for those, call ${FORM}.`,
     );
     const shown = await runRequestTool(
       { source: 'apify', tool: 'call-actor' },

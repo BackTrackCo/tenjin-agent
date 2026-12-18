@@ -11,12 +11,12 @@ import { updateCheckPath } from './paths';
 import { isNewer, parseVersion } from './version-order';
 
 /**
- * "A newer tenjin-cli exists", asked of npm at most once a day and reported as a
+ * "A newer eververb exists", asked of npm at most once a day and reported as a
  * dim stderr line for a human at a terminal and as `updateAvailable` on the
  * JSON envelope.
  *
  * It reports and never installs: `update.mode auto` installs from
- * lib/auto-update, which the session hooks start, because Tenjin's runtime lets
+ * lib/auto-update, which the session hooks start, because EverVerb's runtime lets
  * a running session keep its own version.
  *
  * It never affects the command that ran: the fetch happens after the envelope
@@ -34,10 +34,8 @@ export const NUDGE_OPT_OUT = 'TENJIN_NO_UPDATE_CHECK';
 
 const CHECK_INTERVAL_MS = 86_400_000; // 24h
 const FETCH_TIMEOUT_MS = 1500;
-/** The package these read by default; the move to EverVerb (`src/bridge`) names `eververb`. */
-const PACKAGE = 'tenjin-cli';
-const distTagsUrl = (name: string) => `https://registry.npmjs.org/-/package/${name}/dist-tags`;
-const packumentUrl = (name: string) => `https://registry.npmjs.org/${name}`;
+const DIST_TAGS_URL = 'https://registry.npmjs.org/-/package/eververb/dist-tags';
+const PACKUMENT_URL = 'https://registry.npmjs.org/eververb';
 
 /** What is known about one dist-tag: when it was asked, and what it said. */
 const TagEntrySchema = z.object({
@@ -110,7 +108,7 @@ export async function maybeUpdate(deps: UpdateCheckDeps): Promise<void> {
     const entry = cached?.tags[tag];
     const fresh = entry !== undefined && nowMs - entry.checkedAtMs < CHECK_INTERVAL_MS;
 
-    // The same resolver `tenjin update` uses, so the nudge never names a version
+    // The same resolver `eververb update` uses, so the nudge never names a version
     // the command would not install. Only an unreachable registry skips the
     // cache; an unusable answer still moves the clock.
     let latest: string | null;
@@ -166,7 +164,7 @@ export async function maybeUpdate(deps: UpdateCheckDeps): Promise<void> {
     if (due && latest !== null) {
       emitNotice(
         deps.io,
-        `tenjin-cli ${latest} is available (you have ${current}). Update: run tenjin update`,
+        `eververb ${latest} is available (you have ${current}). Update: run eververb update`,
         { json: deps.json },
       );
     }
@@ -200,7 +198,7 @@ export async function readUpdateSignal(
 
 /**
  * Which dist-tag this build follows, or null for a version this package has no
- * channel for, so the nudge goes quiet and `tenjin update` refuses rather than
+ * channel for, so the nudge goes quiet and `eververb update` refuses rather than
  * call a foreign build "up to date". Every build follows `latest`; see
  * RELEASING.md, which changes with this.
  */
@@ -225,8 +223,7 @@ export function resolveTarget(current: string, tags: Record<string, string>): st
 }
 
 /**
- * Ask the registry for a package's whole dist-tag map (tenjin-cli's unless
- * `name` says otherwise), or null on any failure,
+ * Ask the registry for eververb's whole dist-tag map, or null on any failure,
  * a late response included: the timeout bounds the delay a finished command can
  * suffer. The whole map, so a caller can tell an unreachable registry (null)
  * from one that answered without its tag.
@@ -234,14 +231,11 @@ export function resolveTarget(current: string, tags: Record<string, string>): st
 export async function fetchDistTags(opts: {
   fetchImpl?: typeof fetch;
   timeoutMs: number;
-  name?: string;
 }): Promise<Record<string, string> | null> {
   const doFetch = opts.fetchImpl ?? fetch;
   let json: unknown;
   try {
-    const res = await doFetch(distTagsUrl(opts.name ?? PACKAGE), {
-      signal: AbortSignal.timeout(opts.timeoutMs),
-    });
+    const res = await doFetch(DIST_TAGS_URL, { signal: AbortSignal.timeout(opts.timeoutMs) });
     if (!res.ok) return null;
     json = await res.json();
   } catch {
@@ -256,15 +250,15 @@ export async function fetchDistTags(opts: {
  * packument's `time` map, since the per-version document has none. Null when
  * the registry could not be asked; `{ publishedAt: null }` when it has no
  * usable time. The registry sets these at publish and a publisher cannot
- * backdate them, which is why `tenjin update --background` can wait on one.
+ * backdate them, which is why `eververb update --background` can wait on one.
  */
 export async function fetchPublishTime(
   version: string,
-  opts: { fetchImpl?: typeof fetch; timeoutMs: number; name?: string },
+  opts: { fetchImpl?: typeof fetch; timeoutMs: number },
 ): Promise<{ publishedAt: number | null } | null> {
   let json: { time?: Record<string, unknown> } | null;
   try {
-    const res = await (opts.fetchImpl ?? fetch)(packumentUrl(opts.name ?? PACKAGE), {
+    const res = await (opts.fetchImpl ?? fetch)(PACKUMENT_URL, {
       signal: AbortSignal.timeout(opts.timeoutMs),
       headers: { accept: 'application/json' },
     });

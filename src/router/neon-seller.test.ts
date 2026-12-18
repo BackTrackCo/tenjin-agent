@@ -84,7 +84,7 @@ function seller(cost: string | undefined, payTo = PAYEE, amount = '42521') {
   return { fetchImpl, paid };
 }
 
-it('commits a batch call to the same ledger `tenjin status` and the next authorization read', async () => {
+it('commits a batch call to the same ledger `eververb status` and the next authorization read', async () => {
   dir = await mkdtemp(join(tmpdir(), 'neon-seller-'));
   const account = privateKeyToAccount(generatePrivateKey());
   const authorizer = createLocalSpendAuthorizer({
@@ -116,7 +116,7 @@ it('commits a batch call to the same ledger `tenjin status` and the next authori
   });
   expect(paid).toHaveLength(1);
   expect(batch.transmitted).toBe(true);
-  // What `tenjin status` reads (`readSpendSummary`): the window now holds the real charge.
+  // What `eververb status` reads (`readSpendSummary`): the window now holds the real charge.
   const summary = await readSpendSummary(dir);
   expect(summary?.committedAtomic).toBe('7321');
   expect(summary?.reservations).toEqual([]);
@@ -587,7 +587,7 @@ describe('what the seller quotes and accepts', () => {
     await expect(
       make('second').post(body, new AbortController().signal, 1_000_000n),
     ).rejects.toThrow();
-    // The proof is what `tenjin payments reconcile` has after the expiry: the token says the
+    // The proof is what `eververb payments reconcile` has after the expiry: the token says the
     // authorization was never used. Only then is exactly that amount released, once.
     expect(await releaseUnchargedExposure(dir, nonce!)).toBe(ceiling);
     expect(spentOf((await readSpendSummary(dir))!)).toBe(0n);

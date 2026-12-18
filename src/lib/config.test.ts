@@ -16,7 +16,7 @@ import { CliError } from './errors';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-cfg-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-cfg-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -70,7 +70,7 @@ describe('loadConfig', () => {
       team: { publicFallback: 'off' },
       install: {
         harness: ['shared'],
-        grantDeclined: ['Bash(tenjin search:*)'],
+        grantDeclined: ['Bash(eververb search:*)'],
         improveAsked: true,
       },
       router: { enabled: false },

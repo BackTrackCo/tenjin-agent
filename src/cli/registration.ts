@@ -8,7 +8,7 @@ import type { CommandContext, CommandRun } from '../context';
  * module owns nothing but its own verbs.
  */
 
-/** The headings `tenjin --help` files its commands under. */
+/** The headings `eververb --help` files its commands under. */
 export const SETUP = 'Setup:';
 export const WALLET = 'Wallet:';
 export const INTEGRATION = 'Integration:';

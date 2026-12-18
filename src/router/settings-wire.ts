@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { sha256Hex } from '../lib/hash';
 
 /**
- * THE USER'S SETTINGS AS THE ROUTER READS THEM (plan 36). What Tenjin may use
+ * THE USER'S SETTINGS AS THE ROUTER READS THEM (plan 36). What EverVerb may use
  * (`block`, `only`), what it tries first (`prefer`), whether it offers paid
  * tools that are only faster (`preferSpeed`), and whether a host may run its
  * pick in place of a native search or fetch (`replacement`). The server is
@@ -26,7 +26,7 @@ export const SETTINGS_VERSION = 1;
 /** The saved `router.policy` version this build reads. */
 export const POLICY_VERSION = 1;
 
-/** Tenjin's own catalog, the one source every machine has. */
+/** EverVerb's own catalog, the one source every machine has. */
 export const BUILT_IN_SOURCE = 'tenjin';
 
 export const TARGET_KINDS = [
@@ -257,10 +257,10 @@ export function settingsHash(fields: Omit<WireSettings, 'hash'>): string {
 }
 
 /**
- * THE SAVED `router.policy` (plan 36): what Tenjin may use, what it tries
+ * THE SAVED `router.policy` (plan 36): what EverVerb may use, what it tries
  * first, and whether it offers paid tools that are only faster. The global
  * file's alone, like `improve`: a project file never reads it, so a cloned
- * repository cannot change what Tenjin may use on this machine. An emptied
+ * repository cannot change what EverVerb may use on this machine. An emptied
  * collection is allowed and means no rules (a reset can leave one); an empty
  * target list is not. Every check beyond shape is {@link policyProblems}.
  */
@@ -310,7 +310,7 @@ export function hasRules(policy: WirePolicy): boolean {
 /**
  * THE `settings` FIELD every routing call sends, also when the user has no
  * rules: the normalized policy, automatic use when it is on, the sources
- * usable on this machine (exactly Tenjin's own until accounts land), and
+ * usable on this machine (exactly EverVerb's own until accounts land), and
  * their hash.
  */
 export function wireSettings(

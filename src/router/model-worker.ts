@@ -38,9 +38,8 @@ import {
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk/core';
 import { readClaudeCodeCached, meetsFloor } from './claude-cli';
-import { markSessionServed } from './alive';
 import { modelSettings, providerOf, type WorkerProvider } from './model-settings';
-import { CLAUDE_TENJIN_TOOLS } from './names';
+import { CLAUDE_EVERVERB_TOOLS } from './names';
 import {
   MODEL_MESSAGES_MAX_TOOLS,
   MODEL_NATIVE_TEXT_BYTES,
@@ -161,7 +160,7 @@ export async function qualifiedModelWorker(
   if (!claudeWorkerAuthCompatible(process.env)) return null;
   const windows = await windowsWorkerLaunch(dataDir, cwd);
   if (process.platform === 'win32' && !windows) return null;
-  // The Windows worker's account is set up against Tenjin's router: the Neon worker has none.
+  // The Windows worker's account is set up against EverVerb's router: the Neon worker has none.
   if (provider === 'neon' && windows) return null;
   // Read at every offer and again at its accept: once per binary file, not per call.
   const state = await readWorkerClaudeCode(cwd, windows ?? undefined);
@@ -269,7 +268,7 @@ export async function runModelWorker(
     startupMs?: number;
     /** Tests only: the wait before a model call is tried again. */
     retryWait?: (ms: number, signal: AbortSignal) => Promise<void>;
-    /** When the accept reached `tenjin mcp`, and the start phases marked before the run. */
+    /** When the accept reached `eververb mcp`, and the start phases marked before the run. */
     accepted?: { at: number; marks: Record<string, number> };
     /**
      * A worker started at offer time: it starts its Claude Code and brings it to ready,
@@ -277,7 +276,7 @@ export async function runModelWorker(
      * it, and nothing it needs from the accept is known.
      */
     early?: EarlyWorkerInput;
-    /** `tenjin mcp`'s request executor, which pays for a page the worker's WebFetch could
+    /** `eververb mcp`'s request executor, which pays for a page the worker's WebFetch could
      *  not fetch. Absent, each page read answers that it is not available. */
     web?: WorkerRequest;
     /** The router's identities read, which the person's rules for those page reads are
@@ -620,7 +619,7 @@ async function runQualifiedWorker(
           worker?.close();
         }, options.startupMs);
   initTimer?.unref();
-  // A page the worker's WebFetch could not fetch, paid as a Tenjin tool call from the
+  // A page the worker's WebFetch could not fetch, paid as an EverVerb tool call from the
   // person's wallet and counted in this job's budget.
   const web: WorkerWebDeps = {
     job,
@@ -651,7 +650,7 @@ async function runQualifiedWorker(
   };
   const fetchFallback = async (event: WorkerFetchEvent, id: unknown) => {
     if (!released || controller.signal.aborted) return null;
-    // The Neon worker sends nothing to Tenjin's router: a page it could not fetch is not read.
+    // The Neon worker sends nothing to EverVerb's router: a page it could not fetch is not read.
     if (provider === 'neon') return null;
     await assertCurrentSend();
     return workerFetchFallback(event, {
@@ -674,7 +673,7 @@ async function runQualifiedWorker(
           res.writeHead(403).end();
           return;
         }
-        // Before the accept nothing goes to Tenjin or DeepSeek: a request is refused here.
+        // Before the accept nothing goes to EverVerb or DeepSeek: a request is refused here.
         if (!released) {
           res.writeHead(503, { 'content-type': 'application/json' }).end(
             JSON.stringify({
@@ -890,7 +889,7 @@ async function runQualifiedWorker(
                 type: 'error',
                 error: {
                   type: 'invalid_request_error',
-                  message: `Tenjin's worker bridge did not send this request: ${error.message}. Nothing was charged.`,
+                  message: `EverVerb's worker bridge did not send this request: ${error.message}. Nothing was charged.`,
                 },
               }),
             );
@@ -912,12 +911,12 @@ async function runQualifiedWorker(
         if (!res.destroyed)
           res.end(
             live.started
-              ? sseError('Tenjin worker request stopped; inspect receipts before retrying')
+              ? sseError('EverVerb worker request stopped; inspect receipts before retrying')
               : JSON.stringify({
                   type: 'error',
                   error: {
                     type: 'api_error',
-                    message: 'Tenjin worker request stopped; inspect receipts before retrying',
+                    message: 'EverVerb worker request stopped; inspect receipts before retrying',
                   },
                 }),
             stop,
@@ -1054,7 +1053,7 @@ async function runQualifiedWorker(
       if (controller.signal.aborted) throw error;
       // The worker still starts, with Claude Code's main prompt and the subagent note.
       (options.warn ?? ((line: string) => process.stderr.write(`${line}\n`)))(
-        `tenjin: the DeepSeek worker starts with Claude Code's main prompt: the ${agentType} subagent prompt could not be read (${error instanceof NativeAgentPromptUnavailable ? error.reason : 'read_failed'})`,
+        `eververb: the DeepSeek worker starts with Claude Code's main prompt: the ${agentType} subagent prompt could not be read (${error instanceof NativeAgentPromptUnavailable ? error.reason : 'read_failed'})`,
       );
     }
     assertCurrentMode();
@@ -1258,7 +1257,7 @@ async function runQualifiedWorker(
           // held or offered (operator ruling 2026-11-17).
           'Agent',
           'Task',
-          ...CLAUDE_TENJIN_TOOLS,
+          ...CLAUDE_EVERVERB_TOOLS,
           // A native subagent has no question tool in any mode; it ends with its report.
           'AskUserQuestion',
           // Nor the main thread's own tools, such as scheduling a wake-up.
@@ -1536,11 +1535,6 @@ async function runQualifiedWorker(
       if (message.type === 'system' && message.subtype === 'init') {
         diagnostics.mark('childReady');
         diagnostics.init(message);
-        // The plugin's `SessionStart` entry (`tenjin hook alive`) marks a session it serves,
-        // and the mod skips that event in a worker as a native subagent has none: the
-        // worker's session is marked here instead, so an older settings install's legs stay
-        // silent in it as before.
-        await markSessionServed(options.dataDir, { session_id: message.session_id });
         const matches = message.permissionMode === permissionMode;
         if (session) {
           if ((await realpath(message.cwd)) !== (await realpath(job.root)))

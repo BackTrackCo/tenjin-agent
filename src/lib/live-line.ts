@@ -2,7 +2,7 @@ import { style, type StyleFormat } from './output';
 
 /**
  * ONE STATUS LINE THAT REWRITES ITSELF IN PLACE, for a wait a person watches
- * (`tenjin fund`, `tenjin balance --wait`). On a terminal the current state
+ * (`eververb fund`, `eververb balance --wait`). On a terminal the current state
  * spins with braille frames every 80 ms and is replaced by the next; a state
  * that is done is printed as a `✓` line that stays. Anywhere else (stderr
  * redirected to a file) each new state is one plain `…` line, written once,

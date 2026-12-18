@@ -146,7 +146,7 @@ describe('the prompt packet', () => {
     expect(packet.history.map((m) => m.text)).toEqual(['check the deploy', 'on it']);
   });
 
-  /** tenjin-agent#401: the harness writes these as `type: "user"` rows with no
+  /** eververb-cli#401: the harness writes these as `type: "user"` rows with no
    *  `isMeta`, and their text is tool output the user never typed. */
   it('skips task notifications and local command output, keeping a typed command', async () => {
     const typed = '<command-name>/review</command-name>\n<command-args>the diff</command-args>';

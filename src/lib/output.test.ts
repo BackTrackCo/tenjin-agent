@@ -93,7 +93,7 @@ describe('emitFailure', () => {
 
 // How an AGENT learns a newer version exists. The nudge is one dim stderr line
 // that only a human at a terminal sees; this rides the envelope the harness is
-// already parsing, so it can decide to run `tenjin update` itself.
+// already parsing, so it can decide to run `eververb update` itself.
 describe('updateAvailable on the envelope', () => {
   const signal = { current: '0.1.0-alpha.6', latest: '0.1.0-alpha.7' };
 

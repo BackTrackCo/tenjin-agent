@@ -1,4 +1,6 @@
-# tenjin-cli
+# eververb
+
+Versions up to 0.1.0-alpha.39 were published to npm as `tenjin-cli`.
 
 ## 0.1.0-alpha.39
 

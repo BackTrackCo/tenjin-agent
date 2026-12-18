@@ -23,7 +23,7 @@ export function ownedModelReference(native: Record<string, unknown>, tool: Model
   const owned = values.some(
     (value) =>
       typeof value === 'string' &&
-      [MODEL_WORKER_HANDLE_PREFIX, 'tenjin-offer-'].some((prefix) =>
+      [MODEL_WORKER_HANDLE_PREFIX, 'eververb-offer-'].some((prefix) =>
         value.trim().toLowerCase().startsWith(prefix),
       ),
   );
@@ -63,5 +63,5 @@ export const continuationRefusal = (reason: string) => ({
   started: false,
   reason,
   instruction:
-    'No continuation started. Do not pass a Tenjin worker handle to native tools. Cancel this continuation or explicitly create a fresh native assignment with the needed context.',
+    'No continuation started. Do not pass an EverVerb worker handle to native tools. Cancel this continuation or explicitly create a fresh native assignment with the needed context.',
 });

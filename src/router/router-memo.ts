@@ -8,7 +8,7 @@ import { PRIVATE, writePrivate } from './store-files';
 
 /**
  * ONE MEMO FOR "DO NOT ASK THE ROUTER YET", per machine and per router origin,
- * in the data dir, so every hook leg and every `tenjin mcp` process reads the
+ * in the data dir, so every hook leg and every `eververb mcp` process reads the
  * same answer:
  *
  * - `unreachable`: a routing leg's call could not reach the router (DNS, TLS,
@@ -16,7 +16,7 @@ import { PRIVATE, writePrivate } from './store-files';
  *   {@link UNREACHABLE_BACKOFF_MS} every leg skips the router and the native
  *   tool runs at once, instead of each prompt and search waiting out the gate.
  *   Doctor's probe ends it early when it reaches the router.
- * - `topping-up`: a `tenjin mcp` process is topping up the wallet's routing
+ * - `topping-up`: an `eververb mcp` process is topping up the wallet's routing
  *   channel in the background ({@link TOPPING_UP_MEMO_MS}), so another one on
  *   the same wallet does not send a second deposit. One memo per wallet, which
  *   one process at a time claims ({@link claimRouterMemo}).

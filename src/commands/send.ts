@@ -17,7 +17,7 @@ import { describeWallet, resolveWalletProvider, type WalletProvider } from '../l
 import type { CommandContext, CommandResult } from '../context';
 
 /**
- * `tenjin wallet send <amount> <token> <to>`: the escape hatch that moves funds OUT of
+ * `eververb wallet send <amount> <token> <to>`: the escape hatch that moves funds OUT of
  * the agent wallet, complementary to delegation (which redirects future revenue
  * off the hot key; this is for a balance already on it). Invariants a reader
  * cannot derive from the code order alone:
@@ -60,7 +60,7 @@ export async function runSend(
   const amountAtomic = BigInt(parseUsdToAtomic(args.amount));
   if (amountAtomic === 0n) {
     throw new CliError('USAGE', 'The send amount must be greater than zero.', {
-      fix: 'Pass a positive decimal USDC amount, e.g. `tenjin wallet send 5 usdc <to>`.',
+      fix: 'Pass a positive decimal USDC amount, e.g. `eververb wallet send 5 usdc <to>`.',
     });
   }
   const to = parseRecipient(args.to);
@@ -85,13 +85,13 @@ export async function runSend(
     balance = await getUsdcBalance(desc.address, rpcUrl);
   } catch (err) {
     throw new CliError('RPC_ERROR', `Could not read the USDC balance from ${rpcUrl}.`, {
-      fix: 'Check your network, or set a working RPC with `tenjin config set rpcUrl <url>`.',
+      fix: 'Check your network, or set a working RPC with `eververb config set rpcUrl <url>`.',
       cause: err,
     });
   }
   if (amountAtomic > balance) {
     throw new CliError('REFUSED', 'The amount exceeds the wallet USDC balance.', {
-      fix: 'Check `tenjin balance` and send at most that amount.',
+      fix: 'Check `eververb balance` and send at most that amount.',
       details: {
         requested: toMoney(amountAtomic.toString()),
         balance: toMoney(balance.toString()),
@@ -107,12 +107,12 @@ export async function runSend(
   } catch (err) {
     if (err instanceof FeeCapExceededError) {
       throw new CliError('REFUSED', 'The RPC gas/fee estimate is abnormal for Base; refusing.', {
-        fix: 'Check `tenjin config get rpcUrl` points at a trusted Base RPC; if the RPC is fine, Base fees are spiking — wait and retry.',
+        fix: 'Check `eververb config get rpcUrl` points at a trusted Base RPC; if the RPC is fine, Base fees are spiking — wait and retry.',
         cause: err,
       });
     }
     throw new CliError('RPC_ERROR', 'Could not prepare the transfer on Base.', {
-      fix: 'Check your network, or set a working RPC with `tenjin config set rpcUrl <url>`.',
+      fix: 'Check your network, or set a working RPC with `eververb config set rpcUrl <url>`.',
       cause: err,
     });
   }
@@ -147,7 +147,7 @@ export async function runSend(
     throw new CliError(
       'PROVIDER_ERROR',
       `The signer address ${signer.address} does not match the confirmed wallet ${desc.address}.`,
-      { fix: 'The wallet changed between preview and signing; re-run `tenjin wallet send`.' },
+      { fix: 'The wallet changed between preview and signing; re-run `eververb wallet send`.' },
     );
   }
 
@@ -197,19 +197,19 @@ function enforceSendCap(
       'POLICY_REFUSED',
       'No sendMaxAmount is configured; a per-send cap must be set before the first send.',
       {
-        fix: 'Run `tenjin config set sendMaxAmount <usd>` (or `0` to disable send, or `none` to opt in to uncapped), then retry. --yes does not bypass this.',
+        fix: 'Run `eververb config set sendMaxAmount <usd>` (or `0` to disable send, or `none` to opt in to uncapped), then retry. --yes does not bypass this.',
       },
     );
   }
   if (capAtomic === null) return;
   if (capAtomic === 0n) {
     throw new CliError('POLICY_REFUSED', 'Sending is disabled by sendMaxAmount = 0.', {
-      fix: 'Run `tenjin config set sendMaxAmount <usd|none>` to allow sends.',
+      fix: 'Run `eververb config set sendMaxAmount <usd|none>` to allow sends.',
     });
   }
   if (amountAtomic > capAtomic) {
     throw new CliError('POLICY_REFUSED', 'The amount exceeds the sendMaxAmount cap.', {
-      fix: 'Send a smaller amount, or raise the cap with `tenjin config set sendMaxAmount <usd>`.',
+      fix: 'Send a smaller amount, or raise the cap with `eververb config set sendMaxAmount <usd>`.',
       details: { requested: toMoney(amountAtomic.toString()), cap: toMoney(capAtomic.toString()) },
     });
   }
@@ -219,7 +219,7 @@ function enforceSendCap(
 function requireUsdc(token: string): void {
   if (token.trim().toLowerCase() === 'usdc') return;
   throw new CliError('USAGE', `Unsupported token: ${JSON.stringify(token)}`, {
-    fix: 'Only USDC on Base is supported: `tenjin wallet send <amount> usdc <to>`.',
+    fix: 'Only USDC on Base is supported: `eververb wallet send <amount> usdc <to>`.',
   });
 }
 

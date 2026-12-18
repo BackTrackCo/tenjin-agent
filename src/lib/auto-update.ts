@@ -9,21 +9,21 @@ import { nodeBinPath, readRuntimeState, versionEntry } from './runtime-layout';
  * BACKGROUND AUTO-UPDATE, the way Claude Code's native installer does it:
  * downloaded in the background, used from the next session. At most once a
  * day, at the start of a Claude Code or Codex session, this starts
- * `tenjin update --background` DETACHED on the runtime's own Node and current
+ * `eververb update --background` DETACHED on the runtime's own Node and current
  * entry, and returns: the caller adds no latency and never waits.
- * The child is `tenjin update`'s runtime branch (the release's build
+ * The child is `eververb update`'s runtime branch (the release's build
  * provenance is checked before it is downloaded and the build before the
  * switch, the previous version stays, an older one is never switched to, the
  * runtime lock is held), except that it takes only a release published at
  * least a day ago (`BACKGROUND_COOLDOWN_MS` in commands/update). So npm and PATH
  * are never involved, and a running session keeps its version until the next
- * one. Codex has no SessionStart hook, so `tenjin mcp --harness codex` starts
+ * one. Codex has no SessionStart hook, so `eververb mcp --harness codex` starts
  * it as the server starts; its routing legs are `mcp_tool` calls into that
  * server, so the switch moves nothing the session is using, and the launcher
  * it rewrites starts the next session's server.
  *
  * `node:*`, the paths and the runtime layout only: the `alive` leg and
- * `tenjin mcp` load this, and neither may pay for zod, the config schema or
+ * `eververb mcp` load this, and neither may pay for zod, the config schema or
  * the runtime's writer. The config is read raw for the same reason.
  *
  *   <root>/auto-update.json  when the last run started, and how it ended
@@ -71,7 +71,7 @@ export function maybeAutoUpdate(o: {
     if (env.TENJIN_NO_UPDATE_CHECK === '1') return;
     const home = o.home ?? homedir();
     if (!isDefaultDataDir(o.dataDir, home)) return;
-    if (storedUpdateMode(o.dataDir) !== 'auto') return;
+    if (!autoMode(o.dataDir)) return;
 
     const root = runtimeDir(o.dataDir);
     const state = readRuntimeState(root);
@@ -122,23 +122,19 @@ export function maybeAutoUpdate(o: {
 
 /**
  * `update.mode` as stored, read without the config schema: absent (the
- * default) or `auto` runs; `nudge` and `off` were typed by the person, and a
- * file that cannot be read or parsed is not read as consent. A missing file is
- * the default.
+ * default) or `auto` runs; `nudge` and `off` were typed by the person, and an
+ * unparsable file is not read as consent. A missing file is the default.
  */
-export function storedUpdateMode(dataDir: string): 'auto' | 'nudge' | 'off' {
+function autoMode(dataDir: string): boolean {
   let text: string;
   try {
     text = readFileSync(configPath(dataDir), 'utf8');
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'auto' : 'off';
-  }
-  try {
-    const mode = (JSON.parse(text) as { update?: { mode?: unknown } } | null)?.update?.mode;
-    return mode === undefined || mode === 'auto' ? 'auto' : mode === 'nudge' ? 'nudge' : 'off';
   } catch {
-    return 'off';
+    return true;
   }
+  const raw = JSON.parse(text) as { update?: { mode?: unknown } } | null;
+  const mode = raw?.update?.mode;
+  return mode === undefined || mode === 'auto';
 }
 
 /** The last run's record, or null when there is none or it is unreadable. */

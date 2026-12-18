@@ -154,7 +154,7 @@ const PROMPT_WAIT_MS = 2_147_483_647;
 
 /** What the parent reads when a background worker has started, as a native background agent's launch reads. */
 const backgroundStarted = (name: string) =>
-  `The ${name} worker is running in the background. Its result arrives by itself when it ends, as a message from the Tenjin plugin. You know nothing about its result until that message arrives: do not report, assume or predict it, and do not wait for it or check on it. Continue other work or reply in the meantime. To stop it, call subagent with cancel and this offer_id. Only if the session was resumed or the plugin reloaded and no message came: accept this offer again, which returns the stored result once the worker has ended and starts nothing.`;
+  `The ${name} worker is running in the background. Its result arrives by itself when it ends, as a message from the EverVerb plugin. You know nothing about its result until that message arrives: do not report, assume or predict it, and do not wait for it or check on it. Continue other work or reply in the meantime. To stop it, call subagent with cancel and this offer_id. Only if the session was resumed or the plugin reloaded and no message came: accept this offer again, which returns the stored result once the worker has ended and starts nothing.`;
 const workerShutdown = new WeakMap<McpServer, () => Promise<void>>();
 export async function stopModelWorkers(server: McpServer) {
   await workerShutdown.get(server)?.();
@@ -180,7 +180,7 @@ export function registerModelTool(
     neonTerms?: (signal?: AbortSignal) => Promise<NeonTerms>;
     /** This process was started inside a model worker. Default: read from the environment. */
     modelWorker?: boolean;
-    /** `tenjin mcp`'s request executor, which pays for a Claude worker's web searches. */
+    /** `eververb mcp`'s request executor, which pays for a Claude worker's web searches. */
     web?: WorkerRequest;
     /** The router's identities read, which the person's rules for those searches are checked against. */
     webIdentities?: () => Promise<Identities | undefined>;
@@ -484,7 +484,7 @@ export function registerModelTool(
       }),
     );
   };
-  // A `tenjin mcp` STARTED INSIDE A MODEL WORKER has neither tool, under whatever name the
+  // An `eververb mcp` STARTED INSIDE A MODEL WORKER has neither tool, under whatever name the
   // worker's host registered it: a worker starts no DeepSeek worker and reads none (operator
   // ruling 2026-11-17). It once listed both under a second registration's name.
   const inWorker = options.modelWorker ?? isModelWorkerProcess();
@@ -492,12 +492,12 @@ export function registerModelTool(
     server.registerTool(
       'subagent_activity',
       {
-        title: 'Tenjin worker activity',
+        title: 'EverVerb worker activity',
         // Worded so the parent model has no reason to call it: it once polled a running
         // worker with it and read 75,000 characters of activity into its own context.
         description:
-          "Called by the Tenjin plugin's own DeepSeek worker viewer, not by you. A worker's result arrives by itself, as the result of your `subagent` call or as that task's notification, so never check on a worker with this. Display only; it starts no work.",
-        annotations: { title: 'Tenjin worker activity', readOnlyHint: true },
+          "Called by the EverVerb plugin's own DeepSeek worker viewer, not by you. A worker's result arrives by itself, as the result of your `subagent` call or as that task's notification, so never check on a worker with this. Display only; it starts no work.",
+        annotations: { title: 'EverVerb worker activity', readOnlyHint: true },
         inputSchema: {
           offer_id: z.string().uuid(),
           follow: z.boolean().optional(),
@@ -743,7 +743,7 @@ export function registerModelTool(
       if (!options.neonTransport) return refused('The Neon worker is unavailable on this host.');
       if (!session)
         return refused(
-          'Tenjin has not seen an event of this session yet. Send a message and call again.',
+          'EverVerb has not seen an event of this session yet. Send a message and call again.',
         );
       await repaired;
       let created: Record<string, unknown>;
@@ -771,10 +771,10 @@ export function registerModelTool(
   registerSubagent(
     'subagent',
     {
-      title: 'Tenjin subagent',
+      title: 'EverVerb subagent',
       description:
-        "Cancel a Tenjin worker by passing its job ID as cancel. Retrieve a finished worker's stored result by passing its offer_id. Both operations require the session that owns the job. With neon, start a Neon subagent when the user or a skill they run requests it.",
-      annotations: { title: 'Tenjin subagent', readOnlyHint: false },
+        "Cancel an EverVerb worker by passing its job ID as cancel. Retrieve a finished worker's stored result by passing its offer_id. Both operations require the session that owns the job. With neon, start a Neon subagent when the user or a skill they run requests it.",
+      annotations: { title: 'EverVerb subagent', readOnlyHint: false },
       _meta: { 'anthropic/alwaysLoad': true },
       inputSchema: subagentInput,
     },
@@ -1087,7 +1087,7 @@ export function registerModelTool(
                   if (!(error instanceof LockTimeoutError)) throw error;
                   if (offered) await warming.get(offered)?.stop();
                   return unavailable(
-                    `The job store is busy: ${error.lockPath} is held by another Tenjin process. Nothing was charged; retry the offer.`,
+                    `The job store is busy: ${error.lockPath} is held by another EverVerb process. Nothing was charged; retry the offer.`,
                   );
                 }
               }
@@ -1230,12 +1230,12 @@ export function registerModelTool(
                 }
               }
               // THE IMAGE OR DOCUMENT CONTENT THE WORKER DID NOT SEE: the router takes text
-              // only, so Tenjin sends a placeholder. The parent needs the count to decide
+              // only, so EverVerb sends a placeholder. The parent needs the count to decide
               // whether to run the job natively.
               const omittedNote = (blocks: number) =>
                 `The worker did not see ${blocks} image or document ${
                   blocks === 1 ? 'block' : 'blocks'
-                } that Tenjin replaced with a text placeholder, so run this job natively if it needed that content.`;
+                } that EverVerb replaced with a text placeholder, so run this job natively if it needed that content.`;
               const omittedBlocks = (omitted: Set<string>) =>
                 omitted.size > 0
                   ? { omitted: { blocks: omitted.size, note: omittedNote(omitted.size) } }
@@ -1347,7 +1347,7 @@ export function registerModelTool(
                     ...(activeConversation
                       ? {
                           worker_handle: activeConversation.handle,
-                          continuation: `Continue with SendMessage({to:"${activeConversation.handle}",message:"<complete follow-up and current constraints>"}). In this session, while this Tenjin process still runs, that one call starts the worker again at once in the background and its result arrives by itself when your turn ends, so do not wait for it or poll; when this job's ceiling has no room for it, the call is refused and nothing is held. After a resumed session or a reloaded plugin, Tenjin holds the follow-up as an offer until you run it with subagent({offer_id}), or refuses it when the ceiling has no room. It charges no routing fee and spends this job's remaining budget. A follow-up sent in one call goes to ${workerNameOf(job.decision)} at once, so apply the offer's parentPolicy to its text before you send it.`,
+                          continuation: `Continue with SendMessage({to:"${activeConversation.handle}",message:"<complete follow-up and current constraints>"}). In this session, while this EverVerb process still runs, that one call starts the worker again at once in the background and its result arrives by itself when your turn ends, so do not wait for it or poll; when this job's ceiling has no room for it, the call is refused and nothing is held. After a resumed session or a reloaded plugin, EverVerb holds the follow-up as an offer until you run it with subagent({offer_id}), or refuses it when the ceiling has no room. It charges no routing fee and spends this job's remaining budget. A follow-up sent in one call goes to ${workerNameOf(job.decision)} at once, so apply the offer's parentPolicy to its text before you send it.`,
                         }
                       : {}),
                   };
@@ -1462,7 +1462,7 @@ export function registerModelTool(
                       ? `Its next model call was stopped before it was sent: ${unsent}`
                       : (paymentEnd ?? workerEndText(endedBy, provider)),
                     // A model call the payer could not complete: why, and what the person can do,
-                    // in the words Tenjin uses for an unpaid routing fee.
+                    // in the words EverVerb uses for an unpaid routing fee.
                     ...(stop?.payer && unpaid(stop.payer) ? { payment: unpaid(stop.payer) } : {}),
                     stopReason: stop,
                     elapsedMs: Date.now() - started,

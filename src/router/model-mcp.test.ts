@@ -152,7 +152,7 @@ it.each(
                 version: 2,
                 instructions: 'applicable',
                 reads: 'claude-home',
-                recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+                recipients: ['EverVerb', 'DeepSeek', 'Exa'],
                 repositories: [repo],
                 maxJobAtomic: '1000000',
                 routerOrigin: 'http://localhost:3939',
@@ -296,7 +296,7 @@ async function ownedClaudeFixture(
           version: 2,
           instructions: 'applicable',
           reads: 'claude-home',
-          recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+          recipients: ['EverVerb', 'DeepSeek', 'Exa'],
           repositories: [repo],
           maxJobAtomic: '1000000',
           routerOrigin: 'http://localhost:3939',
@@ -341,7 +341,7 @@ async function ownedClaudeFixture(
     withInferenceRun,
   } as unknown as ModelTransport;
   const getTransport = vi.fn(async () => transport);
-  // One `tenjin mcp` process: its own server, tool registration and host connection.
+  // One `eververb mcp` process: its own server, tool registration and host connection.
   const start = async () => {
     const server = new McpServer({ name: 'test', version: '1' });
     const model = registerModelTool(server, {
@@ -735,7 +735,7 @@ it('advertises existing-worker operations and read-only display activity', async
     const activity = tools.find((tool) => tool.name === 'subagent_activity');
     expect(activity?.annotations?.readOnlyHint).toBe(true);
     // One tool starts DeepSeek and Neon jobs, so no title names either.
-    expect(activity?.annotations?.title).toBe('Tenjin worker activity');
+    expect(activity?.annotations?.title).toBe('EverVerb worker activity');
     expect(Object.keys(activity?.inputSchema.properties ?? {}).sort()).toEqual([
       'after',
       'follow',
@@ -751,7 +751,7 @@ it('advertises existing-worker operations and read-only display activity', async
       'With neon, start a Neon subagent when the user or a skill they run requests it.',
     );
     expect(subagent?.annotations?.readOnlyHint).toBe(false);
-    expect(subagent?.annotations?.title).toBe('Tenjin subagent');
+    expect(subagent?.annotations?.title).toBe('EverVerb subagent');
     // No field carries a permission, a mode or an answer to a worker: a parent's text
     // reaches a worker only as its assignment or a held follow-up.
     expect(Object.keys(subagent?.inputSchema.properties ?? {}).sort()).toEqual([
@@ -860,7 +860,7 @@ it('delivers a SendMessage to a running worker in order, and refuses another ses
     reported();
     return 'completed fixture';
   });
-  const handle = `tenjin-worker-${f.job.id}`;
+  const handle = `eververb-worker-${f.job.id}`;
   const send = (message: string, id: string) =>
     f.call({
       capture: {
@@ -878,7 +878,7 @@ it('delivers a SendMessage to a running worker in order, and refuses another ses
     expect(await send('the head moved to abc123', 'one')).toMatchObject({
       action: 'delivered',
       worker_handle: handle,
-      message: expect.stringMatching(/^Delivered to the DeepSeek worker tenjin-worker-/),
+      message: expect.stringMatching(/^Delivered to the DeepSeek worker eververb-worker-/),
     });
     // The other session's handle is refused, with nothing queued.
     f.session.sessionId = 'foreign';
@@ -916,7 +916,7 @@ it('runs a follow-up to a finished worker in one call from the session that acce
       action: 'continued',
       worker_handle: first.worker_handle,
       message: expect.stringMatching(
-        /^The DeepSeek worker tenjin-worker-.* continues with your message/,
+        /^The DeepSeek worker eververb-worker-.* continues with your message/,
       ),
     });
     // The accept ran: a second run with the first one's history, no routing fee, and the
@@ -1006,7 +1006,7 @@ it('hands back the messages a failed worker never read', async () => {
         session_id: f.session.sessionId,
         tool_use_id: 'unread',
         tool: 'SendMessage',
-        input: { to: `tenjin-worker-${f.job.id}`, message: 'Use the new head.' },
+        input: { to: `eververb-worker-${f.job.id}`, message: 'Use the new head.' },
       },
     });
     expect(sent.action).toBe('delivered');
@@ -1059,7 +1059,7 @@ it('delivers a message to a running worker from a symlinked working directory', 
         session_id: f.session.sessionId,
         tool_use_id: 'alias-send',
         tool: 'SendMessage',
-        input: { to: `tenjin-worker-${f.job.id}`, message: 'Through the alias.' },
+        input: { to: `eververb-worker-${f.job.id}`, message: 'Through the alias.' },
       },
     });
     expect(sent.action).toBe('delivered');
@@ -1212,15 +1212,15 @@ it.each(['general-purpose', 'Explore'] as const)(
       const first = await f.call({ offer_id: f.job.id });
       expect(first).toMatchObject({
         status: 'completed',
-        worker_handle: expect.stringMatching(/^tenjin-worker-/),
+        worker_handle: expect.stringMatching(/^eververb-worker-/),
         // Each case: one call where this process accepted the worker (refused, nothing held,
         // when the ceiling has no room), a held offer after a resume or a reload.
         continuation: expect.stringMatching(
-          /one call starts the worker again at once[\s\S]*the call is refused and nothing is held[\s\S]*After a resumed session or a reloaded plugin, Tenjin holds the follow-up as an offer/,
+          /one call starts the worker again at once[\s\S]*the call is refused and nothing is held[\s\S]*After a resumed session or a reloaded plugin, EverVerb holds the follow-up as an offer/,
         ),
       });
       // The address the offer named before the accept is the one the conversation took.
-      expect(first.worker_handle).toBe(`tenjin-worker-${f.job.id}`);
+      expect(first.worker_handle).toBe(`eververb-worker-${f.job.id}`);
       const [initialExecution, initialOptions] = worker.run.mock.calls[0]!;
       expect(initialExecution.native).toMatchObject({ subagent_type: nativeProfile });
       for (const follow of [false, true])
@@ -1768,11 +1768,11 @@ it.each([
           rows: expect.arrayContaining([expect.objectContaining({ name: 'Bash' })]),
         },
       });
-      // The payer's code comes with Tenjin's own words for it and what the person can do.
+      // The payer's code comes with EverVerb's own words for it and what the person can do.
       if ('payer' in stop)
         expect(answer.payment).toEqual({
           reason: expect.stringContaining('wallet holds less'),
-          fix: expect.stringContaining('tenjin fund'),
+          fix: expect.stringContaining('eververb fund'),
         });
       else expect(answer).not.toHaveProperty('payment');
       // A later accept in the session reads the same end from the job's record.
@@ -1954,7 +1954,7 @@ it.each(['a new process', 'the same process'] as const)(
   async (where) => {
     const f = await ownedClaudeFixture();
     try {
-      // What a killed `tenjin mcp` leaves: the job, its conversation and its display file say running.
+      // What a killed `eververb mcp` leaves: the job, its conversation and its display file say running.
       const owner = { parentSessionId: 'root', root: f.repo, configDir: f.configDir };
       const accepted = (await f.store.accept(f.job.id, 'root'))!;
       const conversation = await f.conversations.create({
@@ -2119,7 +2119,7 @@ it.each([true, 'true'] as const)(
         status: 'started',
         background: true,
         offer_id: f.job.id,
-        worker_handle: expect.stringMatching(/^tenjin-worker-/),
+        worker_handle: expect.stringMatching(/^eververb-worker-/),
       });
       expect(started.instruction).toContain('Its result arrives by itself when it ends');
       expect(started).not.toHaveProperty('result');

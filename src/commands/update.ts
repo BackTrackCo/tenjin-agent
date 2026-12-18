@@ -28,12 +28,12 @@ import { readMcpServers, type InstalledAt, type ListMcpProcesses } from '../rout
 import { RUNTIME_MISSING_FIX } from '../router/plugin-files';
 
 /**
- * `tenjin update`: move this machine to the newest version npm's `latest` tag
- * names. Which way depends on whether Tenjin's runtime (`~/.tenjin/runtime`,
+ * `eververb update`: move this machine to the newest version npm's `latest` tag
+ * names. Which way depends on whether EverVerb's runtime (`~/.tenjin/eververb-runtime`,
  * the default data dir only) is here.
  *
  * THE RUNTIME BRANCH needs no npm. This OLD build downloads the release (the
- * registry tarball, once npm's provenance shows Tenjin's release workflow built
+ * registry tarball, once npm's provenance shows EverVerb's release workflow built
  * it, checked against its sha512; or a copy of itself when it IS that
  * release), ensures the Node the release pins, and places it beside the
  * current version. The NEW build, spawned on that Node as `install --refresh`,
@@ -79,11 +79,11 @@ const NODE_TIMEOUT_MS = 300_000;
 /**
  * HOW OLD A RELEASE MUST BE BEFORE THE BACKGROUND RUN TAKES IT: a day since
  * the registry published it. The window lets maintainers move `latest` back
- * (`npm dist-tag add tenjin-cli@<good> latest`) before any auto-updater runs
+ * (`npm dist-tag add eververb@<good> latest`) before any auto-updater runs
  * a bad or malicious release, which the provenance check (lib/runtime-provenance's
  * `RELEASE_WORKFLOW`) cannot catch when the release workflow itself was
  * compromised. Publish times are set by the registry and cannot be backdated.
- * A manual `tenjin update` is the person choosing the release now, and does
+ * A manual `eververb update` is the person choosing the release now, and does
  * not wait.
  */
 export const BACKGROUND_COOLDOWN_MS = 24 * 60 * 60_000;
@@ -117,8 +117,7 @@ export type UpdateSpawn = (
      *  `TENJIN_DATA_DIR` the refresh pass sets. Absent means inherit unchanged. */
     env?: Record<string, string>;
   },
-  /** Each chunk, with the stream it came on. */
-  onOutput: (chunk: string, stream?: 'stdout' | 'stderr') => void,
+  onOutput: (chunk: string) => void,
 ) => Promise<SpawnResult>;
 
 /** What to spawn for one manager: a command and any argv that must precede its own. */
@@ -145,11 +144,6 @@ function resolveManager(manager: Delegable, deps: UpdateDeps): ResolvedManager {
 
 export interface UpdateDeps {
   fetchImpl?: typeof fetch;
-  /** The move to EverVerb (`src/bridge`), by hand or in the background; tests replace it. */
-  move?: (
-    ctx: CommandContext,
-    trigger: 'background' | 'manual',
-  ) => Promise<{ moved: boolean; reason?: string }>;
   spawnImpl?: UpdateSpawn;
   /** Where this build's code lives on disk; tests point it at fixture trees. */
   moduleDir?: string;
@@ -167,11 +161,11 @@ export interface UpdateDeps {
    * point of spawning rather than calling.
    */
   refreshCommand?: string;
-  /** This user's running `tenjin mcp` processes; tests inject them. */
+  /** This user's running `eververb mcp` processes; tests inject them. */
   listMcpProcesses?: ListMcpProcesses;
   /** When the new build was installed; tests inject it. */
   installedAt?: InstalledAt;
-  /** Tenjin's runtime folder; defaults to the one under the data dir. */
+  /** EverVerb's runtime folder; defaults to the one under the data dir. */
   runtimeRoot?: string;
   /** The runtime branch's download, Node and placement; tests inject them. */
   stage?: typeof stageTarball;
@@ -195,23 +189,7 @@ export async function runUpdate(
   ctx: CommandContext,
   deps: UpdateDeps = {},
 ): Promise<CommandResult> {
-  if (opts.background !== true) {
-    if (opts.check === true) return update(opts, ctx, deps);
-    // THE MOVE TO EVERVERB (src/bridge) BY HAND, tried first as the background
-    // run tries it, at a terminal or not, and said in the result. Loaded
-    // before it runs: the move can remove the runtime this code runs from.
-    const bridge = await import('../bridge/eververb-move');
-    const { moved, reason } = await (deps.move ?? bridge.moveForUpdate)(ctx, 'manual');
-    if (moved) return { data: { movedToEververb: true }, humanLines: [bridge.MOVED_LINE] };
-    const line = reason === undefined ? [] : [bridge.didNotMove(reason)];
-    const result = await update(opts, ctx, deps);
-    return {
-      ...result,
-      // An agent's run prints no human lines, so the reason rides in the data too.
-      data: { ...(result.data as object), movedToEververb: false, notMovedReason: line[0] },
-      humanTail: [...(result.humanTail ?? []), ...line],
-    };
-  }
+  if (opts.background !== true) return update(opts, ctx, deps);
   // THE BACKGROUND RUN records how it ended for doctor, then answers as any
   // update does: its envelope goes to the log. Only where the runtime folder
   // already is, so a run with no runtime creates nothing.
@@ -229,14 +207,6 @@ export async function runUpdate(
       // The update itself is the result; a record that cannot be written is not.
     }
   };
-  // THE MOVE TO EVERVERB (src/bridge), tried first, once a day like this run:
-  // once Tenjin has moved, it has nothing left to update. Loaded before it
-  // runs: the move can remove the runtime this code runs from.
-  const bridge = await import('../bridge/eververb-move');
-  if ((await (deps.move ?? bridge.moveForUpdate)(ctx, 'background')).moved) {
-    record({ outcome: 'skipped', reason: 'moved to EverVerb' });
-    return { data: { movedToEververb: true }, humanLines: [bridge.MOVED_LINE] };
-  }
   try {
     const result = await update(opts, ctx, deps);
     const d = result.data as Partial<UpdateData> & { skipped?: string };
@@ -272,8 +242,8 @@ async function update(
   // cannot parse has no release line to compare against, and guessing one is how
   // a foreign build gets told it is up to date forever.
   if (channel === null) {
-    throw new CliError('REFUSED', `tenjin-cli reports an unrecognizable version (${current})`, {
-      fix: 'Reinstall a published build: npm i -g tenjin-cli',
+    throw new CliError('REFUSED', `eververb reports an unrecognizable version (${current})`, {
+      fix: 'Reinstall a published build: npm i -g eververb',
     });
   }
 
@@ -287,7 +257,7 @@ async function update(
     timeoutMs: ctx.flags.timeout,
   });
   if (tags === null) {
-    throw new CliError('NETWORK_ERROR', 'Could not read tenjin-cli dist-tags from npm', {
+    throw new CliError('NETWORK_ERROR', 'Could not read eververb dist-tags from npm', {
       fix: 'Check access to registry.npmjs.org and retry',
     });
   }
@@ -299,7 +269,7 @@ async function update(
   if (opts.background === true && runtime === null) {
     return {
       data: { skipped: 'no runtime' },
-      humanLines: ["Nothing to update in the background: Tenjin's runtime is not set up here."],
+      humanLines: ["Nothing to update in the background: EverVerb's runtime is not set up here."],
     };
   }
   const base = runtime?.current ?? current;
@@ -309,15 +279,15 @@ async function update(
   if (latest === null) {
     const raw = tags[channel];
     throw raw === undefined
-      ? new CliError('RESOURCE_NOT_FOUND', 'npm has no published tenjin-cli on the latest tag', {
-          fix: 'Pick a version yourself: npm view tenjin-cli versions',
+      ? new CliError('RESOURCE_NOT_FOUND', 'npm has no published eververb on the latest tag', {
+          fix: 'Pick a version yourself: npm view eververb versions',
         })
       : new CliError(
           'RESOURCE_NOT_FOUND',
           // Registry-controlled: bounded here, escaped by the error emitter.
-          `npm's latest tenjin-cli (${raw.slice(0, 40)}) is not a version this build can read`,
+          `npm's latest eververb (${raw.slice(0, 40)}) is not a version this build can read`,
           {
-            fix: 'Install it by name: npm i -g tenjin-cli@<version> (npm view tenjin-cli versions)',
+            fix: 'Install it by name: npm i -g eververb@<version> (npm view eververb versions)',
           },
         );
   }
@@ -333,15 +303,15 @@ async function update(
   if (!updateAvailable) {
     return {
       data: data(false),
-      humanLines: [`tenjin-cli ${base} is up to date`],
+      humanLines: [`eververb ${base} is up to date`],
     };
   }
   if (opts.check) {
     return {
       data: data(false),
       humanLines: [
-        `tenjin-cli ${latest} is available (you have ${base}).`,
-        'Run tenjin update to install it.',
+        `eververb ${latest} is available (you have ${base}).`,
+        'Run eververb update to install it.',
       ],
     };
   }
@@ -368,7 +338,7 @@ async function update(
   await refuseRuntimeElsewhere(ctx, moduleDir, deps.homeDir ?? homedir());
 
   // `latest` is argv-safe here: isNewer returned true, so it matched VERSION_RE.
-  const spec = `tenjin-cli@${latest}`;
+  const spec = `eververb@${latest}`;
 
   // Second stage: the entries whose fix strings name the version just resolved.
   // Reached only on the install path, since --check has already returned.
@@ -408,7 +378,7 @@ async function update(
   // this line above that call and it becomes a lie.
   const manager = classifyManager(moduleDir) as Delegable;
   const plan = MANAGERS[manager];
-  // --ignore-scripts where the manager has it (tenjin-cli has no runtime
+  // --ignore-scripts where the manager has it (eververb has no runtime
   // dependencies and no registry install runs its own `prepare`), and cwd is the
   // home directory so the child never reads a project's config by accident.
   const args = plan.args(spec);
@@ -445,19 +415,19 @@ async function update(
 
   emitWriteNotice(
     ctx.io,
-    `tenjin update: replaced the global tenjin-cli with ${latest} via ${manager}`,
+    `eververb update: replaced the global eververb with ${latest} via ${manager}`,
   );
 
   const { refresh } = await refreshProfiles(ctx, deps, npmLaunch(deps));
-  return updated(deps, data(true), refresh, [`Updated tenjin-cli ${current} -> ${latest}.`]);
+  return updated(deps, data(true), refresh, [`Updated eververb ${current} -> ${latest}.`]);
 }
 
 /**
  * The report of an update that happened, on either branch. The refresh child's
- * output is captured, so the warning it would print about a `tenjin mcp` still
- * running the old build is checked again here, with the fix the child's
- * migration state calls for. `version` is the build the runtime now runs: a
- * router launched from the runtime is stale when it runs any other.
+ * output is captured, so the warning it would print about an `eververb mcp` still
+ * running the old build is checked again here. `version` is the build the
+ * runtime now runs: a router launched from the runtime is stale when it runs
+ * any other.
  */
 async function updated(
   deps: UpdateDeps,
@@ -466,10 +436,7 @@ async function updated(
   head: string[],
   version?: string,
 ): Promise<CommandResult> {
-  const servers = await readMcpServers(deps, {
-    settingsInstallPending: refresh.settingsInstallPending,
-    ...(version !== undefined ? { version } : {}),
-  });
+  const servers = await readMcpServers(deps, version !== undefined ? { version } : {});
   return {
     data: { ...data, refresh, mcpServer: servers.check },
     humanLines: [
@@ -484,7 +451,7 @@ async function updated(
   };
 }
 
-/** Tenjin's runtime as this update sees it. */
+/** EverVerb's runtime as this update sees it. */
 interface RuntimeHere {
   root: string;
   /** Its current version, or null when only this build's own location says it is one. */
@@ -521,34 +488,31 @@ async function runtimeHere(
  * is the safe side. A registry that cannot be asked fails the run, as the
  * dist-tags read does, and the next daily run asks again.
  */
-export async function tooNewForBackground(
+async function tooNewForBackground(
   latest: string,
   ctx: CommandContext,
   deps: UpdateDeps,
-  /** The package `latest` is a version of; the move to EverVerb (`src/bridge`) names `eververb`. */
-  name = 'tenjin-cli',
 ): Promise<string | null> {
   const answer = await fetchPublishTime(latest, {
     fetchImpl: deps.fetchImpl,
     timeoutMs: ctx.flags.timeout,
-    name,
   });
   if (answer === null) {
-    throw new CliError('NETWORK_ERROR', `Could not read when ${name} ${latest} was published`, {
+    throw new CliError('NETWORK_ERROR', `Could not read when eververb ${latest} was published`, {
       fix: 'Check access to registry.npmjs.org and retry',
     });
   }
-  if (answer.publishedAt === null) return `npm names no publish time for ${name} ${latest}`;
+  if (answer.publishedAt === null) return `npm names no publish time for eververb ${latest}`;
   const age = (deps.now ?? Date.now)() - answer.publishedAt;
   // A time in the future gives a negative age, so it waits too.
   return age >= BACKGROUND_COOLDOWN_MS
     ? null
-    : `${name} ${latest} was published under 24 hours ago`;
+    : `eververb ${latest} was published under 24 hours ago`;
 }
 
 /**
  * A RUNTIME BUILD UNDER ANOTHER DATA DIR has no npm install to update: it is
- * `~/.local/bin/tenjin` run with `TENJIN_DATA_DIR` set, and the runtime belongs
+ * `~/.local/bin/eververb` run with `TENJIN_DATA_DIR` set, and the runtime belongs
  * to the default data dir alone. Said as that, before the npm branch's
  * refusals would call it a project-local dependency.
  */
@@ -561,9 +525,9 @@ async function refuseRuntimeElsewhere(
   if (runtimeBuild(moduleDir) === null) return;
   throw new CliError(
     'REFUSED',
-    `This tenjin runs from Tenjin's runtime, which only the default data dir (${tilde(defaultDataDir(home), home)}) uses, and TENJIN_DATA_DIR is ${tilde(ctx.dataDir, home)}, so nothing was updated`,
+    `This eververb runs from EverVerb's runtime, which only the default data dir (${tilde(defaultDataDir(home), home)}) uses, and TENJIN_DATA_DIR is ${tilde(ctx.dataDir, home)}, so nothing was updated`,
     {
-      fix: 'Run `tenjin update` with TENJIN_DATA_DIR unset: the runtime belongs to the default data dir. Another data dir runs on an npm copy, updated with `npm i -g tenjin-cli@latest`.',
+      fix: 'Run `eververb update` with TENJIN_DATA_DIR unset: the runtime belongs to the default data dir. Another data dir runs on an npm copy, updated with `npm i -g eververb@latest`.',
     },
   );
 }
@@ -602,7 +566,7 @@ async function runtimeUpdate(
     if (packageRoot === null) {
       throw new CliError(
         'UPDATE_FAILED',
-        `tenjin-cli ${latest} cannot find its own package, ${stays}`,
+        `eververb ${latest} cannot find its own package, ${stays}`,
         {
           fix: RUNTIME_MISSING_FIX,
         },
@@ -623,8 +587,8 @@ async function runtimeUpdate(
     // The NEW version's pin, read as data from the package just checked.
     const pin = rt.readNodePin(stage);
     if (pin === null) {
-      throw new CliError('UPDATE_FAILED', `tenjin-cli ${latest} carries no Node pin, ${stays}`, {
-        fix: `Nothing to do: ${base} keeps running. Run \`tenjin update\` again after the next release.`,
+      throw new CliError('UPDATE_FAILED', `eververb ${latest} carries no Node pin, ${stays}`, {
+        fix: `Nothing to do: ${base} keeps running. Run \`eververb update\` again after the next release.`,
       });
     }
     node = await (deps.ensure ?? rt.ensureNode)(root, pin, {
@@ -637,7 +601,7 @@ async function runtimeUpdate(
     throw proxyNamed(err, deps);
   }
   const home = deps.homeDir ?? homedir();
-  emitWriteNotice(ctx.io, `tenjin update: staged tenjin-cli ${latest} in ${tilde(root, home)}`);
+  emitWriteNotice(ctx.io, `eververb update: staged eververb ${latest} in ${tilde(root, home)}`);
 
   const { refresh, homeTail } = await refreshProfiles(ctx, deps, {
     node,
@@ -645,8 +609,8 @@ async function runtimeUpdate(
   });
   if (layout.readRuntimeState(root)?.current.cli !== latest) {
     // `versions/<latest>` is left for the next collect(): nothing points at it.
-    throw new CliError('UPDATE_FAILED', `tenjin-cli ${latest} did not pass its checks, ${stays}`, {
-      fix: 'Run `tenjin update` again; if it fails again, run `tenjin doctor`',
+    throw new CliError('UPDATE_FAILED', `eververb ${latest} did not pass its checks, ${stays}`, {
+      fix: 'Run `eververb update` again; if it fails again, run `eververb doctor`',
       details: {
         reason:
           refresh.failed[0]?.reason ??
@@ -661,7 +625,7 @@ async function runtimeUpdate(
     o.data(true),
     refresh,
     [
-      `Updated tenjin-cli ${base} -> ${latest}.`,
+      `Updated eververb ${base} -> ${latest}.`,
       `The previous version (${base}) stays as the fallback.`,
     ],
     latest,
@@ -670,14 +634,14 @@ async function runtimeUpdate(
 
 /**
  * A download in the runtime branch that failed on a Node which skips the
- * shell's proxy (#470), said as that with the step that works: `tenjin update`
+ * shell's proxy (#470), said as that with the step that works: `eververb update`
  * again on the same Node fails the same way.
  */
 function proxyNamed(err: unknown, deps: UpdateDeps): unknown {
   if (!(err instanceof CliError) || err.code !== 'NETWORK_ERROR') return err;
   const skipped = proxySkipped(process.env, deps.proxySupported);
   if (skipped === null) return err;
-  const step = proxyNodeStep('tenjin update');
+  const step = proxyNodeStep('eververb update');
   return new CliError('NETWORK_ERROR', `${err.message}: ${skipped}`, {
     fix: `${step.charAt(0).toUpperCase()}${step.slice(1)}.`,
     cause: err,
@@ -725,12 +689,10 @@ export interface RefreshOutcome {
   failed: RefreshFailure[];
   /**
    * What a refresh that succeeded said the person must know (the child's
-   * `data.notices`): a plugin left for a newer Claude Code, a status line the
-   * migration took out. Printed as given, one line each.
+   * `data.notices`): where EverVerb's runtime now runs from, or a launcher that
+   * needs the person. Printed as given, one line each.
    */
   notices: string[];
-  /** A refreshed profile still carries an earlier release's settings install. */
-  settingsInstallPending: boolean;
   /** Project installs (`install --project`) refreshed from their own directory. */
   projects: string[];
   /** Project installs whose refresh did not succeed, each with its reason and fix. */
@@ -770,7 +732,6 @@ async function refreshProfiles(
       profiles: [],
       failed: [{ dataDir, reason, fix }],
       notices: [],
-      settingsInstallPending: false,
       projects: [],
       projectsFailed: [],
     },
@@ -790,13 +751,8 @@ async function refreshProfiles(
   const profiles = [dataDir];
   const failed: RefreshFailure[] = [];
   const notices: string[] = [];
-  let settingsInstallPending = false;
   const heard = (reported: Record<string, unknown> | null): void => {
     for (const notice of noticesOf(reported)) if (!notices.includes(notice)) notices.push(notice);
-    const migration = reported?.migration as { state?: unknown } | undefined;
-    if (migration?.state === 'pending' || migration?.state === 'blocked') {
-      settingsInstallPending = true;
-    }
   };
   const { outcome, tail: homeTail } = await refreshChild(launch, homedir(), dataDir, deps);
   // The child's exit code IS the verdict: `install --refresh` exits non-zero
@@ -829,7 +785,7 @@ async function refreshProfiles(
       projectsFailed.push({
         project,
         reason: refreshReason(outcome, tail),
-        fix: `Run \`tenjin install --project\` in ${project}.`,
+        fix: `Run \`eververb install --project\` in ${project}.`,
       });
       continue;
     }
@@ -837,7 +793,7 @@ async function refreshProfiles(
     heard(envelopeData(tail));
   }
   return {
-    refresh: { profiles, failed, notices, settingsInstallPending, projects, projectsFailed },
+    refresh: { profiles, failed, notices, projects, projectsFailed },
     homeTail,
   };
 }
@@ -993,7 +949,7 @@ function isExistingDir(path: string): boolean {
 /**
  * The manual command that converges THIS profile.
  *
- * A bare `tenjin install` resolves one data dir, so handing it to an operator
+ * A bare `eververb install` resolves one data dir, so handing it to an operator
  * whose failed profile is another one — the case the per-profile loop exists
  * for — is advice that cannot repair the thing it names. The bare form is emitted only
  * for a dir that is the default under this home AND the one this invocation
@@ -1003,7 +959,7 @@ function isExistingDir(path: string): boolean {
  */
 function manualFix(dataDir: string, home: string, invoking: string): string {
   const bare = isDefaultDataDir(dataDir, home) && resolve(dataDir) === resolve(invoking);
-  const command = bare ? 'tenjin install' : `TENJIN_DATA_DIR=${dataDir} tenjin install`;
+  const command = bare ? 'eververb install' : `TENJIN_DATA_DIR=${dataDir} eververb install`;
   return `Run \`${command}\` to bring the Claude Code plugin up to this version.`;
 }
 
@@ -1014,11 +970,11 @@ function manualFix(dataDir: string, home: string, invoking: string): string {
  * `classifyManager`, which reads the manager off exactly that property). Under
  * npm and bun that path carries no version, so after the swap it is already the
  * new build. Under pnpm it points into the virtual store, whose directory names
- * PIN A VERSION: `.../node_modules/.pnpm/tenjin-cli@<version>/node_modules/tenjin-cli/dist/index.js`.
+ * PIN A VERSION: `.../node_modules/.pnpm/eververb@<version>/node_modules/eververb/dist/index.js`.
  * Re-executing that is the worst available outcome — it runs the build the
  * update just replaced and reports a successful refresh over the previous
  * version's bytes, which is the exact staleness this whole command exists to
- * end (tenjin-agent#171).
+ * end (eververb-cli#171).
  *
  * The virtual store keeps the version-free link one level out, beside `.pnpm`,
  * and the swap repoints it, so the same path with the store segments removed is
@@ -1043,7 +999,7 @@ export function versionFreeEntry(entry: string | undefined): string | null {
  *
  * It replaces "New builds pick it up immediately", which was true of the binary
  * and false of everything install had written — so it read as reassurance about
- * precisely the thing that was NOT handled (tenjin-agent#171).
+ * precisely the thing that was NOT handled (eververb-cli#171).
  *
  * The successes are reported ALONGSIDE the failures rather than instead of them:
  * a machine where 8 of 12 profiles converged is not a machine where the refresh
@@ -1115,8 +1071,8 @@ export const spawnCapture: UpdateSpawn = (cmd, args, opts, onOutput) =>
       timedOut = true;
       child.kill('SIGKILL');
     }, opts.timeoutMs);
-    child.stdout?.on('data', (chunk: Buffer) => onOutput(chunk.toString(), 'stdout'));
-    child.stderr?.on('data', (chunk: Buffer) => onOutput(chunk.toString(), 'stderr'));
+    child.stdout?.on('data', (chunk: Buffer) => onOutput(chunk.toString()));
+    child.stderr?.on('data', (chunk: Buffer) => onOutput(chunk.toString()));
     child.on('error', (cause) => {
       clearTimeout(timer);
       res({ kind: 'start-failed', cause });

@@ -18,7 +18,7 @@ const guarded = new WeakSet<Writable>();
 /**
  * A payment's authorization left this process: an output failure after it
  * says the authorization was sent and may have charged, and points to
- * `tenjin payments` to check. `runPay` calls it once the paid leg is sent.
+ * `eververb payments` to check. `runPay` calls it once the paid leg is sent.
  */
 export function notePaymentSent(): void {
   paymentSent = true;
@@ -35,7 +35,7 @@ export function notePaymentSent(): void {
  *
  * The command keeps its own code, unless output was lost: see
  * {@link exitCodeAfter}. The exit is explicit: a process left to end on its
- * own keeps `tenjin mcp` alive after SIGTERM while its stdin stays open.
+ * own keeps `eververb mcp` alive after SIGTERM while its stdin stays open.
  */
 export async function exitAfter(run: () => Promise<number>, stdio: Stdio = STDIO): Promise<never> {
   guardStdio(stdio);
@@ -71,7 +71,7 @@ function noteWriteError(stream: keyof Stdio, err: unknown): void {
  * that failed, and the exit is nonzero: the command's own failing code, else
  * 4 after a payment (a failure after an approved spend) and 1 otherwise.
  * After a payment the line says the authorization was sent and may have
- * charged, so the reader checks `tenjin payments` before paying again. It
+ * charged, so the reader checks `eververb payments` before paying again. It
  * claims no charge and no saved record, since neither is known here.
  */
 export async function exitCodeAfter(code: number, stdio: Stdio = STDIO): Promise<number> {
@@ -86,8 +86,8 @@ export async function exitCodeAfter(code: number, stdio: Stdio = STDIO): Promise
 function lostOutputLine(err: unknown): string {
   const why = err instanceof Error ? err.message : String(err);
   return paymentSent
-    ? `tenjin: the output could not be written (${why}) after a payment authorization was sent, so you may have been charged. Check \`tenjin payments\` before paying again.\n`
-    : `tenjin: the output could not be written (${why}).\n`;
+    ? `eververb: the output could not be written (${why}) after a payment authorization was sent, so you may have been charged. Check \`eververb payments\` before paying again.\n`
+    : `eververb: the output could not be written (${why}).\n`;
 }
 
 async function report(stream: Writable, line: string): Promise<void> {
@@ -103,7 +103,7 @@ async function report(stream: Writable, line: string): Promise<void> {
 /**
  * EVERY BYTE WRITTEN, THEN EXIT. On a pipe Node writes stdout asynchronously,
  * and `process.exit` ends the process at once: whatever the reader had not
- * taken yet (past the pipe's 64 KB) was dropped, which cut printed `tenjin
+ * taken yet (past the pipe's 64 KB) was dropped, which cut printed `eververb
  * pay` bodies off at 426 KB and 557 KB. An empty write's callback runs only
  * after every write queued before it has gone to the OS, so waiting on it on
  * each stream loses nothing. A stream already closed has nothing left to wait

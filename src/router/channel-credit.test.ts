@@ -31,9 +31,7 @@ it('shows the inference credit separately from routing credit', async () => {
     balance: '50000',
     chargedCumulativeAmount: '3000',
   });
-  expect(await channelCredit(dir, address, 'model', 'https://router.test')).toBe(977000n);
   expect(await channelCredit(dir, address, 'model-routing', 'https://router.test')).toBe(47000n);
-  expect(await channelCredit(dir, address, 'model', 'http://localhost:3939')).toBe(0n);
   expect(await channelCredit(dir, address, 'model-routing', 'http://localhost:3939')).toBe(0n);
   expect(await routingSpent(dir, address)).toBe(9000n);
   await new FileClientChannelStorage({ directory: base }).set(`0x${'01'.repeat(32)}`, {

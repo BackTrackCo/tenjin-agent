@@ -14,7 +14,7 @@ import { httpRequest, type HttpRequestOptions, type HttpResult } from '../lib/ht
 import type { SpendPolicy } from '../lib/policy';
 import { paymentShortOfFunds, reasonCode } from '../lib/payment-failure';
 import { releaseUnchargedExposure, type SpendAuthorizer } from '../lib/wallet/spend';
-import type { TenjinSigner } from '../lib/wallet/provider';
+import type { EverVerbSigner } from '../lib/wallet/provider';
 import { classifyUnlockError, DEFINITE_UNLOCK, type UnlockReason } from '../lib/wallet-unlock';
 import { channelCredit } from './channel-credit';
 import {
@@ -78,7 +78,7 @@ export class LocalSendBlocked extends Error {
 
 /**
  * THE ROUTING FEE, PAID THE WAY THE SDK'S OWN CLIENT PAYS. It runs inside
- * `tenjin mcp`, never in a hook. The user approved it with the automatic spend
+ * `eververb mcp`, never in a hook. The user approved it with the automatic spend
  * limits at install, and every deposit counts against them.
  *
  * The shape is the x402 guide's "MCP server with x402": a local stdio MCP
@@ -90,7 +90,7 @@ export class LocalSendBlocked extends Error {
  * in the SDK's `FileClientChannelStorage`. Nothing here builds a payload, a
  * header or a channel total by hand.
  *
- * What is Tenjin's own, because the SDK has no equivalent:
+ * What is EverVerb's own, because the SDK has no equivalent:
  *
  * - THE QUOTE, UNDER A CEILING. The router's 402 is the only price: this
  *   answer's own quote, picked ahead of the fixed one beside it
@@ -105,7 +105,7 @@ export class LocalSendBlocked extends Error {
  *   against that service's own spec price. A charge below the quote (batch
  *   settlement lets the server charge less) is the SDK's to record.
  * - ONE CHANNEL PER WALLET, in the SDK's file storage under the wallet's own
- *   folder, with the SDK's default salt, so every `tenjin mcp` process on the
+ *   folder, with the SDK's default salt, so every `eververb mcp` process on the
  *   machine finds the same channel. Calls inside a process take turns on it.
  *   Two sessions paying at the same moment meet the server's refusal of a
  *   second payment in flight on one channel (`channel_busy`): that call is
@@ -116,7 +116,7 @@ export class LocalSendBlocked extends Error {
  *   funded in the background instead ({@link RoutingPayer.topUpIfLow}): one
  *   `warm` call to the paid route, which the server answers in code and
  *   settles at $0, carries the deposit the stock SDK adds to it. The top-up
- *   starts when `tenjin mcp` starts on a channel that cannot cover a fee (a
+ *   starts when `eververb mcp` starts on a channel that cannot cover a fee (a
  *   new one included), after a paid call leaves it so, and when a call's
  *   SDK asks for a deposit anyway. A call that meets one in flight in this
  *   process asks the router without a payment first: a free answer returns
@@ -222,7 +222,7 @@ export const WALLET_LOW_BACKOFF_MS: readonly number[] = [30_000, 120_000];
 /**
  * HOW LONG A DEFINITE SIGN BLOCK IS BELIEVED without unlocking again, unless
  * the wallet file or the passphrase sidecar changes first (`unlockStamp`): a
- * `tenjin wallet repair` is picked up at once, anything else within a minute.
+ * `eververb wallet repair` is picked up at once, anything else within a minute.
  */
 export const SIGNER_RECHECK_MS = 60_000;
 /**
@@ -291,7 +291,7 @@ export interface RoutingPayerDeps {
     inferenceRun?: string;
   };
   /** The wallet signer, unlocked without a prompt; it signs deposits and vouchers. */
-  getSigner: () => Promise<TenjinSigner>;
+  getSigner: () => Promise<EverVerbSigner>;
   /** The spend policy, read fresh per deposit. */
   policy: () => Promise<SpendPolicy>;
   /** The local spend authorizer over that policy (`createLocalSpendAuthorizer`). */
@@ -311,12 +311,12 @@ export interface RoutingPayerDeps {
   observe?: (u: PayerObservation) => void;
   /** wallet.json + sidecar mtimes (`unlockStamp(readWalletFacts(...))`); a change re-checks a memoized block at once. */
   unlockStamp?: () => Promise<string>;
-  /** The host this `tenjin mcp` serves, named on the top-up's `warm` call; absent is Claude Code. */
+  /** The host this `eververb mcp` serves, named on the top-up's `warm` call; absent is Claude Code. */
   harness?: Harness;
 }
 
 /**
- * WHAT THE PAYER LEARNED, for `tenjin mcp`'s live observation (P4): the
+ * WHAT THE PAYER LEARNED, for `eververb mcp`'s live observation (P4): the
  * latest sign verdict (with the address once one unlocked) and the latest
  * routing outcome. Never a passphrase, a key or a store's output.
  */
@@ -504,12 +504,12 @@ export class RoutingPayer {
   /** A sent payment still settling after its caller returned. Only unsigned requests bypass it. */
   private settling = false;
   /** The one unlock in flight, which every caller and the prewarm await. */
-  private unlocking: Promise<TenjinSigner> | null = null;
+  private unlocking: Promise<EverVerbSigner> | null = null;
   /** Calls waiting on `unlocking` right now (the prewarm is not one). */
   private waiters = 0;
   /** A signer an unlock settled with after every call waiting on it gave up:
    *  the next call signs with it rather than unlocking again (B3). */
-  private handoff: TenjinSigner | null = null;
+  private handoff: EverVerbSigner | null = null;
   /** The last settled unlock's verdict (decision 16). */
   private memo: SignMemo | null = null;
   /** The sign and routing verdicts last reported to `observe`, as status:reason. */
@@ -534,7 +534,7 @@ export class RoutingPayer {
   constructor(private readonly deps: RoutingPayerDeps) {}
 
   /**
-   * THE UNLOCK, ahead of any call: `tenjin mcp` starts it when it starts, so
+   * THE UNLOCK, ahead of any call: `eververb mcp` starts it when it starts, so
    * the first prompt finds a verdict (and usually a signer) waiting. The same
    * single flight as a call's, with no budget; its answer goes to the memo and
    * to `observe`, and nothing else. Never rejects.
@@ -692,7 +692,7 @@ export class RoutingPayer {
   }
 
   /**
-   * THE SESSION'S FIRST TOP-UP. `tenjin mcp` calls this as it starts, after
+   * THE SESSION'S FIRST TOP-UP. `eververb mcp` calls this as it starts, after
    * the prewarm, so a new channel, or one that cannot cover the next fee, is
    * funded before the first prompt needs it. The channel is read from the
    * SDK's own files, with no request. The fixed routing quote is the low-credit
@@ -709,7 +709,7 @@ export class RoutingPayer {
   }
 
   /** Resolves once no top-up is in flight or about to start, and no payment
-   *  is still finishing in the background: for `tenjin mcp`'s exit and the
+   *  is still finishing in the background: for `eververb mcp`'s exit and the
    *  tests, anything that must not end the process mid-deposit. */
   async idle(): Promise<void> {
     for (;;) {
@@ -731,7 +731,7 @@ export class RoutingPayer {
 
   private warn(line: string): void {
     (this.deps.warn ?? ((l: string) => process.stderr.write(`${l}\n`)))(
-      `tenjin mcp: routing fee: ${line}`,
+      `eververb mcp: routing fee: ${line}`,
     );
   }
 
@@ -1430,7 +1430,7 @@ export class RoutingPayer {
   private async signer(call: Call): Promise<ClientEvmSigner> {
     const blocked = await this.freshBlock();
     if (blocked !== null) throw new RouteSkipped(blocked.reason);
-    let signer: TenjinSigner;
+    let signer: EverVerbSigner;
     const held = this.handoff;
     this.handoff = null;
     if (held !== null && (await this.freshReady())) signer = held;
@@ -1469,7 +1469,7 @@ export class RoutingPayer {
    * sign verdict, and clears the flight. A success no call is waiting for is
    * kept for the next call. Nothing here can abort it.
    */
-  private unlock(): Promise<TenjinSigner> {
+  private unlock(): Promise<EverVerbSigner> {
     if (this.unlocking !== null) return this.unlocking;
     const stamp = this.stamp();
     const flight = (async () => {
@@ -1494,7 +1494,7 @@ export class RoutingPayer {
 
   /** `unlock` raced against `until`: `unlock_timeout` when the budget ends
    *  first, and the unlock is left running. */
-  private async waitFor(unlock: Promise<TenjinSigner>, until: number): Promise<TenjinSigner> {
+  private async waitFor(unlock: Promise<EverVerbSigner>, until: number): Promise<EverVerbSigner> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = this.timers.setTimeout(

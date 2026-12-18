@@ -1,6 +1,6 @@
 /**
- * HOW CLOSE A TYPED NAME IS TO A NAME: the matching behind `tenjin config`'s
- * names, its "Did you mean" and `tenjin config names <word>`. Pure and
+ * HOW CLOSE A TYPED NAME IS TO A NAME: the matching behind `eververb config`'s
+ * names, its "Did you mean" and `eververb config names <word>`. Pure and
  * dependency-free, so the CLI's command table can use it without loading the
  * router; the catalog it matches is a few hundred names.
  */
@@ -89,7 +89,7 @@ export function closeness(typed: string, name: string): number {
 export const closenessTo = (typed: string, { id, label }: Named): number =>
   Math.max(closeness(typed, id), closeness(typed, label));
 
-/** What `tenjin config names <word>` lists: a name this close to the word. */
+/** What `eververb config names <word>` lists: a name this close to the word. */
 export const SEARCH_CLOSENESS = 0.7;
 
 /** What a "Did you mean" suggests: a name at least this close, and near the closest. */

@@ -3,7 +3,7 @@ import { deviceName } from './device-name';
 
 /**
  * The fund link route takes a device name of 1 to 64 printable characters and
- * drops anything else; the page shows it ("Tenjin on Ada's MacBook Pro").
+ * drops anything else; the page shows it ("EverVerb on Ada's MacBook Pro").
  */
 describe('the device name a fund link carries', () => {
   it("uses macOS's computer name, not its network hostname", async () => {

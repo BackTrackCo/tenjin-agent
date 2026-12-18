@@ -13,7 +13,7 @@ import { WALLET_UNLOCKED } from './wallet-reasons';
 describe('commandForm', () => {
   it('reads exec form from an args array and shell form from its absence', () => {
     expect(commandForm({ type: 'command', command: 'node', args: ['x.js'] })).toBe('exec');
-    expect(commandForm({ type: 'command', command: 'tenjin hook alive' })).toBe('shell');
+    expect(commandForm({ type: 'command', command: 'eververb hook alive' })).toBe('shell');
     expect(commandForm({ type: 'mcp_tool', server: 's', tool: 't' })).toBeNull();
   });
 });
@@ -24,11 +24,11 @@ describe('shellDependence', () => {
   });
 
   it.each([
-    [{ type: 'command', command: 'tenjin hook alive' }, /no args array/],
+    [{ type: 'command', command: 'eververb hook alive' }, /no args array/],
     [{ type: 'command', command: `echo '{"a":1}'` }, /no args array/],
     [{ command: 'node "/a b/index.js"', args: [] }, /shell syntax/],
-    [{ command: 'tenjin', args: ['mcp', '--plugin'] }, /npm shim/],
-    [{ command: 'C:\\npm\\tenjin.cmd', args: ['mcp'] }, /npm shim/],
+    [{ command: 'eververb', args: ['mcp', '--plugin'] }, /npm shim/],
+    [{ command: 'C:\\npm\\eververb.cmd', args: ['mcp'] }, /npm shim/],
     [{ command: 'node', args: ['-e', 1] }, /non-string/],
     [{ args: [] }, /no command/],
   ])('refuses %j', (launch, why) => {
@@ -40,18 +40,18 @@ describe('shellDependence', () => {
   it.each([
     'C:\\Users\\Jane Doe\\.tenjin\\runtime\\node\\24.14.1\\node.exe',
     'C:\\Users\\Jane (Work)\\.tenjin\\runtime\\node\\24.14.1\\node.exe',
-    '/home/Jane Doe/.tenjin/runtime/node/24.14.1/bin/node',
-    '/Users/zoë (x)/.tenjin/runtime/node/24.14.1/bin/node',
+    '/home/Jane Doe/.tenjin/eververb-runtime/node/24.14.1/bin/node',
+    '/Users/zoë (x)/.tenjin/eververb-runtime/node/24.14.1/bin/node',
   ])('passes the absolute command %s', (command) => {
     expect(shellDependence({ command, args: ['/a b/index.js', 'mcp'] })).toBeNull();
   });
 
   it.each([
-    ['/home/$USER/.tenjin/runtime/node/24.14.1/bin/node', /shell syntax/],
-    ["/home/o'brien/.tenjin/runtime/node/24.14.1/bin/node", /shell syntax/],
+    ['/home/$USER/.tenjin/eververb-runtime/node/24.14.1/bin/node', /shell syntax/],
+    ["/home/o'brien/.tenjin/eververb-runtime/node/24.14.1/bin/node", /shell syntax/],
     ['C:\\Users\\a"b\\node.exe', /shell syntax/],
-    ['/usr/local/bin/tenjin', /npm shim/],
-    ['C:\\Users\\me\\AppData\\Roaming\\npm\\tenjin.cmd', /npm shim/],
+    ['/usr/local/bin/eververb', /npm shim/],
+    ['C:\\Users\\me\\AppData\\Roaming\\npm\\eververb.cmd', /npm shim/],
     ['node (x)', /shell syntax/],
   ])('still refuses %s', (command, why) => {
     expect(shellDependence({ command, args: [] })).toMatch(why);
@@ -128,9 +128,9 @@ describe('runHookKind and wallet news', () => {
   }
 
   it('merges the lines into systemMessage once, and acks after the response is built', async () => {
-    const { walletNews, log } = news(['Tenjin wallet is still locked: x. y', 'second line']);
+    const { walletNews, log } = news(['EverVerb wallet is still locked: x. y', 'second line']);
     const answer = await runHookKind('prompt', prompt('s1'), deps({ walletNews }));
-    expect(answer).toEqual({ systemMessage: 'Tenjin wallet is still locked: x. y\nsecond line' });
+    expect(answer).toEqual({ systemMessage: 'EverVerb wallet is still locked: x. y\nsecond line' });
     expect(walletNews).toHaveBeenCalledTimes(1);
     expect(log).toEqual(['news:s1', 'ack']);
   });
@@ -183,9 +183,9 @@ describe('runHookKind and wallet news', () => {
   });
 
   it('marks a still-locked reason told, so the fee notice for it stays quiet', async () => {
-    const { walletNews } = news(['Tenjin wallet is still locked: x. y'], 'passphrase_missing');
+    const { walletNews } = news(['EverVerb wallet is still locked: x. y'], 'passphrase_missing');
     const answer = await runHookKind('prompt', prompt('s1'), deps({ walletNews }));
-    expect(answer).toEqual({ systemMessage: 'Tenjin wallet is still locked: x. y' });
+    expect(answer).toEqual({ systemMessage: 'EverVerb wallet is still locked: x. y' });
     expect(await noticeFor(dir, 's1', 'passphrase_missing', Date.now())).toBe('quiet');
     // Only that reason: another one is still news.
     expect(await noticeFor(dir, 's1', 'passphrase_wrong', Date.now())).toBe('tell');

@@ -67,7 +67,7 @@ describe('the fund status a link reports', () => {
     expect(parseStatus({ state: 'paying', via: 'card' })).toEqual({ state: 'paying' });
   });
 
-  it('takes the token from a Tenjin /fund link only', () => {
+  it('takes the token from an EverVerb /fund link only', () => {
     const t = token(1);
     expect(tokenOf(`https://tenjin.sh/fund?amount=5#${t}`)).toBe(t);
     expect(tokenOf(`https://pay.coinbase.com/buy#${t}`)).toBeUndefined();
@@ -76,7 +76,7 @@ describe('the fund status a link reports', () => {
   });
 
   it('remembers the last link for its wallet until the status grace runs out', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'tenjin-link-'));
+    const dir = await mkdtemp(join(tmpdir(), 'eververb-link-'));
     try {
       const link = {
         version: 1 as const,

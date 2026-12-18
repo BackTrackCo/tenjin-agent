@@ -12,7 +12,7 @@ export const probe400 = (async () =>
 export interface InstallSandbox {
   root: string;
   home: string;
-  /** Tenjin's data dir: `<root>/data`, or `<home>/.tenjin` with `dataInHome`. */
+  /** EverVerb's data dir: `<root>/data`, or `<home>/.tenjin` with `dataInHome`. */
   data: string;
   /** Where `CLAUDE_CONFIG_DIR` points; not created. */
   cfg: string;
