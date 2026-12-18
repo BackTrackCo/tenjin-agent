@@ -1,6 +1,6 @@
 import { CliError } from './errors';
 
-const REGISTRY = 'https://registry.npmjs.org/tenjin-cli';
+const REGISTRY = 'https://registry.npmjs.org';
 const REGISTRY_FIX = 'Check access to registry.npmjs.org and run `tenjin update` again.';
 
 /**
@@ -26,33 +26,49 @@ const REGISTRY_FIX = 'Check access to registry.npmjs.org and run `tenjin update`
  * an attacker would set.
  */
 const RELEASE_WORKFLOW = {
-  repository: 'https://github.com/BackTrackCo/tenjin-agent',
+  /** This repository under either name: it becomes `eververb-cli` on EverVerb's release day. */
+  repositories: [
+    'https://github.com/BackTrackCo/tenjin-agent',
+    'https://github.com/BackTrackCo/eververb-cli',
+  ],
   path: '.github/workflows/release.yml',
   ref: 'refs/heads/main',
 } as const;
+
+/** A package the runtime may install, built by {@link RELEASE_WORKFLOW}: its npm name and its owner's. */
+export interface ReleaseSource {
+  name: string;
+  owner: string;
+}
+export const TENJIN_RELEASE: ReleaseSource = { name: 'tenjin-cli', owner: 'Tenjin' };
 const SLSA_PROVENANCE = 'https://slsa.dev/provenance/v1';
 const ATTESTATIONS = 'https://registry.npmjs.org/-/npm/v1/attestations';
 
-/** Is `workflow` exactly {@link RELEASE_WORKFLOW}, no key more or less? */
+/** Is `workflow` {@link RELEASE_WORKFLOW}, under either repository name, no key more or less? */
 function isReleaseWorkflow(workflow: unknown): boolean {
   if (typeof workflow !== 'object' || workflow === null || Array.isArray(workflow)) return false;
   const named = workflow as Record<string, unknown>;
-  const want = Object.entries(RELEASE_WORKFLOW);
   return (
-    Object.keys(named).length === want.length && want.every(([key, value]) => named[key] === value)
+    Object.keys(named).length === 3 &&
+    typeof named.repository === 'string' &&
+    RELEASE_WORKFLOW.repositories.some((r) => r === named.repository) &&
+    named.path === RELEASE_WORKFLOW.path &&
+    named.ref === RELEASE_WORKFLOW.ref
   );
 }
 
 /**
- * Why the registry's attestations for `tenjin-cli@<version>` do not show that
- * `version`, with the sha512 `sha512Hex`, was built by Tenjin's release
- * workflow, or null when they do. Null `attestations` is the registry's 404:
+ * Why the registry's attestations for `<release.name>@<version>` (tenjin-cli
+ * unless the move to EverVerb names its own) do not show that `version`, with
+ * the sha512 `sha512Hex`, was built by that release's workflow, or null when
+ * they do. Null `attestations` is the registry's 404:
  * the version carries none. See {@link RELEASE_WORKFLOW}.
  */
 export function provenanceProblem(
   attestations: unknown,
   version: string,
   sha512Hex: string,
+  release: ReleaseSource = TENJIN_RELEASE,
 ): string | null {
   const list = (attestations as { attestations?: unknown } | null)?.attestations;
   if (!Array.isArray(list)) return 'npm holds no attestations for it';
@@ -74,7 +90,7 @@ export function provenanceProblem(
     return 'its provenance statement is not JSON';
   }
   if (statement?.predicateType !== SLSA_PROVENANCE) return 'its statement is not SLSA provenance';
-  const name = `pkg:npm/tenjin-cli@${version}`;
+  const name = `pkg:npm/${release.name}@${version}`;
   const subject = Array.isArray(statement.subject)
     ? (statement.subject as { name?: unknown; digest?: { sha512?: unknown } }[]).find(
         (s) => s?.name === name,
@@ -86,22 +102,22 @@ export function provenanceProblem(
     return 'its provenance names another sha512 than the registry does';
   }
   if (!isReleaseWorkflow(statement.predicate?.buildDefinition?.externalParameters?.workflow)) {
-    return "it was built by something other than Tenjin's release workflow on main";
+    return `it was built by something other than ${release.owner}'s release workflow on main`;
   }
   return null;
 }
 
 /**
- * The registry's attestations for `tenjin-cli@<version>`, or null when it has
+ * The registry's attestations for `<release.name>@<version>`, or null when it has
  * none (a 404), from the registry the tarball comes from, with the same fetch,
  * timeout and proxy. Anything else that fails is the network's.
  */
 async function attestationsOf(
   version: string,
-  o: { timeoutMs: number; fetchImpl: typeof fetch },
+  o: { timeoutMs: number; fetchImpl: typeof fetch; release: ReleaseSource },
 ): Promise<unknown> {
   try {
-    const res = await o.fetchImpl(`${ATTESTATIONS}/tenjin-cli@${version}`, {
+    const res = await o.fetchImpl(`${ATTESTATIONS}/${o.release.name}@${version}`, {
       signal: AbortSignal.timeout(o.timeoutMs),
       headers: { accept: 'application/json' },
     });
@@ -111,7 +127,7 @@ async function attestationsOf(
   } catch (err) {
     throw new CliError(
       'NETWORK_ERROR',
-      `could not read the build provenance of tenjin-cli ${version} from the npm registry: ${err instanceof Error ? err.message : String(err)}`,
+      `could not read the build provenance of ${o.release.name} ${version} from the npm registry: ${err instanceof Error ? err.message : String(err)}`,
       { fix: REGISTRY_FIX, cause: err },
     );
   }
@@ -138,12 +154,14 @@ export interface AttestedRelease {
  */
 export async function checkReleaseProvenance(
   version: string,
-  o: { timeoutMs: number; fetchImpl?: typeof fetch },
+  o: { timeoutMs: number; fetchImpl?: typeof fetch; release?: ReleaseSource },
 ): Promise<AttestedRelease> {
   const fetchImpl = o.fetchImpl ?? fetch;
+  const release = o.release ?? TENJIN_RELEASE;
+  const registry = `${REGISTRY}/${release.name}`;
   let meta: { dist?: { tarball?: unknown; integrity?: unknown } };
   try {
-    const res = await fetchImpl(`${REGISTRY}/${version}`, {
+    const res = await fetchImpl(`${registry}/${version}`, {
       signal: AbortSignal.timeout(o.timeoutMs),
       headers: { accept: 'application/json' },
     });
@@ -152,7 +170,7 @@ export async function checkReleaseProvenance(
   } catch (err) {
     throw new CliError(
       'NETWORK_ERROR',
-      `could not read tenjin-cli ${version} from the npm registry: ${err instanceof Error ? err.message : String(err)}`,
+      `could not read ${release.name} ${version} from the npm registry: ${err instanceof Error ? err.message : String(err)}`,
       { fix: REGISTRY_FIX, cause: err },
     );
   }
@@ -161,27 +179,28 @@ export async function checkReleaseProvenance(
     typeof meta.dist?.integrity === 'string'
       ? meta.dist.integrity.split(/\s+/).find((h) => h.startsWith('sha512-'))
       : undefined;
-  if (typeof tarball !== 'string' || !tarball.startsWith(`${REGISTRY}/-/`)) {
+  if (typeof tarball !== 'string' || !tarball.startsWith(`${registry}/-/`)) {
     throw new CliError(
       'UPDATE_FAILED',
-      `tenjin-cli ${version} names a tarball outside the npm registry`,
+      `${release.name} ${version} names a tarball outside the npm registry`,
     );
   }
   if (integrity === undefined) {
-    throw new CliError('UPDATE_FAILED', `tenjin-cli ${version} carries no sha512 integrity`);
+    throw new CliError('UPDATE_FAILED', `${release.name} ${version} carries no sha512 integrity`);
   }
   const sha512Hex = Buffer.from(integrity.slice('sha512-'.length), 'base64').toString('hex');
   const problem = provenanceProblem(
-    await attestationsOf(version, { timeoutMs: o.timeoutMs, fetchImpl }),
+    await attestationsOf(version, { timeoutMs: o.timeoutMs, fetchImpl, release }),
     version,
     sha512Hex,
+    release,
   );
   if (problem !== null) {
     throw new CliError(
       'UPDATE_FAILED',
-      `tenjin-cli ${version} has no valid build provenance from Tenjin's release workflow (${problem}), so it was not installed`,
+      `${release.name} ${version} has no valid build provenance from ${release.owner}'s release workflow (${problem}), so it was not installed`,
       {
-        fix: 'Nothing to do: the version you have keeps running. Tenjin installs only releases npm shows were built by its own release workflow.',
+        fix: `Nothing to do: the version you have keeps running. ${release.owner} installs only releases npm shows were built by its own release workflow.`,
       },
     );
   }

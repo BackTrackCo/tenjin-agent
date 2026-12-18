@@ -124,6 +124,9 @@ To cut a release (two clicks):
    `beta`, and after a plain `X.Y.Z` ships, `changeset pre enter alpha`
    publishes to `alpha`. The CLI updater reads `latest` alone, so publish
    tagging and `src/lib/update-check.ts` must change together.
+   To publish without moving `latest`, give click 2 a `dist-tag` other than
+   `latest` and the prerelease id. No updater sees that release until an owner
+   runs `npm dist-tag add tenjin-cli@<version> latest`.
 
 **Installers.** tenjin.sh builds `install.sh` and `install.ps1` from npm's
 `latest`, with no copy of its own: it requires that version's npm provenance to
@@ -153,7 +156,8 @@ token, so there is **no `NPM_TOKEN`** to store or rotate.
 
 **What the updater trusts.** `tenjin update` and the background auto-update
 install a release only when its npm provenance names exactly
-`BackTrackCo/tenjin-agent`, `.github/workflows/release.yml` and
+`BackTrackCo/tenjin-agent` or `BackTrackCo/eververb-cli` (this repository after
+the rename), `.github/workflows/release.yml` and
 `refs/heads/main` (`RELEASE_WORKFLOW` in `src/lib/runtime-provenance.ts`), whether the
 update downloads it into the runtime or has npm install it (an npm mirror the
 user configured is outside that check). Every CLI since that check shipped

@@ -26,7 +26,7 @@ import {
   runningGlibc,
 } from './runtime-fetch';
 import { nodeBinPath, versionDir } from './runtime-layout';
-import { checkReleaseProvenance } from './runtime-provenance';
+import { checkReleaseProvenance, TENJIN_RELEASE, type ReleaseSource } from './runtime-provenance';
 import { parseVersion } from './version-order';
 
 // ---------------------------------------------------------------------------
@@ -365,17 +365,19 @@ export async function stageSelf(root: string, packageRoot: string): Promise<stri
  * A released version, staged from npm's registry with no npm: it must pass
  * {@link checkReleaseProvenance} before anything is downloaded, the tarball
  * must then match the sha512 that check let through, and the unpacked
- * `package.json` must be tenjin-cli at exactly `version`.
+ * `package.json` must be tenjin-cli (or `release`'s package) at exactly `version`.
  */
 export async function stageTarball(
   root: string,
   version: string,
-  o: { timeoutMs: number; fetchImpl?: typeof fetch },
+  o: { timeoutMs: number; fetchImpl?: typeof fetch; release?: ReleaseSource },
 ): Promise<string> {
   const fetchImpl = o.fetchImpl ?? fetch;
+  const release = o.release ?? TENJIN_RELEASE;
   const { tarball, integrity, sha512Hex } = await checkReleaseProvenance(version, {
     timeoutMs: o.timeoutMs,
     fetchImpl,
+    release,
   });
   await mkdir(tmpOf(root), { recursive: true });
   const got = await download(tarball, {
@@ -395,16 +397,16 @@ export async function stageTarball(
     ) {
       throw new CliError(
         'UPDATE_FAILED',
-        `the tenjin-cli ${version} tarball did not match its integrity`,
+        `the ${release.name} ${version} tarball did not match its integrity`,
       );
     }
     await mkdir(stage);
     await extract(got.file, stage, { strip: 1 });
     const pkg = await packageVersion(stage);
-    if (pkg.name !== 'tenjin-cli' || pkg.version !== version) {
+    if (pkg.name !== release.name || pkg.version !== version) {
       throw new CliError(
         'UPDATE_FAILED',
-        `the tarball for tenjin-cli ${version} holds another package`,
+        `the tarball for ${release.name} ${version} holds another package`,
       );
     }
     return stage;

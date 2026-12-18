@@ -117,7 +117,8 @@ export type UpdateSpawn = (
      *  `TENJIN_DATA_DIR` the refresh pass sets. Absent means inherit unchanged. */
     env?: Record<string, string>;
   },
-  onOutput: (chunk: string) => void,
+  /** Each chunk, with the stream it came on. */
+  onOutput: (chunk: string, stream?: 'stdout' | 'stderr') => void,
 ) => Promise<SpawnResult>;
 
 /** What to spawn for one manager: a command and any argv that must precede its own. */
@@ -144,6 +145,11 @@ function resolveManager(manager: Delegable, deps: UpdateDeps): ResolvedManager {
 
 export interface UpdateDeps {
   fetchImpl?: typeof fetch;
+  /** The move to EverVerb (`src/bridge`), by hand or in the background; tests replace it. */
+  move?: (
+    ctx: CommandContext,
+    trigger: 'background' | 'manual',
+  ) => Promise<{ moved: boolean; reason?: string }>;
   spawnImpl?: UpdateSpawn;
   /** Where this build's code lives on disk; tests point it at fixture trees. */
   moduleDir?: string;
@@ -189,7 +195,23 @@ export async function runUpdate(
   ctx: CommandContext,
   deps: UpdateDeps = {},
 ): Promise<CommandResult> {
-  if (opts.background !== true) return update(opts, ctx, deps);
+  if (opts.background !== true) {
+    if (opts.check === true) return update(opts, ctx, deps);
+    // THE MOVE TO EVERVERB (src/bridge) BY HAND, tried first as the background
+    // run tries it, at a terminal or not, and said in the result. Loaded
+    // before it runs: the move can remove the runtime this code runs from.
+    const bridge = await import('../bridge/eververb-move');
+    const { moved, reason } = await (deps.move ?? bridge.moveForUpdate)(ctx, 'manual');
+    if (moved) return { data: { movedToEververb: true }, humanLines: [bridge.MOVED_LINE] };
+    const line = reason === undefined ? [] : [bridge.didNotMove(reason)];
+    const result = await update(opts, ctx, deps);
+    return {
+      ...result,
+      // An agent's run prints no human lines, so the reason rides in the data too.
+      data: { ...(result.data as object), movedToEververb: false, notMovedReason: line[0] },
+      humanTail: [...(result.humanTail ?? []), ...line],
+    };
+  }
   // THE BACKGROUND RUN records how it ended for doctor, then answers as any
   // update does: its envelope goes to the log. Only where the runtime folder
   // already is, so a run with no runtime creates nothing.
@@ -207,6 +229,14 @@ export async function runUpdate(
       // The update itself is the result; a record that cannot be written is not.
     }
   };
+  // THE MOVE TO EVERVERB (src/bridge), tried first, once a day like this run:
+  // once Tenjin has moved, it has nothing left to update. Loaded before it
+  // runs: the move can remove the runtime this code runs from.
+  const bridge = await import('../bridge/eververb-move');
+  if ((await (deps.move ?? bridge.moveForUpdate)(ctx, 'background')).moved) {
+    record({ outcome: 'skipped', reason: 'moved to EverVerb' });
+    return { data: { movedToEververb: true }, humanLines: [bridge.MOVED_LINE] };
+  }
   try {
     const result = await update(opts, ctx, deps);
     const d = result.data as Partial<UpdateData> & { skipped?: string };
@@ -491,26 +521,29 @@ async function runtimeHere(
  * is the safe side. A registry that cannot be asked fails the run, as the
  * dist-tags read does, and the next daily run asks again.
  */
-async function tooNewForBackground(
+export async function tooNewForBackground(
   latest: string,
   ctx: CommandContext,
   deps: UpdateDeps,
+  /** The package `latest` is a version of; the move to EverVerb (`src/bridge`) names `eververb`. */
+  name = 'tenjin-cli',
 ): Promise<string | null> {
   const answer = await fetchPublishTime(latest, {
     fetchImpl: deps.fetchImpl,
     timeoutMs: ctx.flags.timeout,
+    name,
   });
   if (answer === null) {
-    throw new CliError('NETWORK_ERROR', `Could not read when tenjin-cli ${latest} was published`, {
+    throw new CliError('NETWORK_ERROR', `Could not read when ${name} ${latest} was published`, {
       fix: 'Check access to registry.npmjs.org and retry',
     });
   }
-  if (answer.publishedAt === null) return `npm names no publish time for tenjin-cli ${latest}`;
+  if (answer.publishedAt === null) return `npm names no publish time for ${name} ${latest}`;
   const age = (deps.now ?? Date.now)() - answer.publishedAt;
   // A time in the future gives a negative age, so it waits too.
   return age >= BACKGROUND_COOLDOWN_MS
     ? null
-    : `tenjin-cli ${latest} was published under 24 hours ago`;
+    : `${name} ${latest} was published under 24 hours ago`;
 }
 
 /**
@@ -1082,8 +1115,8 @@ export const spawnCapture: UpdateSpawn = (cmd, args, opts, onOutput) =>
       timedOut = true;
       child.kill('SIGKILL');
     }, opts.timeoutMs);
-    child.stdout?.on('data', (chunk: Buffer) => onOutput(chunk.toString()));
-    child.stderr?.on('data', (chunk: Buffer) => onOutput(chunk.toString()));
+    child.stdout?.on('data', (chunk: Buffer) => onOutput(chunk.toString(), 'stdout'));
+    child.stderr?.on('data', (chunk: Buffer) => onOutput(chunk.toString(), 'stderr'));
     child.on('error', (cause) => {
       clearTimeout(timer);
       res({ kind: 'start-failed', cause });
