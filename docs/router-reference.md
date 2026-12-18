@@ -8,6 +8,7 @@ Use [setup and permissions](./agent-permissions.md) for first use. This page des
 - [Your settings](#your-settings): prefer, only, block, reset, speed and automatic use.
 - [Your own accounts](#your-own-accounts): connect, disconnect, status and usage.
 - [Routing fees and accounting](#routing-fees-and-accounting): limits, deposits and approval.
+- [Endpoint discovery](#endpoint-discovery): search the public Bazaar registries for free.
 - [Direct payments](#direct-payments): pay a specific endpoint with consent.
 - [Jobs, files and records](#jobs-files-and-records): polling and saved results.
 - [Host integration](#host-integration): Claude Code and Codex differences.
@@ -134,6 +135,20 @@ EverVerb reads no balance when it offers a tool, admits a plan or signs a provid
 A routing payment that cannot be made is skipped, with no second unpaid attempt. The next request still reaches the router, even after a missing-wallet or signing block: a free answer is used without touching the wallet, and another 402 neither unlocks nor signs. A wallet that cannot sign suppresses paid offers, and the routing notice says only that EverVerb could not pay for that answer and that answers needing no payment still work. Native tools stay usable. Lasting wallet, balance and policy problems are reported once; brief contention on the routing channel does not trigger another funding prompt. A free answer does not clear a wallet warning; the next completed paid routing call clears it with "Paid routing is working again.", which does not claim new funds arrived.
 
 When the router is unreachable, EverVerb may pause routing locally for 60 seconds so each hook is not delayed. A timeout or an answered HTTP error does not start that pause. Doctor clears it after a successful reachability check. Reachability alone proves neither an active chat nor paid execution.
+
+## Endpoint discovery
+
+`{browse}` in the [request tool](#request-tool) lists Tenjin's own catalog. `tenjin discover` is a separate terminal command that searches outside that catalog: the public Bazaar registries in `bazaarRegistries` (Coinbase Bazaar, Ultravioleta and PayAI by default).
+
+```bash
+tenjin discover "speech synthesis" --json
+```
+
+Without a query, the command lists a bounded page from each registry. The query goes to each configured registry; a query that carries a credential-shaped value is refused and nothing is sent. The command opens no wallet, pays nothing and calls no seller. No hook or skill runs it, and it neither needs nor changes `experimental.bazaar`.
+
+In the JSON result, each of `resources` keeps the listing's URL, registry and payment terms (`accepts`), and its `serviceName` and `extensions` (the advertised request schema) where the registry gives them. `errors` names each registry that failed or returned partial results, and `skippedNonHttp` counts listings that are not HTTP endpoints. A result with errors is partial: an empty one is not proof that no endpoint exists. The terminal view shows a dollar price only for supported dollar tokens.
+
+Listings are unvetted third-party data, and a listed price is advertised, not quoted. Discovery is not consent to pay. To use an endpoint, quote it first as [Direct payments](#direct-payments) describes. The command saves the listings it finds on this machine; for 24 hours, `tenjin pay` reads a saved listing as registry evidence for that URL before it asks the registry again.
 
 ## Direct payments
 
