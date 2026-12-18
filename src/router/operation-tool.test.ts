@@ -1557,7 +1557,7 @@ describe("the router's real answers", () => {
       }
       if (url === `${ROUTER}${ROUTER_PATH}`) {
         if (body.browse !== undefined) {
-          return json({ schemaVersion: 1, routerVersion: 'local', rows: real('browse-rows') });
+          return json(real('browse-rows'));
         }
         if (body.operation !== undefined) return json(real('read'));
         return json(real('offer'));
