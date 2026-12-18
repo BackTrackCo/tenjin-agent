@@ -49,6 +49,8 @@ export async function neonRevisionApproval(
   leftAtomic: bigint,
   why?: string,
   after?: string,
+  /** What the job's calls already count, where the call that did not fit came after paid ones. */
+  paidAtomic = 0n,
 ) {
   const what = `one more ceiling of ${usd(ceilingAtomic)} for revisions of the ${terms.label} writing job`;
   const quote = await createQuote(dataDir, {
@@ -57,11 +59,18 @@ export async function neonRevisionApproval(
     payments: [{ amountAtomic: ceilingAtomic, creator: neonHost(terms) }],
     call: { kind: KIND, jobId: original.id, handle, ceilingAtomic: ceilingAtomic.toString() },
   });
+  // A call that did not fit in the middle of a job: that call was not sent, and the worker had
+  // already run and been paid for its earlier calls.
+  const paid = paidAtomic > 0n;
   return {
     status: 'needs_approval' as const,
     action: 'refused' as const,
-    started: false,
-    reason: `needs_approval: ${quote.sentence} Nothing was sent and nothing was paid.`,
+    started: paid,
+    reason: `needs_approval: ${quote.sentence} ${
+      paid
+        ? `That call was not sent and not paid. The job's earlier calls were sent and count ${usd(paidAtomic)} so far; \`spend\` has what they settled at.`
+        : 'Nothing was sent and nothing was paid.'
+    }`,
     instruction: `Call ${approveCall(quote)}: it asks the user and runs only on their yes. ${after ?? 'On the yes, send the same revision again to the same worker handle; its history stays.'} Do not start a new worker for it.`,
     quote: {
       id: quote.id,
@@ -191,5 +200,6 @@ export async function neonMissApproval(
     room.jobLeftAtomic,
     shortfall.why,
     'On the yes, send the worker a short message (for example "go on") to the same worker handle: its history stays, and the call that did not fit is sent then.',
+    BigInt(record.spentAtomic),
   );
 }

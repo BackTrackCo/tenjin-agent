@@ -277,6 +277,8 @@ export async function settingsFileWalletValues(paths: readonly string[]): Promis
 
 /** Shapes of a GitHub token: classic, OAuth, user, server, refresh, and fine-grained. */
 const GITHUB_TOKEN_SHAPE = /\b(?:gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{20,255})/g;
+/** The longest text {@link GITHUB_TOKEN_SHAPE} matches: `github_pat_` and 255 characters. */
+export const GITHUB_TOKEN_SHAPE_CHARS = 'github_pat_'.length + 255;
 
 /**
  * For a job whose GitHub setup failed: an earlier job's token can still sit in the session
