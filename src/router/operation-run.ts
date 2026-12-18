@@ -14,7 +14,7 @@ import {
   type OperationRow,
   type ToolSpec,
 } from './decision';
-import { unpaidSentence } from './fee';
+import { ROUTING_FEE_PERCENT, unpaidSentence } from './fee';
 import type { TaskOffer } from './decision';
 import { maskDeep } from './paid';
 import { approveStep, planStop, quoteView, type PlanWords } from './plan';
@@ -268,7 +268,7 @@ function bazaarOperation(row: OperationRow): Operation | null {
     return null;
   }
   const max = price + (price + 9n) / 10n;
-  const fee = (price * 15n + 99n) / 100n;
+  const fee = (price * ROUTING_FEE_PERCENT + 99n) / 100n;
   return {
     id: row.operation,
     label: row.label,
@@ -764,10 +764,6 @@ function noRun(code: string, reason: string, label: string): RequestToolResult {
     no_service: {
       status: 'native',
       step: 'No service can run it under your settings right now. Use your own tools for now.',
-    },
-    fee_over_ceiling: {
-      status: 'native',
-      step: 'The routing fee is above what this install agreed to pay. Use your own tools.',
     },
   };
   const found = next[code] ?? {

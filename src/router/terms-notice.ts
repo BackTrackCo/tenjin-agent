@@ -1,28 +1,24 @@
 import { mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { hasCode } from '../lib/errno';
+import { ROUTING_FEE_PERCENT } from './fee';
 import { PRIVATE } from './store-files';
 
 /**
- * THE ROUTING TERMS, TOLD ONCE AFTER THEY CHANGE. An install that approved
- * the $0.003 routing-fee ceiling hears the per-answer terms once, on its first
- * routing call after the update, in the hook's `systemMessage` or request
- * tool's summary. It is told, not asked: no stored or default spend limit
- * changes. An install whose person
- * approved limits on these terms is recorded as told, so it hears nothing.
+ * The first routing call after an upgrade tells the person the new fee terms
+ * in the hook's `systemMessage` or the request tool's summary. The old
+ * per-answer notice predates removal of the fixed cap. Limits stay unchanged.
+ * Install records anyone who approved limits on the new terms as told.
  *
  * One file per terms id under `<dataDir>/router/terms`, made with an exclusive
  * create, so two legs at once tell it once between them.
- *
- * Hook-safe: node, `lib/errno` and `./store-files`.
  */
 
 /** The terms this build states; new terms get a new id. */
-const TERMS_ID = 'per-answer-quote';
+const TERMS_ID = 'routing-spend-limits';
 
 /** What the person is told once about the changed routing terms. */
-export const TERMS_CHANGED_SENTENCE =
-  'Routing fees now vary by answer. Your spend limits still apply.';
+export const TERMS_CHANGED_SENTENCE = `Routing fees are ${ROUTING_FEE_PERCENT}% of the estimated tool cost. Your spend limits still apply. Tenjin no longer sets a separate fee cap.`;
 
 function marker(dataDir: string): string {
   return join(dataDir, 'router', 'terms', TERMS_ID);

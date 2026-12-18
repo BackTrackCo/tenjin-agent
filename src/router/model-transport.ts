@@ -16,7 +16,7 @@ import { modelLock, routingAuthorizedAtomic, type ModelJob } from './model-job';
 import { modelInferenceRunScope } from './model-channel';
 import { withHeldLock } from '../lib/held-lock';
 import { RouteSkipped } from './decision';
-import { ROUTING_FEE_CEILING_ATOMIC } from './fee';
+import { MODEL_ROUTING_FEE_CEILING_ATOMIC } from './fee';
 import {
   fittingOutputTokens,
   outputTokensPaidBy,
@@ -219,7 +219,7 @@ export class ModelTransport {
       ...options.payerDeps,
       modelLane: {
         path: '/api/model-router/route',
-        ceilingAtomic: ROUTING_FEE_CEILING_ATOMIC,
+        ceilingAtomic: MODEL_ROUTING_FEE_CEILING_ATOMIC,
         origin: this.origin,
       },
     });

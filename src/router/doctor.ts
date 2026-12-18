@@ -31,7 +31,13 @@ import {
 import { claudeInstallAt, settingsInstallPaths } from './claude-install';
 import { isDefiniteBlock } from './eligibility';
 import { checkEligibility, type Eligibility, type EligibilityInput } from './eligibility-check';
-import { SUGGESTED_FUND_USD, unpaid } from './fee';
+import {
+  LEGACY_ROUTING_QUOTE_ATOMIC,
+  ROUTING_FEE_PERCENT,
+  SUGGESTED_FUND_USD,
+  unpaid,
+  usd,
+} from './fee';
 import { NEW_SESSION_STEP, pluginProof, projectInstallHere } from './install';
 import { inspectLegacyInstall, type LegacyInstall } from './legacy-install';
 import { routerSettings, type RouterSettings } from './settings';
@@ -286,23 +292,25 @@ export async function runRouterDoctor(
     // The router check below names the bad base URL and its fix.
     host = null;
   }
+  const { quoteAtomic = LEGACY_ROUTING_QUOTE_ATOMIC, ...probe } = await probeRouter(
+    settings.baseUrl,
+    {
+      timeoutMs: ctx.flags.timeout,
+      env,
+      ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
+    },
+  );
   const e = await shellEligibility(ctx, deps, env, {
     policy: settings.policy,
     rpcUrl: settings.rpcUrl,
     host: host ?? '',
+    quoteAtomic,
   });
-  checks.push(host === null ? UNPARSED_BASE_URL_ROW : routingFeeRow(e, host));
+  checks.push(host === null ? UNPARSED_BASE_URL_ROW : routingFeeRow(e, host, quoteAtomic));
   checks.push(walletRow(e, ctx.dataDir));
   checks.push(sessionRow(e, live, pkg.version));
   const now = deps.now?.() ?? Date.now();
-  const probe = await probeRouter(settings.baseUrl, {
-    timeoutMs: ctx.flags.timeout,
-    env,
-    ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
-  });
-  // A probe the router answered ends the routing legs' backoff at once: ok,
-  // or a warning about its 402 (a quote above the ceiling, or one this CLI
-  // cannot read).
+  // A probe the router answered ends the backoff, even for an unreadable 402.
   if (probe.status !== 'fail') {
     await clearRouterMemo(ctx.dataDir, 'unreachable', settings.baseUrl);
     checks.push(probe);
@@ -409,7 +417,7 @@ async function shellEligibility(
   ctx: CommandContext,
   deps: RouterDoctorDeps,
   env: NodeJS.ProcessEnv,
-  s: { policy: EligibilityInput['policy']; rpcUrl: string; host: string },
+  s: Pick<EligibilityInput, 'policy' | 'rpcUrl' | 'host' | 'quoteAtomic'>,
 ): Promise<Eligibility> {
   try {
     const keySet = (env.TENJIN_WALLET_KEY ?? '').trim().length > 0;
@@ -421,9 +429,7 @@ async function shellEligibility(
     return await (deps.eligibility ?? checkEligibility)({
       dataDir: ctx.dataDir,
       env,
-      policy: s.policy,
-      rpcUrl: s.rpcUrl,
-      host: s.host,
+      ...s,
       timeoutMs: ctx.flags.timeout,
       provider,
       ...(provider !== null && passphraseSet
@@ -1330,8 +1336,7 @@ const UNLOCK_WHY: ReadonlySet<string> = new Set([
  * Never a failure: a call the fee cannot pay is skipped, and the native tools
  * run.
  *
- * - ready: ok, with the fee's terms; whether the router's live quote is
- *   within the ceiling is the router check's to say;
+ * - ready: ok, with the sample used and how a run is priced;
  * - blocked by money or policy: today's `unpaid` detail, and today's fix
  *   (`fixes[why]`, else fee.ts's own);
  * - blocked because the wallet cannot sign: the WALLET_REASONS fragment and
@@ -1339,7 +1344,11 @@ const UNLOCK_WHY: ReadonlySet<string> = new Set([
  * - unknown (a balance or a keychain that did not answer): "could not check",
  *   never ok, never a fix.
  */
-export function routingFeeRow(e: Pick<Eligibility, 'canPayRouting'>, host: string): RouterCheck {
+export function routingFeeRow(
+  e: Pick<Eligibility, 'canPayRouting'>,
+  host: string,
+  quoteAtomic = LEGACY_ROUTING_QUOTE_ATOMIC,
+): RouterCheck {
   const name = 'routing fee';
   const v = e.canPayRouting;
   if (v.status === 'unknown') {
@@ -1356,7 +1365,7 @@ export function routingFeeRow(e: Pick<Eligibility, 'canPayRouting'>, host: strin
       name,
       status: 'ok',
       required: false,
-      detail: 'can cover the standard fee',
+      detail: `can cover a $${usd(quoteAtomic)} fee. Routing costs ${ROUTING_FEE_PERCENT}% of the estimated tool cost.`,
     };
   }
   const why = v.reason;
@@ -1382,7 +1391,10 @@ export function routingFeeRow(e: Pick<Eligibility, 'canPayRouting'>, host: strin
     name,
     status: 'warn',
     required: false,
-    detail: why === 'wallet_low' ? 'balance too low for the standard fee' : (u?.reason ?? v.detail),
+    detail:
+      why === 'wallet_low'
+        ? `balance too low for a $${usd(quoteAtomic)} fee`
+        : (u?.reason ?? v.detail),
     fix: fixes[why] ?? u?.fix ?? v.fix,
   };
 }

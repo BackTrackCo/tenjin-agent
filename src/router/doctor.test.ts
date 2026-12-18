@@ -23,6 +23,7 @@ import {
 } from './doctor';
 import { canPayRouting, canSign, type SignVerdict, type Verdict } from './eligibility';
 import { CHANNEL_DEPOSIT_ATOMIC } from './fee';
+import { FakeRouter } from './fee-test-utils';
 import { checkEligibility, type Eligibility } from './eligibility-check';
 import { installSandbox, probe400 } from './install-test-utils';
 import { LAUNCHER_MARKER, renderHostFiles } from './plugin-files';
@@ -106,12 +107,12 @@ function expectPersonFix(fix: string | undefined): void {
 }
 
 describe('routingFeeRow', () => {
-  it('says ready in today’s words, byte for byte, with or without credit', () => {
+  it('shows the sample fee it checked, with or without credit', () => {
     const ok = {
       name: 'routing fee',
       status: 'ok',
       required: false,
-      detail: 'can cover the standard fee',
+      detail: expect.stringContaining('$0.003'),
     };
     expect(routingFeeRow({ canPayRouting: routing(READY) }, 'tenjin.sh')).toEqual(ok);
     expect(
@@ -137,7 +138,7 @@ describe('routingFeeRow', () => {
     [
       'wallet_low',
       routing(READY, { balanceAtomic: 20_000n }),
-      'balance too low for the standard fee',
+      'balance too low for a $0.003 fee',
       'Add funds with `tenjin fund 5`.',
     ],
     [
@@ -643,6 +644,24 @@ describe('runRouterDoctor, with its seams injected', () => {
     return { out, checks, by: Object.fromEntries(checks.map((c) => [c.name, c])) };
   }
 
+  it('checks the probe quote instead of the cheaper fallback without paying either', async () => {
+    const router = new FakeRouter({ amount: '300000', legacy: true });
+    const { by, out } = await run({
+      fetchImpl: router.fetch,
+      eligibility: async ({ quoteAtomic = 0n }) =>
+        eligibility({
+          canPayRouting: routing(READY, { quoteAtomic, creditAtomic: 3_000n, balanceAtomic: 0n }),
+        }),
+    });
+    expect(by['router']?.status).toBe('ok');
+    expect(by['routing fee']).toMatchObject({
+      status: 'warn',
+      detail: expect.stringContaining('$0.30'),
+    });
+    expect(router.paidRequests()).toBe(0);
+    expect(() => JSON.stringify(out)).not.toThrow();
+  });
+
   it('a fresh unfunded install has exactly one row to act on: the routing fee', async () => {
     const low = routing(READY, { balanceAtomic: 0n });
     const { out, checks, by } = await run({
@@ -657,7 +676,7 @@ describe('runRouterDoctor, with its seams injected', () => {
     const act = checks.filter((c) => c.status !== 'ok' && c.checked !== false);
     expect(act.map((c) => c.name)).toEqual(['routing fee']);
     expect(by['routing fee']).toMatchObject({
-      detail: 'balance too low for the standard fee',
+      detail: 'balance too low for a $0.003 fee',
       fix: 'Add funds with `tenjin fund 5`.',
     });
     expect((out as { humanLines: string[] }).humanLines.at(-1)).toBe(

@@ -17,22 +17,17 @@ import { agentFixFor, WALLET_REASONS } from './wallet-reasons';
  * Nothing else pays it: a call without that payer is skipped when the route
  * asks for it.
  *
- * THE SERVER QUOTES, THIS CLIENT CAPS. The fee is the server's to set, so no
- * fee amount lives here: only the ceiling a quote must not pass, like
- * EIP-1559's `maxFeePerGas`, and the spend limits that bound it beside that.
+ * The server quotes the answer. The caller's quote and the user's spending
+ * limits bound what this client will sign.
  *
  * Hook-safe: `tenjin hook` loads this module, and its chunk graph stays free
  * of the wallet and the x402 SDK (`dist-chunks.test.ts`).
  */
 
-/**
- * THE ROUTING FEE CEILING, atomic USDC ($0.25): the most one routing answer
- * pays, and the most one routing deposit holds ({@link MAX_CHANNEL_DEPOSIT_ATOMIC}).
- * The router quotes each answer its own fee, usually far below this; a quote
- * at or below it is paid inside the spend limits, and one above it is not
- * paid at all ({@link FEE_ABOVE_CEILING}). It is a limit, not a price.
- */
-export const ROUTING_FEE_CEILING_ATOMIC = 250_000n;
+/** Share of expected provider spend used in estimates and consent text. */
+export const ROUTING_FEE_PERCENT = 15n;
+/** Separate limit for the model router, independent of paid tool routing. */
+export const MODEL_ROUTING_FEE_CEILING_ATOMIC = 250_000n;
 /**
  * THE ROUTER'S FIXED QUOTE ($0.003), which it still offers beside a per-answer
  * quote for the CLIs released before per-answer quotes. This client pays it
@@ -41,19 +36,27 @@ export const ROUTING_FEE_CEILING_ATOMIC = 250_000n;
  * under an empty wallet) sizes from it.
  */
 export const LEGACY_ROUTING_QUOTE_ATOMIC = 3_000n;
-/** The skip reason for a quote above {@link ROUTING_FEE_CEILING_ATOMIC}. */
+/** A quote exceeded the approved fee or model job limit. */
 export const FEE_ABOVE_CEILING = 'fee_above_ceiling';
 /** The deposit hint ($0.05) when a 402 carries no `extra.minDeposit`: the
  *  production server's own, and the one doctor sizes from with no 402. */
 export const CHANNEL_DEPOSIT_ATOMIC = 50_000n;
-/** Tenjin's maximum deposit per top-up ($0.25), independent of the SDK's larger bound. */
-export const MAX_CHANNEL_DEPOSIT_ATOMIC = 250_000n;
+/** Buffer at most this much unless one voucher needs a larger deposit. */
+export const ROUTING_DEPOSIT_TARGET_ATOMIC = 250_000n;
 /** Keep this much USDC outside the routing channel for provider payments. */
 export const ROUTING_WALLET_RESERVE_ATOMIC = 10_000n;
 /** Buffered top-up for a wallet that cannot fit the normal SDK target. */
 export const SMALL_CHANNEL_DEPOSIT_ATOMIC = 10_000n;
 /** Below ten cents liquid, use the small deposit even when the buffer fits. */
 export const SMALL_WALLET_THRESHOLD_ATOMIC = 100_000n;
+
+/** A deposit must fit both automatic limits. The authorizer reserves it atomically. */
+export function routingDepositRoom(policy: SpendPolicy, spent: bigint): bigint {
+  if (policy.sessionBudgetAtomic === null) return policy.maxAutoSpendAtomic;
+  const left = policy.sessionBudgetAtomic - spent;
+  if (left <= 0n) return 0n;
+  return left < policy.maxAutoSpendAtomic ? left : policy.maxAutoSpendAtomic;
+}
 
 /** Use the SDK target when it fits at ten cents or more; otherwise use the
  * small target, raised for a larger voucher deficit. Shrink to the balance
@@ -66,7 +69,10 @@ export function routingDepositAtomic(o: {
   maxAtomic: bigint;
 }): bigint {
   const least = (a: bigint, b: bigint) => (b < a ? b : a);
-  const target = least(least(o.suggestedAtomic, o.perCallAtomic), o.maxAtomic);
+  const buffer = least(o.suggestedAtomic, ROUTING_DEPOSIT_TARGET_ATOMIC);
+  const desired = buffer < o.neededAtomic ? o.neededAtomic : buffer;
+  const target = least(desired, least(o.perCallAtomic, o.maxAtomic));
+  if (target < o.neededAtomic) return 0n;
   if (o.balanceAtomic === null) return target;
   if (
     o.balanceAtomic >= SMALL_WALLET_THRESHOLD_ATOMIC &&

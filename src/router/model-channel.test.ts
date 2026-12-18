@@ -8,7 +8,7 @@ import { RoutingPayer } from './routing-payer';
 import { ModelTransport } from './model-transport';
 import { ROUTE_PAID_PATH } from './decision';
 import { modelChannelScope, type ModelPaymentPath } from './model-channel';
-import { FEE_ABOVE_CEILING, ROUTING_FEE_CEILING_ATOMIC } from './fee';
+import { FEE_ABOVE_CEILING, MODEL_ROUTING_FEE_CEILING_ATOMIC } from './fee';
 
 let dir: string;
 const payers: RoutingPayer[] = [];
@@ -145,7 +145,7 @@ it('pays a model-routing fee up to the tool router ceiling with ordinary deposit
     authorizedAtomic: 3001n,
   });
   expect(server.paidRequests()).toBe(2);
-  server.requirement.amount = (ROUTING_FEE_CEILING_ATOMIC + 1n).toString();
+  server.requirement.amount = (MODEL_ROUTING_FEE_CEILING_ATOMIC + 1n).toString();
   await expect(transport.route({ schemaVersion: 1 })).rejects.toThrow();
   expect(server.paidRequests()).toBe(2);
   for (const path of [
@@ -165,11 +165,11 @@ it('pays a model-routing fee up to the tool router ceiling with ordinary deposit
   }
   expect(server.paidRequests()).toBe(2);
 });
-it('rejects a model-route quote above the tool router ceiling before unlocking even when its caller supplies a larger ceiling', async () => {
+it('rejects a model-route quote above the model routing ceiling before unlocking even when its caller supplies a larger ceiling', async () => {
   dir = await mkdtemp(join(tmpdir(), 'model-route-independent-cap-'));
   const server = new FakeRouter({
     path: '/api/model-router/route',
-    amount: (ROUTING_FEE_CEILING_ATOMIC + 1n).toString(),
+    amount: (MODEL_ROUTING_FEE_CEILING_ATOMIC + 1n).toString(),
   });
   const deps = payerDeps(server, dir, privateKeyToAccount(generatePrivateKey()));
   const getSigner = vi.fn(deps.getSigner);
@@ -257,7 +257,7 @@ it.each([
   ['a small one', '1200'],
   ['about 8,100', '8100'],
   ['a larger one', '200000'],
-  ['one at the ceiling', ROUTING_FEE_CEILING_ATOMIC.toString()],
+  ['one at the ceiling', MODEL_ROUTING_FEE_CEILING_ATOMIC.toString()],
 ])('pays and records the fee %s states, and authorizes exactly it', async (_name, amount) => {
   dir = await mkdtemp(join(tmpdir(), 'model-route-compat-'));
   const server = new FakeRouter({ path: '/api/model-router/route', amount, charge: amount });

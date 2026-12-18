@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -9,21 +9,13 @@ import { FakeRouter, TEST_POLICY, payerDeps } from './fee-test-utils';
 import { ROUTE_PAID_PATH, RouteSkipped } from './decision';
 import { RoutingPayer } from './routing-payer';
 
-/**
- * THE APPROVED FEE BINDS THE REAL PAYER. A operation run is quoted a fee, and the
- * payer is narrowed to it: a live 402 above it is not signed, whatever the
- * tool router's own ceiling allows. These tests drive the real `RoutingPayer`
- * against a stub router, not a stub of the payer.
- */
-
+/** An operation's own quote binds the payer even when the configured limit is higher. */
 const BASE = 'https://router.test';
 const wallet = privateKeyToAccount(generatePrivateKey());
 
 let dir: string;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'router-operation-payer-'));
-  await mkdir(join(dir, '.git'));
-  await writeFile(join(dir, 'config.json'), JSON.stringify({ maxAutoSpend: '250000' }));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -38,9 +30,9 @@ function send(route: ReturnType<RoutingPayer['routeFor']>, fake: FakeRouter) {
   } as Parameters<typeof httpRequest>[1]);
 }
 
-describe('the fee a operation run was approved for', () => {
+describe('the fee an operation run was approved for', () => {
   it('is not signed when the live 402 is above it', async () => {
-    const fake = new FakeRouter({ amount: '1500' });
+    const fake = new FakeRouter({ amount: '1500', legacy: true });
     const payer = new RoutingPayer(payerDeps(fake, dir, wallet));
     const route = payer.routeFor(BASE, 750n);
     const refused = await send(route, fake).catch((err: unknown) => err);
@@ -51,23 +43,21 @@ describe('the fee a operation run was approved for', () => {
     await payer.idle();
   });
 
-  it('is paid when the live 402 is at it', async () => {
-    const fake = new FakeRouter({ amount: '750' });
-    const payer = new RoutingPayer(payerDeps(fake, dir, wallet));
-    const response = await send(payer.routeFor(BASE, 750n), fake);
-    expect(response.ok).toBe(true);
-    expect(fake.settledFees).toBe(1);
-    await payer.idle();
-  });
-
-  it('keeps the tool router ceiling for a call with no approved fee', async () => {
-    const fake = new FakeRouter({ amount: '1500' });
-    const payer = new RoutingPayer(payerDeps(fake, dir, wallet));
-    const response = await send(payer.routeFor(BASE), fake);
-    expect(response.ok).toBe(true);
-    expect(fake.settledFees).toBe(1);
-    await payer.idle();
-  });
+  it.each([300_000n, undefined])(
+    'pays a $0.30 fee within the user limit and operation limit %s',
+    async (limit) => {
+      const fake = new FakeRouter({ amount: '300000', legacy: true, warmAmount: '3000' });
+      const payer = new RoutingPayer(
+        payerDeps(fake, dir, wallet, {
+          policy: async () => ({ ...TEST_POLICY, maxAutoSpendAtomic: 1_000_000n }),
+        }),
+      );
+      const response = await send(payer.routeFor(BASE, limit), fake);
+      expect(response.ok).toBe(true);
+      expect(fake.paidAmounts).toEqual([300_000n]);
+      await payer.idle();
+    },
+  );
 
   it('is paid from a funded channel when a person approved it, though the per-call limit is below it', async () => {
     let policy = TEST_POLICY;
@@ -101,7 +91,7 @@ describe('the fee a operation run was approved for', () => {
   });
 
   it('is still held to its amount when a person approved it', async () => {
-    const fake = new FakeRouter({ amount: '1500' });
+    const fake = new FakeRouter({ amount: '1500', legacy: true });
     const payer = new RoutingPayer(payerDeps(fake, dir, wallet));
     const refused = await send(payer.routeFor(BASE, 750n, true), fake).catch((err: unknown) => err);
     expect((refused as RouteSkipped).why).toBe(FEE_ABOVE_CEILING);

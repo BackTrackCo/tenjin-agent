@@ -16,6 +16,7 @@ import { createRouterMcpServer } from './mcp';
 import { renderProgress } from './progress';
 import { createRouterObserver } from './router-observer';
 import type { RoutingPayerDeps } from './routing-payer';
+import { TERMS_CHANGED_SENTENCE } from './terms-notice';
 
 /**
  * CODEX'S AUTOMATIC HOOKS ON THE PAID PATH (tenjin-agent#502). Each test reads
@@ -249,7 +250,7 @@ describe('Codex automatic hooks', () => {
           // (balance_unreadable): no unpaid notice is said to the person. The
           // new routing terms are told once, on this first routing call.
           expect(out?.systemMessage ?? '').not.toContain('could not pay');
-          expect(out?.systemMessage).toContain('Routing fees now vary');
+          expect(out?.systemMessage).toContain(TERMS_CHANGED_SENTENCE);
           expect(fake.paidRequests()).toBe(0);
           expect(await readSpendSummary(dir)).toBeNull();
         }

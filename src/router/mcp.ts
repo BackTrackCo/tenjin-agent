@@ -23,7 +23,7 @@ import { readUsdcBalanceWithFallback } from '../lib/usdc-balance';
 import { resolveSpendAuthorizer, resolveWalletProvider, type WalletProvider } from '../lib/wallet';
 import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
 import type { CommandContext, GlobalFlags } from '../context';
-import { type RouteFor } from './fee';
+import { ROUTING_FEE_PERCENT, type RouteFor } from './fee';
 import { runHookKind } from './hook-command';
 import { markSessionServed, sessionServedByPlugin } from './alive';
 import { admitCodexHookEvent, admitHookEvent } from './hook-session';
@@ -150,8 +150,9 @@ const INSTRUCTIONS =
   'that operation: it can find a pay-per-call service. ' +
   'To see what is available, `{browse}` lists the tools for a need (or every tool, for ' +
   '""), and `{operation}` with a row\'s id returns the input fields of the service a run uses, free. ' +
-  'Run an operation with `{operation, input}`. Each call is a new run, and its routing fee is paid ' +
-  "when the run is routed. It returns the service's own result. " +
+  'Run an operation with `{operation, input}`. Each call is a new run. ' +
+  `Tenjin charges ${ROUTING_FEE_PERCENT}% of the estimated tool cost when it routes a paid run. ` +
+  "The run returns the service's own result. " +
   `${SCOPE_RULE} Call it alone and wait for its result. Routing fees and tool charges paid from the Tenjin balance ` +
   'follow the user’s spend limits. Connected-account tools bill that account’s plan. ' +
   'Routing top-ups count once, when sent. A call whose total is over the per-call limit or remaining daily budget pays ' +

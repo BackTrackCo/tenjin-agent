@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createPublicClient, http, type TypedDataDefinition } from 'viem';
-import { x402Client, x402HTTPClient, type PaymentPolicy } from '@x402/core/client';
-import { decodePaymentRequiredHeader } from '@x402/core/http';
+import { x402Client, x402HTTPClient } from '@x402/core/client';
 import type { PaymentRequirements } from '@x402/core/types';
 import { toClientEvmSigner, type ClientEvmSigner } from '@x402/evm';
 import {
@@ -12,6 +11,7 @@ import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file
 import { wrapFetchWithPayment } from '@x402/fetch';
 import { httpRequest, type HttpRequestOptions, type HttpResult } from '../lib/http';
 import type { SpendPolicy } from '../lib/policy';
+import { readSpendSummary, spentOf } from '../lib/spend-ledger';
 import { paymentShortOfFunds, reasonCode } from '../lib/payment-failure';
 import { releaseUnchargedExposure, type SpendAuthorizer } from '../lib/wallet/spend';
 import type { TenjinSigner } from '../lib/wallet/provider';
@@ -46,12 +46,12 @@ import { DEPOSIT_GATE_TIMEOUT_MS, GATE_TIMEOUT_MS } from './gate';
 import {
   FEE_ABOVE_CEILING,
   feeRefusal,
-  MAX_CHANNEL_DEPOSIT_ATOMIC,
+  routingDepositRoom,
   LEGACY_ROUTING_QUOTE_ATOMIC,
   payerDir,
   refusedWhy,
   ROUTING_DEPOSIT_KEY,
-  ROUTING_FEE_CEILING_ATOMIC,
+  MODEL_ROUTING_FEE_CEILING_ATOMIC,
   routingDepositAtomic,
 } from './fee';
 import type { Harness } from './names';
@@ -64,7 +64,7 @@ import {
   writeRouterMemo,
 } from './router-memo';
 import type { RouterObservation } from './router-observation';
-import { chosenOffer, quoteOf, routingOffers } from './routing-quote';
+import { chosenOffer, offersFromHeader, routingOffers } from './routing-quote';
 import { UNKNOWN_DETAIL, WALLET_REASONS } from './wallet-reasons';
 
 export { reasonCode } from '../lib/payment-failure';
@@ -92,18 +92,11 @@ export class LocalSendBlocked extends Error {
  *
  * What is Tenjin's own, because the SDK has no equivalent:
  *
- * - THE QUOTE, UNDER A CEILING. The router's 402 is the only price: this
- *   answer's own quote, picked ahead of the fixed one beside it
- *   (`chosenOffer`). This pays it when it is at or below
- *   `ROUTING_FEE_CEILING_ATOMIC`, inside the SDK's per-payment cap, the
- *   deposit cap and the spend limits; a quote above the ceiling is not paid
- *   (`fee_above_ceiling`), and is read before the wallet is unlocked. A dear
- *   quote the channel cannot cover gets its deposit inline, on the same call.
- *   Nothing else is pinned: not the payee, not the exact price.
- *   It pays only the configured router's paid route ({@link RoutingPayer.routeFor}),
- *   so the ceiling never applies to a provider's 402, which `runPay` checks
- *   against that service's own spec price. A charge below the quote (batch
- *   settlement lets the server charge less) is the SDK's to record.
+ * - THE QUOTE. Check the per-answer price against the caller's fee and the
+ *   wallet's spend policy before unlocking. The SDK may only pay that price
+ *   on the configured route. A cheaper fixed offer for older clients cannot
+ *   substitute for a rejected quote. Provider payments have separate checks
+ *   in `runPay`.
  * - ONE CHANNEL PER WALLET, in the SDK's file storage under the wallet's own
  *   folder, with the SDK's default salt, so every `tenjin mcp` process on the
  *   machine finds the same channel. Calls inside a process take turns on it.
@@ -117,12 +110,11 @@ export class LocalSendBlocked extends Error {
  *   `warm` call to the paid route, which the server answers in code and
  *   settles at $0, carries the deposit the stock SDK adds to it. The top-up
  *   starts when `tenjin mcp` starts on a channel that cannot cover a fee (a
- *   new one included), after a paid call leaves it so, and when a call's
- *   SDK asks for a deposit anyway. A call that meets one in flight in this
+ *   new one included), after a voucher leaves it low, and when the fixed
+ *   quote needs a deposit. A call that meets one in flight in this
  *   process asks the router without a payment first: a free answer returns
- *   at once, while a 402 waits inside its own budget and then pays a voucher. A per-answer quote above the fixed $0.003 fee can
- *   need more credit than a `warm` call replenishes, so it deposits inline
- *   on its own call. A router that answers
+ *   at once, while a 402 waits inside its own budget. A different price
+ *   deposits inline so only its own shortfall needs to fit. A router that answers
  *   `warm` with anything but its answer (an older server) has no form: for
  *   {@link WARM_ABSENT_MS} a deposit rides the next paid call, as it did
  *   before, and that call gets {@link DEPOSIT_GATE_TIMEOUT_MS}.
@@ -184,14 +176,6 @@ const NOT_CHECKED: SignVerdict = {
   detail: UNKNOWN_DETAIL['not_checked']!,
 };
 
-/**
- * THE SDK'S PER-PAYMENT CAP for the routing fee, in place of its $1 default:
- * the fee ceiling, so the SDK never filters out a quote the payment policy
- * allows. The SDK's own deposit bound is this cap times `depositMultiplier`
- * ($1.25); the deposit strategy holds every deposit to
- * `MAX_CHANNEL_DEPOSIT_ATOMIC` ($0.25) on its own, whatever that bound says.
- */
-export const ROUTING_SPEND_CAP = '$0.25';
 /** The SDK's default multiplier, spelled out because the deposit is cap × it. */
 export const DEPOSIT_MULTIPLIER = 5;
 
@@ -367,6 +351,7 @@ const NO_BACKOFF: ReadonlySet<string> = new Set([
 
 interface Channel {
   payer: `0x${string}`;
+  client: x402Client;
   http: x402HTTPClient;
 }
 
@@ -401,7 +386,7 @@ interface Call {
   skipped?: string;
   /** The routing fee the router's 402 quoted, once read. */
   quoted?: bigint;
-  /** A lower ceiling for this call alone, when the job's cap leaves less than the fee ceiling. */
+  /** The fee allowed for this call by its operation quote or job budget. */
   limitAtomic?: bigint;
   /** `limitAtomic` is a fee a person approved: it passes the automatic limits. */
   approved?: true;
@@ -428,18 +413,6 @@ type TopUp =
   /** It was not paid, and why. */
   | { status: 'refused'; skip: RouteSkipped };
 
-/**
- * THE PAYMENT POLICY, the guide's check of the requirement before signing:
- * the one routing offer `chosenOffer` picks, the per-answer quote ahead of the
- * fixed one, at or below the fee ceiling. The server's `payTo` is not pinned:
- * the client ships no treasury address, and what the user approved is a fee
- * no higher than the ceiling, which this holds.
- */
-const routingPolicy: PaymentPolicy = (version, requirements) => {
-  const chosen = chosenOffer(routingOffers(version, requirements));
-  return chosen?.allowed === true ? [chosen.offer] : [];
-};
-
 /** A call to anything but the configured router's paid route is not paid. */
 const NOT_ROUTE = 'not_the_routing_route';
 
@@ -455,53 +428,19 @@ function modelOffer(offers: PaymentRequirements[], ceiling: bigint) {
 }
 
 export class RoutingPayer {
-  /**
-   * THE MOST ONE PAYMENT MAY BE. The routing lane has the tool router's own ceiling and no
-   * ceiling of its own, and a caller cannot widen it; the job's cap may narrow it for one call
-   * (`routeFor`'s `limitAtomic`). The inference lane keeps the ceiling its caller names.
-   */
-  private paymentCeiling(): bigint {
+  /** Tool fees are bounded by the caller's quote. Model lanes also have their own limits. */
+  private paymentCeiling(): bigint | undefined {
     const lane = this.deps.modelLane;
-    if (!lane) {
-      // A TASK RUN'S APPROVED FEE narrows the tool router's ceiling for that call.
-      const approved = this.call?.limitAtomic;
-      return approved !== undefined && approved < ROUTING_FEE_CEILING_ATOMIC
-        ? approved
-        : ROUTING_FEE_CEILING_ATOMIC;
-    }
+    const limit = this.call?.limitAtomic;
+    if (!lane) return limit;
     if (modelChannelLane(lane.path) !== 'model-routing') return lane.ceilingAtomic;
     const widest =
-      lane.ceilingAtomic < ROUTING_FEE_CEILING_ATOMIC
+      lane.ceilingAtomic < MODEL_ROUTING_FEE_CEILING_ATOMIC
         ? lane.ceilingAtomic
-        : ROUTING_FEE_CEILING_ATOMIC;
-    const limit = this.call?.limitAtomic;
+        : MODEL_ROUTING_FEE_CEILING_ATOMIC;
     return limit !== undefined && limit < widest ? limit : widest;
   }
 
-  /** The offer the routing lane would pay, by the tool router's rule (`chosenOffer`). */
-  private routingChoice(offers: PaymentRequirements[]) {
-    const chosen = chosenOffer(offers);
-    return chosen && chosen.allowed && BigInt(chosen.offer.amount) <= this.paymentCeiling()
-      ? chosen.offer
-      : undefined;
-  }
-
-  private paymentQuote(headers: Headers): bigint | null {
-    if (!this.deps.modelLane) return quoteOf((name) => headers.get(name));
-    const value = headers.get('payment-required');
-    if (!value) return null;
-    try {
-      const required = decodePaymentRequiredHeader(value);
-      const offers = routingOffers(required.x402Version, required.accepts);
-      const chosen =
-        modelChannelLane(this.deps.modelLane.path) === 'model-routing'
-          ? chosenOffer(offers)?.offer
-          : modelOffer(offers, this.paymentCeiling());
-      return chosen ? BigInt(chosen.amount) : null;
-    } catch {
-      return null;
-    }
-  }
   private channel: Channel | null = null;
   private call: Call | null = null;
   /** The call `pay` ran last, for its one diagnostic line. */
@@ -579,7 +518,7 @@ export class RoutingPayer {
   /**
    * The paid route for one routing call to the router at `baseUrl`. ONLY
    * THAT ROUTE IS PAID: a URL on any other origin or path is refused before
-   * anything is sent, so the routing fee's ceiling and channel never meet a
+   * anything is sent, so the routing channel never sees a
    * provider's 402.
    */
   routeFor(baseUrl: string, limitAtomic?: bigint, approved = false): DecisionRoute {
@@ -958,25 +897,39 @@ export class RoutingPayer {
       call.answered = true;
       if (asked.status !== 402) return asked;
       try {
-        // THE QUOTE, read before the wallet is even unlocked: one above the
-        // ceiling is not paid, and the rest get the per-payment checks
-        // (`feeRefusal`) at the amount quoted, a voucher from a funded channel
-        // included. With no routing offer to read, the ceiling stands in, and
-        // the SDK refuses the 402 below as it always has.
-        const challenge = asked.headers;
-        const quoted = this.paymentQuote(challenge);
-        if (quoted !== null) call.quoted = quoted;
-        if (quoted !== null && quoted > this.paymentCeiling()) {
-          throw new RouteSkipped(FEE_ABOVE_CEILING);
-        }
-        const refused = feeRefusal(
-          await this.deps.policy(),
-          call.host,
-          quoted ?? this.paymentCeiling(),
-          call.approved === true,
-        );
+        // Even a voucher against existing credit must pass the current fee
+        // checks before unlocking. A free response never reaches this point.
+        const offers = offersFromHeader(asked.headers.get('payment-required'));
+        const lane = this.deps.modelLane;
+        const offer =
+          lane && modelChannelLane(lane.path) === 'model-inference'
+            ? modelOffer(offers, lane.ceilingAtomic)
+            : chosenOffer(offers);
+        if (!offer) throw new RouteSkipped(PAYMENT_FAILED);
+        const quoted = BigInt(offer.amount);
+        call.quoted = quoted;
+        const limit = this.paymentCeiling();
+        if (limit !== undefined && quoted > limit) throw new RouteSkipped(FEE_ABOVE_CEILING);
+        const policy = await this.deps.policy();
+        const refused = feeRefusal(policy, call.host, quoted, call.approved === true);
         if (refused !== null) throw new RouteSkipped(refused);
         call.channel = this.channelFor(await this.signer(call));
+        // Paid calls are serialized. Refresh the cached client's atomic cap
+        // even when the wallet is unchanged. A manual approval covers this
+        // quote only, and any new deposit still needs automatic approval.
+        const automatic = policy.maxAutoSpendAtomic;
+        const cap = lane
+          ? modelChannelLane(lane.path) === 'model-inference'
+            ? 1_000_000n
+            : MODEL_ROUTING_FEE_CEILING_ATOMIC
+          : call.approved && quoted > automatic
+            ? quoted
+            : automatic;
+        call.channel.client.setSpendControls({
+          allowedAssets: [
+            { network: offer.network, asset: offer.asset, maxAmountPerPayment: cap.toString() },
+          ],
+        });
         if (until - this.now() <= 0) throw new RouteSkipped('busy');
       } catch (err) {
         if (err instanceof RouteSkipped) call.skipped = err.why;
@@ -1272,11 +1225,11 @@ export class RoutingPayer {
    * A CHANNEL RUNNING LOW: after a paid call, the SDK's record (one small file
    * read, no request) says whether the next fee would need a deposit, and if
    * so the top-up starts now rather than on the prompt that would need it.
-   * The mark is the fixed quote, which a `warm` call can replenish. A dear
-   * answer's larger shortfall is funded inline on that answer's call.
+   * A call that already funded its own shortfall must not immediately
+   * make a second balance read and deposit for a hypothetical future fee.
    */
   private async afterPaid(call: Call): Promise<void> {
-    if (this.deps.modelLane) return;
+    if (this.deps.modelLane || call.deposit) return;
     const payer = call.channel?.payer;
     if (payer === undefined) return;
     const credit = await channelCredit(this.deps.dataDir, payer).catch(() => null);
@@ -1323,11 +1276,9 @@ export class RoutingPayer {
   /**
    * THE SDK'S `depositStrategy`, called right before it signs a deposit.
    *
-   * ORDINARY FEES USE THE TOP-UP'S `warm` CALL. The top-up starts instead
-   * ({@link deferral}), and the routing call waits for it in `send`. A quote
-   * above the fixed fee can need credit that `warm` would not replenish, so
-   * it deposits inline. A router without `warm` also deposits inline, with
-   * the longer budget.
+   * Only the fixed quote defers to `warm`. It may replenish too little for
+   * a more expensive answer, or exceed the user's limit for a cheaper one.
+   * Fund either shortfall inline at the actual quote.
    *
    * THE SIZE is the SDK's target and voucher deficit, with local liquidity
    * bounds ({@link routingDepositAtomic}). The balance read happens only for a
@@ -1347,7 +1298,7 @@ export class RoutingPayer {
     }
     if (
       call.carrier !== true &&
-      (call.quoted ?? 0n) <= LEGACY_ROUTING_QUOTE_ATOMIC &&
+      call.quoted === LEGACY_ROUTING_QUOTE_ATOMIC &&
       !(await this.warmAbsent(call.router))
     ) {
       this.deferral(call);
@@ -1356,19 +1307,23 @@ export class RoutingPayer {
     const needed = BigInt(ctx.minimumDepositAmount);
     const inference =
       this.deps.modelLane && modelChannelLane(this.deps.modelLane.path) === 'model-inference';
-    // A larger inference quote needs its entire shortfall in a single deposit.
-    const laneMax =
-      inference && needed > MAX_CHANNEL_DEPOSIT_ATOMIC ? needed : MAX_CHANNEL_DEPOSIT_ATOMIC;
-    const sdkMax = ctx.maxDeposit === undefined ? laneMax : BigInt(ctx.maxDeposit);
-    const max = sdkMax < laneMax ? sdkMax : laneMax;
+    const max = ctx.maxDeposit === undefined ? policy.maxAutoSpendAtomic : BigInt(ctx.maxDeposit);
     if (needed > max || needed > policy.maxAutoSpendAtomic) this.refuse('limit_below_deposit');
+    // Only tool routing resizes its buffer to remaining daily room. Model jobs
+    // retain their deposit strategy. The authorizer reserves under the ledger lock.
+    let room = policy.maxAutoSpendAtomic;
+    if (!this.deps.modelLane && policy.sessionBudgetAtomic !== null) {
+      const ledger = await readSpendSummary(this.deps.dataDir);
+      room = routingDepositRoom(policy, ledger === null ? 0n : spentOf(ledger));
+      if (needed > room) this.refuse('budget_reached');
+    }
     const balance = await this.depositBalance(ctx.channelConfig.payer);
     if (balance < needed) this.refuse('wallet_low');
     const amount = routingDepositAtomic({
       suggestedAtomic: BigInt(ctx.depositAmount),
       neededAtomic: needed,
       balanceAtomic: balance,
-      perCallAtomic: policy.maxAutoSpendAtomic,
+      perCallAtomic: room,
       maxAtomic: max,
     });
     if (amount === 0n) this.refuse('wallet_low');
@@ -1647,24 +1602,12 @@ export class RoutingPayer {
     });
     const client = new x402Client()
       .register('eip155:*', scheme)
-      .registerPolicy(
-        lane
-          ? (version, requirements) => {
-              const offers = routingOffers(version, requirements);
-              if (modelChannelLane(lane.path) === 'model-routing') {
-                const paid = this.routingChoice(offers);
-                return paid ? [paid] : [];
-              }
-              const chosen = modelOffer(offers, this.paymentCeiling());
-              return chosen && BigInt(chosen.amount) <= this.paymentCeiling() ? [chosen] : [];
-            }
-          : routingPolicy,
-      )
-      .setSpendControls({
-        maxAmountPerPayment:
-          lane && modelChannelLane(lane.path) === 'model-inference' ? '$1' : ROUTING_SPEND_CAP,
-      });
-    this.channel = { payer, http: new x402HTTPClient(client) };
+      .registerPolicy((version, requirements) =>
+        routingOffers(version, requirements).filter(
+          (offer) => BigInt(offer.amount) === this.call?.quoted,
+        ),
+      );
+    this.channel = { payer, client, http: new x402HTTPClient(client) };
     return this.channel;
   }
 }

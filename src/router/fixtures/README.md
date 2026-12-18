@@ -288,10 +288,9 @@ clients without it get `spec_missing`, pointing at `request({query})`.
 behind x402
 `batch-settlement` at 3000 atomic USDC (`maxTimeoutSeconds` 15). A 402 can
 also carry the answer's own quote as a first offer, with 3000 as the second.
-The 402 is the only price: this client pays the answer's own quote ahead of
-3000, at or below its current routing limit (`ROUTING_FEE_CEILING_ATOMIC`
-in `fee.ts`) inside the user's spend limits, pays nothing above it, and pins no
-payee. With the fee `off`, the route answers with no 402. An answer from
+The client prefers the answer's own quote, 15% of the estimated tool cost for a paid operation.
+If the user's limits block that quote, the client never pays the fixed fee instead.
+The client pins no payee. With the fee `off`, the route answers with no 402. An answer from
 a completed Jev gate settles that fee; `warm` and any other answer settle at 0, which
 `PAYMENT-RESPONSE` shows as `chargedAmount: "0"`. An outcome report or an
 `{id, input}` there is a 400. Ordinary routing fees are funded through `warm` (below); a dear per-answer quote can carry its own inline deposit. The free route

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setFlagsFromString } from 'node:v8';
@@ -300,8 +300,11 @@ describe('the hook legs and the routing fee', () => {
   });
 
   it('tells an install that approved the old fee its new routing terms once, never asking', async () => {
-    // An install from before per-answer quotes: nothing records the new terms told.
-    await rm(join(dir, 'router', 'terms'), { recursive: true, force: true });
+    // The previous build already told this install about per-answer quotes.
+    const terms = join(dir, 'router', 'terms');
+    await rm(terms, { recursive: true, force: true });
+    await mkdir(terms);
+    await writeFile(join(terms, 'per-answer-quote'), '');
     const fake = new FakeRouter({ amount: '1000' });
     fake.body = OFFER;
     const p = payer(fake);
@@ -341,7 +344,6 @@ describe('the hook legs and the routing fee', () => {
         systemMessageOf(await runHookKind('prompt', prompt(), deps(fake.fetch, p))) ?? '';
 
       expect(await (first === 'tool' ? tool() : hook())).toContain(TERMS_CHANGED_SENTENCE);
-      expect((await stat(join(dir, 'router', 'terms', 'per-answer-quote'))).isFile()).toBe(true);
       expect(await tool()).not.toContain(TERMS_CHANGED_SENTENCE);
       expect(await hook()).not.toContain(TERMS_CHANGED_SENTENCE);
       expect(fake.settledFees).toBe(3);
@@ -420,7 +422,7 @@ describe('the hook legs and the routing fee', () => {
       {
         policy: async () => ({
           maxAutoSpendAtomic: 250_000n,
-          sessionBudgetAtomic: 20_000n,
+          sessionBudgetAtomic: LEGACY_ROUTING_QUOTE_ATOMIC - 1n,
           allowlistCreators: [],
         }),
       },

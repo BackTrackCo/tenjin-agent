@@ -77,13 +77,10 @@ function input(over: Partial<EligibilityInput> = {}): EligibilityInput {
 describe('checkEligibility', () => {
   it.each<[string, bigint, bigint, string]>([
     ['$0.21 wallet, room for its $0.05', 210_000n, 50_000n, 'ready'],
-    ['$0.21 wallet, room for its buffer', 210_000n, 49_999n, 'blocked'],
-    // A big wallet signs the hint too, not the $0.25 ceiling.
-    ['$0.50 wallet, room for its $0.05', 500_000n, 50_000n, 'ready'],
-    ['$0.50 wallet, room one unit short', 500_000n, 49_999n, 'blocked'],
-    // The payer signs the same balance-sized deposit, so a $0.10
-    // budget routes a $0.25 wallet.
-    ['$0.25 wallet, $0.10 of room', 250_000n, 100_000n, 'ready'],
+    ['$0.21 wallet, room for a smaller top-up', 210_000n, 49_999n, 'ready'],
+    ['$0.50 wallet, room for just the quote', 500_000n, 3_000n, 'ready'],
+    ['$0.50 wallet, room one unit short', 500_000n, 2_999n, 'blocked'],
+    ['no daily room', 250_000n, 0n, 'blocked'],
   ])(
     'evaluates the deposit the wallet signs against the daily room: %s',
     async (_label, balance, room, status) => {
@@ -98,6 +95,33 @@ describe('checkEligibility', () => {
       );
       expect(e.canPayRouting.status).toBe(status);
       if (status === 'blocked') expect(e.canPayRouting).toMatchObject({ reason: 'budget_reached' });
+    },
+  );
+
+  it.each([
+    // The fee is $0.30. Only a deposit spends new daily room.
+    [300_000n, 0n, 300_000n, 'ready'],
+    [300_000n, 50_000n, 250_000n, 'ready'],
+    [300_000n, 50_000n, 249_999n, 'budget_reached'],
+    [300_000n, 300_000n, 0n, 'ready'],
+    [299_999n, 300_000n, 0n, 'limit_below_deposit'],
+  ] as const)(
+    'checks a live quote with limit %s, credit %s and room %s',
+    async (limit, credit, room, expected) => {
+      await writeWallet();
+      const e = await checkEligibility(
+        input({
+          quoteAtomic: 300_000n,
+          provider: fakeProvider({ verify: async () => verified('keychain') }),
+          readBalance: async () => 500_000n,
+          readCredit: async () => credit,
+          readSpent: async () => 500_000n - room,
+          policy: { ...POLICY, maxAutoSpendAtomic: limit, sessionBudgetAtomic: 500_000n },
+        }),
+      );
+      expect(e.canPayRouting).toMatchObject(
+        expected === 'ready' ? { status: 'ready' } : { status: 'blocked', reason: expected },
+      );
     },
   );
 

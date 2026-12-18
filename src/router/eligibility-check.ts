@@ -17,9 +17,9 @@ import {
   CHANNEL_DEPOSIT_ATOMIC,
   feeRefusal,
   LEGACY_ROUTING_QUOTE_ATOMIC,
-  MAX_CHANNEL_DEPOSIT_ATOMIC,
   refusedWhy,
   routingDepositAtomic,
+  routingDepositRoom,
 } from './fee';
 import { UNKNOWN_DETAIL } from './wallet-reasons';
 
@@ -36,6 +36,8 @@ export interface EligibilityInput {
   dataDir: string;
   env: NodeJS.ProcessEnv;
   policy: SpendPolicy;
+  /** Sample fee from the router probe, when it returned a readable 402. */
+  quoteAtomic?: bigint;
   rpcUrl: string;
   /** The router's host (the creator a deposit pays). */
   host: string;
@@ -137,24 +139,27 @@ async function check(input: EligibilityInput, facts: WalletFacts): Promise<Eligi
         }).catch(() => null),
   ]);
 
-  // Doctor has no live SDK quote; estimate the announced target and the
-  // router's fixed quote using the same liquidity policy as the deposit strategy.
-  const depositAtomic = routingDepositAtomic({
-    suggestedAtomic: CHANNEL_DEPOSIT_ATOMIC,
-    neededAtomic: LEGACY_ROUTING_QUOTE_ATOMIC,
-    balanceAtomic,
-    perCallAtomic: input.policy.maxAutoSpendAtomic,
-    maxAtomic: MAX_CHANNEL_DEPOSIT_ATOMIC,
-  });
+  // Check the entire fee against the per-call limit, but only the shortfall
+  // needs new daily room. A smaller top-up can still cover the quote.
+  const quoteAtomic = input.quoteAtomic ?? LEGACY_ROUTING_QUOTE_ATOMIC;
+  const credit = creditAtomic ?? 0n;
+  const neededAtomic = quoteAtomic > credit ? quoteAtomic - credit : 0n;
   const deposit = evaluateSpendPolicy(input.policy, {
     mode: 'automatic',
-    amountAtomic: depositAtomic,
+    amountAtomic: neededAtomic,
     creator: input.host,
     sessionSpentAtomic: spent ?? 0n,
   });
+  const depositAtomic = routingDepositAtomic({
+    suggestedAtomic: CHANNEL_DEPOSIT_ATOMIC,
+    neededAtomic,
+    balanceAtomic,
+    perCallAtomic: routingDepositRoom(input.policy, spent ?? 0n),
+    maxAtomic: input.policy.maxAutoSpendAtomic,
+  });
   const routing = canPayRouting({
-    // No quote to go on here: the router's fixed quote.
-    feeRefusal: feeRefusal(input.policy, input.host, LEGACY_ROUTING_QUOTE_ATOMIC),
+    quoteAtomic,
+    feeRefusal: feeRefusal(input.policy, input.host, quoteAtomic),
     sign,
     creditAtomic,
     depositRefusal: deposit.decision === 'allow' ? null : refusedWhy(deposit.reason),
