@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PAID_ROUTING_RESTORED } from './wallet-reasons';
-import { firstNoticeFor, noticeCleared, noticeFor, settleCurrent } from './notice-markers';
+import { noticeCleared, noticeFor, settleCurrent } from './notice-markers';
 
 const NOW = 1_800_000_000_000;
 const WEEK = 7 * 86_400_000;
@@ -91,31 +91,21 @@ describe('settleCurrent', () => {
 });
 
 describe('pruning', () => {
-  it('removes old-format and new files older than a week and keeps fresh ones, .current included', async () => {
+  it('removes files older than a week and keeps fresh ones, .current included', async () => {
     await noticeFor(dir, 'old', 'wallet_low', NOW - WEEK - 1);
-    await firstNoticeFor(dir, 'old-format', NOW - WEEK - 1);
     await noticeFor(dir, 'fresh', 'wallet_low', NOW - 1000);
-    await firstNoticeFor(dir, 'fresh-format', NOW - 1000);
     await writeFile(join(notices(), 'garbage'), 'not a time');
     const before = await readdir(notices());
-    expect(before).toHaveLength(7);
+    expect(before).toHaveLength(5);
 
     // A create prunes on the way past.
     await noticeFor(dir, 'trigger', 'wallet_low', NOW);
     const after = await readdir(notices());
-    // fresh (marker + .current), fresh-format, trigger (marker + .current).
-    expect(after).toHaveLength(5);
+    // fresh (marker + .current), trigger (marker + .current).
+    expect(after).toHaveLength(4);
     expect(after.filter((n) => n.endsWith('.current'))).toHaveLength(2);
     expect(after).not.toContain('garbage');
     expect(await noticeFor(dir, 'fresh', 'wallet_low', NOW)).toBe('quiet');
     expect(await noticeFor(dir, 'old', 'wallet_low', NOW)).toBe('tell');
-  });
-});
-
-describe('firstNoticeFor', () => {
-  it('is true once per session, as before', async () => {
-    expect(await firstNoticeFor(dir, 's', NOW)).toBe(true);
-    expect(await firstNoticeFor(dir, 's', NOW + 1)).toBe(false);
-    expect(await firstNoticeFor(dir, 't', NOW + 2)).toBe(true);
   });
 });

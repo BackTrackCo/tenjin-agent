@@ -7,7 +7,7 @@ import { runStatusLine } from './status-line';
 import type { Io } from '../lib/output';
 
 /**
- * `tenjin status-line`. It is a display, so the bar is: the right session's
+ * `eververb status-line`. It is a display, so the bar is: the right session's
  * activity, nothing on a bad event, and never an error the harness can see.
  */
 

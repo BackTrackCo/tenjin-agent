@@ -14,7 +14,7 @@ import { hashNow } from './settings-test-utils';
 import { acceptsFor, ROUTER_PATH } from './decision';
 
 /**
- * THE SWAP (plan 36): with "Run Tenjin's picks automatically" on, a native
+ * THE SWAP (plan 36): with "Run EverVerb's picks automatically" on, a native
  * search the router answers with `bound` runs that input unchanged through
  * the ordinary executor and its check before every call, marked `via: swap`.
  * Anything else hands the call back, and the pre-call hook offers from the
@@ -162,7 +162,7 @@ describe('the swap', () => {
       inPlaceOf: 'WebSearch',
     });
     expect(ran.summary).toContain(
-      'Tenjin ran Exa search ($0.007) in place of this web search, because the user turned on "Run Tenjin\'s picks automatically".',
+      'EverVerb ran Exa search ($0.007) in place of this web search, because the user turned on "Run EverVerb\'s picks automatically".',
     );
     // One routing decision, the hook's own body, with the settings beside it.
     expect(net.decisions).toHaveLength(1);
@@ -243,8 +243,8 @@ describe('the swap', () => {
  * A PICK ON THE USER'S CONNECTED ACCOUNT, RUN IN PLACE (plan 37): a checked
  * map with `bound` runs on the account through the ordinary executor, its
  * plan paying, with the receipt naming the account; an account that refuses
- * before anything ran stops this one call with the reason and Tenjin's own
- * tool, never handing back silently and never running Tenjin's tool in place.
+ * before anything ran stops this one call with the reason and EverVerb's own
+ * tool, never handing back silently and never running EverVerb's tool in place.
  */
 describe('the swap on a connected account', () => {
   const BOUND = JSON.parse(
@@ -326,7 +326,7 @@ describe('the swap on a connected account', () => {
       status: 'fulfilled',
       via: 'swap',
       inPlaceOf: 'WebFetch',
-      cost: ['billed to your Firecrawl account, not the Tenjin balance'],
+      cost: ['billed to your Firecrawl account, not the EverVerb balance'],
     });
     expect(ran.summary).toContain('Firecrawl · your account · instead of WebFetch');
     expect(called).toEqual([
@@ -481,7 +481,7 @@ describe('the swap of a bound operation input', () => {
       via: 'swap',
       inPlaceOf: 'WebSearch',
     });
-    expect(ran.summary).toContain('Tenjin ran Web search ($0.0077) in place of this web search');
+    expect(ran.summary).toContain('EverVerb ran Web search ($0.0077) in place of this web search');
     expect(net.paidRoute).toHaveLength(1);
     expect(net.paidRoute[0]).toMatchObject({ operation: 'web-search', offer: OFFER_ID });
     expect(JSON.stringify(net.paidRoute[0])).not.toContain(QUERY);
@@ -504,7 +504,7 @@ describe('the swap of a bound operation input', () => {
       receipt: { routingFee: { amount: '$0.00105', paid: true }, service: { state: 'not_paid' } },
       cost: expect.arrayContaining(['routing fee 0.00105 USD']),
     });
-    expect(ran.summary).toContain("Tenjin's routing fee for it was paid");
+    expect(ran.summary).toContain("EverVerb's routing fee for it was paid");
     expect(net.paidRoute).toHaveLength(1);
     expect(net.provider).toEqual([]);
   });

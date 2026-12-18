@@ -36,7 +36,7 @@ func main() {
 func exitLauncher(args []string, logon alternateLogon) {
 	code, err := launch(args, logon)
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "tenjin Windows worker:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "eververb Windows worker:", err)
 	}
 	os.Exit(code)
 }
@@ -84,7 +84,7 @@ func runBootstrap() (int, error) {
 }
 
 func trace(stage string) {
-	_, _ = fmt.Fprintln(os.Stderr, "tenjin Windows qualification:", stage)
+	_, _ = fmt.Fprintln(os.Stderr, "eververb Windows qualification:", stage)
 }
 
 func processCreatedAt(process syscall.Handle) (int64, error) {

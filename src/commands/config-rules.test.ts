@@ -21,7 +21,7 @@ import { SPEED_TERMS, TENJIN_TOOLS_OFF } from './config-readback';
 import { personalSettingsAt } from '../router/settings';
 
 /**
- * `tenjin config prefer|only|block|unblock|reset|speed|replacement` (plan 36):
+ * `eververb config prefer|only|block|unblock|reset|speed|replacement` (plan 36):
  * names resolve against the router's free identities read before anything is
  * written, an unclear or unknown name writes nothing, every write answers
  * with the readback envelope, and removing a rule works offline.
@@ -99,7 +99,7 @@ async function refused(run: Promise<unknown>): Promise<CliError> {
   return err as CliError;
 }
 
-describe('tenjin config prefer', () => {
+describe('eververb config prefer', () => {
   it('saves a task preference by a name typed in any case, and reads it back', async () => {
     const result = await runConfigPrefer(
       { task: ['Web Research'], provider: ['EXA'] },
@@ -117,12 +117,12 @@ describe('tenjin config prefer', () => {
       saved: 'Saved on this machine; not synced.',
       scope: 'user',
       rule,
-      reset: 'tenjin config reset --task "web research" --preference',
+      reset: 'eververb config reset --task "web research" --preference',
     });
     expect(data(result).explanation).toContain(
-      'Prefer Exa when Tenjin handles Web research. Other allowed services remain available',
+      'Prefer Exa when EverVerb handles Web research. Other allowed services remain available',
     );
-    expect(data(result).explanation).toContain("Run Tenjin's picks automatically is off");
+    expect(data(result).explanation).toContain("Run EverVerb's picks automatically is off");
     expect(String(data(result).explanation)).not.toMatch(/x402|USDC|wallet|Jev/);
   });
 
@@ -160,7 +160,7 @@ describe('tenjin config prefer', () => {
     ]);
     expect(data(result).removed).toHaveLength(1);
     // Undo puts the replaced list back, rather than removing the preference.
-    expect(data(result).reset).toBe('tenjin config prefer --task "web research" --provider exa');
+    expect(data(result).reset).toBe('eververb config prefer --task "web research" --provider exa');
   });
 
   it('undoes a repeated only rule by saving the one it replaced', async () => {
@@ -170,7 +170,7 @@ describe('tenjin config prefer', () => {
       online(),
     );
     expect(data(first).reset).toBe(
-      'tenjin config reset --task "web research" --restriction --dimension provider',
+      'eververb config reset --task "web research" --restriction --dimension provider',
     );
     const again = await runConfigOnly(
       { task: ['web research'], service: ['exa-search'] },
@@ -179,14 +179,14 @@ describe('tenjin config prefer', () => {
     );
     // Another dimension is its own rule: nothing was replaced.
     expect(data(again).reset).toBe(
-      'tenjin config reset --task "web research" --restriction --dimension service',
+      'eververb config reset --task "web research" --restriction --dimension service',
     );
     const replaced = await runConfigOnly(
       { task: ['web research'], provider: ['coinmarketcap'] },
       ctx(),
       online(),
     );
-    expect(data(replaced).reset).toBe('tenjin config only --task "web research" --provider exa');
+    expect(data(replaced).reset).toBe('eververb config only --task "web research" --provider exa');
   });
 
   it('writes nothing for an ambiguous or unknown name, and lists candidates', async () => {
@@ -206,7 +206,7 @@ describe('tenjin config prefer', () => {
     const unknown = await refused(
       runConfigPrefer({ task: ['web research'], provider: ['ex'] }, ctx(), online()),
     );
-    expect(unknown.message).toContain('Tenjin has no provider named "ex"');
+    expect(unknown.message).toContain('EverVerb has no provider named "ex"');
     expect(unknown.fix).toContain('Did you mean: exa');
     expect(await readFile(join(dir, 'config.json'), 'utf8')).toBe(before);
   });
@@ -218,7 +218,7 @@ describe('tenjin config prefer', () => {
     );
     expect(err.code).toBe('REFUSED');
     expect(err.message).toContain('Exa search is covered by your block on Exa');
-    expect(err.fix).toContain('tenjin config unblock --provider exa');
+    expect(err.fix).toContain('eververb config unblock --provider exa');
     expect((await saved()).policy).toEqual({
       version: 1,
       block: [{ kind: 'provider', id: 'exa' }],
@@ -283,19 +283,19 @@ describe('a name typed nearly right', () => {
 
   it('suggests the closest names of its kind, and ends with where every name is', async () => {
     const err = await unchanged(runConfigBlock({ task: ['web search'] }, ctx(), online()));
-    expect(err.message).toBe('Tenjin has no task named "web search". Nothing was saved.');
+    expect(err.message).toBe('EverVerb has no task named "web search". Nothing was saved.');
     expect(err.fix).toBe(
-      'Did you mean: web research? See every name: tenjin config names "web search"',
+      'Did you mean: web research? See every name: eververb config names "web search"',
     );
-    expect(err.details).toMatchObject({ names: 'tenjin config names "web search"' });
+    expect(err.details).toMatchObject({ names: 'eververb config names "web search"' });
     const nothing = await unchanged(runConfigBlock({ provider: ['zzzq'] }, ctx(), online()));
-    expect(nothing.fix).toBe('See every name: tenjin config names zzzq');
+    expect(nothing.fix).toBe('See every name: eververb config names zzzq');
   });
 
   it('names the kind a name belongs to, with a flag the operation takes', async () => {
     const category = await unchanged(runConfigBlock({ task: ['images'] }, ctx(), online()));
     expect(category.fix).toBe(
-      'images is a category: use --category images. See every name: tenjin config names images',
+      'images is a category: use --category images. See every name: eververb config names images',
     );
     const account = await unchanged(
       runConfigPrefer({ task: ['web research'], provider: ['tenjin'] }, ctx(), online()),
@@ -306,12 +306,12 @@ describe('a name typed nearly right', () => {
       runConfigPrefer({ task: ['web research'], provider: ['stableenrich'] }, ctx(), online()),
     );
     expect(seller.fix).not.toContain('--seller');
-    expect(seller.fix).toMatch(/See every name: tenjin config names stableenrich$/);
+    expect(seller.fix).toMatch(/See every name: eververb config names stableenrich$/);
   });
 });
 
-describe('tenjin config only', () => {
-  it('limits which tasks Tenjin does anywhere, and names what that covers', async () => {
+describe('eververb config only', () => {
+  it('limits which tasks EverVerb does anywhere, and names what that covers', async () => {
     const result = await runConfigOnly({ global: true, category: ['Images'] }, ctx(), online());
     expect((await saved()).policy).toEqual({
       version: 1,
@@ -324,9 +324,9 @@ describe('tenjin config only', () => {
       ],
     });
     expect(data(result).explanation).toContain(
-      'Tenjin offers tools on its own only for Images, including newly added reviewed services there. That covers General image and Image edit. You or your agent can still pick any other tool by name.',
+      'EverVerb offers tools on its own only for Images, including newly added reviewed services there. That covers General image and Image edit. You or your agent can still pick any other tool by name.',
     );
-    expect(data(result).reset).toBe('tenjin config reset --global --capabilities');
+    expect(data(result).reset).toBe('eververb config reset --global --capabilities');
   });
 
   it('limits who does one task, and leaves the others alone', async () => {
@@ -336,7 +336,7 @@ describe('tenjin config only', () => {
       online(),
     );
     expect(data(result).explanation).toContain(
-      'When Tenjin picks a service for Web research on its own, it picks only Exa.',
+      'When EverVerb picks a service for Web research on its own, it picks only Exa.',
     );
     expect(data(result).explanation).toContain(
       'Other tasks are unaffected. You or your agent can still pick any service by name.',
@@ -345,21 +345,21 @@ describe('tenjin config only', () => {
 
   it('has no only for accounts: that is a preference', async () => {
     const err = await refused(runConfigOnly({ global: true, source: ['fal'] }, ctx(), online()));
-    expect(err.message).toContain('`tenjin config prefer --category <X> --source <account>`');
-    expect(err.message).toContain('`tenjin config block --source tenjin`');
+    expect(err.message).toContain('`eververb config prefer --category <X> --source <account>`');
+    expect(err.message).toContain('`eververb config block --source tenjin`');
     expect(fetched).toBe(0);
   });
 });
 
-describe('tenjin config block and unblock', () => {
-  it("warns that blocking Tenjin's own tools stops the free ones too", async () => {
+describe('eververb config block and unblock', () => {
+  it("warns that blocking EverVerb's own tools stops the free ones too", async () => {
     const result = await runConfigBlock({ source: ['tenjin'] }, ctx(), online());
     expect((await saved()).policy).toEqual({
       version: 1,
       block: [{ kind: 'source', id: 'tenjin' }],
     });
     expect(String(data(result).explanation)).toContain(TENJIN_TOOLS_OFF);
-    expect(data(result).reset).toBe('tenjin config unblock --source tenjin');
+    expect(data(result).reset).toBe('eververb config unblock --source tenjin');
   });
 
   it('always lands, and marks a preference it made unusable inactive, keeping it', async () => {
@@ -370,7 +370,7 @@ describe('tenjin config block and unblock', () => {
     expect(policy.block).toEqual([{ kind: 'provider', id: 'exa' }]);
     const said = String(data(result).explanation);
     expect(said).toContain(
-      "Tenjin won't offer Exa on its own, including reviewed reseller routes identified as using it. That covers Exa search, Exa Answer, and Exa contents.",
+      "EverVerb won't offer Exa on its own, including reviewed reseller routes identified as using it. That covers Exa search, Exa Answer, and Exa contents.",
     );
     expect(said).toContain('This leaves a saved rule unusable, kept as it is');
     expect(said).toContain('inactive: Exa is blocked');
@@ -378,8 +378,8 @@ describe('tenjin config block and unblock', () => {
     // left inactive; the sentences above stay in --json.
     expect(result.humanLines).toEqual([
       '✓ Blocked Exa',
-      "  Tenjin won't offer its 3 tools on its own. You can still ask for one by name.",
-      '  Undo: tenjin config unblock --provider exa',
+      "  EverVerb won't offer its 3 tools on its own. You can still ask for one by name.",
+      '  Undo: eververb config unblock --provider exa',
       '! This makes a saved rule inactive: Exa first for web research',
     ]);
     // Nothing changed: one line, and nothing to undo.
@@ -396,7 +396,7 @@ describe('tenjin config block and unblock', () => {
     });
     expect(data(result)).toMatchObject({
       changed: true,
-      reset: 'tenjin config block --provider exa',
+      reset: 'eververb config block --provider exa',
     });
     const none = await runConfigUnblock({ provider: ['tavily'] }, ctx(), offline);
     expect(data(none).changed).toBe(false);
@@ -404,7 +404,7 @@ describe('tenjin config block and unblock', () => {
   });
 });
 
-describe('tenjin config reset', () => {
+describe('eververb config reset', () => {
   beforeEach(async () => {
     await runConfigOnly({ global: true, category: ['images'] }, ctx(), online());
     await runConfigOnly({ task: ['web research'], provider: ['exa'] }, ctx(), online());
@@ -425,7 +425,7 @@ describe('tenjin config reset', () => {
     ]);
     expect(policy.only).toHaveLength(2);
     expect(policy.block).toHaveLength(1);
-    expect(data(result).reset).toBe('tenjin config prefer --task "web research" --provider exa');
+    expect(data(result).reset).toBe('eververb config prefer --task "web research" --provider exa');
   });
 
   it('removes one account from the account-wide preference, and the entry once empty', async () => {
@@ -462,13 +462,13 @@ describe('tenjin config reset', () => {
     );
     const err = await refused(runConfigBlock({ provider: ['exa'] }, ctx(), online()));
     expect(err.code).toBe('CONFIG_INVALID');
-    expect(err.fix).toContain('tenjin config reset --all');
+    expect(err.fix).toContain('eververb config reset --all');
     await runConfigReset({ all: true }, ctx(), offline);
     expect(await saved()).toEqual({ nativeReplacement: 'when-routed' });
   });
 });
 
-describe('tenjin config speed and replacement', () => {
+describe('eververb config speed and replacement', () => {
   it('turns speed on and off with no network, and the rules sent change with it', async () => {
     const sent = async () => {
       const { wire } = await personalSettingsAt(dir);
@@ -485,7 +485,7 @@ describe('tenjin config speed and replacement', () => {
   it('names the kinds of job speed changes, and says plainly when none is marked yet', async () => {
     const marked = await runConfigSpeed({ state: 'on' }, ctx(), online());
     expect(data(marked).explanation).toContain(
-      'Tenjin will also offer paid tools for Sec filings, where a measured paid tool is as accurate',
+      'EverVerb will also offer paid tools for Sec filings, where a measured paid tool is as accurate',
     );
     expect(data(marked).effective).toMatchObject([{ kind: 'speed', covers: ['sec filings'] }]);
     await runConfigSpeed({ state: 'off' }, ctx(), offline);
@@ -497,7 +497,7 @@ describe('tenjin config speed and replacement', () => {
     expect(data(none).explanation).toContain(
       'No kinds of job are marked faster yet, so this changes nothing until one is.',
     );
-    // `tenjin config` repeats it from the copy last read, offline.
+    // `eververb config` repeats it from the copy last read, offline.
     const shown = (await runConfigList(ctx())).humanLines ?? [];
     expect(shown).toContainEqual(
       expect.stringMatching(/^ {2}» +Speed +on, but no jobs are marked faster yet$/),
@@ -512,10 +512,10 @@ describe('tenjin config speed and replacement', () => {
     });
     expect(data(narrow)).toMatchObject({
       scope: 'machine',
-      reset: 'tenjin config replacement off',
+      reset: 'eververb config replacement off',
     });
     expect(String(data(narrow).explanation)).toContain(
-      "Run Tenjin's picks automatically is on, only when Tenjin picks Exa.",
+      "Run EverVerb's picks automatically is on, only when EverVerb picks Exa.",
     );
     expect(String(data(narrow).explanation)).toContain('$0.25 a call');
     const off = await runConfigReplacement({ state: 'off' }, ctx(), offline);
@@ -523,7 +523,7 @@ describe('tenjin config speed and replacement', () => {
       nativeReplacement: 'off',
       nativeReplacementProviders: [{ kind: 'provider', id: 'exa' }],
     });
-    expect(data(off).reset).toBe('tenjin config replacement on --provider exa');
+    expect(data(off).reset).toBe('eververb config replacement on --provider exa');
     await runConfigReplacement({ state: 'on', allProviders: true }, ctx(), offline);
     expect(await saved()).toEqual({ nativeReplacement: 'when-routed' });
   });
@@ -563,7 +563,7 @@ describe('tenjin config speed and replacement', () => {
     expect(shown).toContainEqual(
       expect.stringMatching(/Automatic picks +off: its saved value can't be read$/),
     );
-    expect(shown).toContain('      fix: tenjin config replacement off');
+    expect(shown).toContain('      fix: eververb config replacement off');
     await runConfigReplacement({ state: 'off' }, ctx(), offline);
     expect(await saved()).toEqual({ nativeReplacement: 'off' });
     expect((await personalSettingsAt(dir)).nativeReplacement).toEqual({ mode: 'off' });
@@ -587,27 +587,30 @@ describe('tenjin config speed and replacement', () => {
   });
 });
 
-describe('tenjin config, shown', () => {
+describe('eververb config, shown', () => {
   it('lists saved rules in plain words, with ids only in the JSON, offline', async () => {
     await runConfigPrefer({ task: ['web research'], provider: ['exa'] }, ctx(), online());
     await runConfigBlock({ source: ['tenjin'] }, ctx(), online());
     const shown = await runConfigList(ctx());
     const all = shown.humanLines ?? [];
     expect(all).toContainEqual(
-      expect.stringMatching(/^ {2}✕ +Tenjin's own tools +not offered on its own$/),
+      expect.stringMatching(/^ {2}✕ +EverVerb's own tools +not offered on its own$/),
     );
     expect(all).toContainEqual(expect.stringMatching(/^ {2}↑ +Exa +first for web research$/));
-    expect(all).toContain('      undo: tenjin config unblock --source tenjin');
+    expect(all).toContain('      undo: eververb config unblock --source tenjin');
     // The words, with the commands that undo each rule left out.
     const lines = all
       .filter((line) => !/^\s+undo: /.test(line))
       .join('\n')
-      .replace(/tenjin config[^\n]*/g, '');
+      .replace(/eververb config[^\n]*/g, '');
     expect(lines).not.toMatch(/\bsource\b|x402|USDC|wallet|Jev|sha256/);
     const settings = (
       shown.data as { settings: { rules: { rule: unknown }[]; settingsHash: string } }
     ).settings;
-    expect(settings.rules.map(({ rule }) => rule)).toContainEqual({ kind: 'source', id: 'tenjin' });
+    expect(settings.rules.map(({ rule }) => rule)).toContainEqual({
+      kind: 'source',
+      id: 'tenjin',
+    });
     expect(settings.settingsHash).toMatch(/^sha256:/);
   });
 });

@@ -25,8 +25,8 @@ export type EnvProxyResult = 'none' | 'set' | 'unsupported' | 'invalid';
  * Send `fetch` and `https.request` through the proxy the environment names.
  * Node's `fetch` ignores HTTPS_PROXY, HTTP_PROXY and NO_PROXY unless
  * NODE_USE_ENV_PROXY=1, so on a network where the proxy is the only way out the
- * harness reaches the internet and Tenjin does not. Called once by the bin
- * entry, so the CLI, the hooks and `tenjin mcp` all get it, and by the `alive`
+ * harness reaches the internet and EverVerb does not. Called once by the bin
+ * entry, so the CLI, the hooks and `eververb mcp` all get it, and by the `alive`
  * leg, which exits before that, for its balance read. Never throws: a
  * proxy URL Node cannot parse leaves the transport as it was.
  */
@@ -61,5 +61,5 @@ export function proxySkipped(
 
 /** The step that works once a download skipped the proxy: one run on a Node that uses it. */
 export function proxyNodeStep(command: string): string {
-  return `run \`${command}\` once with Node 24.14 or newer, which uses the proxy; Tenjin's own Node does from then on`;
+  return `run \`${command}\` once with Node 24.14 or newer, which uses the proxy; EverVerb's own Node does from then on`;
 }

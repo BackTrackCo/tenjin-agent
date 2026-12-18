@@ -9,11 +9,11 @@ import {
   type SIWxExtension,
 } from '@x402/extensions/sign-in-with-x';
 import { sanitizeForTerminal } from './output';
-import type { TenjinSigner } from './wallet/provider';
+import type { EverVerbSigner } from './wallet/provider';
 
 /**
  * Build the `SIGN-IN-WITH-X` header a returning buyer sends to re-read an owned
- * post for free (llms-full: Tenjin's SIWX is CLIENT-driven, no server challenge,
+ * post for free (llms-full: EverVerb's SIWX is CLIENT-driven, no server challenge,
  * a client-minted single-use nonce, so `wrapFetchWithSIWx` does NOT apply). The
  * `domain` MUST be the site host INCLUDING any port (preview/local run on a port),
  * and `chainId` is the CAIP-2 network the live 402 advertised.
@@ -21,7 +21,7 @@ import type { TenjinSigner } from './wallet/provider';
 export const SIWX_HEADER = 'SIGN-IN-WITH-X';
 
 /**
- * The chain a sign-in to Tenjin itself is signed over: Base mainnet, which the
+ * The chain a sign-in to EverVerb itself is signed over: Base mainnet, which the
  * server's SIWX chain constraint requires. A sign-in to a seller signs over the
  * network its live 402 advertised instead.
  */
@@ -35,7 +35,7 @@ export interface BuildSiwxOptions {
 }
 
 export async function buildSiwxHeader(
-  signer: TenjinSigner,
+  signer: EverVerbSigner,
   opts: BuildSiwxOptions,
 ): Promise<string> {
   const url = new URL(opts.baseUrl);
@@ -49,7 +49,7 @@ export async function buildSiwxHeader(
     nonce: randomUUID().replace(/-/g, ''),
     issuedAt: new Date(now).toISOString(),
     expirationTime: new Date(now + (opts.ttlMs ?? 86_400_000)).toISOString(),
-    statement: 'Sign in to Tenjin.',
+    statement: 'Sign in to EverVerb.',
   };
   const message = createSIWxMessage(info, signer.address);
   const signature = await signer.signMessage({ message });
@@ -66,7 +66,7 @@ export async function buildSiwxHeader(
  * the standard `sign-in-with-x` extension, as Monid answers a poll of a run it
  * was paid for. The seller names its own nonce and a five-minute expiry, which
  * {@link buildSiwxHeader} cannot sign, since it mints its own nonce to sign in
- * to Tenjin. Any 402 that offers a payment is not one, so the path that
+ * to EverVerb. Any 402 that offers a payment is not one, so the path that
  * answers this never meets a price. The challenge is decoded seller JSON, so
  * it can be any value: one that is not an object is not a challenge.
  */
@@ -100,7 +100,7 @@ export interface SignInWallet {
    *  that paid, or the local payment ledger. */
   paidHost: (host: string, address: string) => Promise<'paid' | 'unpaid' | 'payer_unknown'>;
   /** Opens the wallet; called only after both checks pass. */
-  signer: () => Promise<TenjinSigner>;
+  signer: () => Promise<EverVerbSigner>;
 }
 
 /** A seller's text, bounded, for a line that names it. */
@@ -118,7 +118,7 @@ function named(value: unknown): string {
  *    may differ), as the spec has a client check. Checked before the wallet
  *    is opened.
  * 2. This wallet paid that host, by the caller's evidence of who paid: for a
- *    router poll, the take whose submit it paid; for a direct `tenjin pay`,
+ *    router poll, the take whose submit it paid; for a direct `eververb pay`,
  *    the local payment ledger. That seller already holds the address from
  *    the payment, so the signature tells it only that this is the wallet
  *    that paid. Evidence that names no payer signs nothing.

@@ -1,15 +1,15 @@
 {
-  "name": "tenjin",
+  "name": "eververb-cli",
   "owner": {
-    "name": "Tenjin",
-    "url": "https://tenjin.sh"
+    "name": "EverVerb",
+    "url": "https://eververb.com"
   },
-  "description": "Tenjin's tool router for Claude Code, installed by `tenjin install`.",
+  "description": "EverVerb's tool router for Claude Code, installed by `eververb install`.",
   "plugins": [
     {
-      "name": "tenjin",
-      "source": "./tenjin",
-      "description": "Tenjin picks the right tool when your agent needs one, and one wallet on this machine pays for every call."
+      "name": "eververb",
+      "source": "./eververb",
+      "description": "EverVerb picks the right tool when your agent needs one, and one wallet on this machine pays for every call."
     }
   ]
 }

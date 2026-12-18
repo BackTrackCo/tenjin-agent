@@ -9,17 +9,17 @@ import { BUILT_IN_SOURCE } from './settings-wire';
 import { readPaidRecords, type PaidRecord } from './paid';
 
 /**
- * `tenjin usage [--since 7d]`: WHAT THIS MACHINE'S LOOKUPS COST, BY DAY AND BY
- * WHO RAN THEM. Tenjin's own tools, paid from the Tenjin balance, and each of
+ * `eververb usage [--since 7d]`: WHAT THIS MACHINE'S LOOKUPS COST, BY DAY AND BY
+ * WHO RAN THEM. EverVerb's own tools, paid from the EverVerb balance, and each of
  * the user's connected accounts, billed to that account's own plan, which
- * Tenjin neither sees nor limits. A call on an account whose charge is unknown
+ * EverVerb neither sees nor limits. A call on an account whose charge is unknown
  * (still running, failed after the account's job started, or answered with
  * the account's own error) has its own row that says it may have charged, and
  * is never counted with the calls that billed. It reads the local ledger and
  * nothing else.
  *
  * The routing fee is not in it: the ledger keeps the calls a lookup made, and
- * the fee's history lives only in today's spend window (`tenjin status`), so
+ * the fee's history lives only in today's spend window (`eververb status`), so
  * the table says so in one dim line.
  */
 
@@ -55,12 +55,12 @@ export function sinceWindow(
     'USAGE',
     `--since takes 24h, 7d, 30d or a date such as 2026-10-01; got "${text}".`,
     {
-      fix: 'tenjin usage --since 7d',
+      fix: 'eververb usage --since 7d',
     },
   );
 }
 
-/** Who ran a row: a connected account, by its `source`, or Tenjin's tools,
+/** Who ran a row: a connected account, by its `source`, or EverVerb's tools,
  *  which every row the balance paid is. */
 function sourceOf(record: PaidRecord): string {
   return record.settlement === 'account' ? (record.source ?? BUILT_IN_SOURCE) : BUILT_IN_SOURCE;
@@ -70,10 +70,10 @@ interface Group {
   day: string;
   source: string;
   label: string;
-  /** Who ran it, as the human table names it: "Tenjin's tools", "fal". */
+  /** Who ran it, as the human table names it: "EverVerb's tools", "fal". */
   name: string;
   calls: number;
-  /** From the Tenjin balance; null on an account, whose plan paid. */
+  /** From the EverVerb balance; null on an account, whose plan paid. */
   spentAtomic: bigint | null;
   /** Calls on an account whose charge is unknown: they may have charged it. */
   mayHaveCharged: boolean;
@@ -109,8 +109,8 @@ export async function runRouterUsage(
     const group = groups.get(key) ?? {
       day,
       source,
-      label: account ? `your ${names.get(source) ?? record.provider} account` : "Tenjin's tools",
-      name: account ? (names.get(source) ?? record.provider) : "Tenjin's tools",
+      label: account ? `your ${names.get(source) ?? record.provider} account` : "EverVerb's tools",
+      name: account ? (names.get(source) ?? record.provider) : "EverVerb's tools",
       calls: 0,
       spentAtomic: account ? null : 0n,
       mayHaveCharged,
@@ -213,11 +213,11 @@ function usageTable(
       line(`  ${day.padEnd(dayWidth)}   ${name.padEnd(nameWidth)}`, calls, cost),
     ),
     `  ${'─'.repeat(left - 2 + 2 + callsWidth + 4 + width)}`,
-    `${line('  Total', '', total)}  from your Tenjin balance`,
+    `${line('  Total', '', total)}  from your EverVerb balance`,
     paint(
       ctx.io,
       'dim',
-      `Routing fees aren't in this history.${now - from < 30 * DAY_MS ? ' For longer: tenjin usage --since 30d' : ''}`,
+      `Routing fees aren't in this history.${now - from < 30 * DAY_MS ? ' For longer: eververb usage --since 30d' : ''}`,
     ),
   ];
 }

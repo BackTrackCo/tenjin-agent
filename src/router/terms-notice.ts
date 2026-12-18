@@ -18,7 +18,7 @@ import { PRIVATE } from './store-files';
 const TERMS_ID = 'routing-spend-limits';
 
 /** What the person is told once about the changed routing terms. */
-export const TERMS_CHANGED_SENTENCE = `Routing fees are ${ROUTING_FEE_PERCENT}% of the estimated tool cost. Your spend limits still apply. Tenjin no longer sets a separate fee cap.`;
+export const TERMS_CHANGED_SENTENCE = `Routing fees are ${ROUTING_FEE_PERCENT}% of the estimated tool cost. Your spend limits still apply. EverVerb no longer sets a separate fee cap.`;
 
 function marker(dataDir: string): string {
   return join(dataDir, 'router', 'terms', TERMS_ID);

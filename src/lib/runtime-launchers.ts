@@ -30,7 +30,7 @@ export interface LauncherResult {
 }
 
 export const launcherNames = (platform: NodeJS.Platform): string[] =>
-  platform === 'win32' ? ['tenjin', 'tenjin.cmd'] : ['tenjin'];
+  platform === 'win32' ? ['eververb', 'eververb.cmd'] : ['eververb'];
 
 /** The line that adds `~/.local/bin` to PATH for the shell this environment runs. Install prints it; it never edits a shell file. */
 export function pathLine(env: NodeJS.ProcessEnv, _home: string, platform: NodeJS.Platform): string {
@@ -59,7 +59,7 @@ function onPath(dir: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform):
     .some((entry) => norm(entry) === want);
 }
 
-/** npm's own `tenjin` (npm prefix `~/.local`): a link into a tenjin-cli package, or its shim naming one. */
+/** npm's own `eververb` (npm prefix `~/.local`): a link into an eververb package, or its shim naming one. */
 async function npmsOwn(path: string, isLink: boolean, body: string | null): Promise<boolean> {
   if (isLink) {
     try {
@@ -68,7 +68,7 @@ async function npmsOwn(path: string, isLink: boolean, body: string | null): Prom
       return false;
     }
   }
-  return body !== null && /node_modules[\\/]tenjin-cli[\\/]/.test(body);
+  return body !== null && /node_modules[\\/]eververb[\\/]/.test(body);
 }
 
 type LauncherFile = { state: 'absent' | 'ours' | 'npm' | 'foreign'; body: string | null };
@@ -89,8 +89,8 @@ export async function inspectLauncher(path: string): Promise<LauncherFile> {
 }
 
 /**
- * The `tenjin` launcher in `~/.local/bin` (and `tenjin.cmd` on Windows), written
- * atomically at 0o755, so a terminal finds Tenjin with no npm folder and no
+ * The `eververb` launcher in `~/.local/bin` (and `eververb.cmd` on Windows), written
+ * atomically at 0o755, so a terminal finds EverVerb with no npm folder and no
  * `node` on PATH. Only a file carrying {@link LAUNCHER_MARKER} is replaced.
  * Never throws; a failed write is `failed`, and the runtime works without it.
  */
@@ -119,7 +119,7 @@ export async function writeLaunchers(
   const existing = await Promise.all(paths.map(inspectLauncher));
   const foreign = paths.filter((_, i) => existing[i]!.state === 'foreign');
   if (foreign.length > 0) {
-    return { paths, state: 'foreign', ...where, reason: `${foreign.join(', ')} is not Tenjin's` };
+    return { paths, state: 'foreign', ...where, reason: `${foreign.join(', ')} is not EverVerb's` };
   }
   if (existing.some((f) => f.state === 'npm')) return { paths, state: 'npm', ...where };
   if (existing.every((f, i) => f.body === bodies[i])) return { paths, state: 'current', ...where };
@@ -147,12 +147,12 @@ export async function removeLaunchers(
 ): Promise<{ removed: string[]; left: string[] }> {
   const removed: string[] = [];
   const left: string[] = [];
-  for (const name of ['tenjin', 'tenjin.cmd']) {
+  for (const name of ['eververb', 'eververb.cmd']) {
     const path = join(launcherDir(home), name);
     const found = await inspectLauncher(path);
     if (found.state === 'absent') continue;
     if (found.state !== 'ours') {
-      if (name === 'tenjin' || platform === 'win32') left.push(path);
+      if (name === 'eververb' || platform === 'win32') left.push(path);
       continue;
     }
     try {

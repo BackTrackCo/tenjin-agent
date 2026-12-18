@@ -18,11 +18,11 @@ export interface ResolvedSettings {
   /** x402 discovery registries the direct pay lane verifies against. */
   bazaarRegistries: string[];
   /** `experimental.bazaar`: whether the router may also offer the open Bazaar's
-   *  unreviewed sellers. Tenjin's reviewed list is always requested; only
+   *  unreviewed sellers. EverVerb's reviewed list is always requested; only
    *  `router.enabled false` stops every offer. */
   experimentalBazaar: boolean;
   /**
-   * Hard per-send cap for `tenjin wallet send`: SEND_MAX_UNSET = never configured
+   * Hard per-send cap for `eververb wallet send`: SEND_MAX_UNSET = never configured
    * (send refuses until `config set sendMaxAmount`), null = explicit "none"
    * (uncapped opt-in), 0n = disabled, otherwise the atomic cap.
    */

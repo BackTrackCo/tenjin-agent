@@ -23,7 +23,7 @@ const saved = {
     version: 2,
     instructions: 'applicable',
     reads: 'claude-home',
-    recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+    recipients: ['EverVerb', 'DeepSeek', 'Exa'],
     routerOrigin: 'http://localhost:3939',
     maxJobAtomic: '1000000',
   },

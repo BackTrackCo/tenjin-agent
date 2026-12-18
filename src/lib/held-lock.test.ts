@@ -175,7 +175,7 @@ describe('held lock, every platform', () => {
     const error = await holdLock(lock, { timeoutMs: 20, retryMs: 5 }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(HeldLockTimeoutError);
     expect(error).toMatchObject({ name: 'LockTimeoutError', lockPath: heldPath(lock) });
-    expect((error as Error).message).toContain('Another Tenjin process holds');
+    expect((error as Error).message).toContain('Another EverVerb process holds');
     release();
   });
 
@@ -334,7 +334,7 @@ describe.skipIf(process.platform === 'win32' || loadSqlite() === null)(
     });
 
     // The taker reads the file's inode before it opens it. Read after the open, a file deleted
-    // (by something outside Tenjin) and replaced in between would pass the check for a connection
+    // (by something outside EverVerb) and replaced in between would pass the check for a connection
     // on the deleted file: two holders, one on each file.
     it('does not hold a deleted file when a replacement appears while it opens', async () => {
       const lock = join(tmp, 'sq-replaced');
@@ -348,7 +348,7 @@ describe.skipIf(process.platform === 'win32' || loadSqlite() === null)(
             super(path);
             if (replaced) return;
             replaced = true;
-            // Something outside Tenjin deleting the file, and a taker creating its replacement.
+            // Something outside EverVerb deleting the file, and a taker creating its replacement.
             unlinkSync(path);
             new real.DatabaseSync(path).close();
           }

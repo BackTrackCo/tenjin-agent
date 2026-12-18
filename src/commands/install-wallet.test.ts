@@ -16,7 +16,7 @@ const emptySecretService: ExecFn = async () => {
 
 let dataDir: string;
 beforeEach(async () => {
-  dataDir = await mkdtemp(join(tmpdir(), 'tenjin-install-wallet-'));
+  dataDir = await mkdtemp(join(tmpdir(), 'eververb-install-wallet-'));
 });
 afterEach(async () => {
   await rm(dataDir, { recursive: true, force: true });

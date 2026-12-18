@@ -20,7 +20,7 @@ import { RunDecisionSchema, OperationSchema, type Operation } from './operation-
  *   wrong input is refused before anything is sent.
  * - THE RUN, by its run id: the router's whole run answer, which a retry after
  *   a lost seller reply runs from, and the count of seller attempts it has
- *   made. The run id is what keeps a retry from paying the Tenjin fee again.
+ *   made. The run id is what keeps a retry from paying the EverVerb fee again.
  *
  * Best effort on every write, like every record the hooks keep. A record that
  * cannot be read is absent, and the call asks the router again.
@@ -86,7 +86,7 @@ export function forgetOperationRead(dataDir: string, id: string): Promise<void> 
 const RunKeptSchema = z.object({
   answer: RunDecisionSchema,
   settingsHash: SettingsHashSchema.optional(),
-  /** What the Tenjin fee of this run was, atomic: what the receipt names. */
+  /** What the EverVerb fee of this run was, atomic: what the receipt names. */
   feeAtomic: z.string().regex(/^\d+$/),
   attempts: z.number().int().min(1).max(8),
   /** The run's result was delivered: it is closed, and nothing serves it again. */

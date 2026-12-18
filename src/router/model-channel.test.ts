@@ -21,7 +21,8 @@ it('keeps the original channel salts and scopes each channel by origin', () => {
   const origin = 'https://router.test';
   const primary = modelChannelScope(origin, 'model-inference');
   const routing = modelChannelScope(origin, 'model-routing');
-  // Existing funded channels are identified by these salts onchain.
+  // Existing funded channels are identified by these salts onchain, and Tenjin
+  // and EverVerb share them: a change to the derivation strands what they hold.
   expect(primary.salt).toBe('0x428f2d5b25cde2721c60f0be6187c4aff939727a2c38e051c5c0e5a4a3a6f560');
   expect(routing.salt).toBe('0x698b515e6066903a36d0a55ef272ac2e8a97b4e7f906eb7f268d3d567d811a27');
   expect(modelChannelScope(origin, 'model-inference')).toEqual(primary);

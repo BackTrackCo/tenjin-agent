@@ -8,7 +8,7 @@ import { chainReader, RoutingPayer } from './routing-payer';
 import { runRequestTool, type RequestToolDeps, type RequestToolResult } from './tool';
 
 /**
- * `tenjin request`, FOR SCRIPTS: the `request` tool's operation forms from a shell.
+ * `eververb request`, FOR SCRIPTS: the `request` tool's operation forms from a shell.
  * It prints the tool's own envelope (the same `status`, `operation`, `run`,
  * `output`, `receipt` and `fullResultPath` the model reads), obeys the same
  * spend limits, and ends with an exit code per status. It never asks anyone

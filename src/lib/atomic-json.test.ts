@@ -8,7 +8,7 @@ const isWindows = process.platform === 'win32';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-aj-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-aj-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

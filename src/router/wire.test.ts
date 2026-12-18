@@ -38,7 +38,7 @@ import { MAX_PAID_LEG_TIMEOUT_MS } from '../commands/pay';
 import { MAX_BINARY_BODY_BYTES } from '../lib/http';
 
 /**
- * The wire, pinned to bytes. These payloads are the canonical set: tenjin's
+ * The wire, pinned to bytes. These payloads are the canonical set: eververb's
  * `lib/x402-router/` parses the same files with the schemas it writes
  * against, so a rename on either side fails a test in both repos instead of
  * 400ing a lookup in production.
@@ -156,7 +156,7 @@ describe('the request bodies', () => {
     ).toEqual(canonical);
   });
 
-  /** A RELEASED BUILD SENDS `catalog`: a Tenjin list service as `discovered`
+  /** A RELEASED BUILD SENDS `catalog`: an EverVerb list service as `discovered`
    *  under its catalog id, each spec's `holds` and `output`, and `choices`.
    *  `bazaar` rides only while `experimental.bazaar` is on. */
   it("builds a released build's catalog request, byte for byte", () => {
@@ -572,7 +572,7 @@ describe('every answer payload on disk', () => {
   });
 
   /**
-   * A TENJIN LIST SERVICE TO A `catalog` CLIENT IS `discovered`, as it always
+   * An EVERVERB LIST SERVICE TO A `catalog` CLIENT IS `discovered`, as it always
    * was, under its catalog id rather than a `discovered:` one, and each spec
    * says its result is `media`, so its files are saved as before.
    */
@@ -941,7 +941,7 @@ describe('every answer payload on disk', () => {
   /**
    * AN OLDER SERVER, OR ONE THAT DROPS A FIELD: every contract field is
    * optional, so an answer without `label`, `delivery` or `augmentUrl` still
-   * parses, and the client falls back (`Tenjin lookup`, the free-price docs
+   * parses, and the client falls back (`EverVerb lookup`, the free-price docs
    * rule) instead of losing the offer.
    */
   it('parses each labelled answer with every contract field taken out', () => {
@@ -1268,7 +1268,7 @@ describe('the accounts wire', () => {
     // preference connecting Apify wrote.
     const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
     const { tmpdir } = await import('node:os');
-    const data = await mkdtemp(join(tmpdir(), 'tenjin-wire-accounts-'));
+    const data = await mkdtemp(join(tmpdir(), 'eververb-wire-accounts-'));
     const accounts = [
       { id: 'apify', mcpUrl: 'https://mcp.apify.com' },
       { id: 'fal', mcpUrl: 'https://mcp.fal.ai/mcp-relay' },

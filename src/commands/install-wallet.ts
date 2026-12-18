@@ -32,7 +32,7 @@ import { runWalletCreate } from './wallet';
 import type { CommandContext } from '../context';
 
 /**
- * The wallet step `tenjin install` runs: keep the wallet this machine has, or
+ * The wallet step `eververb install` runs: keep the wallet this machine has, or
  * create one. Shared by the Claude Code and Codex installs so the two can never
  * disagree about when a wallet is made or what a skip tells you.
  */
@@ -44,7 +44,7 @@ export const WALLET_QUESTION = 'Create a wallet now?';
 export type WalletPassphrase = {
   store: DurableStore | 'env';
   location: string;
-  /** False only for a TENJIN_WALLET_PASSPHRASE nothing durable could also hold. */
+  /** False only for an TENJIN_WALLET_PASSPHRASE nothing durable could also hold. */
   durable: boolean;
   /** Create's one line about it (Q2, S4), printed verbatim. */
   note: string;
@@ -146,15 +146,15 @@ export interface WalletOutcome {
 function walletFix(reason: WalletSkipReason, path?: string): string {
   switch (reason) {
     case 'no-passphrase-store':
-      return `${FILE_STORE_FAILED_FIX(path ?? '~/.tenjin')} Then run \`tenjin install\` again.`;
+      return `${FILE_STORE_FAILED_FIX(path ?? '~/.tenjin')} Then run \`eververb install\` again.`;
     case 'passphrase-store-locked':
       // S3: never `--insecure-storage`; install output is read by agents.
-      return 'The OS keychain did not answer (it may be locked), so no wallet was created. Unlock your keychain (or log in to the desktop session) and retry `tenjin install`.';
+      return 'The OS keychain did not answer (it may be locked), so no wallet was created. Unlock your keychain (or log in to the desktop session) and retry `eververb install`.';
     case 'create-failed':
-      return 'Fix the reported problem, then run `tenjin wallet create`.';
+      return 'Fix the reported problem, then run `eververb wallet create`.';
     case 'dry-run':
     case 'flag':
-      return 'Create one with `tenjin wallet create`.';
+      return 'Create one with `eververb wallet create`.';
   }
 }
 
@@ -170,7 +170,7 @@ function walletFix(reason: WalletSkipReason, path?: string): string {
  * did not answer (`passphrase-store-locked`) or a file that could not be
  * written (`no-passphrase-store`) leaves the machine without a wallet.
  *
- * A wallet that already exists, a TENJIN_WALLET_KEY included, is kept, and its
+ * A wallet that already exists, an TENJIN_WALLET_KEY included, is kept, and its
  * signing is checked the way a Claude Code started elsewhere would meet it: a
  * wallet that unlocks only through a variable in this shell is said so (S7).
  *
@@ -422,7 +422,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** The existing wallet's address, from this step's env (a TENJIN_WALLET_KEY included). */
+/** The existing wallet's address, from this step's env (an TENJIN_WALLET_KEY included). */
 async function existingWalletAddress(ctx: CommandContext, deps: WalletDeps): Promise<string> {
   return (
     await describeWallet(

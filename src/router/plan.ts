@@ -46,7 +46,7 @@ export type QuotedCall =
       input: Record<string, unknown>;
     }
   | { kind: 'call'; call: ProviderCall }
-  /** A routed operation's run: the Tenjin fee and the provider's allowed maximum,
+  /** A routed operation's run: the EverVerb fee and the provider's allowed maximum,
    *  quoted together before either is paid. Nothing was sent to the router. */
   | {
       kind: 'operation';

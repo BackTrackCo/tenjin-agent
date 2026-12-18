@@ -957,7 +957,7 @@ describe('a routing payment that went out with no answer', () => {
     expect(stub.totalSignatures()).toBe(0);
   });
 
-  it('makes tenjin request exit as a payment failure', async () => {
+  it('makes eververb request exit as a payment failure', async () => {
     const stub = new Stub({ lead: SPEC_A() }, [A]);
     const refused = await runRequestCommand(
       ctx(),
@@ -968,7 +968,7 @@ describe('a routing payment that went out with no answer', () => {
   });
 });
 
-describe('tenjin request, for scripts', () => {
+describe('eververb request, for scripts', () => {
   it('prints the envelope of a fulfilled run', async () => {
     const stub = new Stub({ lead: SPEC_A() }, [A]);
     const seams = { ...deps(stub), provider: testWalletProvider() };
@@ -1056,7 +1056,7 @@ describe('tenjin request, for scripts', () => {
   });
 });
 
-describe('tenjin doctor, the routed-operation answer', () => {
+describe('eververb doctor, the routed-operation answer', () => {
   const answer = (status: number, body: unknown): typeof fetch =>
     (async () =>
       new Response(JSON.stringify(body), {

@@ -21,7 +21,7 @@ export const NEON_PROBE_ENV = 'TENJIN_NEON_PROBE';
  * the Neon provider row, sends the given request body through the Neon transport under those
  * terms, and prints the reply, its usage and what the call was quoted and charged. It is the
  * worker's own payment code under the person's own limits, with no worker around it. The
- * channel's remainder comes back through `tenjin refund`.
+ * channel's remainder comes back through `eververb refund`.
  *
  * A file that holds a JSON array sends each body in turn, as calls of one job on one channel: a
  * long streamed call and then a short one show whether the first was recorded on the channel as

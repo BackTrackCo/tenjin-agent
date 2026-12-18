@@ -1,4 +1,18 @@
-# tenjin-cli
+# eververb
+
+Versions up to 0.1.0-alpha.39 were published to npm as `tenjin-cli`.
+
+## 0.1.0
+
+### Minor Changes
+
+- 02fc952: The CLI is now EverVerb. Install it with `curl -fsSL https://eververb.com/install.sh | sh` or `npm install -g eververb`, and run it as `eververb`. It registers the Claude Code plugin `eververb@eververb-cli` (tools `mcp__plugin_eververb_router__*`) and the Codex plugin `eververb`, and keeps its own runtime in `~/.tenjin/eververb-runtime`. It shares the rest with Tenjin: the `~/.tenjin` data folder, the `TENJIN_*` variables, the keychain entries and the https://tenjin.sh API, so a Tenjin wallet, balance and settings work unchanged. Where Tenjin is set up, `eververb install` replaces it: EverVerb's tool names are added beside Tenjin's in Claude Code permission rules and agents, EverVerb is set up for the same agents and projects, and Tenjin's plugin, launcher and runtime are removed. A global npm `tenjin-cli` is not removed. A setup from before the Claude Code plugin (the `x402` MCP server and its hooks) is not moved or removed. There is no `wallet reclaim-subagent-credit`, and the retired `bazaarPay` and `confirm` config keys are ignored.
+
+## 0.1.0-alpha.39
+
+### Minor Changes
+
+- 026740b: Tenjin is now EverVerb, and this is the last `tenjin-cli` release. It moves each install to EverVerb by itself: once an `eververb` release is a day old and npm's provenance shows EverVerb's release workflow built it, it runs `eververb install`, which sets EverVerb up for the same agents and keeps your wallet and settings in `~/.tenjin`. With `update.mode nudge` it moves only when you run `tenjin update`, and with `off` it never moves. Tenjin's self-update also accepts `tenjin-cli` releases built by the same release workflow from the repository's new name, `BackTrackCo/eververb-cli`.
 
 ## 0.1.0-alpha.38
 

@@ -24,7 +24,7 @@ import type { Harness } from './names';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-hosts-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-hosts-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -72,10 +72,10 @@ describe('uninstallEach', () => {
   /** Claude Code's removal, with these installs left anywhere. */
   const claudeLeft = (remaining: string[]) => async (): Promise<CommandResult> => ({
     data: { remaining },
-    humanLines: ['removed the tenjin@tenjin plugin'],
+    humanLines: ['removed the eververb@eververb-cli plugin'],
   });
   const codexOk = async (): Promise<CommandResult> => ({
-    data: { removed: 'tenjin@tenjin' },
+    data: { removed: 'eververb@eververb-cli' },
     humanLines: ['codex removed'],
   });
   /** The shared parts' seams; Claude Code holds no install unless `claudeHolds` says so. */
@@ -84,11 +84,11 @@ describe('uninstallEach', () => {
     const finish: SharedParts = {
       remove: async () => {
         calls.push(1);
-        return { data: { runtime: { removed: true } }, humanLines: ["removed Tenjin's runtime"] };
+        return { data: { runtime: { removed: true } }, humanLines: ["removed EverVerb's runtime"] };
       },
       claudeLeft: async () => claudeHolds,
       keptFor: (users) =>
-        `Kept Tenjin's runtime and its launcher: still used by ${users.join(', ')}.`,
+        `Kept EverVerb's runtime and its launcher: still used by ${users.join(', ')}.`,
     };
     return { calls, finish };
   };
@@ -106,7 +106,7 @@ describe('uninstallEach', () => {
     );
     expect(calls).toHaveLength(1);
     expect(await readInstalledHosts(dir)).toBeNull();
-    expect(out.humanLines?.at(-1)).toBe("removed Tenjin's runtime");
+    expect(out.humanLines?.at(-1)).toBe("removed EverVerb's runtime");
     expect(out.data).toMatchObject({ hosts: ['claude', 'codex'], runtime: { removed: true } });
   });
 
@@ -119,7 +119,7 @@ describe('uninstallEach', () => {
     // One host keeps its own result shape.
     expect(out).toEqual({
       data: { remaining: ['/other'] },
-      humanLines: ['removed the tenjin@tenjin plugin'],
+      humanLines: ['removed the eververb@eververb-cli plugin'],
     });
   });
 
@@ -131,7 +131,7 @@ describe('uninstallEach', () => {
     expect(calls).toHaveLength(0);
     expect(await readInstalledHosts(dir)).toEqual(['codex']);
     expect(out.humanLines?.at(-1)).toBe(
-      "Kept Tenjin's runtime and its launcher: still used by Codex.",
+      "Kept EverVerb's runtime and its launcher: still used by Codex.",
     );
   });
 
@@ -145,7 +145,7 @@ describe('uninstallEach', () => {
     const out = await uninstallEach(['codex'], dir, USER, codexOk, finish);
     expect(calls).toHaveLength(1);
     expect(await readInstalledHosts(dir)).toBeNull();
-    expect(out.humanLines?.at(-1)).toBe("removed Tenjin's runtime");
+    expect(out.humanLines?.at(-1)).toBe("removed EverVerb's runtime");
   });
 
   it('keeps them when Codex goes but Claude Code, not in this run, still holds an install', async () => {
@@ -184,7 +184,7 @@ describe('uninstallEach', () => {
   });
 
   it("rethrows one host's own refusal unchanged", async () => {
-    const refusal = new CliError('REFUSED', '1 Tenjin install could not be removed: /other.');
+    const refusal = new CliError('REFUSED', '1 EverVerb install could not be removed: /other.');
     const err = await uninstallEach(['claude'], dir, ALL, async () => {
       throw refusal;
     }).catch((e: unknown) => e);
@@ -220,7 +220,7 @@ describe('the first record on a machine with a released Claude Code install', ()
     await mkdir(join(config, 'plugins'), { recursive: true });
     await writeFile(
       join(config, 'plugins', 'installed_plugins.json'),
-      JSON.stringify({ plugins: { 'tenjin@tenjin': [] } }),
+      JSON.stringify({ plugins: { 'eververb@eververb-cli': [] } }),
     );
     const env = { CLAUDE_CONFIG_DIR: config };
     expect(await claudePluginPresent(env, dir)).toBe(true);
@@ -311,7 +311,7 @@ describe('otherHostNote', () => {
       expect(note).toMatch(/^Tell the person:/);
       expect(note).toContain(`${other} is also installed.`);
       expect(note).toContain(`ask ${other} to install it.`);
-      expect(note).not.toMatch(/\?|Should I|tenjin install/);
+      expect(note).not.toMatch(/\?|Should I|eververb install/);
       expect(await readInstalledHosts(dir)).toBeNull();
     },
   );

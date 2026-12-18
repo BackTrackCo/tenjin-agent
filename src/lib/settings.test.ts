@@ -10,7 +10,7 @@ import { testCtx } from '../context-test-utils';
 let dataDir: string;
 let prevBaseUrl: string | undefined;
 beforeEach(async () => {
-  dataDir = await mkdtemp(join(tmpdir(), 'tenjin-settings-'));
+  dataDir = await mkdtemp(join(tmpdir(), 'eververb-settings-'));
   prevBaseUrl = process.env.TENJIN_BASE_URL;
   delete process.env.TENJIN_BASE_URL;
 });

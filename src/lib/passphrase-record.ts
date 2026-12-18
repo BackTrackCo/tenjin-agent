@@ -72,7 +72,7 @@ async function readWallets(dir: string): Promise<Record<string, unknown> | null>
 /**
  * This address's entry, or null for an absent file, unparseable JSON, a
  * `schemaVersion` other than 1, an unknown store value, or no entry for it.
- * Never throws: a sidecar Tenjin cannot read is the same as none.
+ * Never throws: a sidecar EverVerb cannot read is the same as none.
  */
 export async function readPassphraseRecord(
   dir: string,

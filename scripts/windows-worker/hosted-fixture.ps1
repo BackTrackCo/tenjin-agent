@@ -10,7 +10,7 @@ using System.Runtime.InteropServices;
 using System.Security;
 
 public static class WorkerFixtureCredential {
-    private const string TargetName = "Tenjin.WindowsWorker";
+    private const string TargetName = "EverVerb.WindowsWorker";
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct Credential {
@@ -74,13 +74,13 @@ function Grant-DirectoryAccess($Path, $Principal, $Rights) {
 }
 
 $fixtureId = [Guid]::NewGuid().ToString('N')
-$account = 'tenjin_' + $fixtureId.Substring(0, 10)
-$stagePath = Join-Path $env:RUNNER_TEMP "tenjin-windows-$fixtureId"
-$binaryPath = Join-Path $env:ProgramFiles "tenjin-windows-$fixtureId"
+$account = 'eververb_' + $fixtureId.Substring(0, 10)
+$stagePath = Join-Path $env:RUNNER_TEMP "eververb-windows-$fixtureId"
+$binaryPath = Join-Path $env:ProgramFiles "eververb-windows-$fixtureId"
 $workspacePath = Join-Path $stagePath 'workspace'
 $canaryPath = Join-Path $stagePath 'private-canary.txt'
-$launcherPath = Join-Path $binaryPath 'tenjin-windows-worker.exe'
-$testLauncherPath = Join-Path $binaryPath 'tenjin-windows-worker-test.exe'
+$launcherPath = Join-Path $binaryPath 'eververb-windows-worker.exe'
+$testLauncherPath = Join-Path $binaryPath 'eververb-windows-worker-test.exe'
 $sdkProbe = Join-Path $PSScriptRoot 'qualify.mjs'
 $worker = $null
 $storedCredential = $false
@@ -97,7 +97,7 @@ try {
   New-Item -ItemType Directory -Path $binaryPath, $workspacePath | Out-Null
   Grant-DirectoryAccess $binaryPath $worker.SID 'ReadAndExecute'
   Grant-DirectoryAccess $workspacePath $worker.SID 'Modify'
-  [IO.File]::WriteAllText($canaryPath, 'SYNTHETIC_TENJIN_PRIVATE_FIXTURE')
+  [IO.File]::WriteAllText($canaryPath, 'SYNTHETIC_EVERVERB_PRIVATE_FIXTURE')
   $owner = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
   $canaryAcl = New-Object System.Security.AccessControl.FileSecurity
   $canaryAcl.SetAccessRuleProtection($true, $false)

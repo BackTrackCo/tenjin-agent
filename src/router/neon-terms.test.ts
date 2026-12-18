@@ -34,7 +34,7 @@ const SERVER_ANSWER = {
       holds: {},
       output: 'json',
       description:
-        "Google's Gemini 4 Neon by chat completions, for a Tenjin door that runs a subagent on it. It settles in batches on Base: the call is charged what it used, list price plus x402inference's 5%.",
+        "Google's Gemini 4 Neon by chat completions, for an EverVerb door that runs a subagent on it. It settles in batches on Base: the call is charged what it used, list price plus x402inference's 5%.",
       priceAtomic: '1000',
       priceVaries: true,
       maxAmountAtomic: '277200',
@@ -79,7 +79,7 @@ const SERVER_ANSWER = {
       },
       requires: ['inference'],
     },
-    hint: 'This is an inference provider. Only a Tenjin door runs it; a request call does not.',
+    hint: 'This is an inference provider. Only an EverVerb door runs it; a request call does not.',
   },
   jev: { calls: 0, latencyMs: 0 },
 };

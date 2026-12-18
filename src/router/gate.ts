@@ -11,7 +11,7 @@
 /**
  * The hook's whole budget is 5 s (`ROUTE_HOOK_TIMEOUT_SECONDS`, the timeout
  * `install` writes for each routing leg), and a paid decision gets 3.5 s of it.
- * Inside `tenjin mcp` those 3.5 s hold the paid route too: the 402, the SDK's
+ * Inside `eververb mcp` those 3.5 s hold the paid route too: the 402, the SDK's
  * chain read and the paid request, or a wait for the background top-up that
  * funds the channel (`routing-payer.ts`). 1.5 s are left for startup, the
  * transcript read and the reply, and 500 ms on a call that carries a deposit,

@@ -55,22 +55,22 @@ import { blockedBy, describePrefer } from './config-readback';
 import { persist } from './config';
 
 /**
- * `tenjin connect <name | url>` and `tenjin disconnect <name>`: THE USER'S OWN
+ * `eververb connect <name | url>` and `eververb disconnect <name>`: THE USER'S OWN
  * ACCOUNTS (tenjin-notes#37). Connecting is configuration: where the
  * account's MCP server is and a credential for it. The account then becomes
- * eligible for the jobs Tenjin has mapped to it, and comes first only through
+ * eligible for the jobs EverVerb has mapped to it, and comes first only through
  * the one visible preference connecting writes, which the user can undo.
  *
  * What happens, in order, and what each step leaves behind:
  *
  * 1. NAME. A name resolves against the accounts the router's free identities
  *    read lists as `connectable`; an https address that is none of them is
- *    connected as itself, unmapped, so Tenjin runs it only when the user
+ *    connected as itself, unmapped, so EverVerb runs it only when the user
  *    names it.
  * 2. SIGN-IN. In the browser (the MCP sign-in, `accounts/oauth.ts`), or with a
  *    key typed at a hidden prompt (`--paste`) or read once from the
  *    environment (`--from-env`). A key never goes through the agent's chat.
- * 3. A FREE CHECK. Tenjin lists the account's tools and confirms the tools its
+ * 3. A FREE CHECK. EverVerb lists the account's tools and confirms the tools its
  *    maps call are there; one that is missing (a higher plan, say) is kept in
  *    the vault's header, and a job that calls it is left out on this machine.
  *    A pasted fal key is checked with fal's own free account tool, since fal
@@ -112,12 +112,12 @@ export interface ConnectDeps {
   cwd?: string;
 }
 
-/** How long `tenjin connect` waits for the browser: inside the five minutes
+/** How long `eververb connect` waits for the browser: inside the five minutes
  *  the server instructions ask a harness to give the command. */
 export const SIGN_IN_WAIT_MS = 280_000;
 
 /** The most accounts the settings file holds: `sources` carries at most 16
- *  ids on the wire, `tenjin` among them. */
+ *  ids on the wire, `eververb` among them. */
 const MAX_ACCOUNTS = SETTINGS_LIMITS.sources - 1;
 
 /**
@@ -199,12 +199,12 @@ function resolveAccount(
       if (plain?.protocol === 'http:' && !isLoopbackHost(plain.hostname)) {
         usage(
           'Use https, or http only for localhost. Nothing was saved.',
-          'tenjin connect https://mcp.example.com/mcp',
+          'eververb connect https://mcp.example.com/mcp',
         );
       }
       usage(
         'Connect takes an https address with no user name, password, query or fragment. Nothing was saved.',
-        'tenjin connect https://mcp.example.com/mcp',
+        'eververb connect https://mcp.example.com/mcp',
       );
     }
     const known = listed.find(({ connectable: c }) => c.mcpUrl === href);
@@ -216,7 +216,9 @@ function resolveAccount(
       throw new CliError(
         'REFUSED',
         `Another account is already connected as ${parsed.hostname}, so this address wasn't connected.`,
-        { fix: `Disconnect it first with \`tenjin disconnect ${id}\`, then connect this address.` },
+        {
+          fix: `Disconnect it first with \`eververb disconnect ${id}\`, then connect this address.`,
+        },
       );
     }
     return {
@@ -246,10 +248,10 @@ function resolveAccount(
   }
   const known = listed.map(({ label }) => label);
   usage(
-    `Tenjin doesn't know an account called "${target}". Nothing was saved.`,
+    `EverVerb doesn't know an account called "${target}". Nothing was saved.`,
     known.length > 0
-      ? `Tenjin can connect ${new Intl.ListFormat('en', { type: 'disjunction' }).format(known)}, or any MCP server by its https address.`
-      : 'Connect an MCP server by its https address: tenjin connect https://mcp.example.com/mcp',
+      ? `EverVerb can connect ${new Intl.ListFormat('en', { type: 'disjunction' }).format(known)}, or any MCP server by its https address.`
+      : 'Connect an MCP server by its https address: eververb connect https://mcp.example.com/mcp',
     { name: target, connectable: listed.map(({ id, label }) => ({ id, label })) },
   );
 }
@@ -274,7 +276,7 @@ async function keyFrom(flags: ConnectFlags, account: Account, deps: ConnectDeps)
   if (!account.signIn.includes('key')) {
     usage(
       `${account.label} connects with its own sign-in, not a key. Nothing was saved.`,
-      `tenjin connect ${account.id}`,
+      `eververb connect ${account.id}`,
     );
   }
   if (flags.fromEnv !== undefined) {
@@ -291,7 +293,7 @@ async function keyFrom(flags: ConnectFlags, account: Account, deps: ConnectDeps)
       'REFUSED',
       '--paste reads the key at a hidden prompt, which needs a terminal. Nothing was saved.',
       {
-        fix: `Ask the user to run \`tenjin connect ${account.id} --paste\` in their own terminal. Never ask for a key in chat.`,
+        fix: `Ask the user to run \`eververb connect ${account.id} --paste\` in their own terminal. Never ask for a key in chat.`,
       },
     );
   }
@@ -300,7 +302,7 @@ async function keyFrom(flags: ConnectFlags, account: Account, deps: ConnectDeps)
     hiddenPrompt(
       () =>
         new CliError('USAGE', 'Key entry was cancelled, so nothing was saved.', {
-          fix: `Run \`tenjin connect ${account.id} --paste\` again.`,
+          fix: `Run \`eververb connect ${account.id} --paste\` again.`,
         }),
     );
   const label =
@@ -325,7 +327,9 @@ async function checkAccount(
       byKey
         ? `${account.label} didn't accept that key, so nothing was saved.`
         : `${account.label} didn't accept the sign-in, so nothing was saved.`,
-      { fix: `Check it and run \`tenjin connect ${account.id}${byKey ? ' --paste' : ''}\` again.` },
+      {
+        fix: `Check it and run \`eververb connect ${account.id}${byKey ? ' --paste' : ''}\` again.`,
+      },
     );
   let session: AccountSession | undefined;
   try {
@@ -348,7 +352,7 @@ async function checkAccount(
     if (err instanceof AccountRefused) throw refused();
     throw new CliError(
       'NETWORK_ERROR',
-      `Tenjin couldn't list ${account.label}'s tools, so nothing was saved.`,
+      `EverVerb couldn't list ${account.label}'s tools, so nothing was saved.`,
       { fix: 'Check the network, then run the command again.' },
     );
   } finally {
@@ -423,7 +427,7 @@ const list = new Intl.ListFormat('en', { type: 'conjunction' });
 const NAMED_JOBS = 4;
 
 /** A few jobs by name, the rest counted. The answer's `account.jobs` and
- *  `tenjin status --json` name them all; the status screen doesn't. */
+ *  `eververb status --json` name them all; the status screen doesn't. */
 function some(jobs: readonly string[]): string {
   if (jobs.length <= NAMED_JOBS) return list.format(jobs);
   return list.format([...jobs.slice(0, NAMED_JOBS - 1), `${jobs.length - NAMED_JOBS + 1} more`]);
@@ -440,9 +444,9 @@ function connectLines(
   const { label } = account;
   if (!account.mapped) {
     return [
-      `Connected ${label} on this machine. Tenjin doesn't know this service's jobs yet, so it won't pick it on its own. Ask for it by name and Tenjin will run it.`,
-      `Your ${label} account pays for its calls, which don't count toward your Tenjin limits.`,
-      'Nothing about this service was sent to Tenjin.',
+      `Connected ${label} on this machine. EverVerb doesn't know this service's jobs yet, so it won't pick it on its own. Ask for it by name and EverVerb will run it.`,
+      `Your ${label} account pays for its calls, which don't count toward your EverVerb limits.`,
+      'Nothing about this service was sent to EverVerb.',
     ];
   }
   const jobs = accountJobs(account.id, identities);
@@ -452,24 +456,25 @@ function connectLines(
       ? `${label} connected on this machine, for ${some(jobs)}.`
       : `${label} connected on this machine.`,
   ];
-  if (preferred) lines.push(`Tenjin will use your ${label} account first for those jobs.`);
-  else lines.push(`Tenjin can use your ${label} account for those jobs, without putting it first.`);
+  if (preferred) lines.push(`EverVerb will use your ${label} account first for those jobs.`);
+  else
+    lines.push(`EverVerb can use your ${label} account for those jobs, without putting it first.`);
   if (checked.missingTools.length > 0) {
     lines.push(
-      `This ${label} account doesn't have ${list.format(checked.missingTools)}, so Tenjin leaves out the jobs that need ${checked.missingTools.length === 1 ? 'it' : 'them'} here.`,
+      `This ${label} account doesn't have ${list.format(checked.missingTools)}, so EverVerb leaves out the jobs that need ${checked.missingTools.length === 1 ? 'it' : 'them'} here.`,
     );
   }
   lines.push(
-    `Your ${label} plan pays for these calls, which don't count toward your Tenjin limits.`,
+    `Your ${label} plan pays for these calls, which don't count toward your EverVerb limits.`,
   );
   lines.push(
     WHOLE_ACCOUNT.has(account.id) && !byKey
-      ? `${label}'s sign-in lets Tenjin act on your whole ${label} account. Tenjin only runs the jobs above and the ${label} services you ask for by name.`
-      : `Tenjin can act on your ${label} account, and only runs the jobs above and the ${label} services you ask for by name.`,
+      ? `${label}'s sign-in lets EverVerb act on your whole ${label} account. EverVerb only runs the jobs above and the ${label} services you ask for by name.`
+      : `EverVerb can act on your ${label} account, and only runs the jobs above and the ${label} services you ask for by name.`,
   );
   if (preference === 'blocked')
     lines.push(
-      `Tenjin won't offer your ${label} account on its own. You or your agent can still pick it by name.`,
+      `EverVerb won't offer your ${label} account on its own. You or your agent can still pick it by name.`,
     );
   if (preference === 'unreadable')
     lines.push(`Your saved settings can't be read, so ${label} wasn't added to your preferences.`);
@@ -477,7 +482,7 @@ function connectLines(
     lines.push(`Your account-wide preference is full, so ${label} wasn't added to it.`);
   if (preferred)
     lines.push(
-      `Say "don't prefer ${label}" to stop putting it first (\`tenjin config reset --source ${account.id} --preference\`), or "disconnect ${label}" to remove it.`,
+      `Say "don't prefer ${label}" to stop putting it first (\`eververb config reset --source ${account.id} --preference\`), or "disconnect ${label}" to remove it.`,
     );
   return lines;
 }
@@ -490,26 +495,26 @@ function connectReply(
   preference: PreferenceOutcome,
 ): Reply {
   const { label } = account;
-  const billed = `billed to your ${label} plan, not your Tenjin balance.`;
+  const billed = `billed to your ${label} plan, not your EverVerb balance.`;
   if (!account.mapped) {
     return {
       done: `Connected ${label}`,
       said: [
         `Its calls are ${billed}`,
-        "Ask for it by name: Tenjin doesn't know its jobs, and its server isn't told about it.",
+        "Ask for it by name: EverVerb doesn't know its jobs, and its server isn't told about it.",
       ],
     };
   }
   const tools = accountServices(account.id, identities).length;
   const missing = checked.missingTools;
-  // CONNECTED IS USED: Tenjin picks the account for its jobs on its own, first
+  // CONNECTED IS USED: EverVerb picks the account for its jobs on its own, first
   // when it was put first, and only by name under a block.
   const use =
     preference === 'blocked'
-      ? `Ask for ${label} by name to use ${tools === 1 ? 'it' : 'them'}. \`tenjin status\` lists it.`
+      ? `Ask for ${label} by name to use ${tools === 1 ? 'it' : 'them'}. \`eververb status\` lists it.`
       : preference === 'added' || preference === 'kept'
-        ? `Tenjin uses your ${label} first for these jobs.`
-        : `Tenjin can use your ${label} for these jobs.`;
+        ? `EverVerb uses your ${label} first for these jobs.`
+        : `EverVerb can use your ${label} for these jobs.`;
   return {
     done: `Connected ${label}`,
     said: [
@@ -525,7 +530,7 @@ function connectReply(
           ]
         : []),
       ...(preference === 'blocked'
-        ? [`Your block on ${label} stays: Tenjin won't offer it on its own.`]
+        ? [`Your block on ${label} stays: EverVerb won't offer it on its own.`]
         : preference === 'unreadable'
           ? [`Your saved settings can't be read, so ${label} wasn't put first.`]
           : preference === 'full'
@@ -536,7 +541,7 @@ function connectReply(
 }
 
 /**
- * `tenjin connect <name | url> [--paste | --from-env VAR] [--no-prefer]`.
+ * `eververb connect <name | url> [--paste | --from-env VAR] [--no-prefer]`.
  */
 export async function runConnect(
   target: string,
@@ -548,7 +553,7 @@ export async function runConnect(
     usage('Use --paste or --from-env, not both.');
   const name = target.trim();
   if (name.length === 0)
-    usage('Say which account to connect: tenjin connect <name or https address>.');
+    usage('Say which account to connect: eververb connect <name or https address>.');
   const config = await loadRawConfig(ctx.dataDir);
   const descriptors = savedDescriptors(config.router);
   const saved = descriptors.flatMap((entry) => savedAccountOf(entry) ?? []);
@@ -561,7 +566,7 @@ export async function runConnect(
   if (!read.ok) {
     throw new CliError(
       read.unreachable === true ? 'API_UNREACHABLE' : 'NETWORK_ERROR',
-      `Tenjin couldn't look up "${name}" right now, so nothing was connected. (${read.reason})`,
+      `EverVerb couldn't look up "${name}" right now, so nothing was connected. (${read.reason})`,
       { fix: 'Try again in a moment.' },
     );
   }
@@ -571,7 +576,7 @@ export async function runConnect(
     throw new CliError(
       'REFUSED',
       `You already have ${MAX_ACCOUNTS} accounts connected, so ${account.label} wasn't connected.`,
-      { fix: 'Disconnect one you no longer use with `tenjin disconnect <name>` first.' },
+      { fix: 'Disconnect one you no longer use with `eververb disconnect <name>` first.' },
     );
   }
 
@@ -588,7 +593,7 @@ export async function runConnect(
     if (!account.signIn.includes('oauth')) {
       usage(
         `${account.label} connects with a key. Nothing was saved.`,
-        `Ask the user to run \`tenjin connect ${account.id} --paste\` in their own terminal, or use --from-env with a variable that holds it.`,
+        `Ask the user to run \`eververb connect ${account.id} --paste\` in their own terminal, or use --from-env with a variable that holds it.`,
       );
     }
     const human = ctx.io.isTTY && !ctx.flags.json;
@@ -602,7 +607,7 @@ export async function runConnect(
         ? {
             approving: (label: string, url: string) => {
               ctx.io.stderr.write(
-                `${sanitizeForTerminal(`Opening your browser to approve Tenjin for ${label}…`)}\n`,
+                `${sanitizeForTerminal(`Opening your browser to approve EverVerb for ${label}…`)}\n`,
               );
               emitWriteNotice(ctx.io, `  If it didn't open: ${url}`);
             },
@@ -711,7 +716,7 @@ export async function runConnect(
       ...(rule !== undefined && policy !== undefined
         ? { effective: [describePrefer(rule, policy, identities)] }
         : {}),
-      reset: `tenjin disconnect ${account.id}`,
+      reset: `eververb disconnect ${account.id}`,
       extra: {
         account: {
           id: account.id,
@@ -722,7 +727,7 @@ export async function runConnect(
           missingTools: checked.missingTools,
           preference,
           ...(preference === 'added' || preference === 'kept'
-            ? { undoPreference: `tenjin config reset --source ${account.id} --preference` }
+            ? { undoPreference: `eververb config reset --source ${account.id} --preference` }
             : {}),
         },
       },
@@ -758,14 +763,14 @@ function withoutAccount(
   return { next: { ...next, router }, policyKept: true };
 }
 
-/** `tenjin disconnect <name>`: offline but for the sign-out itself. */
+/** `eververb disconnect <name>`: offline but for the sign-out itself. */
 export async function runDisconnect(
   target: string,
   ctx: CommandContext,
   deps: ConnectDeps = {},
 ): Promise<CommandResult> {
   const name = folded(target);
-  if (name.length === 0) usage('Say which account to disconnect: tenjin disconnect <name>.');
+  if (name.length === 0) usage('Say which account to disconnect: eververb disconnect <name>.');
   // A SAVED LIST THIS BUILD CAN'T READ is refused before anything is signed
   // out or deleted, as the edit that drops the descriptor would refuse it.
   const config = await loadRawConfig(ctx.dataDir);
@@ -821,12 +826,12 @@ export async function runDisconnect(
   });
   const explanation = [
     signedOut === 'revoked'
-      ? `${label} is disconnected: Tenjin signed out of it and deleted the sign-in on this machine.`
+      ? `${label} is disconnected: EverVerb signed out of it and deleted the sign-in on this machine.`
       : signedOut === 'key'
-        ? `${label} is disconnected: Tenjin deleted your ${label} key from this machine. The key itself still works at ${label} until you delete it there.`
+        ? `${label} is disconnected: EverVerb deleted your ${label} key from this machine. The key itself still works at ${label} until you delete it there.`
         : signedOut === 'none'
           ? `${label} is disconnected on this machine.`
-          : `${label} is disconnected: Tenjin deleted the sign-in on this machine, but couldn't sign out at ${label}. You can remove Tenjin's access in your ${label} account settings.`,
+          : `${label} is disconnected: EverVerb deleted the sign-in on this machine, but couldn't sign out at ${label}. You can remove EverVerb's access in your ${label} account settings.`,
     policyKept
       ? `It's no longer in your preferences. Your other settings and accounts stay as they are.`
       : `Your saved settings can't be read, so any preference for ${label} stays until they're fixed.`,
@@ -840,7 +845,7 @@ export async function runDisconnect(
           ? `Forgotten on this machine. The key still works at ${label} until you delete it there.`
           : signedOut === 'none'
             ? 'Forgotten on this machine.'
-            : `Forgotten on this machine, but Tenjin couldn't sign out at ${label}: remove its access in your ${label} settings.`,
+            : `Forgotten on this machine, but EverVerb couldn't sign out at ${label}: remove its access in your ${label} settings.`,
     ],
     ...(policyKept
       ? {}
@@ -857,7 +862,7 @@ export async function runDisconnect(
       scope: 'user',
       explanation,
       human,
-      reset: `tenjin connect ${id}`,
+      reset: `eververb connect ${id}`,
       extra: { account: { id, label, signedOut } },
     },
     ctx,

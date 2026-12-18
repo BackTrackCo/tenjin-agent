@@ -174,7 +174,7 @@ export class VoucherSpend {
       mode: 'automatic',
       exposureAtomic: charged,
       settledAtomic: charged,
-      // Keyed by the deposit authorization's nonce, so `tenjin payments reconcile` can release
+      // Keyed by the deposit authorization's nonce, so `eververb payments reconcile` can release
       // exactly this exposure once the chain shows that authorization expired unused.
       ...(nonce !== undefined ? { nonce } : {}),
     });
@@ -201,7 +201,7 @@ export function unspentInChannel(ctx: {
 
 /**
  * THE KEY A VOUCHER-ONLY CALL'S SPEND IS COUNTED UNDER, where its charge is not known. No deposit
- * authorization can prove such a voucher unused, so `tenjin payments reconcile` never releases
+ * authorization can prove such a voucher unused, so `eververb payments reconcile` never releases
  * it. The channel's own end can: once a retired channel's balance is what the seller claimed, a
  * voucher that began at a charged total the seller did not pass was charged nothing.
  */
@@ -766,7 +766,7 @@ export class BatchSeller {
     // payment that was sent and not answered with a charge stays counted. Only a charge it names,
     // the usage of a stream that ended and is paid for, priced by its rule, or a proof that nothing
     // can be claimed is the charge; an answer without one leaves the exposure keyed by the deposit
-    // authorization, which `tenjin payments reconcile` releases once the chain shows it expired
+    // authorization, which `eververb payments reconcile` releases once the chain shows it expired
     // unused.
     await spend?.settle(
       notCharged ? 0n : cost,
@@ -817,7 +817,7 @@ export class BatchSeller {
 
   /**
    * WHETHER A STREAMED CALL'S DEPOSIT LANDED, by the token's own record of its authorization
-   * (`authorizationState`), the read `tenjin payments reconcile` makes. It reads until the
+   * (`authorizationState`), the read `eververb payments reconcile` makes. It reads until the
    * authorization is used, until the chain's latest block is at or past the authorization's
    * `validBefore` and the state at that block shows it unused (the token then refuses it for
    * good), or until {@link DEPOSIT_PROOF_MAX_MS} has passed, whichever is first. Expiry is the
@@ -865,7 +865,7 @@ export class BatchSeller {
    * THE COOPERATIVE REFUND of the channel's remainder: the SDK signs a zero-charge refund
    * voucher and the seller returns what is left of the deposit. It is immediate where the
    * seller cooperates. Where it does not, the funds return only through the channel's own
-   * timed on-chain withdrawal, which needs gas (`tenjin refund` runs it).
+   * timed on-chain withdrawal, which needs gas (`eververb refund` runs it).
    */
   async refund(signal: AbortSignal) {
     const { scheme } = await this.scheme(signal, { sum: 0n }, true);

@@ -66,7 +66,7 @@ import { callLimitSchema } from './model-pace';
  * another model: the person's own restrictions, and planning, which stays native.
  */
 const continuationPolicy = (name: string) =>
-  `This follow-up continues a ${name} worker that was already accepted, with its history. It is not a new offer, and its suitability is not judged again. Binding restrictions apply to its text as to any assignment: an explicit instruction of the person that restricts this worker's model, privacy, disclosure or paid inference still binds, and plan authoring and substantive plan review stay native. Where the follow-up would break one of those, cancel it and do that work natively. It carries no permission: the worker keeps its permission mode, rules and sandbox, and only the person can approve what those ask about. Never retry a Tenjin worker handle through native tools; a fresh native assignment requires its own complete context.`;
+  `This follow-up continues a ${name} worker that was already accepted, with its history. It is not a new offer, and its suitability is not judged again. Binding restrictions apply to its text as to any assignment: an explicit instruction of the person that restricts this worker's model, privacy, disclosure or paid inference still binds, and plan authoring and substantive plan review stay native. Where the follow-up would break one of those, cancel it and do that work natively. It carries no permission: the worker keeps its permission mode, rules and sandbox, and only the person can approve what those ask about. Never retry an EverVerb worker handle through native tools; a fresh native assignment requires its own complete context.`;
 
 export const modelOfferSchema = z.object({
   schemaVersion: z.literal(1),
@@ -128,7 +128,7 @@ function offerConsent(
       : {
           routerOrigin: settings.routerOrigin,
           // As the consent record names them: Exa reads a page the worker's WebFetch could not fetch.
-          recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+          recipients: ['EverVerb', 'DeepSeek', 'Exa'],
         }),
   };
 }
@@ -444,7 +444,7 @@ export class ModelHandoff {
     } catch (error) {
       if (signal?.aborted) throw error;
       return refuse(
-        `The Tenjin router did not give the provider for this job${error instanceof Error && error.message ? ` (${error.message})` : ''}. Nothing was sent and nothing was charged.`,
+        `The EverVerb router did not give the provider for this job${error instanceof Error && error.message ? ` (${error.message})` : ''}. Nothing was sent and nothing was charged.`,
       );
     }
     signal?.throwIfAborted();
@@ -681,7 +681,7 @@ export class ModelHandoff {
         modelClaudeRepositories(worker.claudeWorkspace, latest),
         provider,
       ),
-      instruction: `Run this follow-up with subagent({offer_id}) as one call; to stop it, subagent({cancel: offer_id}). It charges no routing fee, and its inference is charged to the original job's remaining budget. Cancel it where the parentPolicy's binding restrictions forbid this text for a ${workerNameOf(original.decision)} worker. Do not send a Tenjin handle to native tools. No assignment has been sent.`,
+      instruction: `Run this follow-up with subagent({offer_id}) as one call; to stop it, subagent({cancel: offer_id}). It charges no routing fee, and its inference is charged to the original job's remaining budget. Cancel it where the parentPolicy's binding restrictions forbid this text for a ${workerNameOf(original.decision)} worker. Do not send an EverVerb handle to native tools. No assignment has been sent.`,
     };
   }
   private async route(
@@ -858,7 +858,7 @@ export class ModelHandoff {
       workspace: claudeWorkspace,
       ...droppedNote(claudeWorkspace),
       consent: offerConsent(consent, disclosureRepositories),
-      instruction: `The user has installed Tenjin and turned DeepSeek subagents on. Routing goes through Tenjin/TypeSafe; after acceptance, the assignment, applicable instructions and tool results may reach Tenjin/DeepSeek, and its web searches run inside the DeepSeek call, while the address of a public page its WebFetch could not fetch goes to Exa. Accept this qualified recommendation with subagent({offer_id}) unless the complete assignment or binding instructions require native work or forbid disclosure. ${
+      instruction: `The user has installed EverVerb and turned DeepSeek subagents on. Routing goes through EverVerb/TypeSafe; after acceptance, the assignment, applicable instructions and tool results may reach EverVerb/DeepSeek, and its web searches run inside the DeepSeek call, while the address of a public page its WebFetch could not fetch goes to Exa. Accept this qualified recommendation with subagent({offer_id}) unless the complete assignment or binding instructions require native work or forbid disclosure. ${
         job.nativeTool
           ? `To keep it native, send the original ${job.nativeTool} call again unchanged; that repeat costs no second routing fee.`
           : 'Otherwise retry the original native Agent call unchanged.'

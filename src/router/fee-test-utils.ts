@@ -7,7 +7,7 @@ import type { PaymentRequirements } from '@x402/core/types';
 import type { TypedDataDefinition } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { SpendPolicy } from '../lib/policy';
-import type { TenjinSigner } from '../lib/wallet/provider';
+import type { EverVerbSigner } from '../lib/wallet/provider';
 import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
 import { ROUTE_PAID_PATH, ROUTER_PATH } from './decision';
 import { CHANNEL_DEPOSIT_ATOMIC, LEGACY_ROUTING_QUOTE_ATOMIC } from './fee';
@@ -372,7 +372,7 @@ function json(body: unknown, status: number, headers: Record<string, string> = {
 /** A wallet signer over a fresh test key. */
 export function testSigner(
   account: PrivateKeyAccount = privateKeyToAccount(generatePrivateKey()),
-): TenjinSigner {
+): EverVerbSigner {
   return {
     address: account.address,
     signMessage: (args) => account.signMessage(args),

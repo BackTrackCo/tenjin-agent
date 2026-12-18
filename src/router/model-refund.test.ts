@@ -24,11 +24,7 @@ import { readSpendSummary, spentOf } from '../lib/spend-ledger';
 import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
 import { SIWX_HEADER } from '../lib/siwx';
 import { MISMATCH, TEST_POLICY, testSigner } from './fee-test-utils';
-import {
-  legacySharedInferenceChannel,
-  modelInferenceRunDir,
-  modelInferenceRunScope,
-} from './model-channel';
+import { modelInferenceRunDir, modelInferenceRunScope } from './model-channel';
 import {
   ModelRefundJournal,
   hasModelRefundRecords,
@@ -83,7 +79,7 @@ function challenge(
   return new Response(null, { status: 402, headers });
 }
 
-async function fixture(shared?: 0 | 1) {
+async function fixture() {
   const dataDir = await mkdtemp(join(tmpdir(), 'model-refund-'));
   dirs.push(dataDir);
   const runId = randomUUID();
@@ -100,10 +96,7 @@ async function fixture(shared?: 0 | 1) {
     receiverAuthorizer: requirements.extra.receiverAuthorizer as `0x${string}`,
     token: requirements.asset as `0x${string}`,
     withdrawDelay: requirements.extra.withdrawDelay as number,
-    salt:
-      shared === undefined
-        ? modelInferenceRunScope(origin, runId).salt
-        : legacySharedInferenceChannel(origin, shared).salt,
+    salt: modelInferenceRunScope(origin, runId).salt,
   };
   const channelId = computeChannelId(channelConfig, network);
   const signed = await createBatchSettlementEIP3009DepositPayload(
@@ -315,7 +308,7 @@ it('leaves the record byte-identical and writes no note when a recovery could no
   expect(await readdir(dir)).toEqual([file]);
 });
 
-// After a base URL change `tenjin balance` showed nothing of these. A refund request carries
+// After a base URL change `eververb balance` showed nothing of these. A refund request carries
 // a wallet proof, so one for a router the person no longer configured is counted, not sent.
 it('counts a pending refund recorded for an earlier router origin, and sends that router nothing', async () => {
   const { dataDir, record, signer, fetchImpl } = await fixture();
@@ -484,61 +477,6 @@ it('lets the SDK correct a stale voucher once under a new wallet proof', async (
   expect(nonces[0]).not.toBe(nonces[1]);
 });
 
-// Earlier dev builds parked credit in two shared channels that nothing refunded. A one-time
-// action refunds each through the run-channel refund, once.
-const parkLegacyCredit = async (f: Awaited<ReturnType<typeof fixture>>, slot: 0 | 1) => {
-  const { FileClientChannelStorage } =
-    await import('@x402/evm/batch-settlement/client/file-storage');
-  const { payerDir } = await import('./fee');
-  const directory = join(
-    payerDir(f.dataDir, f.signer.address),
-    'model-inference',
-    legacySharedInferenceChannel(origin, slot).id,
-  );
-  await new FileClientChannelStorage({ directory }).set(f.channelId, {
-    balance: '1000',
-    chargedCumulativeAmount: '300',
-  });
-  return directory;
-};
-
-it('refunds the credit parked in an old shared channel once, and a second run finds nothing', async () => {
-  const f = await fixture(0);
-  const directory = await parkLegacyCredit(f, 0);
-  const first = await f.journal.reclaimSharedCredit();
-  expect(first).toEqual([
-    {
-      slot: 0,
-      channelId: f.channelId,
-      result: { state: 'refunded', amountAtomic: '700', transaction },
-    },
-  ]);
-  const paidRequests = f.fetchImpl.mock.calls.length;
-  expect(await f.newJournal().reclaimSharedCredit()).toEqual([]);
-  expect(f.fetchImpl.mock.calls.length).toBe(paidRequests);
-  // The recovery never runs as a background pass.
-  await f.journal.recoverPending();
-  expect(directory).toContain('model-inference');
-});
-
-it('finds nothing parked and asks the router nothing', async () => {
-  const f = await fixture(0);
-  expect(await f.journal.reclaimSharedCredit()).toEqual([]);
-  expect(f.fetchImpl).not.toHaveBeenCalled();
-});
-
-it('leaves the old channel and the journal unchanged when the router gives no refund challenge', async () => {
-  const f = await fixture(1);
-  const directory = await parkLegacyCredit(f, 1);
-  const before = await readFile(join(directory, 'client', `${f.channelId}.json`), 'utf8');
-  f.state.probe = () => new Response(null, { status: 500 });
-  await expect(f.journal.reclaimSharedCredit()).rejects.toThrow(
-    /did not provide an inference refund challenge/,
-  );
-  expect(await readFile(join(directory, 'client', `${f.channelId}.json`), 'utf8')).toBe(before);
-  await expect(readdir(join(f.dataDir, 'model-refunds'))).rejects.toMatchObject({ code: 'ENOENT' });
-});
-
 // A client that left a stream before its settlement event never learned the run's deposit: the
 // SDK's local record stayed at what it read from the chain before the deposit landed. The
 // refund then failed before sending anything, on every pass, while the chain held the money.
@@ -574,7 +512,7 @@ it('keeps what a waiting refund holds on chain for status, written once', async 
   const written = (await stat(path)).mtimeMs;
   await f.journal.close(f.runId);
   expect((await stat(path)).mtimeMs).toBe(written);
-  // `tenjin status` and `tenjin balance` said only "1 subagent channel refunds pending": no
+  // `eververb status` and `eververb balance` said only "1 subagent channel refunds pending": no
   // amount and no reason, so a refund that could never be signed looked like one in flight.
   const summary = await readModelRefundSummary(f.dataDir, origin, f.signer.address);
   expect(summary.waiting).toEqual([
@@ -602,40 +540,8 @@ it('says a refund that waits to be tried again once, and keeps the last try of a
     waiting: [waiting('waiting to retry'), waiting('deposit not settled'), waiting()],
   });
   expect(lines).toEqual([
-    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Tenjin tries again while a session is open.',
-    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Last try: its deposit is not settled yet. Tenjin tries again while a session is open.',
-    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Tenjin tries again while a session is open.',
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). EverVerb tries again while a session is open.',
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Last try: its deposit is not settled yet. EverVerb tries again while a session is open.',
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). EverVerb tries again while a session is open.',
   ]);
-});
-
-it("refunds an old shared channel whose stale record says nothing is left, on the chain's word", async () => {
-  const f = await fixture(0);
-  const directory = await parkLegacyCredit(f, 0);
-  const { FileClientChannelStorage } =
-    await import('@x402/evm/batch-settlement/client/file-storage');
-  await new FileClientChannelStorage({ directory }).set(f.channelId, {
-    balance: '300',
-    chargedCumulativeAmount: '300',
-  });
-  expect(await f.journal.reclaimSharedCredit()).toEqual([
-    {
-      slot: 0,
-      channelId: f.channelId,
-      result: { state: 'refunded', amountAtomic: '700', transaction },
-    },
-  ]);
-});
-
-it('skips an old shared channel that the chain shows empty, and asks the router nothing', async () => {
-  const f = await fixture(0);
-  const directory = await parkLegacyCredit(f, 0);
-  const { FileClientChannelStorage } =
-    await import('@x402/evm/batch-settlement/client/file-storage');
-  await new FileClientChannelStorage({ directory }).set(f.channelId, {
-    balance: '300',
-    chargedCumulativeAmount: '300',
-  });
-  f.state.balance = 300n;
-  expect(await f.journal.reclaimSharedCredit()).toEqual([]);
-  expect(f.fetchImpl).not.toHaveBeenCalled();
 });

@@ -13,7 +13,7 @@ import { isAccountId } from './ids';
  * file; the vault is this machine's sign-in. Only both together make an
  * account eligible, so a copied config never names an account this machine
  * cannot call. An expired sign-in stays connected: the router still picks the
- * account, and the call itself refuses and offers Tenjin's own tool.
+ * account, and the call itself refuses and offers EverVerb's own tool.
  */
 export function connectedSourceIds(dataDir: string, descriptorIds: readonly string[]): string[] {
   return descriptorIds.filter((id) => isAccountId(id) && existsSync(sourceVaultPath(id, dataDir)));

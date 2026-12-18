@@ -7,7 +7,7 @@ import { testCtx } from '../context-test-utils';
 import { runRouterStatus } from './status';
 
 /**
- * `tenjin status`: WHETHER TENJIN IS ON, THEN THE FOUR THINGS A USER SEES.
+ * `eververb status`: WHETHER EVERVERB IS ON, THEN THE FOUR THINGS A USER SEES.
  * The balance (below the per-call limit it is low and names the fund
  * command, a read the RPC did not answer says so, and no wallet means no row
  * and no read), today's spend against the daily limit, the connected
@@ -44,12 +44,12 @@ describe('status, the balance line', () => {
   it('shows the state in one line, then the rows, with the next commands beside them', async () => {
     const result = await status(5_000_000n);
     expect(lines(result)).toEqual([
-      '● Tenjin is on',
+      '● EverVerb is on',
       '',
       'Balance $5.00',
       'Today $0.00 of $5.00 · up to $1.00 a call',
-      'Accounts none yet tenjin connect fal',
-      "Settings Tenjin's defaults tenjin config",
+      'Accounts none yet eververb connect fal',
+      "Settings EverVerb's defaults eververb config",
     ]);
     expect(result.data).toMatchObject({ enabled: true, wallet: { address: ADDRESS } });
   });
@@ -64,20 +64,17 @@ describe('status, the balance line', () => {
     expect(result.data).toMatchObject({ routingCredit: { remaining: { atomic: '18000' } } });
   });
 
-  it('shows model-routing and inference credit in JSON, and the model fee line', async () => {
+  it('shows model-routing credit in JSON, and the model fee line', async () => {
     const result = await runRouterStatus(ctx(), {
       cwd: dir,
       routingCredit: async () => 21000n,
-      modelCredit: async () => 977000n,
       modelRoutingCredit: async () => 47000n,
       wallet: async () => ({ address: ADDRESS, atomic: 5000000n }),
     });
     expect(result.data).toMatchObject({
       routingCredit: { remaining: { atomic: '21000' } },
-      modelCredit: { remaining: { atomic: '977000' } },
       modelRoutingCredit: { remaining: { atomic: '47000' } },
     });
-    // The inference credit is JSON only; the model fee keeps its own row.
     expect(lines(result)).toContain('Model fee $0.047 set aside for model routing');
   });
 
@@ -88,7 +85,7 @@ describe('status, the balance line', () => {
       version: 2,
       instructions: 'applicable',
       reads: 'claude-home',
-      recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+      recipients: ['EverVerb', 'DeepSeek', 'Exa'],
       routerOrigin: 'https://tenjin.sh',
     };
     const before = lines(await status(5_000_000n));
@@ -109,12 +106,12 @@ describe('status, the balance line', () => {
       wallet: async () => ({ address: ADDRESS, atomic: 5_000_000n }),
     });
     expect(lines(result)).toEqual([
-      '● Tenjin is on',
+      '● EverVerb is on',
       '',
       'Balance $5.00',
       'Today $0.00 of $5.00 · up to $1.00 a call',
-      'Accounts none yet tenjin connect fal',
-      "Settings Tenjin's defaults tenjin config",
+      'Accounts none yet eververb connect fal',
+      "Settings EverVerb's defaults eververb config",
     ]);
     expect(result.data).toMatchObject({
       routingCredit: { remaining: { atomic: '18000' }, spent: { atomic: '62000' } },
@@ -124,26 +121,26 @@ describe('status, the balance line', () => {
     expect(JSON.stringify((await status(5_000_000n)).humanLines)).not.toContain('spent about');
   });
 
-  it('says the balance is low below the per-call limit, as `tenjin balance` does, and how to fund it', async () => {
+  it('says the balance is low below the per-call limit, as `eververb balance` does, and how to fund it', async () => {
     for (const atomic of [0n, 999_999n]) {
       const result = await status(atomic);
       expect(lines(result).slice(0, 3)).toEqual([
-        '! Tenjin is on, but your balance is low',
+        '! EverVerb is on, but your balance is low',
         '',
-        `Balance ${atomic === 0n ? '$0.00' : '$0.999999'} tenjin fund 5`,
+        `Balance ${atomic === 0n ? '$0.00' : '$0.999999'} eververb fund 5`,
       ]);
     }
     const enough = await status(1_000_000n);
-    expect(lines(enough)[0]).toBe('● Tenjin is on');
+    expect(lines(enough)[0]).toBe('● EverVerb is on');
   });
 
   it('says the balance is unknown when the RPC did not answer, without a funding line', async () => {
     const result = await status(null);
     expect(lines(result)[2]).toBe('Balance unknown');
     expect(lines(result).at(-1)).toBe(
-      "! Your balance couldn't be read just now: tenjin balance tries again",
+      "! Your balance couldn't be read just now: eververb balance tries again",
     );
-    expect(JSON.stringify(result.humanLines)).not.toContain('tenjin fund');
+    expect(JSON.stringify(result.humanLines)).not.toContain('eververb fund');
     expect(result.data).toMatchObject({ wallet: { address: ADDRESS, balance: null } });
   });
 
@@ -230,7 +227,7 @@ describe('status, accounts and settings', () => {
     const shown = lines(result);
     expect(shown).toContain('Accounts Apify ✓ · fal ! not signed in here');
     expect(shown).toContain('Settings Firecrawl blocked · Apify first');
-    expect(shown.at(-1)).toBe("! fal isn't signed in on this machine: tenjin connect fal");
+    expect(shown.at(-1)).toBe("! fal isn't signed in on this machine: eververb connect fal");
     expect(JSON.stringify(result.humanLines)).not.toMatch(/x402|USDC|wallet|source/i);
     // The phrases `--json` carries are its own, unchanged.
     expect(result.data).toMatchObject({
@@ -244,13 +241,13 @@ describe('status, accounts and settings', () => {
     });
   });
 
-  it('says when Tenjin is paused, and the command that turns it back on', async () => {
+  it('says when EverVerb is paused, and the command that turns it back on', async () => {
     await save({ enabled: false });
     const result = await status(1_000_000n);
     expect(lines(result).slice(0, 4)).toEqual([
-      '○ Tenjin is paused',
+      '○ EverVerb is paused',
       'It offers nothing until you turn it back on:',
-      'tenjin config set router.enabled true',
+      'eververb config set router.enabled true',
       '',
     ]);
     expect(result.data).toMatchObject({ enabled: false });

@@ -17,7 +17,7 @@ const NOW = new Date('2026-10-22T12:00:00.000Z');
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-pr-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-pr-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

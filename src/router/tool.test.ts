@@ -364,7 +364,7 @@ describe('routing outcomes that buy nothing', () => {
     expect(calls.map((c) => new URL(c.url).pathname)).toEqual(['/api/x402-router/route']);
     expect(result.envelope).toMatchObject({ status: 'native', cost: ['provider price 0 USD'] });
     expect(String(result.envelope.reason)).toContain('could not pay');
-    expect(String(result.envelope.reason)).toContain('`tenjin doctor`');
+    expect(String(result.envelope.reason)).toContain('`eververb doctor`');
     expect(result.envelope.nextStep).toBe(
       'Tell the user this once, and use your own tools for now.',
     );
@@ -432,7 +432,7 @@ describe('routing outcomes that buy nothing', () => {
       { ...deps(fetchImpl), route },
     );
     expect(first.summary.split('\n').at(-1)).toBe(
-      'Tenjin set aside $0.05 for routing. It counts toward your spend limits.',
+      'EverVerb set aside $0.05 for routing. It counts toward your spend limits.',
     );
     deposited = 0n;
     const next = await runRequestTool(
@@ -2611,14 +2611,14 @@ describe('the fix a failed request hands the model', () => {
       new CliError('REGISTRY_MISMATCH', 'the live terms differ', { fix: 'X-fix' }),
     );
     expect(text(result)).toContain('X-fix');
-    expect(text(result)).not.toContain('Run `tenjin doctor`.');
+    expect(text(result)).not.toContain('Run `eververb doctor`.');
     for (const entry of Object.values(WALLET_REASONS)) {
       expect(text(result)).not.toContain(entry.agentFix);
     }
   });
 
   it('keeps an undetailed WALLET_MISSING fix byte for byte', async () => {
-    const fix = 'Run `tenjin wallet create` to make one, then retry.';
+    const fix = 'Run `eververb wallet create` to make one, then retry.';
     const result = await failsWith(new CliError('WALLET_MISSING', 'no wallet here', { fix }));
     expect(text(result)).toContain(`no wallet here ${fix}`);
     expect(text(result)).not.toContain(ASK_FOR_REPAIR);

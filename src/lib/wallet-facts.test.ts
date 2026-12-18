@@ -12,7 +12,7 @@ const KEY = '0x' + '1f'.repeat(32);
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-wf-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-wf-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

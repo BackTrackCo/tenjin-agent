@@ -52,7 +52,7 @@ import {
  *
  * 1. THE INPUT IS CHECKED against the read's input schema before any run is
  *    asked for. A wrong one sends nothing, and pays nothing.
- * 2. ONE QUOTE, BEFORE EITHER PAYMENT. The plan holds the Tenjin fee and the
+ * 2. ONE QUOTE, BEFORE EITHER PAYMENT. The plan holds the EverVerb fee and the
  *    service's allowed maximum, which meet `maxAutoSpend` and the daily budget
  *    together once. Over them, nothing is sent: the plan is kept as a quote
  *    for the person's yes (`approve`). The person is shown one estimated total
@@ -77,7 +77,7 @@ import {
  *    lost after the signature leaves the claim possibly paid, and only a
  *    person's yes on `approve` starts one new attempt under the same run, with
  *    a new claim and no new fee ({@link retryOperation}).
- * 5. THE RECEIPT shows the Tenjin fee and the service's payment on separate
+ * 5. THE RECEIPT shows the EverVerb fee and the service's payment on separate
  *    lines. No result, summary or error names the service's URL or host.
  *
  * Imported by `tool.ts` alone, so it stays in the request tool's chunk.
@@ -352,7 +352,7 @@ function showOperation(operation: Operation): RequestToolResult {
     `${operation.label}: ${operation.does}`,
     operation.free
       ? 'Price: free.'
-      : `Price: about ${usd(expected + fee)} a run (${usd(expected)} for the service and ${usd(fee)} for Tenjin's routing fee), at most ${usd(max + fee)}. Reading an operation is free; nothing has been paid.`,
+      : `Price: about ${usd(expected + fee)} a run (${usd(expected)} for the service and ${usd(fee)} for EverVerb's routing fee), at most ${usd(max + fee)}. Reading an operation is free; nothing has been paid.`,
     inputs.length > 0 ? `Inputs:\n${inputs.join('\n')}` : 'Inputs: none.',
   ];
   const call = `request({operation: ${JSON.stringify(operation.id)}, input: {...}})`;
@@ -435,7 +435,7 @@ export function showOffer(offer: TaskOffer, note: string | undefined): RequestTo
 function operationWords(label: string, fee: bigint, expected: bigint, max: bigint): PlanWords {
   return {
     what: `one run of ${label}`,
-    sentence: `One run of ${label} costs about ${usd(fee + expected)} (${usd(expected)} for the service and ${usd(fee)} for Tenjin's routing fee), and at most ${usd(fee + max)}.`,
+    sentence: `One run of ${label} costs about ${usd(fee + expected)} (${usd(expected)} for the service and ${usd(fee)} for EverVerb's routing fee), and at most ${usd(fee + max)}.`,
   };
 }
 
@@ -654,7 +654,7 @@ type Served = Extract<RunResponse['decision'], { action: 'run' | 'run_set' }>;
  * THE STOPS OF A RUN ANSWER, BEFORE ANY SERVICE, in one place for a run and a
  * set: the fee not paid (`skipped`), no answer (`failed`), the router's refusal
  * with its note, and `no_run`. A routing payment that went out with no answer
- * says so, and is marked `routingPaymentSent`, so `tenjin request` exits as a
+ * says so, and is marked `routingPaymentSent`, so `eververb request` exits as a
  * payment failure. Otherwise the answer that names a service.
  */
 async function runAnswer(
@@ -673,7 +673,7 @@ async function runAnswer(
     if (asked.why === DEADLINE_AFTER_PAYMENT_SENT) {
       const sent = fail(
         'native',
-        'A routing payment went out, and this call ran out of time before its answer. `tenjin mcp` lets it finish so it is recorded; no service was paid.',
+        'A routing payment went out, and this call ran out of time before its answer. `eververb mcp` lets it finish so it is recorded; no service was paid.',
         { nextStep: 'Use your own tools for this one.' },
       );
       return { stop: { ...sent, envelope: { ...sent.envelope, routingPaymentSent: true } } };
@@ -685,7 +685,7 @@ async function runAnswer(
     return {
       stop: fail(
         'native',
-        `${lasting ?? `Tenjin could not pay the routing fee in time for ${noun} (another routing payment was in progress, the wallet was still unlocking, or its balance could not be read); the next call usually works.`} Nothing was routed and no service was paid.`,
+        `${lasting ?? `EverVerb could not pay the routing fee in time for ${noun} (another routing payment was in progress, the wallet was still unlocking, or its balance could not be read); the next call usually works.`} Nothing was routed and no service was paid.`,
         {
           nextStep:
             lasting !== null
@@ -783,7 +783,7 @@ interface AttemptInput {
   /** The claim key this attempt's one payment is held under: the run id, or
    *  a later attempt's own. */
   claim: string;
-  /** What the Tenjin fee of this run was, atomic, for the receipt. */
+  /** What the EverVerb fee of this run was, atomic, for the receipt. */
   feePaid: bigint;
   settingsHash?: string;
   /** A later attempt under the same run: its number, for its request key. */
@@ -846,7 +846,7 @@ function receiptOf(
   service: { state: 'paid' | 'possibly_paid' | 'not_paid'; amountAtomic: bigint; txHash?: string },
 ): Record<string, unknown> {
   return {
-    routingFee: { amount: usd(feePaid), payee: 'Tenjin', paid: feePaid > 0n },
+    routingFee: { amount: usd(feePaid), payee: 'EverVerb', paid: feePaid > 0n },
     service: {
       state: service.state,
       ...(service.state === 'paid' ? { amount: usd(service.amountAtomic) } : {}),
@@ -924,7 +924,7 @@ async function attemptService(
     await footer.done('failed');
     return stopped(
       fail('failed', `${label} needs ${missing.join(', ')}, which this build lacks.`, {
-        nextStep: 'Nothing was paid to a service. Use your own tools, or update tenjin-cli.',
+        nextStep: 'Nothing was paid to a service. Use your own tools, or update eververb.',
       }),
     );
   }
@@ -945,7 +945,7 @@ async function attemptService(
     const fields = serviceFields(spec);
     const reason = `The input does not fit the service now behind ${operation.label}: ${String(refused.envelope['reason'] ?? '').replace(/^The input does not fit [^:]*: /, '')}`;
     const result = fail('needs_input', reason, {
-      nextStep: `Fill the fields below and call request({operation: ${JSON.stringify(operation.id)}, input: {...}}) again. Nothing was paid to a service, and a new call pays the Tenjin fee again.`,
+      nextStep: `Fill the fields below and call request({operation: ${JSON.stringify(operation.id)}, input: {...}}) again. Nothing was paid to a service, and a new call pays the EverVerb fee again.`,
     });
     return stopped({
       ...result,
@@ -962,7 +962,7 @@ async function attemptService(
         'needs_input',
         earlier.state === 'paid'
           ? `This run's service payment was already made at ${earlier.at}, so nothing was paid this time.`
-          : 'A service payment under this run may already have left, so nothing was paid this time. Check `tenjin payments` before running it again.',
+          : 'A service payment under this run may already have left, so nothing was paid this time. Check `eververb payments` before running it again.',
         {
           nextStep: 'For another run, call request({operation, input}) again; this run pays once.',
         },
@@ -1012,7 +1012,7 @@ async function attemptService(
   // THE SERVICE'S OWN RESULT, cut to the fields its spec promises as on main,
   // with the receipt of both payments beside it. A running job keeps its id.
   const shown = scrubbed(result, spec);
-  const line = `${label} · Tenjin fee ${usd(at.feePaid)} · service ${usd(money.amountAtomic)}`;
+  const line = `${label} · EverVerb fee ${usd(at.feePaid)} · service ${usd(money.amountAtomic)}`;
   return {
     ...none,
     delivered: said !== 'running',
@@ -1065,14 +1065,14 @@ async function maybePaidResult(
   const headline = `A service payment for ${operation.label} may have left, and no result came back, so nothing more was paid.`;
   let quote: Record<string, unknown> | undefined;
   let nextStep =
-    'Tell the user. Check `tenjin payments` before running this again. A new run pays the Tenjin fee again.';
+    'Tell the user. Check `eververb payments` before running this again. A new run pays the EverVerb fee again.';
   if (deps.approves === true) {
     try {
       const made = await createQuote(
         deps.ctx.dataDir,
         {
           what: `a second attempt at ${operation.label}`,
-          sentence: `A second attempt at ${operation.label} under this run costs up to ${usd(max)} more, and pays no second Tenjin fee. The first attempt may already have been paid.`,
+          sentence: `A second attempt at ${operation.label} under this run costs up to ${usd(max)} more, and pays no second EverVerb fee. The first attempt may already have been paid.`,
           payments: [{ amountAtomic: max, creator: new URL(answer.spec.request.url).host }],
           call: {
             kind: 'operation_retry',
@@ -1092,7 +1092,7 @@ async function maybePaidResult(
   }
   return {
     isError: true,
-    summary: `${headline} Receipt: Tenjin fee ${usd(feePaid)} paid, service payment possibly sent (${label}).`,
+    summary: `${headline} Receipt: EverVerb fee ${usd(feePaid)} paid, service payment possibly sent (${label}).`,
     envelope: {
       ...shown.envelope,
       status: 'failed',
@@ -1146,7 +1146,7 @@ export async function runOperationQuoted(
 /**
  * ONE NEW ATTEMPT AT THE PROVIDER UNDER A RUN ALREADY PAID FOR, after a lost
  * reply and a person's yes. It runs from the stored run answer, pays no second
- * Tenjin fee, and holds its payment under a claim key of its own. A run past
+ * EverVerb fee, and holds its payment under a claim key of its own. A run past
  * its 15 minutes is not run again: a new run pays the fee again.
  */
 export async function retryOperation(
@@ -1166,7 +1166,7 @@ export async function retryOperation(
       `This run of ${call.label} is no longer kept or has expired, so nothing was paid.`,
       {
         nextStep:
-          'Call request({operation, input}) again for a new run, which pays the Tenjin fee again.',
+          'Call request({operation, input}) again for a new run, which pays the EverVerb fee again.',
       },
     );
   }
@@ -1229,7 +1229,7 @@ interface Member {
 
 /**
  * A SET OF RUNS: every option of a compare group (`choice: "all"`), or takes of
- * one operation (`count`). One quote holds the sum of the Tenjin fees and each
+ * one operation (`count`). One quote holds the sum of the EverVerb fees and each
  * provider's allowed maximum, and meets the limits as one plan. The router
  * serves one answer with a call per member and the sum of their fees; each
  * member is held to one provider payment under a claim of its own, with its
@@ -1321,7 +1321,7 @@ export async function runOperationSet(
         admission,
         {
           what: label,
-          sentence: `${label} cost about ${usd(feeTotal + expected)} in all (${usd(expected)} for the services and ${usd(feeTotal)} for Tenjin's routing fees), and at most ${usd(feeTotal + maxes.reduce((a, b) => a + b, 0n))}.`,
+          sentence: `${label} cost about ${usd(feeTotal + expected)} in all (${usd(expected)} for the services and ${usd(feeTotal)} for EverVerb's routing fees), and at most ${usd(feeTotal + maxes.reduce((a, b) => a + b, 0n))}.`,
           payments,
           call: {
             kind: 'operation_set',
@@ -1448,13 +1448,13 @@ export async function runOperationSet(
   const SET_ONLY = new Set(['status', 'operation', 'run', 'service', 'receipt', 'cost']);
   return {
     isError: status === 'failed',
-    summary: `${done} of ${results.length} runs fulfilled${running > 0 ? `, ${running} still running` : ''}, Tenjin fees ${usd(feePaid)} in all.\n${lines.join('\n')}`,
+    summary: `${done} of ${results.length} runs fulfilled${running > 0 ? `, ${running} still running` : ''}, EverVerb fees ${usd(feePaid)} in all.\n${lines.join('\n')}`,
     envelope: {
       status,
       operation: call.operation,
       run,
       receipt: {
-        routingFee: { amount: usd(feePaid), payee: 'Tenjin', paid: feePaid > 0n },
+        routingFee: { amount: usd(feePaid), payee: 'EverVerb', paid: feePaid > 0n },
         services: payments,
       },
       results: results.map(({ key, label: name, result, maybePaid }, index) => ({
@@ -1473,7 +1473,7 @@ export async function runOperationSet(
         ? {
             possiblyPaid: true,
             nextStep:
-              'A service payment may have left and no result came back. Tell the user, and check `tenjin payments` before running this again.',
+              'A service payment may have left and no result came back. Tell the user, and check `eververb payments` before running this again.',
           }
         : running > 0
           ? {

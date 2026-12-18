@@ -15,7 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const fixture = mkdtempSync(join(tmpdir(), 'tenjin-installer-smoke-'));
+const fixture = mkdtempSync(join(tmpdir(), 'eververb-installer-smoke-'));
 const windows = process.platform === 'win32';
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 const psQuote = (s) => `'${s.replaceAll("'", "''")}'`;
@@ -58,10 +58,10 @@ try {
   writeFileSync(
     join(packageDir, 'package.json'),
     JSON.stringify({
-      name: 'tenjin-cli',
+      name: 'eververb',
       version: '0.0.0-alpha.1',
       type: 'module',
-      tenjinRuntime: { node: { version, sha256 } },
+      eververbRuntime: { node: { version, sha256 } },
     }),
   );
   writeFileSync(
@@ -130,7 +130,7 @@ try {
     const curl = join(bin, 'curl');
     writeFileSync(
       curl,
-      `#!/bin/sh\nif [ -n "$TENJIN_SMOKE_INTERRUPT" ]; then exit 56; fi\nfor arg do case "$arg" in https://*) url=$arg ;; esac; done\ncase "$url" in https://tenjin.sh/install.sh) cat "$TENJIN_SMOKE_INSTALLER"; exit ;; esac\nwhile [ "$#" -gt 0 ]; do if [ "$1" = -o ]; then shift; dest=$1; fi; shift; done\ncase "$url" in *nodejs.org*) src=$TENJIN_SMOKE_NODE ;; *) src=$TENJIN_SMOKE_CLI ;; esac\ncp "$src" "$dest"\ncase "$url" in *"$TENJIN_SMOKE_CORRUPT"*) if [ -n "$TENJIN_SMOKE_CORRUPT" ]; then printf corrupt >> "$dest"; fi ;; esac\n`,
+      `#!/bin/sh\nif [ -n "$TENJIN_SMOKE_INTERRUPT" ]; then exit 56; fi\nfor arg do case "$arg" in https://*) url=$arg ;; esac; done\ncase "$url" in https://eververb.com/install.sh) cat "$TENJIN_SMOKE_INSTALLER"; exit ;; esac\nwhile [ "$#" -gt 0 ]; do if [ "$1" = -o ]; then shift; dest=$1; fi; shift; done\ncase "$url" in *nodejs.org*) src=$TENJIN_SMOKE_NODE ;; *) src=$TENJIN_SMOKE_CLI ;; esac\ncp "$src" "$dest"\ncase "$url" in *"$TENJIN_SMOKE_CORRUPT"*) if [ -n "$TENJIN_SMOKE_CORRUPT" ]; then printf corrupt >> "$dest"; fi ;; esac\n`,
     );
     chmodSync(curl, 0o755);
     env.PATH = `${bin}:${process.env.PATH}`;
@@ -194,7 +194,7 @@ try {
     // its BSD and GNU command-line forms differ.
     const pipeline = (tty, installArgs = [], extra = {}) => {
       rmSync(receipt, { force: true });
-      const line = `curl -fsSL https://tenjin.sh/install.sh | sh -s -- ${installArgs.map(quote).join(' ')}`;
+      const line = `curl -fsSL https://eververb.com/install.sh | sh -s -- ${installArgs.map(quote).join(' ')}`;
       return spawnSync(
         tty ? 'script' : 'sh',
         tty

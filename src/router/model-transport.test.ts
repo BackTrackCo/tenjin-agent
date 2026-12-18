@@ -80,7 +80,7 @@ async function fixture(
         version: 2,
         instructions: 'applicable',
         reads: 'claude-home',
-        recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+        recipients: ['EverVerb', 'DeepSeek', 'Exa'],
         repositories: [repo],
         maxJobAtomic: options.cap ?? '1000000',
         routerOrigin: BASE,

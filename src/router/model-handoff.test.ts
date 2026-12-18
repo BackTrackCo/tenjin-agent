@@ -108,7 +108,7 @@ async function continuationFixture(multiple = false) {
           version: 2,
           instructions: 'applicable',
           reads: 'claude-home',
-          recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+          recipients: ['EverVerb', 'DeepSeek', 'Exa'],
           repositories: multiple ? [repo, sibling] : [repo],
           githubRepositories: ['Acme/repo'],
           maxJobAtomic: '1000000',
@@ -285,7 +285,7 @@ it('names one keep-native path and runs the unchanged repeat natively with no se
   expect(instruction).toContain('subagent({offer_ids: [id1, id2, ...]})');
   // The worker's address is in the offer the parent reads before it accepts, and is the
   // one the conversation takes at the accept.
-  const address = `tenjin-worker-${'offer_id' in first ? String(first.offer_id) : ''}`;
+  const address = `eververb-worker-${'offer_id' in first ? String(first.offer_id) : ''}`;
   expect(first).toMatchObject({ worker_handle: address });
   expect(instruction).toContain(`SendMessage({to:"${address}"`);
   // A message to a running worker has no held offer: the parent applies the policy first.
@@ -295,7 +295,7 @@ it('names one keep-native path and runs the unchanged repeat natively with no se
   );
   // Either choice is one call and no narration: a parent once explained each veto in prose.
   expect(instruction).toContain('as one call with no comment on the choice');
-  expect(instruction).not.toContain('tenjin-native');
+  expect(instruction).not.toContain('eververb-native');
   // Review of 2120958a: in Claude Code the hook's refusal line says the call was held and
   // has not run, so the instruction does not say it a third time.
   expect(instruction).not.toContain('No assignment has been sent');
@@ -476,7 +476,7 @@ it('holds an across-day continuation to run or cancel, with nothing to judge, th
     });
     expect(result).toHaveProperty(
       'parentPolicy',
-      expect.stringContaining('Never retry a Tenjin worker handle through native tools'),
+      expect.stringContaining('Never retry an EverVerb worker handle through native tools'),
     );
     // A native SendMessage resumes its subagent with no confirmation: the parent is
     // asked to judge nothing, in the instruction or the policy.
@@ -1029,7 +1029,7 @@ it('records why a subagent cannot take an offer, from a subagent: its tools, a m
     );
   await define('reader', 'tools: Read, Agent\n');
   await define('lead', 'permissionMode: acceptEdits\n');
-  await define('helper', 'tools: Read, Agent, mcp__plugin_tenjin_router\n');
+  await define('helper', 'tools: Read, Agent, mcp__plugin_eververb_router\n');
   let n = 0;
   const capture = (caller: ModelCaller | undefined, session: ModelSession = f.session) =>
     f.model.capture(

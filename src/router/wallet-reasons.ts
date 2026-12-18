@@ -15,17 +15,17 @@ export {
 
 /** The model-facing fix for a saved passphrase that is gone or wrong. */
 export const ASK_FOR_REPAIR =
-  'Ask the person to run `tenjin wallet repair` in their own terminal, then start a new Claude Code session. Never ask for the passphrase.';
+  'Ask the person to run `eververb wallet repair` in their own terminal, then start a new Claude Code session. Never ask for the passphrase.';
 
 /**
- * EVERY WORD TENJIN SAYS ABOUT A WALLET THAT CANNOT SIGN, in one place. Pure
+ * EVERY WORD EVERVERB SAYS ABOUT A WALLET THAT CANNOT SIGN, in one place. Pure
  * strings, importing only `../lib/wallet-unlock`, so `alive` and the hooks can
  * carry them without pulling anything else into their chunks.
  *
  * Each reason has two fixes, because two different readers see them:
  * - `fix` is for the PERSON: doctor, install at a terminal, repair, wallet
  *   errors, SessionStart's `systemMessage`, and hook notices (the harness shows
- *   those in `systemMessage` too). Any `fix` that names `tenjin wallet repair`
+ *   those in `systemMessage` too). Any `fix` that names `eververb wallet repair`
  *   carries {@link REPAIR_CLAUSE}, so the person hears that it asks in their own
  *   terminal and that the passphrase never goes into chat.
  * - `agentFix` is for the MODEL only: SessionStart's `additionalContext`, offer
@@ -43,17 +43,17 @@ export const WALLET_REASONS: Record<
 > = {
   no_wallet: {
     reason: 'this machine has no wallet',
-    fix: 'Run `tenjin doctor`.',
-    agentFix: 'Run `tenjin doctor`.',
+    fix: 'Run `eververb doctor`.',
+    agentFix: 'Run `eververb doctor`.',
   },
   wallet_corrupt: {
     // Both causes: a wallet.json nothing can parse, and a keystore that
     // decrypts to a key that does not match its stored address. Doctor and
     // install show this fix themselves, so it must not send the person there.
     reason: 'the wallet file cannot be read or does not match its key',
-    fix: 'Move the wallet file aside, then run `tenjin wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.',
+    fix: 'Move the wallet file aside, then run `eververb wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.',
     agentFix:
-      'Ask the person to move the wallet file aside and run `tenjin wallet create` for a fresh key, or to set TENJIN_WALLET_KEY to the intended one. Never ask for the key.',
+      'Ask the person to move the wallet file aside and run `eververb wallet create` for a fresh key, or to set TENJIN_WALLET_KEY to the intended one. Never ask for the key.',
   },
   env_key_invalid: {
     reason: 'TENJIN_WALLET_KEY is not a valid private key',
@@ -75,9 +75,9 @@ export const WALLET_REASONS: Record<
     reason: 'TENJIN_WALLET_PASSPHRASE is set but does not open the wallet',
     // Shown only when no saved passphrase opens the wallet either, so removing
     // the variable alone never unlocks it: repair first, then remove it.
-    fix: `Run \`tenjin wallet repair\` yourself ${REPAIR_CLAUSE}, then remove TENJIN_WALLET_PASSPHRASE from the environment Claude Code starts from, then quit Claude Code fully and start a new session.`,
+    fix: `Run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE}, then remove TENJIN_WALLET_PASSPHRASE from the environment Claude Code starts from, then quit Claude Code fully and start a new session.`,
     agentFix:
-      'Ask the person to run `tenjin wallet repair` in their own terminal, then to remove TENJIN_WALLET_PASSPHRASE from the environment Claude Code starts from, then quit Claude Code fully and start a new session. Never ask for the passphrase.',
+      'Ask the person to run `eververb wallet repair` in their own terminal, then to remove TENJIN_WALLET_PASSPHRASE from the environment Claude Code starts from, then quit Claude Code fully and start a new session. Never ask for the passphrase.',
   },
   keychain_locked: {
     reason: 'the keychain holding the wallet passphrase is locked or did not answer',
@@ -86,9 +86,9 @@ export const WALLET_REASONS: Record<
       'Ask the person to unlock their keychain (or log in to the desktop session) and retry.',
   },
   wallet_locked: {
-    reason: '`tenjin mcp` cannot unlock the wallet',
-    fix: 'Run `tenjin doctor`.',
-    agentFix: 'Run `tenjin doctor`.',
+    reason: '`eververb mcp` cannot unlock the wallet',
+    fix: 'Run `eververb doctor`.',
+    agentFix: 'Run `eververb doctor`.',
   },
 };
 
@@ -100,7 +100,7 @@ export const WALLET_REASONS: Record<
 export const UNKNOWN_DETAIL: Readonly<Record<string, string>> = {
   keychain_locked: 'the keychain holding the passphrase did not answer',
   unlock_timeout: 'the unlock did not finish in time',
-  wallet_locked: 'the unlock failed for a reason Tenjin could not classify',
+  wallet_locked: 'the unlock failed for a reason EverVerb could not classify',
   balance_unreadable: 'the wallet balance could not be read',
   check_failed: 'the check itself failed',
   not_checked: 'no unlock has been tried yet',
@@ -122,7 +122,7 @@ export const WALLET_CLASS: ReadonlySet<string> = new Set<string>([
 ]);
 
 /** The observer confirmed that the wallet can sign. */
-export const WALLET_UNLOCKED = 'Tenjin wallet unlocked.';
+export const WALLET_UNLOCKED = 'EverVerb wallet unlocked.';
 
 /** A signed routing payment worked after a wallet warning; no new funds are inferred. */
 export const PAID_ROUTING_RESTORED = 'Paid routing is working again.';
@@ -149,15 +149,15 @@ export function sessionStartMessage(reason: UnlockReason | 'wallet_locked'): {
 } {
   const r = entryFor(reason);
   return {
-    systemMessage: `Tenjin can't use its wallet in this session: ${r.reason}. ${r.fix}`,
-    additionalContext: `Tenjin's wallet cannot sign in this session (${r.reason}), so Tenjin is not routing lookups and paid lookups will not run. ${r.agentFix}`,
+    systemMessage: `EverVerb can't use its wallet in this session: ${r.reason}. ${r.fix}`,
+    additionalContext: `EverVerb's wallet cannot sign in this session (${r.reason}), so EverVerb is not routing lookups and paid lookups will not run. ${r.agentFix}`,
   };
 }
 
 /** A wallet-news line in `systemMessage`. Its reader is the person, so the person `fix`. */
 export function stillLockedSentence(reason: UnlockReason | 'wallet_locked'): string {
   const r = entryFor(reason);
-  return `Tenjin wallet is still locked: ${r.reason}. ${r.fix}`;
+  return `EverVerb wallet is still locked: ${r.reason}. ${r.fix}`;
 }
 
 /**

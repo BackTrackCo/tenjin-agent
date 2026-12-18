@@ -49,7 +49,7 @@ const emptySecretService: ExecFn = async () => {
 let tmp: string;
 let dataDir: string;
 beforeEach(async () => {
-  tmp = await mkdtemp(join(tmpdir(), 'tenjin-local-'));
+  tmp = await mkdtemp(join(tmpdir(), 'eververb-local-'));
   dataDir = join(tmp, '.tenjin');
 });
 afterEach(async () => {
@@ -107,7 +107,7 @@ describe('createLocalProvider.describe', () => {
     const provider = createLocalProvider({ dir: dataDir, env: {} });
     const err = (await provider.describe().catch((e) => e)) as CliError;
     expect(err.code).toBe('WALLET_MISSING');
-    expect(err.fix).toContain('tenjin wallet create');
+    expect(err.fix).toContain('eververb wallet create');
   });
 
   it('WALLET_MISSING names archived wallets instead of hiding recoverable funds', async () => {
@@ -148,7 +148,7 @@ describe('createLocalProvider.getSigner', () => {
     const provider = createLocalProvider(envPass(KNOWN_PASSPHRASE));
     const signer = await provider.getSigner();
     expect(signer.address).toBe(address);
-    const sig = await signer.signMessage({ message: 'tenjin' });
+    const sig = await signer.signMessage({ message: 'eververb' });
     expect(sig).toMatch(/^0x[0-9a-f]{130}$/i);
   });
 
@@ -592,7 +592,7 @@ describe('createLocalWallet', () => {
 describe('createLocalProvider.getSigner, non-interactive passphrase gate', () => {
   it('never prompts when isTTY:false; surfaces the coded no-passphrase error instead', async () => {
     // The exact passphrase override resolveWalletProvider now sets for a
-    // non-interactive context (io.isTTY:false — every `tenjin mcp` context). With
+    // non-interactive context (io.isTTY:false — every `eververb mcp` context). With
     // no env/keychain passphrase, the resolver must fail with the coded error
     // rather than start a hidden-stdin prompt that would fight the MCP transport.
     await writeWalletRecord(dataDir, fakeRecord());
@@ -694,7 +694,7 @@ function assertPersonFix(fix: string | undefined): void {
   expect(fix ?? '').not.toContain('set TENJIN_WALLET_PASSPHRASE to');
   expect(fix ?? '').not.toContain('TENJIN_WALLET_PASSPHRASE=');
   expect(fix ?? '').not.toContain('--insecure-storage');
-  if ((fix ?? '').includes('tenjin wallet repair')) expect(fix).toContain(REPAIR_CLAUSE);
+  if ((fix ?? '').includes('eververb wallet repair')) expect(fix).toContain(REPAIR_CLAUSE);
 }
 
 describe('wrong TENJIN_WALLET_PASSPHRASE falls through to the saved passphrase (decision 8)', () => {
@@ -788,7 +788,7 @@ describe('signing throw sites carry details.unlock', () => {
       source: 'keychain',
     });
     expect(err.fix).toBe(
-      `The OS credential store entry (service tenjin-cli, account ${account}) does not decrypt it. Run \`tenjin wallet repair\` yourself ${REPAIR_CLAUSE}.`,
+      `The OS credential store entry (service tenjin-cli, account ${account}) does not decrypt it. Run \`eververb wallet repair\` yourself ${REPAIR_CLAUSE}.`,
     );
   });
 

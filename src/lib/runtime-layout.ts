@@ -6,16 +6,16 @@ import { defaultDataDir, isDefaultDataDir, runtimeDir } from './paths';
 import { isNewer, parseVersion } from './version-order';
 
 /**
- * Where things sit in Tenjin's runtime, and nothing that changes it. Kept apart
+ * Where things sit in EverVerb's runtime, and nothing that changes it. Kept apart
  * from the other `runtime-*` modules so the hand-off in `index.ts` and the live
- * marker in `tenjin mcp` read the layout with `node:*` alone: everything here
+ * marker in `eververb mcp` read the layout with `node:*` alone: everything here
  * is synchronous and imports only the paths and the version order.
  *
  *   <root>/state.json                 which version is current, previous, pending,
  *                                     and the id of the activation that wrote it
  *   <root>/node/<V>/bin/node          (win32: node/<V>/node.exe)
  *   <root>/versions/<cli>/dist/index.js
- *   <root>/versions/<cli>/.live/<pid> one per `tenjin mcp` running from it
+ *   <root>/versions/<cli>/.live/<pid> one per `eververb mcp` running from it
  */
 
 export interface RuntimePointer {
@@ -137,7 +137,7 @@ export function handoffTarget(
 }
 
 /**
- * A `tenjin mcp` running from a runtime version marks it in use, so `collect`
+ * An `eververb mcp` running from a runtime version marks it in use, so `collect`
  * spares it. Returns an idempotent unlink, also run at exit. A no-op outside a
  * runtime build, and errors are swallowed: the marker is never a reason for the
  * server not to start.

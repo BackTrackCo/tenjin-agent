@@ -24,7 +24,7 @@ export type WindowsWorkerProcess = {
  * folder that only this user can open and that is outside every working directory, and
  * the SDK is given only its path. The folder is removed once every child has closed, and a
  * failed delete never fails the job ({@link removeJobFolder}); a kill of this process leaves
- * it to the next `tenjin mcp`'s sweep ({@link markJobFolder}).
+ * it to the next `eververb mcp`'s sweep ({@link markJobFolder}).
  */
 export function claudeWorkerProcess(
   o: {

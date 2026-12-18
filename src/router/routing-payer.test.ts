@@ -9,7 +9,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CliError } from '../lib/errors';
 import type { SpendPolicy } from '../lib/policy';
-import type { TenjinSigner } from '../lib/wallet/provider';
+import type { EverVerbSigner } from '../lib/wallet/provider';
 import { readSpendSummary } from '../lib/wallet/spend';
 import { unlockDetails, type UnlockReason } from '../lib/wallet-unlock';
 import type { CommandContext } from '../context';
@@ -57,7 +57,7 @@ const otherWallet = privateKeyToAccount(generatePrivateKey());
 let dir: string;
 let clock: number;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-payer-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-payer-'));
   clock = 1_800_000_000_000;
 });
 /** Every payer a test made, so a background top-up it left running ends
@@ -834,7 +834,7 @@ describe('RoutingPayer', () => {
     });
   });
 
-  it('tops up a new channel when tenjin mcp starts, so the first call pays a voucher', async () => {
+  it('tops up a new channel when eververb mcp starts, so the first call pays a voucher', async () => {
     const router = new FakeRouter();
     const p = payer(router);
     await p.prewarm();
@@ -1880,7 +1880,7 @@ describe('RoutingPayer and the wallet verdict', () => {
 
   it('stops waiting for an unlock that never answers at the call deadline', async () => {
     const router = new FakeRouter();
-    const getSigner = vi.fn(() => new Promise<TenjinSigner>(() => undefined));
+    const getSigner = vi.fn(() => new Promise<EverVerbSigner>(() => undefined));
     const p = payer(router, { now: () => Date.now(), getSigner });
     const started = Date.now();
     expect(unpaidWhy(await callWith(p, router, 300))).toBe('unlock_timeout');
@@ -1892,7 +1892,7 @@ describe('RoutingPayer and the wallet verdict', () => {
 
   it('stops waiting for an unlock before the paid call has no time left', async () => {
     const router = new FakeRouter();
-    const getSigner = vi.fn(() => new Promise<TenjinSigner>(() => undefined));
+    const getSigner = vi.fn(() => new Promise<EverVerbSigner>(() => undefined));
     const p = payer(router, { now: () => Date.now(), getSigner });
     void p.prewarm();
     const started = Date.now();
@@ -1904,7 +1904,7 @@ describe('RoutingPayer and the wallet verdict', () => {
 
   it('runs one unlock for the prewarm and every call waiting on it', async () => {
     const router = new FakeRouter();
-    const getSigner = vi.fn(() => new Promise<TenjinSigner>(() => undefined));
+    const getSigner = vi.fn(() => new Promise<EverVerbSigner>(() => undefined));
     const p = payer(router, { now: () => Date.now(), getSigner });
     void p.prewarm();
     const outcomes = await Promise.all([callWith(p, router, 300), callWith(p, router, 300)]);
@@ -1914,10 +1914,10 @@ describe('RoutingPayer and the wallet verdict', () => {
 
   it('never cancels an unlock the call stopped waiting for, and the next call signs with it (B3)', async () => {
     const router = new FakeRouter();
-    let answer!: (signer: TenjinSigner) => void;
+    let answer!: (signer: EverVerbSigner) => void;
     const getSigner = vi.fn(
       () =>
-        new Promise<TenjinSigner>((resolve) => {
+        new Promise<EverVerbSigner>((resolve) => {
           answer = resolve;
         }),
     );
@@ -1983,7 +1983,7 @@ describe('RoutingPayer and the wallet verdict', () => {
     const p = payer(router, { getSigner });
     await p.prewarm();
     expect(p.signVerdict()).toMatchObject({ status: 'blocked', reason: 'no_wallet' });
-    // `tenjin wallet create` mid-session, and no routing call ever asks for the fee.
+    // `eververb wallet create` mid-session, and no routing call ever asks for the fee.
     created = true;
     clock += SIGNER_RECHECK_MS - 1;
     expect(p.signVerdict()).toMatchObject({ status: 'blocked', reason: 'no_wallet' });

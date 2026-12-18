@@ -105,7 +105,7 @@ function moneyBlocked(reason: string): Verdict {
     status: 'blocked',
     reason,
     detail: u?.reason ?? reason,
-    fix: u?.fix ?? 'Run `tenjin doctor`.',
+    fix: u?.fix ?? 'Run `eververb doctor`.',
   };
 }
 

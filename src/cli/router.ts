@@ -24,13 +24,13 @@ export function registerRouter(reg: Registration): void {
 
   const hook = leaf(INTEGRATION, 'hook', 'run one harness hook handler (called by your agent host)')
     .description(
-      "The handlers Tenjin's plugins run, and the ones an older setup wrote. `alive` marks a session the Claude Code plugin serves. `prompt`, `native`, `shortfall`, `agent`, `ask` and `answer` are left from older setups: the plugins route through `tenjin mcp`, which pays the routing fee, so each of these reads one hook event on stdin, routes nothing, and tells the person once per session to ask their agent to set Tenjin up again (nothing in a session the Claude Code plugin serves). You never run these by hand.",
+      "The handlers EverVerb's plugins run. `alive` stamps this machine as one the Claude Code plugin has loaded on. You never run these by hand.",
     )
     .helpCommand(false);
   // Normally answered by the fast path in `index.ts`, before the command tree
   // loads; registered here too so `--help` names it and a flag still lands.
   addGlobalFlags(hook.command('alive'))
-    .summary('SessionStart: mark this session and machine as ones the plugin serves')
+    .summary('SessionStart: stamp this machine as one the plugin has loaded on')
     .action(async function (this: Command) {
       const ctx = buildContext(this);
       const [{ aliveMain }, { default: pkg }] = await Promise.all([
@@ -39,30 +39,10 @@ export function registerRouter(reg: Registration): void {
       ]);
       await aliveMain({ dataDir: ctx.dataDir, version: pkg.version });
     });
-  for (const [name, summary] of [
-    ['prompt', 'UserPromptSubmit, from an older setup: tell the person to set Tenjin up again'],
-    ['native', 'PreToolUse on WebSearch|WebFetch, from an older setup: the same'],
-    ['shortfall', 'PostToolUse(Failure) on WebSearch|WebFetch, from an older setup: the same'],
-    ['agent', 'PreToolUse on Agent|Task, from an older setup: the same'],
-    ['ask', 'PreToolUse on AskUserQuestion, from an older setup: the same'],
-    ['answer', 'PostToolUse on AskUserQuestion, from an older setup: the same'],
-  ] as const) {
-    addGlobalFlags(hook.command(name))
-      .addOption(harnessOption())
-      .summary(summary)
-      .action(async function (this: Command) {
-        const ctx = buildContext(this);
-        const { runHookCommand } = await import('../router/hook-command');
-        await runHookCommand(io, {
-          dataDir: ctx.dataDir,
-          harness: this.opts().harness as Harness,
-        });
-      });
-  }
   // A hook name this binary does not know exits 0 with nothing on stdout, the
   // same "no opinion" every handler gives on a bad event. The alternative is
   // commander's USAGE exit 2, which Claude Code reads as a blocking hook
-  // failure: a settings file written by a newer `tenjin install` (a new hook
+  // failure: a hooks file written by a newer `eververb install` (a new hook
   // arm, or a source build ahead of the npm release) then fails EVERY call of
   // the tool it matches, on every session, until the binary catches up. Seen
   // 2026-09-23 when #387's `Agent|Task` arm met an alpha.16 binary.
@@ -74,15 +54,15 @@ export function registerRouter(reg: Registration): void {
     .action(() => {});
 
   leaf(INTEGRATION, 'mcp', 'run the local stdio MCP server')
-    // The plugin's `.mcp.json` passes it so Claude Code does not take its server
-    // for a duplicate of a settings install's `tenjin mcp` (see `plugin-files.ts`).
-    .addOption(new Option('--plugin', 'started by the Tenjin Claude Code plugin').hideHelp())
+    // The plugin's `.mcp.json` passes it, so a process list can tell the
+    // plugin's server from one started any other way (see `mcp-processes.ts`).
+    .addOption(new Option('--plugin', 'started by the EverVerb Claude Code plugin').hideHelp())
     .addOption(harnessOption().hideHelp())
     .description(
       "Run the local stdio MCP server that carries the `request` tool: one routing decision per lookup, paid with a small routing fee, then the provider call, built here from the offer's spec and your assistant's input where it has one, under your local spend policy. It speaks on stdin and stdout and runs until the client disconnects, so it prints no envelope of its own.",
     )
     .action(async function (this: Command) {
-      // A server running from Tenjin's runtime marks its version in use before
+      // A server running from EverVerb's runtime marks its version in use before
       // anything else runs, so an update's cleanup (`collect`) never removes
       // the build an open session still runs. A no-op outside the runtime.
       const unmark = markLive(dirname(fileURLToPath(import.meta.url)));
@@ -109,7 +89,7 @@ export function registerRouter(reg: Registration): void {
 
   leaf(INTEGRATION, 'request', 'run a routed operation from a script, or read one')
     .description(
-      "Run one routed operation, or read it. `--operation <id>` alone reads the input fields of the service a run uses, and the price, free. With `--input '<json>'` it runs the operation: the Tenjin routing fee is paid when the run is routed, then the provider, both under your spend limits and checked as one quote before either is paid. It prints the same result the request tool gives your agent (`status`, `operation`, `run`, the service's own result, `receipt`, `fullResultPath`) and exits 0 when fulfilled, 2 for an input the operation's service does not take, 3 when it was refused (over your limits, or not routed), 4 after a failure past a payment, 1 for any other failure. It never asks for approval: a run over your limits pays nothing and says what it would cost. The input stays on this machine.",
+      "Run one routed operation, or read it. `--operation <id>` alone reads the input fields of the service a run uses, and the price, free. With `--input '<json>'` it runs the operation: the EverVerb routing fee is paid when the run is routed, then the provider, both under your spend limits and checked as one quote before either is paid. It prints the same result the request tool gives your agent (`status`, `operation`, `run`, the service's own result, `receipt`, `fullResultPath`) and exits 0 when fulfilled, 2 for an input the operation's service does not take, 3 when it was refused (over your limits, or not routed), 4 after a failure past a payment, 1 for any other failure. It never asks for approval: a run over your limits pays nothing and says what it would cost. The input stays on this machine.",
     )
     .requiredOption('--operation <id>', 'the operation to read or run')
     .option('--input <json>', 'the input fields, one JSON object; leave out to read the operation')
@@ -118,8 +98,8 @@ export function registerRouter(reg: Registration): void {
       'after',
       `
 Examples:
-  $ tenjin request --operation x-post-search
-  $ tenjin request --operation x-post-search --input '{"query":"x402 min_faves:50"}' --json
+  $ eververb request --operation x-post-search
+  $ eververb request --operation x-post-search --input '{"query":"x402 min_faves:50"}' --json
 `,
     )
     .action(async function (this: Command) {
@@ -144,9 +124,9 @@ Examples:
       await runStatusLine(io, { dataDir: ctx.dataDir });
     });
 
-  leaf(SETUP, 'status', 'whether Tenjin is on, your balance, limits, accounts and settings')
+  leaf(SETUP, 'status', 'whether EverVerb is on, your balance, limits, accounts and settings')
     .description(
-      "Whether Tenjin is on or paused here; your Tenjin balance, read as `tenjin balance` reads it; today's spending against your daily limit, and your per-call limit, both on the Tenjin balance only; your connected accounts, which their own plans pay for, outside those limits; and your settings in plain words. --json adds the detail: what lookups cost, the prepaid routing credit, and requests still in flight.",
+      "Whether EverVerb is on or paused here; your EverVerb balance, read as `eververb balance` reads it; today's spending against your daily limit, and your per-call limit, both on the EverVerb balance only; your connected accounts, which their own plans pay for, outside those limits; and your settings in plain words. --json adds the detail: what lookups cost, the prepaid routing credit, and requests still in flight.",
     )
     .action(async function (this: Command) {
       await runCommand('status', this, async (ctx) => {
@@ -157,7 +137,7 @@ Examples:
 
   leaf(SETUP, 'usage', 'what lookups cost, by day and by who ran them')
     .description(
-      "Totals from this machine's own record, by day: Tenjin's tools, paid from your Tenjin balance, and each of your connected accounts, billed to that account's own plan. A call on an account that was still running, failed after the account's job started, or got the account's own error may have charged it: it shows as may have charged and isn't counted as billed. --since takes 24h, 7d (the default), 30d or a date. Amounts are rounded to the cent; --json has them exact. Routing fees aren't in it: `tenjin status` shows today's.",
+      "Totals from this machine's own record, by day: EverVerb's tools, paid from your EverVerb balance, and each of your connected accounts, billed to that account's own plan. A call on an account that was still running, failed after the account's job started, or got the account's own error may have charged it: it shows as may have charged and isn't counted as billed. --since takes 24h, 7d (the default), 30d or a date. Amounts are rounded to the cent; --json has them exact. Routing fees aren't in it: `eververb status` shows today's.",
     )
     .option('--since <window>', 'how far back: 24h, 7d, 30d or a date such as 2026-10-01')
     .action(async function (this: Command) {
@@ -170,17 +150,17 @@ Examples:
 
   leaf(SETUP, 'connect <name>', 'connect your own account at a provider, such as Apify or fal')
     .description(
-      "Connect your own account so Tenjin can run the jobs it knows for it on that account, which your own plan pays for (not your Tenjin balance, and not counted in its limits). <name> is an account Tenjin knows, such as Apify, fal, Firecrawl or Exa, or an MCP server's https address. You approve the sign-in in your browser; where that can't work, --paste reads a key at a hidden prompt in your own terminal, or --from-env reads one from an environment variable once. Tenjin checks the account's tools for free, keeps the sign-in encrypted on this machine with its key in your OS keychain, and puts the account first for its jobs unless you say --no-prefer. `tenjin config reset --source <name> --preference` stops putting it first. The sign-in lets Tenjin act on your account (Apify's, on the whole account), and Tenjin runs only the jobs it knows for it and the services you ask for by name. Never paste a key into a chat.",
+      "Connect your own account so EverVerb can run the jobs it knows for it on that account, which your own plan pays for (not your EverVerb balance, and not counted in its limits). <name> is an account EverVerb knows, such as Apify, fal, Firecrawl or Exa, or an MCP server's https address. You approve the sign-in in your browser; where that can't work, --paste reads a key at a hidden prompt in your own terminal, or --from-env reads one from an environment variable once. EverVerb checks the account's tools for free, keeps the sign-in encrypted on this machine with its key in your OS keychain, and puts the account first for its jobs unless you say --no-prefer. `eververb config reset --source <name> --preference` stops putting it first. The sign-in lets EverVerb act on your account (Apify's, on the whole account), and EverVerb runs only the jobs it knows for it and the services you ask for by name. Never paste a key into a chat.",
     )
     .addHelpText(
       'after',
       `
 Examples:
-  $ tenjin connect apify
-  $ tenjin connect fal --paste
-  $ tenjin connect firecrawl --from-env FIRECRAWL_API_KEY
-  $ tenjin connect apify --no-prefer
-  $ tenjin connect https://mcp.example.com/mcp
+  $ eververb connect apify
+  $ eververb connect fal --paste
+  $ eververb connect firecrawl --from-env FIRECRAWL_API_KEY
+  $ eververb connect apify --no-prefer
+  $ eververb connect https://mcp.example.com/mcp
 `,
     )
     .option('--paste', 'type or paste a key at a hidden prompt (needs your own terminal)')
@@ -196,7 +176,7 @@ Examples:
 
   leaf(SETUP, 'disconnect <name>', 'sign out of a connected account and forget it here')
     .description(
-      'Sign out of a connected account where it allows that, delete its sign-in from this machine, and take it out of your preferences. Your other settings and accounts stay as they are; `tenjin connect <name>` connects it again.',
+      'Sign out of a connected account where it allows that, delete its sign-in from this machine, and take it out of your preferences. Your other settings and accounts stay as they are; `eververb connect <name>` connects it again.',
     )
     .action(async function (this: Command, name: string) {
       await runCommand('disconnect', this, async (ctx) => {
@@ -206,7 +186,7 @@ Examples:
     });
 
   const payments = leaf(SETUP, 'payments', 'the paid lookups this machine made').description(
-    "The local record of paid router lookups and direct `tenjin pay` calls, in `~/.tenjin/paid/ledger.jsonl`. A bare `tenjin payments` lists the newest: when, who was paid, how much, whether it settled, and the transaction. A call on your own account reads `your account`, or `your account · may have charged` when it was still running, failed after the account's job started, or got the account's own error.",
+    "The local record of paid router lookups and direct `eververb pay` calls, in `~/.tenjin/paid/ledger.jsonl`. A bare `eververb payments` lists the newest: when, who was paid, how much, whether it settled, and the transaction. A call on your own account reads `your account`, or `your account · may have charged` when it was still running, failed after the account's job started, or got the account's own error.",
   );
   payments.action(async function (this: Command) {
     await runCommand('payments', this, async (ctx) => {

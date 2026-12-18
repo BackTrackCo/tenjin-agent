@@ -415,7 +415,7 @@ export type EarlierPayment =
   | { state: 'running'; at?: string }
   /** It ran on the user's own account (plan 37), or may have. */
   | { state: 'account'; at: string }
-  /** The account refused, and the offer Tenjin made in its place ran under
+  /** The account refused, and the offer EverVerb made in its place ran under
    *  the offer id `to`: this offer's job is that one's. */
   | { state: 'switched'; at: string; to: string }
   | { state: 'unrecorded' };

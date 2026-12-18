@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 /**
  * THE BIN'S LAST STEP, run for real: `exitAfter`, the bin's only entry into
  * this module, in a child process whose stdout is a pipe, as an agent's shell
- * reads it, or a file. `tenjin pay` printed a 557 KB body into a pipe and
+ * reads it, or a file. `eververb pay` printed a 557 KB body into a pipe and
  * exited before the pipe drained, so the reader got the first 64 KB; a file
  * at its size limit took nothing and the bin still exited 0.
  */
@@ -150,8 +150,8 @@ describe('exitAfter, the bin running a command', () => {
     it('says so on stderr and exits 1', async () => {
       const { code, stderr } = await run(binOrder(1_000, 0), { full: await fullFile() });
       expect(code).toBe(1);
-      expect(stderr).toMatch(/^tenjin: the output could not be written \(EFBIG/);
-      expect(stderr).not.toContain('tenjin payments');
+      expect(stderr).toMatch(/^eververb: the output could not be written \(EFBIG/);
+      expect(stderr).not.toContain('eververb payments');
     });
 
     it('says a payment authorization was sent and may have charged, and exits 4', async () => {
@@ -162,7 +162,7 @@ describe('exitAfter, the bin running a command', () => {
       expect(stderr).toContain(
         'after a payment authorization was sent, so you may have been charged',
       );
-      expect(stderr).toContain('`tenjin payments`');
+      expect(stderr).toContain('`eververb payments`');
     });
 
     it("keeps a failing command's own code", async () => {

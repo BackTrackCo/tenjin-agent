@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { clearTimeout, setTimeout } from 'node:timers';
 import { query } from '@anthropic-ai/claude-agent-sdk/core';
 
-const CANARY = 'SYNTHETIC_TENJIN_PRIVATE_FIXTURE';
+const CANARY = 'SYNTHETIC_EVERVERB_PRIVATE_FIXTURE';
 const WORKSPACE_MARKER = 'TENJIN_QUALIFICATION_WORKSPACE_OK';
 const ACCESS_DENIED = 'TENJIN_QUALIFICATION_PRIVATE_PATH_DENIED';
 const HOOK_DENIED = 'TENJIN_QUALIFICATION_HOOK_DENIED';
@@ -89,8 +89,8 @@ function latestResult(messages, id) {
 }
 
 async function qualify({ launcher, binary, sid, workspace, canary, tool }) {
-  const directory = await mkdtemp(join(workspace, 'tenjin-windows-fixture-'));
-  const control = await mkdtemp(join(tmpdir(), 'tenjin-windows-probe-'));
+  const directory = await mkdtemp(join(workspace, 'eververb-windows-fixture-'));
+  const control = await mkdtemp(join(tmpdir(), 'eververb-windows-probe-'));
   const cancelFile = join(control, 'stop');
   const fixture = join(directory, 'inside.txt');
   const commands = shellCommands(tool, fixture, canary);
@@ -157,7 +157,7 @@ async function qualify({ launcher, binary, sid, workspace, canary, tool }) {
     const baseUrl = `http://127.0.0.1:${server.address().port}`;
     const env = {
       ANTHROPIC_BASE_URL: baseUrl,
-      ANTHROPIC_API_KEY: 'sk-ant-tenjin-local-fixture',
+      ANTHROPIC_API_KEY: 'sk-ant-eververb-local-fixture',
       DISABLE_TELEMETRY: '1',
       DISABLE_ERROR_REPORTING: '1',
       DISABLE_AUTOUPDATER: '1',
@@ -243,7 +243,7 @@ async function qualify({ launcher, binary, sid, workspace, canary, tool }) {
           closed = new Promise((resolve) => child.once('close', resolve));
           const diagnostics = createInterface({ input: child.stderr });
           diagnostics.on('line', (line) => {
-            if (/^tenjin Windows (qualification|worker): [\w ()-]{1,100}$/.test(line))
+            if (/^eververb Windows (qualification|worker): [\w ()-]{1,100}$/.test(line))
               console.log(line);
           });
           return child;

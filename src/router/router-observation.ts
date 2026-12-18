@@ -7,12 +7,12 @@ import { hasCode } from '../lib/errno';
 import type { SigningSource } from '../lib/wallet-unlock';
 
 /**
- * WHAT THE RUNNING `tenjin mcp` SAW, for the processes that cannot ask it.
+ * WHAT THE RUNNING `eververb mcp` SAW, for the processes that cannot ask it.
  * Doctor runs in a shell, `alive` and the hooks run as their own processes,
  * and none of them can see the router Claude Code started: its environment,
  * its keychain answer, its verdict. So the router writes them down:
  *
- *   <dataDir>/router/live/<pid>.json     one per running `tenjin mcp`; removed on exit
+ *   <dataDir>/router/live/<pid>.json     one per running `eververb mcp`; removed on exit
  *   <dataDir>/router/unlock-state.json   the latest unlock verdict per address;
  *                                        survives the process
  *
@@ -21,7 +21,7 @@ import type { SigningSource } from '../lib/wallet-unlock';
  * address, the cwd and verdicts.
  *
  * A health-check router is not a session: `claude mcp get` and `claude mcp
- * list` start a `tenjin mcp` that serves no hook. Its observation says
+ * list` start an `eververb mcp` that serves no hook. Its observation says
  * `servedSession: false` until it serves a hook call carrying a valid
  * session_id, and every reader that means "the running Claude session" keeps
  * only `servedSession: true` ({@link servedObservations}). Only a served
@@ -305,8 +305,8 @@ export async function writeUnlockRecord(dataDir: string, rec: UnlockRecord): Pro
 }
 
 /**
- * After `tenjin wallet repair`: the next served router's verdict for this
- * address decides whether "Tenjin wallet unlocked." is said.
+ * After `eververb wallet repair`: the next served router's verdict for this
+ * address decides whether "EverVerb wallet unlocked." is said.
  */
 export async function markUnlockPending(
   dataDir: string,

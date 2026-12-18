@@ -21,9 +21,9 @@ let home: string;
 let dataDir: string;
 let root: string;
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'tenjin-auto-update-'));
+  home = await mkdtemp(join(tmpdir(), 'eververb-auto-update-'));
   dataDir = join(home, '.tenjin');
-  root = join(dataDir, 'runtime');
+  root = join(dataDir, 'eververb-runtime');
 });
 afterEach(async () => {
   await rm(home, { recursive: true, force: true });

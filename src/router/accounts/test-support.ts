@@ -62,7 +62,7 @@ export interface FakeAccountServerOptions {
   mcpUrl: string;
   /** The authorization server's origin. */
   issuer?: string;
-  /** It takes Tenjin's client document (CIMD). Default true. */
+  /** It takes EverVerb's client document (CIMD). Default true. */
   cimd?: boolean;
   /** It offers dynamic registration. Default true. */
   dcr?: boolean;

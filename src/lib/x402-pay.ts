@@ -9,7 +9,7 @@ import { getAddress } from 'viem';
 import { CliError } from './errors';
 import { sanitizeForTerminal } from './output';
 import { USDC_ADDRESS } from './usdc';
-import type { TenjinSigner } from './wallet/provider';
+import type { EverVerbSigner } from './wallet/provider';
 import { isRecord } from './guards';
 import { ADDRESS_RE } from './ids';
 
@@ -78,7 +78,7 @@ function authorizationOf(
  * misconfigured 402 (reachable via --base-url or a candidate URL) could name
  * any eip155 chain, any token, and its own payTo: the signed EIP-3009
  * authorization is a bearer instrument valid on that chain's contract directly,
- * no Tenjin facilitator required. Asset compare is checksummed via getAddress.
+ * no EverVerb facilitator required. Asset compare is checksummed via getAddress.
  */
 const ALLOWED_USDC_BY_NETWORK: Record<string, string> = {
   'eip155:8453': USDC_ADDRESS,
@@ -86,10 +86,10 @@ const ALLOWED_USDC_BY_NETWORK: Record<string, string> = {
 };
 
 /**
- * Tenjin's registered ERC-8021 builder code, claimed here as the client service
+ * EverVerb's registered ERC-8021 builder code, claimed here as the client service
  * code (`s`). One value, not a CLI-specific second code: Base registers one code
  * per account, and Schema 2 already separates the roles structurally, so a
- * payment this CLI brokers to Tenjin carries the code in BOTH `a` (seller) and
+ * payment this CLI brokers to EverVerb carries the code in BOTH `a` (seller) and
  * `s` (client) while a payment to any other seller carries it only in `s`. It
  * names the client, never the user, and is public by construction. Attribution
  * only, never proof: the ERC-8021 suffix is emitted by the FACILITATOR at
@@ -106,7 +106,7 @@ export const TENJIN_CLI_BUILDER_CODE = 'bc_kc0altv3';
  * untouched. Without this a 402 that names its own `s` silently wins: the SDK
  * merges the enriched payload onto the server's extensions as the base and
  * copies a client field only where the server left it unset, so the client
- * extension's `{info: {s}}` is discarded and Tenjin's code never reaches the
+ * extension's `{info: {s}}` is discarded and EverVerb's code never reaches the
  * payload, with no error. Narrowing the top-level `extensions` key set does not
  * help, the override lives inside the entry. Per ERC-8021 Schema 2 `a` is the
  * seller's to declare and `s` is the client's, so removing it here restores the
@@ -139,7 +139,7 @@ function withoutSellerServiceCodes(
  * chain first and Base USDC third, every quote was priced against an
  * 18-decimal BNB entry and refused before anything was signed.
  */
-export function createPayerClient(getSigner: () => TenjinSigner): {
+export function createPayerClient(getSigner: () => EverVerbSigner): {
   core: x402Client;
   http: x402HTTPClient;
   builderCodeKey: string;
@@ -161,7 +161,7 @@ export function createPayerClient(getSigner: () => TenjinSigner): {
   core.registerPolicy(canonicalUsdcOnly);
   core.registerPolicy(eip3009Only);
   // The SDK (2.21+) runs this hook on every payment, so every seller gets
-  // Tenjin's service code; a seller that declared `builder-code` also gets its
+  // EverVerb's service code; a seller that declared `builder-code` also gets its
   // own fields echoed. Both are the SDK's own payload.
   const builderCode = new BuilderCodeClientExtension(TENJIN_CLI_BUILDER_CODE);
   core.registerExtension(builderCode);
@@ -325,7 +325,7 @@ export function noPayableRequirement(accepts: readonly PaymentRequirements[]): C
  */
 export async function buildExactPayment(
   paymentRequired: PaymentRequired,
-  signer: TenjinSigner,
+  signer: EverVerbSigner,
   only?: PaymentRequirements,
 ): Promise<BuiltPayment> {
   const { core, http, builderCodeKey } = createPayerClient(() => signer);

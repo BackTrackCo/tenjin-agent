@@ -4,15 +4,15 @@ import { isRecord } from '../lib/guards';
 /**
  * HOW CLAUDE CODE RUNS A COMMAND. With `args` (exec form) it spawns `command`
  * from PATH with no shell, and on Windows that needs a real executable, never
- * the `tenjin` `.cmd` shim. Without `args` (shell form) it goes to `sh -c`, Git
- * Bash or PowerShell, where bash syntax fails. Tenjin writes exec form only,
+ * the `eververb` `.cmd` shim. Without `args` (shell form) it goes to `sh -c`, Git
+ * Bash or PowerShell, where bash syntax fails. EverVerb writes exec form only,
  * and the plugin tests check every rendered launch against these.
  */
 
 export type HookForm = 'exec' | 'shell';
 
 /** The npm shim's names, which only a shell can start on Windows. */
-const TENJIN_SHIM = /(^|[\\/])tenjin(\.cmd|\.bat|\.ps1)?$/i;
+const EVERVERB_SHIM = /(^|[\\/])eververb(\.cmd|\.bat|\.ps1)?$/i;
 /** Characters a shell would read, which exec form passes through as written. */
 const SHELL_SYNTAX = /[\s"'`$|&;<>()]/;
 /**
@@ -40,7 +40,7 @@ export function shellDependence(launch: unknown): string | null {
   if ((absolute ? ABSOLUTE_SHELL_SYNTAX : SHELL_SYNTAX).test(command)) {
     return `\`${command}\` holds shell syntax`;
   }
-  if (TENJIN_SHIM.test(command)) {
+  if (EVERVERB_SHIM.test(command)) {
     return `\`${command}\` is the npm shim, which Windows cannot spawn without a shell`;
   }
   return null;

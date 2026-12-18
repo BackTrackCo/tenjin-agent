@@ -229,7 +229,7 @@ describe('a request for an account', () => {
 describe('every account request', () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'tenjin-account-fetch-'));
+    dir = await mkdtemp(join(tmpdir(), 'eververb-account-fetch-'));
     clearVaultKeyCache();
   });
   afterEach(async () => {
@@ -313,7 +313,7 @@ describe('every account request', () => {
   });
 
   it('reaches a server the user typed on this machine: the sign-in, the session, a refresh and a sign-out', async () => {
-    // `tenjin connect http://localhost:3000/mcp`, its sign-in on the same
+    // `eververb connect http://localhost:3000/mcp`, its sign-in on the same
     // origin: the ordinary fetch stands in for it. The browser's redirect to
     // the sign-in's own listener goes out for real.
     const mcpUrl = 'http://localhost:3000/mcp';
@@ -339,7 +339,7 @@ describe('every account request', () => {
         interactive: false,
         waitMs: 5_000,
         ports: [0],
-        clientMetadataUrl: 'https://tenjin.example.test/oauth/client-metadata.json',
+        clientMetadataUrl: 'https://eververb.example.test/oauth/client-metadata.json',
       },
     );
     expect(signed.tokens.access_token).toBe('access-1');

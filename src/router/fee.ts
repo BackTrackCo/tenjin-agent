@@ -13,15 +13,12 @@ import { agentFixFor, WALLET_REASONS } from './wallet-reasons';
 /**
  * THE ROUTING FEE, WITHOUT ANYTHING THAT PAYS. Every routing call goes to the
  * paid route and pays the fee its 402 quotes over x402 `batch-settlement`, and
- * the stock SDK client in `tenjin mcp` does all of it (`routing-payer.ts`).
+ * the stock SDK client in `eververb mcp` does all of it (`routing-payer.ts`).
  * Nothing else pays it: a call without that payer is skipped when the route
  * asks for it.
  *
  * The server quotes the answer. The caller's quote and the user's spending
  * limits bound what this client will sign.
- *
- * Hook-safe: `tenjin hook` loads this module, and its chunk graph stays free
- * of the wallet and the x402 SDK (`dist-chunks.test.ts`).
  */
 
 /** Share of expected provider spend used in estimates and consent text. */
@@ -91,13 +88,13 @@ export function routingDepositAtomic(o: {
 /**
  * The top-up every "add funds" hint names, in USD: the checkout's Apple
  * Pay and Google Pay minimum, which covers the routing deposit and a few
- * hundred lookups. `tenjin fund` sends it to the checkout as a preset.
+ * hundred lookups. `eververb fund` sends it to the checkout as a preset.
  */
 export const SUGGESTED_FUND_USD = '5';
-/** The funding line a new wallet is told, after `tenjin wallet create`. */
-export const FUNDING_LINE = `Add funds with \`tenjin fund ${SUGGESTED_FUND_USD}\`, or send USDC from a crypto wallet with \`tenjin fund --usdc\`.`;
-/** The funding line under a balance of exactly $0, in `tenjin balance` and `tenjin status`. */
-export const FUND_COMMAND_LINE = 'Add funds with `tenjin fund`, or ask your agent.';
+/** The funding line a new wallet is told, after `eververb wallet create`. */
+export const FUNDING_LINE = `Add funds with \`eververb fund ${SUGGESTED_FUND_USD}\`, or send USDC from a crypto wallet with \`eververb fund --usdc\`.`;
+/** The funding line under a balance of exactly $0, in `eververb balance` and `eververb status`. */
+export const FUND_COMMAND_LINE = 'Add funds with `eververb fund`, or ask your agent.';
 
 /** The most a fund link's `need` may name as its price (the link route's bound). */
 const NEED_PRICE_MAX_ATOMIC = 100_000_000n;
@@ -105,7 +102,7 @@ const NEED_PRICE_MAX_ATOMIC = 100_000_000n;
 const NEED_LABEL_MAX = 60;
 
 /**
- * THE COMMAND THAT OPENS CHECKOUT FOR ONE WAITING CALL: `tenjin fund 5 --for
+ * THE COMMAND THAT OPENS CHECKOUT FOR ONE WAITING CALL: `eververb fund 5 --for
  * "X post read" --price 0.006`, so the checkout page says what the money is
  * for. The amount is the suggested top-up, or the price in whole dollars when
  * that is more. The label keeps only characters that are inert inside double
@@ -128,13 +125,13 @@ export function fundForCommand(label: string, priceAtomic: bigint): string {
     safe.length > 0 && priceAtomic > 0n && priceAtomic <= NEED_PRICE_MAX_ATOMIC
       ? ` --for "${safe}" --price ${atomicToUsd(priceAtomic.toString())}`
       : '';
-  return `tenjin fund ${amount}${named}`;
+  return `eververb fund ${amount}${named}`;
 }
 
 /**
  * A PAID CALL REFUSED FOR LOW FUNDS, said with what the money is for: "This X
- * post read costs $0.006, more than your Tenjin balance. Ask the person once
- * to add funds; on yes, run `tenjin fund 5 --for "X post read" --price
+ * post read costs $0.006, more than your EverVerb balance. Ask the person once
+ * to add funds; on yes, run `eververb fund 5 --for "X post read" --price
  * 0.006`." That command opens checkout with the call named on the page. A
  * service with no display label is named by its provider ("A call to
  * BlockRun costs …").
@@ -145,7 +142,7 @@ export function shortOfFunds(o: {
   priceAtomic: bigint;
 }): string {
   const subject = o.label !== undefined ? `This ${o.label}` : `A call to ${o.provider}`;
-  return `${subject} costs $${usd(o.priceAtomic)}, more than your Tenjin balance. Ask the person once to add funds; on yes, run \`${fundForCommand(o.label ?? o.provider, o.priceAtomic)}\`.`;
+  return `${subject} costs $${usd(o.priceAtomic)}, more than your EverVerb balance. Ask the person once to add funds; on yes, run \`${fundForCommand(o.label ?? o.provider, o.priceAtomic)}\`.`;
 }
 /** The spend ledger key a deposit's exposure is recorded under, before its id. */
 export const ROUTING_DEPOSIT_KEY = 'routing-deposit:';
@@ -198,7 +195,7 @@ export function feeRefusal(
 /** The payer's route for a call to the router at `baseUrl`, narrowed to pay
  *  no fee above `limitAtomic` when it is given (a task run's fee). `approved`:
  *  that fee is in a quote a person said yes to, so it passes the automatic
- *  limits. `tenjin mcp` passes its payer's; absent, a call goes unpaid. */
+ *  limits. `eververb mcp` passes its payer's; absent, a call goes unpaid. */
 export type RouteFor = (baseUrl: string, limitAtomic?: bigint, approved?: boolean) => DecisionRoute;
 
 /**
@@ -217,7 +214,7 @@ export type RouteFor = (baseUrl: string, limitAtomic?: bigint, approved?: boolea
  * twice, so a notice names the same cause in the same words as doctor. They
  * carry the PERSON `fix`, never `agentFix`: this sentence goes in the hook's
  * `systemMessage`, which the harness shows the person (B1, decision 15), and a
- * fix that names `tenjin wallet repair` says it asks in their own terminal.
+ * fix that names `eververb wallet repair` says it asks in their own terminal.
  */
 const WALLET_UNPAID: Record<string, { reason: string; fix: string }> = Object.fromEntries(
   Object.entries(WALLET_REASONS).map(([key, { reason, fix }]) => [key, { reason, fix }]),
@@ -227,8 +224,8 @@ const UNPAID: Record<string, { reason: string; fix: string }> = {
     // The least a wallet routes with ({@link routingDepositAtomic}): the
     // reserve kept for provider payments plus a deposit of one fixed quote,
     // $0.013. A dearer answer needs more, so the line says "at least".
-    reason: `the wallet holds less than Tenjin needs to set aside for routing (at least $${usd(ROUTING_WALLET_RESERVE_ATOMIC + LEGACY_ROUTING_QUOTE_ATOMIC)})`,
-    fix: `Add funds with \`tenjin fund ${SUGGESTED_FUND_USD}\`.`,
+    reason: `the wallet holds less than EverVerb needs to set aside for routing (at least $${usd(ROUTING_WALLET_RESERVE_ATOMIC + LEGACY_ROUTING_QUOTE_ATOMIC)})`,
+    fix: `Add funds with \`eververb fund ${SUGGESTED_FUND_USD}\`.`,
   },
   ...WALLET_UNPAID,
   // A SPEND LIMIT IS NEVER A FUNDING PROBLEM: adding money cannot help, so
@@ -236,19 +233,19 @@ const UNPAID: Record<string, { reason: string; fix: string }> = {
   // name the setting that is.
   limit_below_deposit: {
     reason: 'the per-call spend limit cannot cover the routing fee or its deposit',
-    fix: 'Your balance is fine; this is the per-call limit. Choose an amount that covers the routing fee or its deposit with `tenjin config set maxAutoSpend <usd>`.',
+    fix: 'Your balance is fine; this is the per-call limit. Choose an amount that covers the routing fee or its deposit with `eververb config set maxAutoSpend <usd>`.',
   },
   budget_reached: {
     reason: "today's spend limit is used up",
-    fix: 'Your balance is fine, and adding funds would not help. The limit frees up as the 24 hours pass, or raise it with `tenjin config set sessionBudget <usd>`.',
+    fix: 'Your balance is fine, and adding funds would not help. The limit frees up as the 24 hours pass, or raise it with `eververb config set sessionBudget <usd>`.',
   },
   not_allowlisted: {
     reason: 'allowlistCreators does not include the router',
-    fix: 'Run `tenjin doctor`.',
+    fix: 'Run `eververb doctor`.',
   },
   payment_failed: {
     reason: 'the routing payment failed',
-    fix: 'Run `tenjin doctor`.',
+    fix: 'Run `eververb doctor`.',
   },
   [FEE_ABOVE_CEILING]: {
     reason: 'the router asks more per call than this install agreed to pay',
@@ -256,7 +253,7 @@ const UNPAID: Record<string, { reason: string; fix: string }> = {
   },
   [NO_PAYER]: {
     reason: 'the router charges it, and this session cannot pay it',
-    fix: 'Run `tenjin doctor`.',
+    fix: 'Run `eververb doctor`.',
   },
 };
 const NO_FAULT = new Set([
@@ -283,7 +280,7 @@ export function unpaid(why: string): { reason: string; fix: string } | null {
  * deposit counts toward spend limits once, when it is sent ({@link feeRefusal}).
  */
 export function depositSentence(amountAtomic: bigint): string {
-  return `Tenjin set aside $${usd(amountAtomic)} for routing. It counts toward your spend limits.`;
+  return `EverVerb set aside $${usd(amountAtomic)} for routing. It counts toward your spend limits.`;
 }
 
 /**
@@ -326,7 +323,7 @@ export function unpaidSentence(
     why === FEE_ABOVE_CEILING && quotedAtomic !== undefined
       ? `the router quoted $${usd(quotedAtomic)} a call, more than this install agreed to pay`
       : u.reason;
-  return `Tenjin could not pay the routing fee (${reason}). Free routing still works. ${fix}`;
+  return `EverVerb could not pay the routing fee (${reason}). Free routing still works. ${fix}`;
 }
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;

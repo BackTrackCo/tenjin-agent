@@ -59,7 +59,7 @@ describe('a request spec as the agent reads it', () => {
     expect(text.indexOf('- prompt')).toBeLessThan(text.indexOf('- size'));
     expect(text).not.toContain('- model');
     expect(text).toContain(
-      'Set by Tenjin on every call (leave these out): model = "openai/gpt-image-2"',
+      'Set by EverVerb on every call (leave these out): model = "openai/gpt-image-2"',
     );
     expect(text).toContain(
       'Example input: {"prompt":"a paper plane over a city","size":"1024x1024"}',
@@ -70,7 +70,7 @@ describe('a request spec as the agent reads it', () => {
   });
 
   it("spells out a nested object's required fields, to a bound", () => {
-    // clearcut's schema as the Tenjin list ships it: a required object whose
+    // clearcut's schema as the EverVerb list ships it: a required object whose
     // own fields are required, and an array of objects beside it.
     const clearcut = spec({
       provider: 'clearcut (Background removal)',
@@ -205,7 +205,7 @@ describe('a request spec as the agent reads it', () => {
   });
 
   it('checks a schema carrying a keyword Ajv does not know, as two shipped specs do', () => {
-    // Both schemas as the Tenjin list ships them: OpenAPI's `example` on
+    // Both schemas as the EverVerb list ships them: OpenAPI's `example` on
     // Ideogram's model, a vendor `x-in` on the SEC ticker.
     const ideogram = spec({
       provider: 'AiSpace (Venice)',

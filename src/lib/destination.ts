@@ -4,7 +4,7 @@ import { CliError } from './errors';
 
 /**
  * Where this CLI is willing to send a paid request. Shared, so the router's
- * provider call and `tenjin pay` answer the question the same way.
+ * provider call and `eververb pay` answer the question the same way.
  *
  * TWO CHECKS, BOTH NEEDED. The lexical one refuses a URL shape that cannot be a
  * public endpoint (a scheme, credentials, a fragment, a literal private
