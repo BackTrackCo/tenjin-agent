@@ -7,11 +7,6 @@ name: Release
 # again to publish.
 on:
   workflow_dispatch:
-    inputs:
-      dist-tag:
-        description: npm dist-tag to publish to. Anything but latest leaves latest where it is (RELEASING.md).
-        type: string
-        default: latest
 
 permissions: {}
 
@@ -168,26 +163,6 @@ jobs:
           pnpm audit --audit-level=high
           bash scripts/pack-smoke.sh
           node scripts/installer-smoke.mjs
-
-      # `changeset publish --tag` is refused in pre mode. In pre mode it
-      # publishes to pre.json's "tag" once that differs from every published
-      # version's prerelease id, so this runner's copy names the input there.
-      # Nothing is committed.
-      - name: Publish under a dist-tag other than latest
-        if: inputs.dist-tag != 'latest'
-        env:
-          DIST_TAG: ${{ inputs.dist-tag }}
-        run: |
-          if ! printf '%s' "$DIST_TAG" | grep -Eq '^[a-z][a-z0-9-]{0,31}$'; then
-            echo "dist-tag must be lowercase letters, digits and dashes: $DIST_TAG" >&2
-            exit 1
-          fi
-          current=$(node -p "require('./.changeset/pre.json').tag")
-          if [ "$DIST_TAG" = "$current" ]; then
-            echo "dist-tag $DIST_TAG is the prerelease id, which publishes to latest; pick another name" >&2
-            exit 1
-          fi
-          node -e "const f='.changeset/pre.json',fs=require('fs'),j=JSON.parse(fs.readFileSync(f,'utf8'));j.tag=process.env.DIST_TAG;fs.writeFileSync(f,JSON.stringify(j,null,2)+'\\n')"
 
       - name: Publish to npm
         id: publish
