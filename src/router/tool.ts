@@ -320,8 +320,8 @@ export async function runRequestTool(
       ? call
       : {
           ...call,
-          route: (baseUrl, limitAtomic, approved) => {
-            const picked = route(baseUrl, limitAtomic, approved);
+          route: (...args) => {
+            const picked = route(...args);
             routes.push(picked);
             return picked;
           },

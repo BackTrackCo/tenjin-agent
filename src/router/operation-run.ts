@@ -581,7 +581,7 @@ export async function runOperation(
   // service reply, and a paid job's resume.
   const run = randomUUID();
   const host = hostOfInput(operation, call.input);
-  const route = deps.route?.(settings.baseUrl, caps.fee, feeSlot.approved);
+  const route = deps.route?.(settings.baseUrl, caps.fee, feeSlot.approved, caps.service);
   const asked = await requestRunOnce(
     {
       operation: call.operation,
@@ -1360,7 +1360,9 @@ export async function runOperationSet(
     ...(deps.harness !== undefined ? { harness: deps.harness } : {}),
   };
   const run = randomUUID();
-  const route = deps.route?.(settings.baseUrl, caps.fee, feeSlot.approved);
+  // The wire cap applies to each service. The deposit must leave room for all of them.
+  const serviceTotal = serviceSlots.reduce((sum, slot) => sum + slot.amountAtomic, 0n);
+  const route = deps.route?.(settings.baseUrl, caps.fee, feeSlot.approved, serviceTotal);
   const asked = await requestRunOnce(
     {
       operation: call.operation,

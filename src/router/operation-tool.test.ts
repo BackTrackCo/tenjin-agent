@@ -347,11 +347,17 @@ function deps(
   over: Partial<RequestToolDeps> = {},
   route?: (send: DecisionRoute['send']) => DecisionRoute['send'],
 ): RequestToolDeps & {
-  routed: { sent: number; limits: (bigint | undefined)[]; approved: (boolean | undefined)[] };
+  routed: {
+    sent: number;
+    limits: (bigint | undefined)[];
+    services: (bigint | undefined)[];
+    approved: (boolean | undefined)[];
+  };
 } {
   const routed = {
     sent: 0,
     limits: [] as (bigint | undefined)[],
+    services: [] as (bigint | undefined)[],
     approved: [] as (boolean | undefined)[],
   };
   const open = resolveSpendAuthorizer(ctx(), {
@@ -384,7 +390,8 @@ function deps(
       authorizer,
       destination: { resolveHostname: async () => [{ address: '93.184.216.34', family: 4 }] },
     },
-    route: (_baseUrl: string, limit?: bigint, approved?: boolean) => {
+    route: (_baseUrl: string, limit?: bigint, approved?: boolean, serviceAtomic?: bigint) => {
+      routed.services.push(serviceAtomic);
       routed.limits.push(limit);
       routed.approved.push(approved);
       const send: DecisionRoute['send'] = async (url, options) => {
@@ -472,6 +479,7 @@ describe("an operation run returns the service's own result", () => {
     const d = deps(stub);
     await runRequestTool({ operation: OP, input: INPUT }, d);
     expect(d.routed.limits).toEqual([750n]);
+    expect(d.routed.services).toEqual([5500n]);
   });
 });
 
@@ -1143,6 +1151,7 @@ describe('a set of runs', () => {
     expect(JSON.stringify(run)).not.toContain('min_faves');
     for (const name of NAMES) expect(textOf(result)).not.toContain(name);
     expect(d.routed.limits.at(-1)).toBe(1500n);
+    expect(d.routed.services.at(-1)).toBe(11_000n);
   });
 
   it('holds a set over the limits as one quote with the fees summed, and signs nothing before the yes', async () => {

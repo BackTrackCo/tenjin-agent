@@ -62,6 +62,7 @@ export function routingDepositAtomic(o: {
   suggestedAtomic: bigint;
   neededAtomic: bigint;
   balanceAtomic: bigint | null;
+  serviceAtomic?: bigint;
   perCallAtomic: bigint;
   maxAtomic: bigint;
 }): bigint {
@@ -71,16 +72,15 @@ export function routingDepositAtomic(o: {
   const target = least(desired, least(o.perCallAtomic, o.maxAtomic));
   if (target < o.neededAtomic) return 0n;
   if (o.balanceAtomic === null) return target;
-  if (
-    o.balanceAtomic >= SMALL_WALLET_THRESHOLD_ATOMIC &&
-    o.balanceAtomic >= target + ROUTING_WALLET_RESERVE_ATOMIC
-  )
+  const service = o.serviceAtomic ?? 0n;
+  const reserve = service > ROUTING_WALLET_RESERVE_ATOMIC ? service : ROUTING_WALLET_RESERVE_ATOMIC;
+  if (o.balanceAtomic >= SMALL_WALLET_THRESHOLD_ATOMIC && o.balanceAtomic >= target + reserve)
     return target;
   const smaller = least(
     target,
     o.neededAtomic > SMALL_CHANNEL_DEPOSIT_ATOMIC ? o.neededAtomic : SMALL_CHANNEL_DEPOSIT_ATOMIC,
   );
-  const available = o.balanceAtomic - ROUTING_WALLET_RESERVE_ATOMIC;
+  const available = o.balanceAtomic - reserve;
   const amount = least(smaller, available);
   return amount > 0n && amount >= o.neededAtomic ? amount : 0n;
 }
@@ -195,8 +195,13 @@ export function feeRefusal(
 /** The payer's route for a call to the router at `baseUrl`, narrowed to pay
  *  no fee above `limitAtomic` when it is given (a task run's fee). `approved`:
  *  that fee is in a quote a person said yes to, so it passes the automatic
- *  limits. `eververb mcp` passes its payer's; absent, a call goes unpaid. */
-export type RouteFor = (baseUrl: string, limitAtomic?: bigint, approved?: boolean) => DecisionRoute;
+ *  limits. `serviceAtomic` is the total that must remain for the run's services. */
+export type RouteFor = (
+  baseUrl: string,
+  limitAtomic?: bigint,
+  approved?: boolean,
+  serviceAtomic?: bigint,
+) => DecisionRoute;
 
 /**
  * WHY A CALL WAS NOT PAID, for the user: the reason and the fix, keyed by the

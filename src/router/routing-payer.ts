@@ -114,13 +114,14 @@ export class LocalSendBlocked extends Error {
  *   quote needs a deposit. A call that meets one in flight in this
  *   process asks the router without a payment first: a free answer returns
  *   at once, while a 402 waits inside its own budget. A different price
- *   deposits inline so only its own shortfall needs to fit. A router that answers
- *   `warm` with anything but its answer (an older server) has no form: for
+ *   or a run with service payments deposits inline to preserve the run's budget.
+ *   A router that answers `warm` with anything but its answer (an older
+ *   server) has no form: for
  *   {@link WARM_ABSENT_MS} a deposit rides the next paid call, as it did
  *   before, and that call gets {@link DEPOSIT_GATE_TIMEOUT_MS}.
  * - A DEPOSIT IS AN AUTOMATIC PAYMENT. The SDK's `depositStrategy` sizes it
  *   (the SDK target, bounded by {@link routingDepositAtomic} using a
- *   deposit-only balance read, a $0.01 target below $0.10 liquid and a $0.01
+ *   deposit-only balance read, a $0.01 target below $0.10 liquid and at least a $0.01
  *   liquid reserve) and reserves it through the local spend authorizer,
  *   so it counts against the per-call
  *   limit, the rolling daily budget and the creator allowlist like any other;
@@ -390,6 +391,8 @@ interface Call {
   limitAtomic?: bigint;
   /** `limitAtomic` is a fee a person approved: it passes the automatic limits. */
   approved?: true;
+  /** The service payments that follow this fee, at their quoted maxima. */
+  serviceAtomic?: bigint;
   /** Whether a request carrying a payment went out. */
   paid: boolean;
   /** A non-warm signed routing payment completed successfully. */
@@ -521,9 +524,18 @@ export class RoutingPayer {
    * anything is sent, so the routing channel never sees a
    * provider's 402.
    */
-  routeFor(baseUrl: string, limitAtomic?: bigint, approved = false): DecisionRoute {
+  routeFor(
+    baseUrl: string,
+    limitAtomic?: bigint,
+    approved = false,
+    serviceAtomic = 0n,
+  ): DecisionRoute {
     // Only a named fee can be approved: no limit, nothing approved.
-    const approvedFee = approved && limitAtomic !== undefined;
+    const limits = {
+      ...(limitAtomic !== undefined ? { limitAtomic } : {}),
+      ...(approved && limitAtomic !== undefined ? { approved: true as const } : {}),
+      ...(serviceAtomic > 0n ? { serviceAtomic } : {}),
+    };
     const calls: Call[] = [];
     const route = new URL(this.deps.modelLane?.path ?? ROUTE_PAID_PATH, baseUrl);
     return {
@@ -586,7 +598,7 @@ export class RoutingPayer {
               const first = firstChallenge;
               firstChallenge = undefined;
               return this.noted(sent, () =>
-                this.pay(url, options, until, calls, false, first, limitAtomic, approvedFee),
+                this.pay(url, options, until, calls, false, first, limits),
               );
             },
             until,
@@ -854,8 +866,7 @@ export class RoutingPayer {
     calls: Call[],
     carrier = false,
     firstChallenge?: Response,
-    limitAtomic?: bigint,
-    approved = false,
+    limits: Pick<Call, 'limitAtomic' | 'approved' | 'serviceAtomic'> = {},
   ): Promise<HttpResult> {
     if (until - this.now() <= 0) throw new RouteSkipped('busy');
     const call: Call = {
@@ -866,8 +877,7 @@ export class RoutingPayer {
       paid: false,
       answered: false,
       deposits: [],
-      ...(limitAtomic !== undefined ? { limitAtomic } : {}),
-      ...(approved ? { approved: true as const } : {}),
+      ...limits,
     };
     // The route's own record, which its `deposited` reads once the call ends.
     calls.push(call);
@@ -913,6 +923,11 @@ export class RoutingPayer {
         const policy = await this.deps.policy();
         const refused = feeRefusal(policy, call.host, quoted, call.approved === true);
         if (refused !== null) throw new RouteSkipped(refused);
+        // A startup top-up can finish after admission. Even a voucher that
+        // needs no deposit must leave the run able to pay its services.
+        if (call.serviceAtomic !== undefined && !call.approved) {
+          await this.depositBudget(call, policy);
+        }
         call.channel = this.channelFor(await this.signer(call));
         // Paid calls are serialized. Refresh the cached client's atomic cap
         // even when the wallet is unchanged. A manual approval covers this
@@ -1229,7 +1244,8 @@ export class RoutingPayer {
    * make a second balance read and deposit for a hypothetical future fee.
    */
   private async afterPaid(call: Call): Promise<void> {
-    if (this.deps.modelLane || call.deposit) return;
+    // A background refill could spend the service budget before the run pays it.
+    if (this.deps.modelLane || call.deposit || call.serviceAtomic !== undefined) return;
     const payer = call.channel?.payer;
     if (payer === undefined) return;
     const credit = await channelCredit(this.deps.dataDir, payer).catch(() => null);
@@ -1273,10 +1289,25 @@ export class RoutingPayer {
     this.pending = Promise.all([this.pending, work.catch(() => undefined)]).then(() => undefined);
   }
 
+  /** Keep the automatic services' share out of both deposit sizing and the
+   * authorizer's locked check. A manually approved service uses no daily room. */
+  private async depositBudget(call: Call, current: SpendPolicy) {
+    if (this.deps.modelLane || current.sessionBudgetAtomic === null) {
+      return { policy: current, room: current.maxAutoSpendAtomic };
+    }
+    const service = call.approved ? 0n : (call.serviceAtomic ?? 0n);
+    const ledger = await readSpendSummary(this.deps.dataDir);
+    const spent = ledger === null ? 0n : spentOf(ledger);
+    const sessionBudgetAtomic = current.sessionBudgetAtomic - service;
+    if (service > 0n && spent > sessionBudgetAtomic) this.refuse('budget_reached');
+    const policy = service > 0n ? { ...current, sessionBudgetAtomic } : current;
+    return { policy, room: routingDepositRoom(policy, spent) };
+  }
+
   /**
    * THE SDK'S `depositStrategy`, called right before it signs a deposit.
    *
-   * Only the fixed quote defers to `warm`. It may replenish too little for
+   * Only the fixed quote without services defers to `warm`. It may replenish too little for
    * a more expensive answer, or exceed the user's limit for a cheaper one.
    * Fund either shortfall inline at the actual quote.
    *
@@ -1298,31 +1329,27 @@ export class RoutingPayer {
     }
     if (
       call.carrier !== true &&
+      call.serviceAtomic === undefined &&
       call.quoted === LEGACY_ROUTING_QUOTE_ATOMIC &&
       !(await this.warmAbsent(call.router))
     ) {
       this.deferral(call);
     }
-    const policy = await this.deps.policy();
+    const current = await this.deps.policy();
     const needed = BigInt(ctx.minimumDepositAmount);
     const inference =
       this.deps.modelLane && modelChannelLane(this.deps.modelLane.path) === 'model-inference';
-    const max = ctx.maxDeposit === undefined ? policy.maxAutoSpendAtomic : BigInt(ctx.maxDeposit);
-    if (needed > max || needed > policy.maxAutoSpendAtomic) this.refuse('limit_below_deposit');
-    // Only tool routing resizes its buffer to remaining daily room. Model jobs
-    // retain their deposit strategy. The authorizer reserves under the ledger lock.
-    let room = policy.maxAutoSpendAtomic;
-    if (!this.deps.modelLane && policy.sessionBudgetAtomic !== null) {
-      const ledger = await readSpendSummary(this.deps.dataDir);
-      room = routingDepositRoom(policy, ledger === null ? 0n : spentOf(ledger));
-      if (needed > room) this.refuse('budget_reached');
-    }
+    const max = ctx.maxDeposit === undefined ? current.maxAutoSpendAtomic : BigInt(ctx.maxDeposit);
+    if (needed > max || needed > current.maxAutoSpendAtomic) this.refuse('limit_below_deposit');
+    const { policy, room } = await this.depositBudget(call, current);
+    if (needed > room) this.refuse('budget_reached');
     const balance = await this.depositBalance(ctx.channelConfig.payer);
     if (balance < needed) this.refuse('wallet_low');
     const amount = routingDepositAtomic({
       suggestedAtomic: BigInt(ctx.depositAmount),
       neededAtomic: needed,
       balanceAtomic: balance,
+      serviceAtomic: call.serviceAtomic ?? 0n,
       perCallAtomic: room,
       maxAtomic: max,
     });
