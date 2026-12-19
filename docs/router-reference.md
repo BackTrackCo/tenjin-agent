@@ -189,7 +189,7 @@ The guide's [sharing section](./agent-permissions.md#what-the-hooks-send) descri
 
 ## Host integration
 
-Claude Code's plugin registers the `router` MCP server and hooks that run EverVerb's verified runtime. Native searches and fetches, prompts, delegated tasks and questions can trigger suggestions. A redirect applies at most once per native call per agent in its retry window, so the agent can retry with its native tool. Free docs notes do not block a native search. A registered plugin is not proof of use: a real prompt or tool call is.
+Claude Code's plugin registers the `router` MCP server and hooks that run EverVerb's verified runtime. Native searches and fetches, prompts, delegated tasks and your answers to the agent's questions can trigger suggestions. The agent's questions themselves are not routed, so EverVerb never stops one from being asked. A redirect applies at most once per native call per agent in its retry window, so the agent can retry with its native tool. Free docs notes do not block a native search. A registered plugin is not proof of use: a real prompt or tool call is.
 
 The plugin permits its request tool and denies model use of its internal hook tool. It authorizes no shell command. Its optional visual mod only reads existing state and results to draw tool rows; it grants no permissions and changes no prompts or config. See [subagent jobs](./subagents.md) for cancelling workers and reading stored results.
 
