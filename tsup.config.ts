@@ -91,6 +91,10 @@ export default defineConfig([
     // would ship as a bare specifier that resolves to nothing. Keep the prefix.
     removeNodeProtocol: false,
     splitting: true,
+    // Maps are built for local debugging (`node --enable-source-maps`) but not
+    // published: package.json `files` leaves out `dist/**/*.map`, two thirds of
+    // the package's bytes. Node reads a map only with that flag, and finds
+    // none in an install, so a user's stack trace names the same dist lines.
     sourcemap: true,
     minify: false,
     // `clean: false` on BOTH configs: tsup builds an array in parallel, and a

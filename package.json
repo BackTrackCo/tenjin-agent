@@ -46,6 +46,7 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "docs",
     "scripts/installers",
     "NOTICE.md"
