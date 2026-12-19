@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { defineConfig, type Options } from 'tsup';
 import {
   MOD_FILES,
@@ -58,6 +58,54 @@ function writeMetafile(name: string): NonNullable<Options['esbuildPlugins']>[num
   };
 }
 
+/**
+ * esbuild makes a chunk of every `import()` it meets before it tree-shakes, so
+ * a dynamic import inside library code the bundle then drops still ships a
+ * chunk that no file loads: viem's Tempo chain support, reached through the
+ * `viem/chains` barrel we import `base` from, and a few Agent SDK modules. This
+ * drops each chunk that no import, static or dynamic, reaches from the entry,
+ * with its map, before tsup writes anything. A chunk is loaded only by an
+ * import of its hashed file name, which the metafile records, so a chunk it
+ * shows unreached is one no code can load.
+ */
+function dropUnreachableChunks(): NonNullable<Options['esbuildPlugins']>[number] {
+  return {
+    name: 'drop-unreachable-chunks',
+    setup(build) {
+      build.onEnd((result) => {
+        const { metafile, outputFiles } = result;
+        if (metafile === undefined || outputFiles === undefined) return;
+        const cwd = build.initialOptions.absWorkingDir ?? process.cwd();
+        const given = build.initialOptions.entryPoints ?? [];
+        const entries = new Set(
+          (Array.isArray(given) ? given : Object.values(given)).map((entry) =>
+            resolve(cwd, typeof entry === 'string' ? entry : entry.in),
+          ),
+        );
+        const outputs = metafile.outputs;
+        const queue = Object.keys(outputs).filter((out) => {
+          const entry = outputs[out]!.entryPoint;
+          return entry !== undefined && entries.has(resolve(cwd, entry));
+        });
+        const reached = new Set<string>();
+        for (let out = queue.pop(); out !== undefined; out = queue.pop()) {
+          if (reached.has(out)) continue;
+          reached.add(out);
+          for (const { path } of outputs[out]!.imports) if (path in outputs) queue.push(path);
+        }
+        const dropped = new Set(
+          Object.keys(outputs)
+            .filter((out) => /\.m?js$/.test(out) && !reached.has(out))
+            .flatMap((out) => [out, `${out}.map`]),
+        );
+        for (const out of dropped) delete outputs[out];
+        const kept = outputFiles.filter((file) => !dropped.has(relative(cwd, file.path)));
+        outputFiles.splice(0, outputFiles.length, ...kept);
+      });
+    },
+  };
+}
+
 // Bundled CommonJS dependencies still call require() for Node builtins, which in
 // ESM hits esbuild's throwing `__require` shim. A real createRequire satisfies that
 // shim's `typeof require` check. This banner lands on every chunk (esbuild
@@ -108,7 +156,7 @@ export default defineConfig([
     esbuildOptions: (options) => {
       options.alias = { isows: './src/lib/isows-native.ts' };
     },
-    esbuildPlugins: [writeMetafile('cli')],
+    esbuildPlugins: [dropUnreachableChunks(), writeMetafile('cli')],
     onSuccess: async () => writeHosts(),
   },
   // The keystore KDF worker (src/lib/wallet/keystore-kdf.ts): a single-file

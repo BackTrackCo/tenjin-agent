@@ -6,7 +6,6 @@
   "@noble/ciphers",
   "@noble/curves",
   "@noble/hashes",
-  "@noble/post-quantum",
   "@scure/base",
   "@signinwithethereum/siwe",
   "@signinwithethereum/siwe-parser",
