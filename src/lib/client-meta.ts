@@ -6,29 +6,22 @@ import { PRODUCTION_ORIGIN } from './production-origin';
  * because the server's `parseUserAgentProduct()` attributes on the first
  * product only, and the CLI is what sent the request.
  */
-export const TENJIN_PRODUCT = `tenjin-cli/${pkg.version}`;
+export const EVERVERB_PRODUCT = `eververb/${pkg.version}`;
 
 /** The product name alone, which identifies a copy of us in a handoff. */
-export const TENJIN_PRODUCT_NAME = 'tenjin-cli';
-
-/** The product an earlier build's WebSearch hook led with; a handoff may still carry it. */
-export const WEBSEARCH_HOOK_PRODUCT_NAME = 'tenjin-websearch-hook';
-
-/** Every identity of ours a handoff may carry, which composition drops rather
- *  than duplicate. */
-export const OWN_PRODUCT_NAMES = [TENJIN_PRODUCT_NAME, WEBSEARCH_HOOK_PRODUCT_NAME];
+export const EVERVERB_PRODUCT_NAME = 'eververb';
 
 /**
  * The identifying comment. It rides last so a caller's products keep their
  * order, and stripping it recovers the caller's sequence from a composed field.
  */
-export const TENJIN_COMMENT = `(+${PRODUCTION_ORIGIN})`;
+export const EVERVERB_COMMENT = `(+${PRODUCTION_ORIGIN})`;
 
 /**
  * The CLI's identity on every HTTP request, sent as `User-Agent` from the
  * shared transport (`http.ts`).
  */
-export const TENJIN_USER_AGENT = `${TENJIN_PRODUCT} ${TENJIN_COMMENT}`;
+export const EVERVERB_USER_AGENT = `${EVERVERB_PRODUCT} ${EVERVERB_COMMENT}`;
 
 /** The handoff seam for an agent that launches the CLI as a subprocess. */
 export const CALLER_USER_AGENT_ENV = 'TENJIN_CALLER_USER_AGENT';
@@ -54,14 +47,14 @@ export interface ComposeUserAgentInput {
 }
 
 /**
- * Compose the field the transport sends: the Tenjin product, the caller's
- * products in order, then the Tenjin comment. The handoff is self-reported
+ * Compose the field the transport sends: the EverVerb product, the caller's
+ * products in order, then the EverVerb comment. The handoff is self-reported
  * telemetry; nothing here or on the server may use it for entitlement, spend
  * or trust.
  *
  * Idempotent: our own product and comment are dropped from the caller value
  * before the rebuild, so re-composing a composed field (a retry, an agent
- * re-exporting its env) never adds a second `tenjin-cli` token.
+ * re-exporting its env) never adds a second `eververb` token.
  *
  * Rejection is total: a non-printable, non-product or overlong handoff is
  * omitted whole, because truncating a product token would mint a false one.
@@ -69,9 +62,9 @@ export interface ComposeUserAgentInput {
 export function composeUserAgent(input: ComposeUserAgentInput = {}): string {
   const raw = input.caller ?? (input.env ?? process.env)[CALLER_USER_AGENT_ENV];
   const products = callerProducts(raw);
-  if (products.length === 0) return TENJIN_USER_AGENT;
-  const composed = `${TENJIN_PRODUCT} ${products.join(' ')} ${TENJIN_COMMENT}`;
-  return composed.length <= USER_AGENT_MAX_LENGTH ? composed : TENJIN_USER_AGENT;
+  if (products.length === 0) return EVERVERB_USER_AGENT;
+  const composed = `${EVERVERB_PRODUCT} ${products.join(' ')} ${EVERVERB_COMMENT}`;
+  return composed.length <= USER_AGENT_MAX_LENGTH ? composed : EVERVERB_USER_AGENT;
 }
 
 /** The caller's products, or none at all when any part of the handoff is unusable. */
@@ -90,9 +83,7 @@ function callerProducts(raw: string | undefined): string[] {
 function isOwnIdentity(token: string): boolean {
   const lower = token.toLowerCase();
   // Lower both sides, so a constant that gains a capital still matches.
-  if (lower === TENJIN_COMMENT.toLowerCase()) return true;
-  return OWN_PRODUCT_NAMES.some((name) => {
-    const own = name.toLowerCase();
-    return lower === own || lower.startsWith(`${own}/`);
-  });
+  if (lower === EVERVERB_COMMENT.toLowerCase()) return true;
+  const own = EVERVERB_PRODUCT_NAME.toLowerCase();
+  return lower === own || lower.startsWith(`${own}/`);
 }

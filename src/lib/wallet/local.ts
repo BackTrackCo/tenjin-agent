@@ -45,7 +45,7 @@ import {
   type StorePassphraseOutcome,
 } from './passphrase';
 import type {
-  TenjinSigner,
+  EverVerbSigner,
   WalletDescription,
   WalletDiagnostics,
   WalletProvider,
@@ -120,7 +120,7 @@ export function createLocalProvider(deps: LocalProviderDeps): WalletProvider {
         policyEnforcement: 'client-only',
       };
     },
-    async getSigner(): Promise<TenjinSigner> {
+    async getSigner(): Promise<EverVerbSigner> {
       const cred = await credentialOrThrow(deps);
       const account = await accountForSigning(cred, deps, warnOnce);
       return {
@@ -385,7 +385,7 @@ function tamperedVerification(
       opened.derived === null
         ? 'the decrypted key is not a valid secp256k1 key'
         : `the decrypted key does not derive the wallet file's stored address ${address}`,
-    fix: 'The wallet file may be tampered. Move it aside, then run `tenjin wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.',
+    fix: 'The wallet file may be tampered. Move it aside, then run `eververb wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.',
   };
 }
 
@@ -628,7 +628,7 @@ export async function verifyAndPreserveOutgoingWallet(
   const record = await readWalletRecord(deps.dir);
   if (record === null) {
     throw new CliError('WALLET_MISSING', 'No wallet found to archive.', {
-      fix: 'Run `tenjin wallet create` without --replace.',
+      fix: 'Run `eververb wallet create` without --replace.',
     });
   }
   const address = record.address as Address;
@@ -780,7 +780,7 @@ export async function parkOutgoingWallet(dir: string, account: string): Promise<
   } catch (err) {
     if (hasCode(err, 'EEXIST')) {
       throw new CliError('REFUSED', `An archived wallet already exists at ${dst}.`, {
-        fix: `Move ${dst} aside, then retry \`tenjin wallet create --replace\`. Nothing has moved; the current wallet is still active.`,
+        fix: `Move ${dst} aside, then retry \`eververb wallet create --replace\`. Nothing has moved; the current wallet is still active.`,
         cause: err,
       });
     }
@@ -991,7 +991,7 @@ function tamperedError(address: string, opened: Extract<Opened, { kind: 'mismatc
     'WALLET_INVALID_KEY',
     `The decrypted key derives ${opened.derived}, not the wallet file's stored address ${address}.`,
     {
-      fix: 'The wallet file may be tampered. Move it aside, then run `tenjin wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.',
+      fix: 'The wallet file may be tampered. Move it aside, then run `eververb wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.',
       details: unlockDetails('wallet_corrupt'),
     },
   );
@@ -1011,7 +1011,7 @@ function invalidKeyError(source: 'env' | 'file', cause: unknown): CliError {
   return new CliError('WALLET_INVALID_KEY', 'The private key is not a valid secp256k1 key.', {
     fix:
       source === 'file'
-        ? 'Move the wallet file aside, then run `tenjin wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.'
+        ? 'Move the wallet file aside, then run `eververb wallet create` for a fresh key or set TENJIN_WALLET_KEY to use the intended one.'
         : 'Set TENJIN_WALLET_KEY to a valid 0x-prefixed 32-byte hex key.',
     cause,
     details: unlockDetails(source === 'file' ? 'wallet_corrupt' : 'env_key_invalid'),
@@ -1035,7 +1035,7 @@ async function credentialOrThrow(deps: LocalProviderDeps): Promise<Credential> {
       ? ` Archived wallets exist (${archived.join(', ')}); restore one with \`mv ${archivedWalletPath('<address>', deps.dir)} ${walletPath(deps.dir)}\`.`
       : '';
   throw new CliError('WALLET_MISSING', 'No wallet found.', {
-    fix: `Run \`tenjin wallet create\` to create one.${hint}`,
+    fix: `Run \`eververb wallet create\` to create one.${hint}`,
   });
 }
 
@@ -1049,7 +1049,7 @@ function walletRecord(address: Address, keystore: Keystore.Keystore): WalletReco
   };
 }
 
-/** What `tenjin wallet repair` did. */
+/** What `eververb wallet repair` did. */
 export interface RepairOutcome {
   address: Address;
   account: string;
@@ -1090,7 +1090,7 @@ export async function repairLocalWalletPassphrase(
   const record = await readWalletRecord(deps.dir);
   if (record === null) {
     throw new CliError('WALLET_MISSING', 'No wallet found to repair.', {
-      fix: 'Run `tenjin wallet create` to create one.',
+      fix: 'Run `eververb wallet create` to create one.',
     });
   }
   const address = record.address as Address;
@@ -1188,7 +1188,7 @@ export async function repairLocalWalletPassphrase(
         'REFUSED',
         `The ${storeNoun(target)} holds a different passphrase for wallet ${address} after the write; nothing was confirmed.`,
         {
-          fix: `Run \`tenjin wallet repair\` again yourself ${REPAIR_CLAUSE}; if this repeats, another program is writing that entry: run \`tenjin doctor\`.`,
+          fix: `Run \`eververb wallet repair\` again yourself ${REPAIR_CLAUSE}; if this repeats, another program is writing that entry: run \`eververb doctor\`.`,
           details: unlockDetails('keychain_locked', target),
         },
       );

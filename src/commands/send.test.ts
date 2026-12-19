@@ -65,7 +65,7 @@ function preparedFixture(over: Partial<PreparedUsdcSend> = {}): PreparedUsdcSend
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-send-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-send-'));
   vi.clearAllMocks();
   balanceMock.mockResolvedValue(10_000_000n); // $10 by default
   prepareMock.mockResolvedValue(preparedFixture());
@@ -279,7 +279,7 @@ describe('runSend, unset sendMaxAmount refuses (require-set-before-first-send)',
       code: 'POLICY_REFUSED',
       exitCode: 3,
       // The refusal must name the exact command that sets the cap.
-      fix: expect.stringContaining('tenjin config set sendMaxAmount'),
+      fix: expect.stringContaining('eververb config set sendMaxAmount'),
     });
     expect(getSigner).not.toHaveBeenCalled();
     expect(broadcastMock).not.toHaveBeenCalled();

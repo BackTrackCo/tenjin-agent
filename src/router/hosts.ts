@@ -16,8 +16,11 @@ import type { UninstallTarget } from './uninstall';
  * overrides.
  */
 
-/** The record install writes in the Tenjin data dir: the hosts it set up. */
-export const HOSTS_FILE = 'installed-hosts.json';
+/**
+ * The record install writes in the data dir: the hosts it set up. Not
+ * `installed-hosts.json`: that one is Tenjin's, and the data dir is shared with Tenjin.
+ */
+export const HOSTS_FILE = 'eververb-installed-hosts.json';
 
 const LABEL: Record<Harness, string> = { claude: 'Claude Code', codex: 'Codex' };
 
@@ -61,7 +64,7 @@ export async function claudePluginPresent(
 }
 
 /**
- * Is Claude Code one of the hosts Tenjin is set up for here? DeepSeek workers run
+ * Is Claude Code one of the hosts EverVerb is set up for here? DeepSeek workers run
  * there only. The record install wrote decides; a machine set up before the record
  * falls back to the plugin check.
  */
@@ -125,7 +128,7 @@ export async function detectHosts(env: NodeJS.ProcessEnv): Promise<Harness[]> {
 async function askHosts(found: readonly Harness[]): Promise<Harness[] | null> {
   const { selectMany } = await import('../lib/clack');
   return selectMany<Harness>({
-    message: 'Set up Tenjin for which agents?',
+    message: 'Set up EverVerb for which agents?',
     choices: found.map((h) => ({ value: h, label: LABEL[h] })),
     initialValues: found,
   });
@@ -171,8 +174,8 @@ export async function installHosts(
   if (!interactive) return found;
   const picked = await (deps.ask ?? askHosts)(found);
   if (picked === null || picked.length === 0) {
-    throw new CliError('REFUSED', 'Install cancelled before anything was written.', {
-      fix: 'Re-run `tenjin install` and pick at least one agent.',
+    throw new CliError('REFUSED', 'Install cancelled. EverVerb was not set up.', {
+      fix: 'Re-run `eververb install` and pick at least one agent.',
     });
   }
   return HARNESSES.filter((h) => picked.includes(h));
@@ -192,7 +195,7 @@ export async function otherHostNote(
   const other: Harness = agent === 'claude' ? 'codex' : 'claude';
   if ((await readInstalledHosts(dataDir))?.includes(other)) return undefined;
   if (!(await (deps.detect ?? detectHosts)(env)).includes(other)) return undefined;
-  return `Tell the person: ${LABEL[other]} is also installed. To add Tenjin there${other === 'codex' ? ' (experimental support)' : ''}, ask ${LABEL[other]} to install it.`;
+  return `Tell the person: ${LABEL[other]} is also installed. To add EverVerb there${other === 'codex' ? ' (experimental support)' : ''}, ask ${LABEL[other]} to install it.`;
 }
 
 /** The install result with `note` in its `notices` and as its last line. */
@@ -239,7 +242,7 @@ export async function runEach(
   return { data, humanLines };
 }
 
-/** What every install shares (Tenjin's runtime and its launcher), as uninstall settles it last. */
+/** What every install shares (EverVerb's runtime and its launcher), as uninstall settles it last. */
 export interface SharedParts {
   /** Removes them; their result is appended to the run's. */
   remove: () => Promise<CommandResult>;

@@ -33,7 +33,7 @@ export const SECRET_HOME_PATHS = [
  * The OS credential stores a working directory that covers the home folder would reach:
  * the macOS keychain files (the `security` command opens them itself, so a sandbox that
  * cannot read them finds no item) and the desktop-Linux keyring files and its D-Bus
- * sockets. Closing the folder closes the Tenjin and GitHub items with every other.
+ * sockets. Closing the folder closes the EverVerb and GitHub items with every other.
  */
 export function osCredentialStorePaths(
   home: string,

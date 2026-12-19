@@ -8,7 +8,7 @@ import type { SpendPolicy } from '../policy';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-spend-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-spend-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

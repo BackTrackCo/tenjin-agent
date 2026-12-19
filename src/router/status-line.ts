@@ -4,7 +4,7 @@ import { routerSettings } from './settings';
 import type { Io } from '../lib/output';
 
 /**
- * `tenjin status-line`: the live footer Claude Code runs on its own refresh.
+ * `eververb status-line`: the live footer Claude Code runs on its own refresh.
  *
  * CHEAP AND READ-ONLY. One JSON event on stdin for the session identity, the
  * router's own switch for its directory, one read of that session's progress
@@ -30,7 +30,7 @@ export interface StatusLineDeps {
 }
 
 /**
- * The bin entry's fast path for a bare `tenjin status-line`, which runs on a
+ * The bin entry's fast path for a bare `eververb status-line`, which runs on a
  * one-second timer: commander and the command tree cost about 120 ms of parse
  * per tick over this path. It does load zod, for the router's own switch
  * through the one config parser, about 17 ms a tick. `dist-chunks.test.ts`

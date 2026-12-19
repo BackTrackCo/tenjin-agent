@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 async function fixture() {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), 'tenjin-worker-views-')));
+  const dir = await realpath(await mkdtemp(join(tmpdir(), 'eververb-worker-views-')));
   directories.push(dir);
   const views = new ModelWorkerViews();
   registries.push(views);
@@ -29,7 +29,7 @@ async function fixture() {
         root: dir,
         configDir: dir,
         offerId: randomUUID(),
-        workerHandle: 'tenjin-worker-' + randomUUID(),
+        workerHandle: 'eververb-worker-' + randomUUID(),
         continuationId: randomUUID(),
         sdkSessionId: randomUUID(),
         nativeProfile: 'general-purpose',

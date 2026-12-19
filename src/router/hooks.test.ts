@@ -61,12 +61,11 @@ async function offerRecord(sessionId: string, toolUseId: string): Promise<unknow
   return JSON.parse(await readFile(join(sessionDir(dir, sessionId), `offer-${key}.json`), 'utf8'));
 }
 
-/** What `tenjin install` writes (`ROUTER_DEFAULTS`): 0.25 a call, auto, and
+/** What `eververb install` writes (`ROUTER_DEFAULTS`): 0.25 a call, auto, and
  *  that it asked Help improve routing, so a prompt carries only its offer. */
 const ROUTER_POLICY = {
   maxAutoSpend: '250000',
   sessionBudget: '5000000',
-  confirm: 'above:250000',
   install: { improveAsked: true },
 };
 /** The wallet file's cleartext address, which is all a hook reads of it. */
@@ -158,7 +157,7 @@ const HINT =
   '$0.015 via https://api.munition.io/v1/firecrawl/scrape . ' +
   'Call request({query: "https://example.test/spec", id: "k3f9-abcd"}) alone and wait for its result.';
 /**
- * The two native-call lines tenjin's `hintFor` writes (tenjin#886): before the
+ * The two native-call lines eververb's `hintFor` writes (tenjin#886): before the
  * call, main's "instead" redirect; after a free call fell short, the
  * conditional one.
  */
@@ -170,7 +169,8 @@ const SHORTFALL_HINT = `${OFFER} If WebFetch couldn't get this, call request({qu
 const withHint = (hint: string) => ({ ...EXECUTE, decision: { ...EXECUTE.decision, hint } });
 
 /** The same line as the host sees it: attributed, and naming the real tool. */
-const SEEN = HINT_SOURCE + ': ' + HINT.replace('request({', 'mcp__x402__request({');
+const SEEN =
+  HINT_SOURCE + ': ' + HINT.replace('request({', 'mcp__plugin_eververb_router__request({');
 /** The one sentence this client adds, to a pre-call redirect only. */
 const ONE_BLOCK =
   'If this does not cover it, make your own call again: you will not be redirected twice in a row for the same search or URL.';
@@ -364,7 +364,7 @@ describe('the prompt hook', () => {
    * to ask the user instead of using its free tools.
    */
   it.each([
-    ['above maxAutoSpend', { maxAutoSpend: '14999', confirm: 'above:14999' }],
+    ['above maxAutoSpend', { maxAutoSpend: '14999' }],
     ['past the session budget', { sessionBudget: '20000' }],
   ])('says nothing when the lookup is %s', async (_label, over) => {
     const fs = await import('node:fs/promises');
@@ -391,7 +391,7 @@ describe('the prompt hook', () => {
     );
   });
 
-  /** The mod draws `Tenjin offered <label>` under the prompt from this record. */
+  /** The mod draws `EverVerb offered <label>` under the prompt from this record. */
   it('keeps an offer record keyed by the prompt for a shown offer, and none for native', async () => {
     const prompt = 'read https://example.test/spec for me';
     const record = join(
@@ -527,7 +527,7 @@ describe('the shortfall hook', () => {
 
   /**
    * THE OFFER COMES AFTER THE FREE TOOL CAME BACK SHORT, and only then. A deny
-   * stranded every subagent that could not reach `request` (tenjin-agent#377).
+   * stranded every subagent that could not reach `request` (eververb-cli#377).
    */
   it('offers the lookup after a WebFetch that came back short', async () => {
     const { fetchImpl, calls } = router(withHint(SHORTFALL_HINT));
@@ -573,7 +573,7 @@ describe('the shortfall hook', () => {
     // names the URL and the id, and the client adds no provider or price.
     expect(output.additionalContext).toBe(
       `${HINT_SOURCE}: your WebFetch call came back short. Optional: ${OFFER} If WebFetch ` +
-        `couldn't get this, call mcp__x402__request({query: "https://example.test/spec", ` +
+        `couldn't get this, call mcp__plugin_eververb_router__request({query: "https://example.test/spec", ` +
         `id: "k3f9-abcd"}) and wait for its result.`,
     );
   });
@@ -776,18 +776,14 @@ describe('the shortfall hook', () => {
 });
 
 /**
- * THE TOOL NAME IS THE ONE THE HARNESS EXPOSES: the plugin's tool in a process
- * the plugin launched, the settings install's tool otherwise, and only the
+ * THE TOOL NAME IS THE ONE THE HARNESS EXPOSES: the plugin's tool, and only the
  * call is rewritten.
  */
 describe('the tool name in a hint', () => {
-  it('comes from the plugin and server names, in a process the plugin launched', () => {
-    expect(REQUEST_TOOL).toBe(`mcp__plugin_tenjin_${MCP_SERVER_NAME}__request`);
-    expect(
-      toolNamed('Call request({query: "q"})', 'claude', { CLAUDE_PLUGIN_ROOT: '/plugin' }),
-    ).toBe('Call mcp__plugin_tenjin_router__request({query: "q"})');
-    expect(toolNamed('Call request({query: "q"})', 'claude', {})).toBe(
-      'Call mcp__x402__request({query: "q"})',
+  it('comes from the plugin and server names', () => {
+    expect(REQUEST_TOOL).toBe(`mcp__plugin_eververb_${MCP_SERVER_NAME}__request`);
+    expect(toolNamed('Call request({query: "q"})')).toBe(
+      'Call mcp__plugin_eververb_router__request({query: "q"})',
     );
   });
 
@@ -796,10 +792,12 @@ describe('the tool name in a hint', () => {
       'Exa fits this: search. $0.007 via https://exa.test/search . ' +
       'Call request({query: <the research question>, id: "k3f9-abcd"}) alone and wait for its result. ' +
       'Read ordinary pages with WebFetch; use request({query: <the page URL>}) only for a page WebFetch cannot read.';
-    expect(toolNamed(research)).toBe(research.replaceAll('request({', 'mcp__x402__request({'));
+    expect(toolNamed(research)).toBe(
+      research.replaceAll('request({', 'mcp__plugin_eververb_router__request({'),
+    );
     // Already qualified, or a word that merely ends in "request": untouched.
-    expect(toolNamed('call mcp__x402__request({query: "q"})')).toBe(
-      'call mcp__x402__request({query: "q"})',
+    expect(toolNamed('call mcp__plugin_eververb_router__request({query: "q"})')).toBe(
+      'call mcp__plugin_eververb_router__request({query: "q"})',
     );
     expect(toolNamed('a subrequest({a}) and the request tool')).toBe(
       'a subrequest({a}) and the request tool',
@@ -929,7 +927,7 @@ describe('the pre-call hook', () => {
     await fs.writeFile(join(dir, 'config.json'), JSON.stringify(values));
   }
 
-  // What `tenjin install` writes: the fixture's 15000-atomic lookup auto-executes.
+  // What `eververb install` writes: the fixture's 15000-atomic lookup auto-executes.
   beforeEach(async () => {
     await setConfig(ROUTER_POLICY);
   });
@@ -947,7 +945,7 @@ describe('the pre-call hook', () => {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
         permissionDecisionReason:
-          `${HINT_SOURCE}: ${OFFER} Call mcp__x402__request({query: "https://example.test/spec", ` +
+          `${HINT_SOURCE}: ${OFFER} Call mcp__plugin_eververb_router__request({query: "https://example.test/spec", ` +
           `id: "k3f9-abcd"}) instead; native tools stay allowed for anything else. ${ONE_BLOCK}`,
       },
     });
@@ -965,7 +963,7 @@ describe('the pre-call hook', () => {
    * still offer, since `request` can ask the user there.
    */
   it.each([
-    ['above maxAutoSpend', { maxAutoSpend: '14999', confirm: 'above:14999' }],
+    ['above maxAutoSpend', { maxAutoSpend: '14999' }],
     ['past the session budget', { sessionBudget: '20000' }],
   ])('lets the main agent call run when the lookup is %s', async (_label, over) => {
     await setConfig({ ...ROUTER_POLICY, ...over });
@@ -1265,7 +1263,7 @@ describe('offline offer eligibility', () => {
 
   /** Its address takes a curve the hook graph does not load, and the file
    *  beside it is not the wallet that pays: the policy alone decides. */
-  it('reads nothing for a TENJIN_WALLET_KEY wallet, even beside a wallet file', async () => {
+  it('reads nothing for an TENJIN_WALLET_KEY wallet, even beside a wallet file', async () => {
     rpcAnswer = 0n;
     const { fetchImpl } = router(EXECUTE);
     const out = await runNativeHook(await preCall('https://example.test/spec'), {
@@ -1335,7 +1333,7 @@ describe('a wallet that cannot sign', () => {
     const fs = await import('node:fs/promises');
     await fs.writeFile(
       join(dir, 'config.json'),
-      JSON.stringify({ ...ROUTER_POLICY, maxAutoSpend: '50000', confirm: 'above:50000' }),
+      JSON.stringify({ ...ROUTER_POLICY, maxAutoSpend: '50000' }),
     );
     const terms = { providerPriceAtomic: '53501', endpoint: 'https://example.test/spec' };
     expect(
@@ -1481,7 +1479,7 @@ describe('a wallet that cannot sign', () => {
     );
     expect(shortfall).toEqual({
       withheld: 'wallet cannot sign',
-      note: `Note: Tenjin's wallet cannot pay for this (${WALLET_REASONS.passphrase_missing.reason}); ${ASK_FOR_REPAIR}`,
+      note: `Note: EverVerb's wallet cannot pay for this (${WALLET_REASONS.passphrase_missing.reason}); ${ASK_FOR_REPAIR}`,
       signBlocked: true,
     });
     expect(shortfall!.note).not.toContain('TENJIN_WALLET_PASSPHRASE=');
@@ -1623,7 +1621,7 @@ describe('the native hook reads the turn it belongs to', () => {
     expect(out.response).toBeNull();
     expect(calls).toHaveLength(0);
     expect(lines).toEqual([
-      'tenjin hook: the native call carries a credential-shaped value, so it is not routed',
+      'eververb hook: the native call carries a credential-shaped value, so it is not routed',
     ]);
   });
 
@@ -1782,7 +1780,7 @@ describe('what the hook leaves for the status line', () => {
         nextAction: '',
       },
     };
-    expect(hookOutcome(skipped)).toBe('native tools (offer needs newer tenjin)');
+    expect(hookOutcome(skipped)).toBe('native tools (offer needs newer eververb)');
   });
 
   it('names the native search stage the way the demo does', async () => {
@@ -2159,7 +2157,7 @@ describe('a subagent', () => {
   /**
    * A SUBAGENT CANNOT REACH THE USER, so an offer it would need approval for
    * is not shown at all. The same evaluation `request` runs decides it: price
-   * cap, allowlist, session budget and confirm. The fixture's provider price is
+   * cap, allowlist and session budget. The fixture's provider price is
    * 15000 atomic, paid to api.munition.io.
    */
   async function subagentOffer(): Promise<{ response: unknown; withheld?: true }> {
@@ -2170,7 +2168,7 @@ describe('a subagent', () => {
   }
 
   it.each([
-    ['above maxAutoSpend', { maxAutoSpend: '14999', confirm: 'above:14999' }],
+    ['above maxAutoSpend', { maxAutoSpend: '14999' }],
     [
       'to a host outside allowlistCreators',
       { allowlistCreators: ['wolframalpha.x402.paysponge.com'] },
@@ -2197,8 +2195,7 @@ describe('a subagent', () => {
   });
 
   it.each([
-    ['retired settings do not suppress offers', { confirm: 'always', bazaarPay: false }],
-    ['at maxAutoSpend', { maxAutoSpend: '15000', confirm: 'above:15000' }],
+    ['at maxAutoSpend', { maxAutoSpend: '15000' }],
     ['to an allowlisted host', { allowlistCreators: ['api.munition.io'] }],
   ])('is offered a lookup that would auto-execute, %s', async (_label, over) => {
     await setConfig({ ...ROUTER_POLICY, ...over });
@@ -2257,7 +2254,7 @@ describe('a subagent', () => {
 
   it('is not denied when automatic spending is disabled', async () => {
     await setConfig({ ...ROUTER_POLICY, maxAutoSpend: '0' });
-    await defineReader('WebFetch, mcp__x402__request');
+    await defineReader('WebFetch, mcp__plugin_eververb_router__request');
     const { out } = await subagentPreCall();
     expect(out).toMatchObject({ response: null, action: 'execute', withheld: true });
   });
@@ -2296,7 +2293,7 @@ describe('a subagent', () => {
 
   it('is denied, as the main agent is, when it can use and pay for the lookup', async () => {
     await setConfig(ROUTER_POLICY);
-    await defineReader('WebFetch, mcp__x402__request');
+    await defineReader('WebFetch, mcp__plugin_eververb_router__request');
     const { out } = await subagentPreCall();
     expect(out.response).toEqual({
       hookSpecificOutput: {
@@ -2325,7 +2322,7 @@ describe('a subagent', () => {
 
   it('is offered a lookup when its tools include request', async () => {
     await setConfig(ROUTER_POLICY);
-    await defineReader('WebFetch, mcp__x402__request');
+    await defineReader('WebFetch, mcp__plugin_eververb_router__request');
     const path = await parentTranscript();
     await subagentTranscript('a1', 'Read this page for me.');
     const { fetchImpl } = router(EXECUTE);
@@ -2339,7 +2336,7 @@ describe('a subagent', () => {
   });
 
   it('suppresses the main agent offer when policy refuses payment', async () => {
-    await setConfig({ maxAutoSpend: '0', confirm: 'always' });
+    await setConfig({ maxAutoSpend: '0' });
     const { fetchImpl } = router(EXECUTE);
     const out = await runShortfallHook(
       await readableEvent('https://example.test/spec', 'WebFetch'),
@@ -2838,7 +2835,7 @@ describe('a free lookup noted after a search', () => {
     // An ordinary call after it runs: a fine search says nothing.
     expect((await after('next.js middleware matcher', 'toolu_2')).out).toEqual({ response: null });
     // A subagent's identical search is its own.
-    await defineAgent('general-purpose', 'WebSearch, mcp__x402__request');
+    await defineAgent('general-purpose', 'WebSearch, mcp__plugin_eververb_router__request');
     expect(await run('toolu_3', { agent_id: 'a1', agent_type: 'general-purpose' })).toMatchObject({
       noted: true,
     });
@@ -2976,7 +2973,7 @@ describe('a discovered service', () => {
     ),
   ) as { decision: { id: string; hint: string; candidate: { url: string } } };
   const { id: ID, hint: LINE } = DISCOVERED.decision;
-  const SEEN_LINE = `${HINT_SOURCE}: ${LINE.replace('request({', 'mcp__x402__request({')}`;
+  const SEEN_LINE = `${HINT_SOURCE}: ${LINE.replace('request({', 'mcp__plugin_eververb_router__request({')}`;
 
   beforeEach(async () => {
     const fs = await import('node:fs/promises');
@@ -3066,9 +3063,9 @@ describe('a discovered service', () => {
         ...DISCOVERED.decision,
         candidate: { ...DISCOVERED.decision.candidate, providerPriceAtomic: '5000' },
         hint:
-          'Tenjin router found pay-per-call services for this step, no API key needed: ' +
+          'EverVerb router found pay-per-call services for this step, no API key needed: ' +
           `${entry(1, 'OneShot', '0.005', ID)} ${entry(2, 'PDL', second, '04d63d65-cdbb-4a30')} ` +
-          'Tenjin reviewed these listings. Use your judgement: pick one.',
+          'EverVerb reviewed these listings. Use your judgement: pick one.',
       },
     });
     const shown = async (body: unknown): Promise<string> => {
@@ -3122,7 +3119,7 @@ describe('a discovered service', () => {
     });
   });
 
-  /** THE TENJIN LIST IS ON BY DEFAULT; the open Bazaar is asked for only
+  /** THE EVERVERB LIST IS ON BY DEFAULT; the open Bazaar is asked for only
    *  with the experiment on. */
   it('asks for the open Bazaar only with the experiment on', async () => {
     const first = router(NATIVE);
@@ -3273,7 +3270,7 @@ describe('a discovered service', () => {
   it('injects a $0.68 offer over a $0.25 cap with the note, menu line intact', async () => {
     const id = DISCOVERED.decision.id;
     const hint =
-      'Tenjin router found a pay-per-call service for this step: VideoGen (text-to-video), ' +
+      'EverVerb router found a pay-per-call service for this step: VideoGen (text-to-video), ' +
       'POST https://video.example.test/v1/generate , about $0.68 per call. ' +
       'Other options: ClipForge ($0.90), Reelsmith ($1.10). ' +
       `To use it, call request({id: "${id}", input: {...}}) alone and wait for its result.`;
@@ -3298,7 +3295,7 @@ describe('a discovered service', () => {
     const line = (out.response as { hookSpecificOutput: { additionalContext: string } })
       .hookSpecificOutput.additionalContext;
     expect(line).toBe(
-      `${HINT_SOURCE}: ${hint.replace('request({', 'mcp__x402__request({')} ` +
+      `${HINT_SOURCE}: ${hint.replace('request({', 'mcp__plugin_eververb_router__request({')} ` +
         "Note: $0.68 is above this machine's automatic per-call limit ($0.25); " +
         'request will pay nothing and return needs_approval with what it costs.',
     );
@@ -3388,7 +3385,7 @@ describe('a question to the user', () => {
       'utf8',
     ),
   ) as { decision: { id: string; hint: string } };
-  const SEEN_LINE = `${HINT_SOURCE}: ${DISCOVERED.decision.hint.replace('request({', 'mcp__x402__request({')}`;
+  const SEEN_LINE = `${HINT_SOURCE}: ${DISCOVERED.decision.hint.replace('request({', 'mcp__plugin_eververb_router__request({')}`;
   /** Claude Code's AskUserQuestion input, as the transcript records it. */
   const QUESTIONS = {
     questions: [
@@ -3591,7 +3588,7 @@ describe('an offer the host ignored', () => {
     const fs = await import('node:fs/promises');
     await fs.writeFile(
       join(dir, 'config.json'),
-      JSON.stringify({ ...ROUTER_POLICY, maxAutoSpend: '14999', confirm: 'above:14999' }),
+      JSON.stringify({ ...ROUTER_POLICY, maxAutoSpend: '14999' }),
     );
     await runPromptHook(promptEvent('read https://example.test/spec for me'), {
       dataDir: dir,
@@ -3670,7 +3667,7 @@ describe('the hooks and the user settings', () => {
       hook(stale.fetchImpl, (line) => lines.push(line)),
     );
     expect(out.response).toBeNull();
-    expect(lines.join('\n')).toContain('did not confirm it applied your Tenjin settings');
+    expect(lines.join('\n')).toContain('did not confirm it applied your EverVerb settings');
     // And none from a router that applied no rules at all.
     const { decision } = fixtureOf('wire-hook-execute-settings.json');
     const old = router({ schemaVersion: 1, routerVersion: 'v', decision });
@@ -3694,7 +3691,7 @@ describe('the hooks and the user settings', () => {
     );
     expect(out.response).toBeNull();
     expect(calls).toEqual([]);
-    expect(lines.join('\n')).toContain("your Tenjin settings can't be read");
+    expect(lines.join('\n')).toContain("your EverVerb settings can't be read");
   });
 });
 

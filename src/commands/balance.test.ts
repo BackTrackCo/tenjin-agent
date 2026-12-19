@@ -31,7 +31,7 @@ const ADDRESS = '0x5c6e1111111111111111111111111111111bB7ff' as Address;
 
 let dataDir: string;
 beforeEach(async () => {
-  dataDir = await mkdtemp(join(tmpdir(), 'tenjin-balance-'));
+  dataDir = await mkdtemp(join(tmpdir(), 'eververb-balance-'));
   mockedBalance.mockReset();
 });
 afterEach(async () => {
@@ -72,7 +72,7 @@ function clock(start = 1_000_000) {
   };
 }
 
-describe('tenjin balance --wait', () => {
+describe('eververb balance --wait', () => {
   it('waits for the balance to rise, then says what arrived', async () => {
     mockedBalance
       .mockResolvedValueOnce(210_000n)
@@ -88,7 +88,7 @@ describe('tenjin balance --wait', () => {
     expect(res.humanLines).toEqual(['+$5.00 · balance $5.21']);
   });
 
-  it('counts money that landed after `tenjin fund` issued its link, before the wait began', async () => {
+  it('counts money that landed after `eververb fund` issued its link, before the wait began', async () => {
     const c = clock();
     await rememberLink(dataDir, {
       version: 1,
@@ -121,7 +121,7 @@ describe('tenjin balance --wait', () => {
   });
 });
 
-describe('tenjin balance, read through the public-RPC fallback', () => {
+describe('eververb balance, read through the public-RPC fallback', () => {
   /** An RPC answering `balanceOf`, or failing, by its URL. */
   function rpcs(answers: Record<string, bigint | null>) {
     const asked: string[] = [];
@@ -138,7 +138,7 @@ describe('tenjin balance, read through the public-RPC fallback', () => {
 
   it('retries a public Base RPC when the default one fails', async () => {
     // Review round 1 (O1): status and balance read the configured RPC alone,
-    // so a busy default RPC made `tenjin balance` fail where a lookup's read
+    // so a busy default RPC made `eververb balance` fail where a lookup's read
     // would have answered.
     const actual =
       await vi.importActual<typeof import('../lib/usdc-balance')>('../lib/usdc-balance');

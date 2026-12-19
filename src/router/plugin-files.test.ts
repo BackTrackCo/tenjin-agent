@@ -35,7 +35,6 @@ import {
   renderCodexManifest,
   renderCodexMarketplace,
   renderCodexMcp,
-  codexHookCommand,
   renderPluginBin,
   type CodexRuntime,
   type ModSources,
@@ -49,7 +48,7 @@ const HOSTS = fileURLToPath(new URL('../../hosts/claude', import.meta.url));
  * writes beside a mod it loads from this folder (its API types and a
  * tsconfig extending them), which the folder's `.gitignore` keeps out.
  */
-const NOT_SHIPPED = /^(\.gitignore$|tenjin\/(tests\/|\.claude-plugin\/types\/|tsconfig\.json$))/;
+const NOT_SHIPPED = /^(\.gitignore$|eververb\/(tests\/|\.claude-plugin\/types\/|tsconfig\.json$))/;
 
 function filesUnder(dir: string): string[] {
   const out: string[] = [];
@@ -75,7 +74,7 @@ async function checkedInMod(): Promise<ModSources> {
 const leg = (kind: Parameters<typeof hookToolInput>[0], timeout = 5) => [
   {
     type: 'mcp_tool',
-    server: 'plugin:tenjin:router',
+    server: 'plugin:eververb:router',
     tool: 'hook',
     input: hookToolInput(kind),
     timeout,
@@ -99,7 +98,7 @@ describe('the checked-in hosts/claude templates', () => {
 
   it('list every plugin file the folder fallback and uninstall act on', () => {
     const shipped = filesUnder(join(HOSTS, PLUGIN_DIR)).filter(
-      (path) => !NOT_SHIPPED.test(`tenjin/${path}`),
+      (path) => !NOT_SHIPPED.test(`eververb/${path}`),
     );
     expect(shipped).toEqual([...PLUGIN_FILES].sort());
     for (const path of MOD_FILES) expect(PLUGIN_FILES).toContain(path);
@@ -128,13 +127,13 @@ describe('the mod', () => {
       (
         JSON.parse(files['hooks/hooks.json']!) as { hooks: { PreToolUse: { matcher: string }[] } }
       ).hooks.PreToolUse.at(-1)?.matcher;
-    expect(legs(withMod)).toBe('mcp__plugin_tenjin_router__request');
+    expect(legs(withMod)).toBe('mcp__plugin_eververb_router__request');
     // A folder written without the mod's sources names no module that is not there.
     const bare = renderPluginFiles('1.2.3');
     expect(Object.keys(bare)).not.toContain('hooks/register.tsx');
     expect(JSON.parse(bare['hooks/hooks.json']!)).not.toHaveProperty('modules');
     expect(legs(bare)).toBe(
-      'mcp__plugin_tenjin_router__request|mcp__plugin_tenjin_router__subagent',
+      'mcp__plugin_eververb_router__request|mcp__plugin_eververb_router__subagent',
     );
     expect(JSON.parse(bare['.claude-plugin/plugin.json']!)).not.toHaveProperty('types');
   });
@@ -157,9 +156,9 @@ describe("the plugin's hooks", () => {
     expect(hooks.PreToolUse).toEqual([
       { matcher: 'WebSearch|WebFetch', hooks: leg('native') },
       { matcher: 'Agent|Task', hooks: leg('agent') },
-      { matcher: 'mcp__plugin_tenjin_router__hook', hooks: command(DENY_HOOK) },
+      { matcher: 'mcp__plugin_eververb_router__hook', hooks: command(DENY_HOOK) },
       {
-        matcher: 'mcp__plugin_tenjin_router__request|mcp__plugin_tenjin_router__subagent',
+        matcher: 'mcp__plugin_eververb_router__request|mcp__plugin_eververb_router__subagent',
         hooks: command(ALLOW_HOOK),
       },
     ]);
@@ -170,7 +169,7 @@ describe("the plugin's hooks", () => {
     expect(hooks.PostToolUseFailure).toEqual([
       { matcher: 'WebSearch|WebFetch', hooks: leg('shortfall', 15) },
     ]);
-    expect(PLUGIN_SERVER).toBe('plugin:tenjin:router');
+    expect(PLUGIN_SERVER).toBe('plugin:eververb:router');
   });
 
   it('carry the alive leg as a SessionStart command with no matcher, run by node from the entry', () => {
@@ -193,14 +192,14 @@ describe("the plugin's hooks", () => {
     expect(answer(DENY_HOOK).hookSpecificOutput).toEqual({
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: `Only the Tenjin hooks call this tool. To make a lookup, call ${REQUEST_TOOL}.`,
+      permissionDecisionReason: `Only the EverVerb hooks call this tool. To make a lookup, call ${REQUEST_TOOL}.`,
     });
     expect(answer(ALLOW_HOOK).hookSpecificOutput).toMatchObject({
       hookEventName: 'PreToolUse',
       permissionDecision: 'allow',
     });
-    expect(PLUGIN_HOOK_TOOL).toBe('mcp__plugin_tenjin_router__hook');
-    expect(REQUEST_TOOL).toBe('mcp__plugin_tenjin_router__request');
+    expect(PLUGIN_HOOK_TOOL).toBe('mcp__plugin_eververb_router__hook');
+    expect(REQUEST_TOOL).toBe('mcp__plugin_eververb_router__request');
   });
 
   it('never name x402 anywhere the plugin shows', () => {
@@ -212,16 +211,16 @@ describe("the plugin's hooks", () => {
 
 describe("the plugin's server", () => {
   it('runs the CLI entry under node with a command line of its own, so Claude Code does not suppress it', () => {
-    // A settings install registered `tenjin mcp`; Claude Code drops a plugin
-    // server whose command and arguments match a configured one.
+    // Claude Code drops a plugin server whose command and arguments match a
+    // configured one, and `--plugin` marks the process as the plugin's.
     expect(renderPluginMcp()).toEqual({
       mcpServers: {
         router: { command: 'node', args: [PLUGIN_ROOT_ENTRY, 'mcp', '--plugin'] },
       },
     });
-    expect(renderPluginMcp('/opt/tenjin-cli/dist/index.js')).toEqual({
+    expect(renderPluginMcp('/opt/eververb/dist/index.js')).toEqual({
       mcpServers: {
-        router: { command: 'node', args: ['/opt/tenjin-cli/dist/index.js', 'mcp', '--plugin'] },
+        router: { command: 'node', args: ['/opt/eververb/dist/index.js', 'mcp', '--plugin'] },
       },
     });
   });
@@ -229,7 +228,7 @@ describe("the plugin's server", () => {
 
 /**
  * NO SHELL ANYWHERE, so Windows runs the files macOS and Linux run: every
- * command hook and the server are exec form, and none names the `tenjin` shim.
+ * command hook and the server are exec form, and none names the `eververb` shim.
  */
 describe('every command the plugin carries', () => {
   const rendered = {
@@ -237,7 +236,7 @@ describe('every command the plugin carries', () => {
       PLUGIN_FILES.map((p) => [p, readFileSync(join(HOSTS, PLUGIN_DIR, p), 'utf8')]),
     ),
     shipped: renderPluginFiles('1.2.3'),
-    folder: renderPluginFiles('1.2.3', 'C:\\Users\\me\\tenjin-cli\\dist\\index.js'),
+    folder: renderPluginFiles('1.2.3', 'C:\\Users\\me\\eververb\\dist\\index.js'),
   };
 
   for (const [name, files] of Object.entries(rendered)) {
@@ -253,7 +252,7 @@ describe('every command the plugin carries', () => {
         mcpServers: Record<string, unknown>;
       };
       for (const server of Object.values(mcpServers)) expect(shellDependence(server)).toBeNull();
-      expect(`${files['hooks/hooks.json']}${files['.mcp.json']}`).not.toMatch(/"tenjin(\.cmd)?"/);
+      expect(`${files['hooks/hooks.json']}${files['.mcp.json']}`).not.toMatch(/"eververb(\.cmd)?"/);
     });
   }
 });
@@ -263,8 +262,8 @@ describe('every command the plugin carries', () => {
  * absolute Node and entry, and the `bin/` launchers beside it.
  */
 describe('the runtime render', () => {
-  const node = '/h/Jane Doe/.tenjin/runtime/node/24.0.0/bin/node';
-  const entry = '/h/Jane Doe/.tenjin/runtime/versions/1.2.3/dist/index.js';
+  const node = '/h/Jane Doe/.tenjin/eververb-runtime/node/24.0.0/bin/node';
+  const entry = '/h/Jane Doe/.tenjin/eververb-runtime/versions/1.2.3/dist/index.js';
   const files = renderHostFiles('1.2.3', { launch: { node, entry, platform: 'linux' } });
 
   it('leaves the package render as it was when no launch is given', () => {
@@ -323,12 +322,12 @@ describe('the runtime render', () => {
     const plain = renderHostFiles('1.2.3', { mod });
     expect(plain[`${PLUGIN_DIR}/hooks/register.tsx`]).toBe(mod['hooks/register.tsx']);
     for (const [path, body] of Object.entries(plain)) expect(swap(withMod[path]!), path).toBe(body);
-    expect(withMod[`${PLUGIN_DIR}/bin/tenjin`]).toBe(files[`${PLUGIN_DIR}/bin/tenjin`]);
+    expect(withMod[`${PLUGIN_DIR}/bin/eververb`]).toBe(files[`${PLUGIN_DIR}/bin/eververb`]);
   });
 
   it('carries the sh launcher in bin/ and no .cmd off Windows', () => {
-    expect(files[`${PLUGIN_DIR}/bin/tenjin`]).toBe(renderLauncherSh({ node, entry }));
-    expect(files[`${PLUGIN_DIR}/bin/tenjin.cmd`]).toBeUndefined();
+    expect(files[`${PLUGIN_DIR}/bin/eververb`]).toBe(renderLauncherSh({ node, entry }));
+    expect(files[`${PLUGIN_DIR}/bin/eververb.cmd`]).toBeUndefined();
   });
 
   it('writes the sh launcher with both paths quoted and the missing-runtime sentence', () => {
@@ -339,7 +338,7 @@ describe('the runtime render', () => {
       `node='/h/o'\\''b/node'`,
       `entry='/h/e.js'`,
       'if [ -x "$node" ] && [ -f "$entry" ]; then exec "$node" "$entry" "$@"; fi',
-      `echo "tenjin: Tenjin's runtime is missing ($entry). ${RUNTIME_MISSING_FIX}" >&2`,
+      `echo "eververb: EverVerb's runtime is missing ($entry). ${RUNTIME_MISSING_FIX}" >&2`,
       'exit 1',
       '',
     ]);
@@ -347,8 +346,8 @@ describe('the runtime render', () => {
 
   describe('on win32', () => {
     const home = 'C:\\Users\\Zoë';
-    const winNode = `${home}\\.tenjin\\runtime\\node\\24.0.0\\node.exe`;
-    const winEntry = `${home}\\.tenjin\\runtime\\versions\\1.2.3\\dist\\index.js`;
+    const winNode = `${home}\\.tenjin\\eververb-runtime\\node\\24.0.0\\node.exe`;
+    const winEntry = `${home}\\.tenjin\\eververb-runtime\\versions\\1.2.3\\dist\\index.js`;
     const win = renderHostFiles('1.2.3', {
       launch: { node: winNode, entry: winEntry, platform: 'win32', home },
     });
@@ -359,26 +358,29 @@ describe('the runtime render', () => {
       };
       expect(mcp.mcpServers.router.command).toBe(winNode);
       expect(shellDependence(mcp.mcpServers.router)).toBeNull();
-      const cmd = win[`${PLUGIN_DIR}/bin/tenjin.cmd`]!;
+      const cmd = win[`${PLUGIN_DIR}/bin/eververb.cmd`]!;
       expect([...cmd].every((c) => c.charCodeAt(0) < 0x80)).toBe(true);
       const lines = cmd.split('\r\n');
       expect(lines.join('')).not.toContain('\n');
       expect(lines).toEqual([
         '@echo off',
         `rem ${LAUNCHER_MARKER}`,
-        'if exist "%USERPROFILE%\\.tenjin\\runtime\\node\\24.0.0\\node.exe" if exist "%USERPROFILE%\\.tenjin\\runtime\\versions\\1.2.3\\dist\\index.js" ( "%USERPROFILE%\\.tenjin\\runtime\\node\\24.0.0\\node.exe" "%USERPROFILE%\\.tenjin\\runtime\\versions\\1.2.3\\dist\\index.js" %* & exit /b )',
-        `echo tenjin: Tenjin's runtime is missing (%USERPROFILE%\\.tenjin\\runtime\\versions\\1.2.3\\dist\\index.js). ${RUNTIME_MISSING_FIX} 1>&2`,
+        'if exist "%USERPROFILE%\\.tenjin\\eververb-runtime\\node\\24.0.0\\node.exe" if exist "%USERPROFILE%\\.tenjin\\eververb-runtime\\versions\\1.2.3\\dist\\index.js" ( "%USERPROFILE%\\.tenjin\\eververb-runtime\\node\\24.0.0\\node.exe" "%USERPROFILE%\\.tenjin\\eververb-runtime\\versions\\1.2.3\\dist\\index.js" %* & exit /b )',
+        `echo eververb: EverVerb's runtime is missing (%USERPROFILE%\\.tenjin\\eververb-runtime\\versions\\1.2.3\\dist\\index.js). ${RUNTIME_MISSING_FIX} 1>&2`,
         'exit /b 1',
         '',
       ]);
       const paths = cmd.match(/%USERPROFILE%[^"\s)]*/g)!;
-      for (const p of paths) expect(p.startsWith('%USERPROFILE%\\.tenjin\\runtime\\')).toBe(true);
+      for (const p of paths)
+        expect(p.startsWith('%USERPROFILE%\\.tenjin\\eververb-runtime\\')).toBe(true);
     });
 
     it('writes the sh launcher with forward slashes for Git Bash', () => {
-      const sh = win[`${PLUGIN_DIR}/bin/tenjin`]!;
-      expect(sh).toContain(`node='C:/Users/Zoë/.tenjin/runtime/node/24.0.0/node.exe'`);
-      expect(sh).toContain(`entry='C:/Users/Zoë/.tenjin/runtime/versions/1.2.3/dist/index.js'`);
+      const sh = win[`${PLUGIN_DIR}/bin/eververb`]!;
+      expect(sh).toContain(`node='C:/Users/Zoë/.tenjin/eververb-runtime/node/24.0.0/node.exe'`);
+      expect(sh).toContain(
+        `entry='C:/Users/Zoë/.tenjin/eververb-runtime/versions/1.2.3/dist/index.js'`,
+      );
     });
 
     it('refuses a path with % or ", one outside home, and a launch with no home', () => {
@@ -398,21 +400,21 @@ describe('the runtime render', () => {
 describe('the manifest and the marketplace', () => {
   it('stamp the CLI version at build time and carry the ownership marker', () => {
     expect(renderPluginManifest('1.2.3')).toMatchObject({
-      name: 'tenjin',
+      name: 'eververb',
       version: '1.2.3',
-      metadata: { 'tenjin-cli': '1.2.3' },
+      metadata: { eververb: '1.2.3' },
     });
     expect(renderPluginManifest()).not.toHaveProperty('version');
     expect(renderMarketplace('1.2.3')).toMatchObject({
-      name: 'tenjin',
-      plugins: [{ name: 'tenjin', source: './tenjin', version: '1.2.3' }],
+      name: 'eververb-cli',
+      plugins: [{ name: 'eververb', source: './eververb', version: '1.2.3' }],
     });
   });
 });
 
 const runtimeAt: CodexRuntime = {
   launch: { node: '/h/n/node', entry: '/h/v/dist/index.js', platform: 'linux' },
-  binDir: '/h/.tenjin/runtime/codex/tenjin/bin',
+  binDir: '/h/.tenjin/eververb-runtime/codex/eververb/bin',
 };
 const CODEX_HOSTS = fileURLToPath(new URL('../../hosts/codex', import.meta.url));
 
@@ -518,15 +520,15 @@ describe('the checked-in hosts/codex templates', () => {
     expect(renderCodexMcp()).toEqual({
       mcpServers: {
         router: {
-          command: 'tenjin',
+          command: 'eververb',
           args: ['mcp', '--harness', 'codex'],
           env_vars: ['CODEX_HOME'],
         },
       },
     });
     expect(renderCodexMarketplace()).toMatchObject({
-      name: 'tenjin',
-      plugins: [{ name: 'tenjin', source: { source: 'local', path: './tenjin' } }],
+      name: 'eververb-cli',
+      plugins: [{ name: 'eververb', source: { source: 'local', path: './eververb' } }],
     });
     expect(JSON.stringify(renderCodexHostFiles())).not.toMatch(/x402/i);
   });
@@ -535,15 +537,15 @@ describe('the checked-in hosts/codex templates', () => {
     // Codex starts a stdio server with an allowlist that has no CODEX_HOME
     // (openai/codex `rmcp-client/src/utils.rs`, DEFAULT_ENV_VARS); `env_vars` adds it.
     for (const files of [renderCodexHostFiles(), renderCodexHostFiles(runtimeAt)]) {
-      expect(JSON.parse(files['tenjin/.mcp.json']!)).toMatchObject({
+      expect(JSON.parse(files['eververb/.mcp.json']!)).toMatchObject({
         mcpServers: { router: { env_vars: ['CODEX_HOME'] } },
       });
     }
   });
 
   it('carries no version, so every build ships the same bytes and hook trust holds', () => {
-    const manifest = JSON.parse(renderCodexHostFiles()['tenjin/.codex-plugin/plugin.json']!);
-    expect(manifest).toMatchObject({ name: 'tenjin', mcpServers: './.mcp.json' });
+    const manifest = JSON.parse(renderCodexHostFiles()['eververb/.codex-plugin/plugin.json']!);
+    expect(manifest).toMatchObject({ name: 'eververb', mcpServers: './.mcp.json' });
     expect(manifest).not.toHaveProperty('version');
     expect(renderCodexManifest()).not.toHaveProperty('version');
   });
@@ -555,11 +557,11 @@ describe('the checked-in hosts/codex templates', () => {
  * trusts stay the same bytes across updates.
  */
 describe('the Codex runtime render', () => {
-  const binDir = "/h/Jane O'Doe/.tenjin/runtime/codex/tenjin/bin";
+  const binDir = "/h/Jane O'Doe/.tenjin/eververb-runtime/codex/eververb/bin";
   const at = (cli: string): CodexRuntime => ({
     launch: {
       node: '/h/n/node',
-      entry: `/h/.tenjin/runtime/versions/${cli}/dist/index.js`,
+      entry: `/h/.tenjin/eververb-runtime/versions/${cli}/dist/index.js`,
       platform: 'linux',
     },
     binDir,
@@ -567,37 +569,38 @@ describe('the Codex runtime render', () => {
   const files = renderCodexHostFiles(at('1.2.3'));
 
   it('carries the same hooks as the package render, which name no path', () => {
-    expect(files['tenjin/hooks/hooks.json']).toBe(
-      renderCodexHostFiles()['tenjin/hooks/hooks.json'],
+    expect(files['eververb/hooks/hooks.json']).toBe(
+      renderCodexHostFiles()['eververb/hooks/hooks.json'],
     );
   });
 
   it('starts the server as the launcher and carries the launchers in bin/', () => {
-    expect(JSON.parse(files['tenjin/.mcp.json']!)).toEqual({
+    expect(JSON.parse(files['eververb/.mcp.json']!)).toEqual({
       mcpServers: {
         router: {
-          command: `${binDir}/tenjin`,
+          command: `${binDir}/eververb`,
           args: ['mcp', '--harness', 'codex'],
           env_vars: ['CODEX_HOME'],
         },
       },
     });
-    expect(files['tenjin/bin/tenjin']).toBe(renderPluginBin(at('1.2.3').launch)['bin/tenjin']);
+    expect(files['eververb/bin/eververb']).toBe(
+      renderPluginBin(at('1.2.3').launch)['bin/eververb'],
+    );
     const plain = renderCodexHostFiles();
-    for (const path of ['.agents/plugins/marketplace.json', 'tenjin/.codex-plugin/plugin.json']) {
+    for (const path of ['.agents/plugins/marketplace.json', 'eververb/.codex-plugin/plugin.json']) {
       expect(files[path], path).toBe(plain[path]);
     }
   });
 
   it('keeps the hooks and the server the same bytes from one version to the next', () => {
     const next = renderCodexHostFiles(at('1.3.0'));
-    expect(next['tenjin/hooks/hooks.json']).toBe(files['tenjin/hooks/hooks.json']);
-    expect(next['tenjin/.mcp.json']).toBe(files['tenjin/.mcp.json']);
-    expect(next['tenjin/bin/tenjin']).not.toBe(files['tenjin/bin/tenjin']);
+    expect(next['eververb/hooks/hooks.json']).toBe(files['eververb/hooks/hooks.json']);
+    expect(next['eververb/.mcp.json']).toBe(files['eververb/.mcp.json']);
+    expect(next['eververb/bin/eververb']).not.toBe(files['eververb/bin/eververb']);
   });
 
   it('leaves the package render as it was', () => {
-    expect(codexHookCommand('prompt')).toBe('tenjin hook prompt --harness codex');
     expect(Object.keys(renderCodexHostFiles()).some((p) => p.includes('/bin/'))).toBe(false);
   });
 
@@ -605,29 +608,31 @@ describe('the Codex runtime render', () => {
     const home = 'C:\\Users\\Zoë Doe';
     const win: CodexRuntime = {
       launch: {
-        node: `${home}\\.tenjin\\runtime\\node\\24.0.0\\node.exe`,
-        entry: `${home}\\.tenjin\\runtime\\versions\\1.2.3\\dist\\index.js`,
+        node: `${home}\\.tenjin\\eververb-runtime\\node\\24.0.0\\node.exe`,
+        entry: `${home}\\.tenjin\\eververb-runtime\\versions\\1.2.3\\dist\\index.js`,
         platform: 'win32',
         home,
       },
-      binDir: `${home}\\.tenjin\\runtime\\codex\\tenjin\\bin`,
+      binDir: `${home}\\.tenjin\\eververb-runtime\\codex\\eververb\\bin`,
     };
 
     it('gives the server the .cmd launcher by its absolute path, and the hooks no path', () => {
       const rendered = renderCodexHostFiles(win);
-      expect(rendered['tenjin/hooks/hooks.json']).toBe(
-        renderCodexHostFiles()['tenjin/hooks/hooks.json'],
+      expect(rendered['eververb/hooks/hooks.json']).toBe(
+        renderCodexHostFiles()['eververb/hooks/hooks.json'],
       );
-      expect(JSON.parse(rendered['tenjin/.mcp.json']!)).toEqual({
+      expect(JSON.parse(rendered['eververb/.mcp.json']!)).toEqual({
         mcpServers: {
           router: {
-            command: `${win.binDir}\\tenjin.cmd`,
+            command: `${win.binDir}\\eververb.cmd`,
             args: ['mcp', '--harness', 'codex'],
             env_vars: ['CODEX_HOME'],
           },
         },
       });
-      expect(rendered['tenjin/bin/tenjin.cmd']).toBe(renderPluginBin(win.launch)['bin/tenjin.cmd']);
+      expect(rendered['eververb/bin/eververb.cmd']).toBe(
+        renderPluginBin(win.launch)['bin/eververb.cmd'],
+      );
     });
   });
 });

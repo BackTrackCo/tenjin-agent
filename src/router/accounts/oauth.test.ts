@@ -8,13 +8,13 @@ import { fakeAccountServer } from './test-support';
 
 /**
  * SIGNING IN, END TO END against a scripted account server: the SDK's
- * discovery, client identity, PKCE and code exchange, Tenjin's redirect on a
+ * discovery, client identity, PKCE and code exchange, EverVerb's redirect on a
  * real 127.0.0.1 listener, and the `state` check. Nothing leaves the test:
  * every request but the browser's redirect goes to the injected fetch.
  */
 
 const MCP = 'https://mcp.example.test/mcp';
-const DOCUMENT = 'https://tenjin.example.test/oauth/client-metadata.json';
+const DOCUMENT = 'https://eververb.example.test/oauth/client-metadata.json';
 const ACCOUNT = { id: 'example', label: 'Example', mcpUrl: MCP };
 
 function depsFor(
@@ -38,7 +38,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("Tenjin's client document", () => {
+describe("EverVerb's client document", () => {
   it('lists exactly the redirects a sign-in by it can use, under the id it is sent as', () => {
     const doc = JSON.parse(
       readFileSync(new URL('../fixtures/oauth-client-metadata.json', import.meta.url), 'utf8'),
@@ -52,7 +52,7 @@ describe("Tenjin's client document", () => {
 });
 
 describe('signing in to an account', () => {
-  it("uses Tenjin's client document, PKCE and its own state, and hands back the tokens", async () => {
+  it("uses EverVerb's client document, PKCE and its own state, and hands back the tokens", async () => {
     const server = fakeAccountServer({ mcpUrl: MCP });
     const notices: string[] = [];
     const signed = await signIn(ACCOUNT, depsFor(server, { notice: (l) => notices.push(l) }));
@@ -83,7 +83,7 @@ describe('signing in to an account', () => {
     );
     expect(form.get('redirect_uri')).toBe(approval!.searchParams.get('redirect_uri'));
     // The person is told where to approve; nothing secret is printed.
-    expect(notices[0]).toBe('Approve Tenjin in your browser to connect Example:');
+    expect(notices[0]).toBe('Approve EverVerb in your browser to connect Example:');
     expect(notices.join('\n')).not.toContain('access-1');
   });
 
@@ -94,7 +94,7 @@ describe('signing in to an account', () => {
     const registration = server.seen.find(({ url }) => url.endsWith('/register'))!;
     const metadata = JSON.parse(registration.body!) as Record<string, unknown>;
     expect(metadata).toMatchObject({
-      client_name: 'Tenjin',
+      client_name: 'EverVerb',
       grant_types: ['authorization_code', 'refresh_token'],
       token_endpoint_auth_method: 'none',
     });
@@ -117,8 +117,8 @@ describe('signing in to an account', () => {
     ]) {
       const error = await signIn(ACCOUNT, depsFor(server, { open })).catch((err: unknown) => err);
       expect(error).toBeInstanceOf(CliError);
-      expect((error as CliError).message).toMatch(/^Tenjin couldn't sign in to Example: /);
-      expect((error as CliError).fix).toContain('tenjin connect example --paste');
+      expect((error as CliError).message).toMatch(/^EverVerb couldn't sign in to Example: /);
+      expect((error as CliError).fix).toContain('eververb connect example --paste');
     }
     expect(opened).toBe(0);
   });
@@ -130,7 +130,7 @@ describe('signing in to an account', () => {
       depsFor(server, { open: async () => false, waitMs: 60_000 }),
     ).catch((err: unknown) => err);
     expect((error as CliError).message).toBe(
-      "Tenjin couldn't open a browser here, so it can't sign in to Example from this session. Nothing was saved.",
+      "EverVerb couldn't open a browser here, so it can't sign in to Example from this session. Nothing was saved.",
     );
     expect(server.seen.some(({ url }) => url.endsWith('/token'))).toBe(false);
   });

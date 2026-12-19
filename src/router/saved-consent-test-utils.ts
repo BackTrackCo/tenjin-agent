@@ -16,13 +16,13 @@ import { routerSettings } from './settings';
  * config file. The tests of what a saved setting does today never use it (see
  * `saved-subagent-settings.test.ts`).
  */
-const RECIPIENTS = ['Tenjin', 'DeepSeek', 'Exa'] as const;
+const RECIPIENTS = ['EverVerb', 'DeepSeek', 'Exa'] as const;
 const consentSchema = z.object({
   version: z.literal(2),
   routerOrigin: z.url(),
   instructions: z.literal('applicable'),
   reads: z.literal('claude-home'),
-  recipients: z.tuple([z.literal('Tenjin'), z.literal('DeepSeek'), z.literal('Exa')]),
+  recipients: z.tuple([z.literal('EverVerb'), z.literal('DeepSeek'), z.literal('Exa')]),
   repositories: z.array(z.string()).min(1).optional(),
   maxJobAtomic: z.string().regex(/^\d+$/).optional(),
 });

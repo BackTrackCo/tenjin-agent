@@ -84,7 +84,7 @@ const offline = {
 let tmp: string;
 let dataDir: string;
 beforeEach(async () => {
-  tmp = await mkdtemp(join(tmpdir(), 'tenjin-wallet-'));
+  tmp = await mkdtemp(join(tmpdir(), 'eververb-wallet-'));
   // A nested, not-yet-created dir so the atomic writer creates it 0700 itself.
   dataDir = join(tmp, '.tenjin');
   mockedBalance.mockReset();
@@ -677,7 +677,7 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
     expect(data.passphraseSource).toBe('env');
     expect(data.passphraseDurable).toBe(false);
     expect(data.passphraseNote).toBe(
-      'Encrypted with TENJIN_WALLET_PASSPHRASE only: the macOS keychain did not answer, so Claude Code can unlock this wallet only where that variable is set. Once it answers, run `tenjin wallet repair` yourself (it asks for the passphrase in your terminal; never paste it into chat).',
+      'Encrypted with TENJIN_WALLET_PASSPHRASE only: the macOS keychain did not answer, so Claude Code can unlock this wallet only where that variable is set. Once it answers, run `eververb wallet repair` yourself (it asks for the passphrase in your terminal; never paste it into chat).',
     );
     await expect(stat(passphraseRecordPath(dataDir))).rejects.toMatchObject({ code: 'ENOENT' });
   });
@@ -708,7 +708,7 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
       attempted: 'file',
     });
     expect(fileFailed).toBe(
-      `Encrypted with TENJIN_WALLET_PASSPHRASE only: Tenjin could not save the passphrase to ${path}, so Claude Code can unlock this wallet only where that variable is set. Check that ${dirname(path)} is writable, then run \`tenjin wallet repair\` yourself (it asks for the passphrase in your terminal; never paste it into chat).`,
+      `Encrypted with TENJIN_WALLET_PASSPHRASE only: EverVerb could not save the passphrase to ${path}, so Claude Code can unlock this wallet only where that variable is set. Check that ${dirname(path)} is writable, then run \`eververb wallet repair\` yourself (it asks for the passphrase in your terminal; never paste it into chat).`,
     );
     expect(fileFailed).toContain(REPAIR_CLAUSE);
     expect(fileFailed.toLowerCase()).not.toContain('keychain');
@@ -737,7 +737,7 @@ describe('runWalletCreate: where the passphrase went (Q2, S4)', () => {
       'Encrypted with TENJIN_WALLET_PASSPHRASE only: the macOS keychain writer only stores printable ASCII passphrases, so Claude Code can unlock this wallet only where that variable is set. Keep it set in the environment Claude Code starts from.',
     );
     expect(rejected).not.toContain('did not answer');
-    expect(rejected).not.toContain('tenjin wallet repair');
+    expect(rejected).not.toContain('eververb wallet repair');
     const fileRejected = note({
       passphrase: 'p\n',
       durable: false,
@@ -854,7 +854,7 @@ describe('runWalletRepair', () => {
     const data = res.data as WalletRepairData;
     expect(data.envOverride).toEqual({ state: 'wrong', exports: [{ file: '~/.zshrc', line: 12 }] });
     expect(res.humanLines).toContain(
-      '! TENJIN_WALLET_PASSPHRASE is set in this shell but does not open this wallet. Tenjin now uses the saved passphrase, but remove the variable: `unset TENJIN_WALLET_PASSPHRASE`, and delete the export at ~/.zshrc:12.',
+      '! TENJIN_WALLET_PASSPHRASE is set in this shell but does not open this wallet. EverVerb now uses the saved passphrase, but remove the variable: `unset TENJIN_WALLET_PASSPHRASE`, and delete the export at ~/.zshrc:12.',
     );
     expect(res.humanLines?.at(-1)).toBe(REPAIR_DONE_LINE);
     expect(JSON.stringify(res)).not.toContain('nope');
@@ -896,7 +896,7 @@ describe('runWalletRepair', () => {
       exports: [{ file: '~/.bashrc', line: 2 }],
     });
     expect(res.humanLines).toContain(
-      '! TENJIN_WALLET_PASSPHRASE is set in this shell but does not open this wallet. Tenjin now uses the saved passphrase, but remove the variable: `unset TENJIN_WALLET_PASSPHRASE`, and delete the export at ~/.bashrc:2.',
+      '! TENJIN_WALLET_PASSPHRASE is set in this shell but does not open this wallet. EverVerb now uses the saved passphrase, but remove the variable: `unset TENJIN_WALLET_PASSPHRASE`, and delete the export at ~/.bashrc:2.',
     );
     expect(JSON.stringify(res)).not.toContain('the-wrong-one');
     expect(JSON.stringify(res)).not.toContain(PASSPHRASE);
@@ -960,7 +960,7 @@ describe('runWalletRepair', () => {
     expect(res.humanLines?.[2]).toBe(NO_KEYRING_LINE(path));
   });
 
-  it('notes a TENJIN_WALLET_KEY that shadows the file', async () => {
+  it('notes an TENJIN_WALLET_KEY that shadows the file', async () => {
     await strandedWallet();
     const res = await runWalletRepair(makeCtx(), {
       ...noShellFiles,
@@ -1214,7 +1214,7 @@ describe('runWalletBalance', () => {
     const err = await catchCliError(runWalletBalance(makeCtx()));
     expect(err.code).toBe('RPC_ERROR');
     expect(err.exitCode).toBe(1);
-    expect(err.fix).toContain('tenjin config set rpcUrl');
+    expect(err.fix).toContain('eververb config set rpcUrl');
   });
 
   it('reads balance keylessly through a fake remote provider', async () => {
@@ -1236,7 +1236,7 @@ describe('runWalletBalance', () => {
       '  Balance   $0.00  low',
       '  Limits    $1.00 a call · $5.00 a day',
       '',
-      '  Add funds with `tenjin fund`, or ask your agent.',
+      '  Add funds with `eververb fund`, or ask your agent.',
     ]);
     expect(empty.data).toMatchObject({ balance: { atomic: '0' }, low: true });
     mockedBalance.mockResolvedValue(5_000_000n);

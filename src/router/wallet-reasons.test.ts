@@ -29,7 +29,7 @@ const ALL: Array<UnlockReason | 'wallet_locked'> = [
   'wallet_locked',
 ];
 
-const REPAIR = '`tenjin wallet repair`';
+const REPAIR = '`eververb wallet repair`';
 
 describe('walletClearedSentence', () => {
   it.each<[string, string | null]>([

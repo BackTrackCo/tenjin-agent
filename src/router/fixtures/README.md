@@ -1,6 +1,6 @@
 # Shared wire fixtures
 
-This directory, in `tenjin-agent`, is the **one canonical set**: the client
+This directory, in `eververb-cli`, is the **one canonical set**: the client
 that consumes the contract owns it (consumer-driven contracts). `tenjin`
 parses the same files with its own parser, so a shape only one side validates
 is a contract only one side keeps. Four divergences so far (`pendingCall`, the
@@ -42,7 +42,7 @@ below). Selected `{tool, query}` bypasses that fee gate and makes no model decis
 
 `improve: true` rides the hook and tool forms only while the person has turned
 on "Help improve routing" (`router.improve`, off by default, enabled explicitly
-with `tenjin config set router.improve true`): the server then keeps that call's
+with `eververb config set router.improve true`): the server then keeps that call's
 sealed packet beside its decision row, with no expiry. The `forget` form, on the free route, is sent once when
 the person turns it off: the server deletes every packet it kept for the
 request's `tenjin-install-id` header, and with no install id deletes nothing.
@@ -222,7 +222,7 @@ on `POST /api/x402-router`, answered with every id a setting can name and its
 label: `categories` (with their `tasks`), `tasks` (with their `category`, and
 `speed: true` on a task the speed preference changes),
 `providers`, `sellers`, `services` (with `task`, `providers` and `seller`) and
-`sources`. No gate, no model and no payment. `tenjin config` resolves typed
+`sources`. No gate, no model and no payment. `eververb config` resolves typed
 names against it and names saved rules by it.
 
 ## Your own accounts
@@ -295,7 +295,7 @@ a completed Jev gate settles that fee; `warm` and any other answer settle at 0, 
 `{id, input}` there is a 400. Ordinary routing fees are funded through `warm` (below); a dear per-answer quote can carry its own inline deposit. The free route
 answers
 `{packet}` and `{query}` with `native` and the
-`fee_required` diagnostic, telling the agent to update tenjin-cli. Outcome
+`fee_required` diagnostic, telling the agent to update eververb. Outcome
 reports, `browse` and `tool` stay on the free route.
 
 ## Discovered services

@@ -14,7 +14,7 @@ if (Number.isNaN(nodeMajor) || nodeMajor < MIN_NODE_MAJOR) {
     ok: false,
     error: {
       code: 'NODE_UNSUPPORTED',
-      message: `Tenjin CLI requires Node ${MIN_NODE_MAJOR} or newer (found ${process.versions.node}).`,
+      message: `EverVerb CLI requires Node ${MIN_NODE_MAJOR} or newer (found ${process.versions.node}).`,
       fix: `Install Node ${MIN_NODE_MAJOR} or newer`,
     },
   };
@@ -23,12 +23,12 @@ if (Number.isNaN(nodeMajor) || nodeMajor < MIN_NODE_MAJOR) {
   process.exit(1);
 }
 
-// A STALE COPY HANDS OFF TO TENJIN'S RUNTIME. npm's global bin folder can come
-// before `~/.local/bin` on PATH, so a `tenjin` typed in a terminal may be an
+// A STALE COPY HANDS OFF TO EVERVERB'S RUNTIME. npm's global bin folder can come
+// before `~/.local/bin` on PATH, so an `eververb` typed in a terminal may be an
 // npm copy older than the runtime the plugin runs; it must not answer for it.
 // When the runtime's current version is strictly newer, this build runs that
 // one instead, `install` included, so an old copy never sets up anything older
-// than what is already running. The status line, the hooks and `tenjin mcp` pay
+// than what is already running. The status line, the hooks and `eververb mcp` pay
 // nothing for this check; any failure falls through and this build runs.
 const verb = process.argv[2];
 if (
@@ -98,7 +98,7 @@ const { exitAfter } = await import('./lib/flush-stdio');
 await exitAfter(async () => {
   // After the status line, which sends no request, and the alive leg, which
   // sets it up for its one read: every other process from this bin (the CLI,
-  // the other hooks, `tenjin mcp`) honours HTTPS_PROXY and NO_PROXY.
+  // the other hooks, `eververb mcp`) honours HTTPS_PROXY and NO_PROXY.
   const { useEnvProxy } = await import('./lib/env-proxy');
   useEnvProxy(process.env);
 

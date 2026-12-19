@@ -1,5 +1,5 @@
 /**
- * The files the Claude Code mod (`hosts/claude/tenjin/hooks/register.tsx`)
+ * The files the Claude Code mod (`hosts/claude/eververb/hooks/register.tsx`)
  * reads through `$.fs.read`; it writes none. Each is a contract versioned by
  * one field, and the mod treats an unknown version as absent, so a row says
  * less rather than something it did not read.

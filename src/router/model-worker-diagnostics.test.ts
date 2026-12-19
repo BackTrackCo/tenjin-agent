@@ -11,7 +11,7 @@ import {
 // The plan's harness section: tool and MCP inventories, root and commit, reasoning
 // replay, output and context settings, stop subtype and repeat traces, kept bounded.
 it('keeps how a worker ran, names and counts only, beside the job and readable by its user alone', async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'tenjin-diagnostics-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'eververb-diagnostics-'));
   try {
     const record = new WorkerDiagnosticsRecord('/no/such/repo', 786_432, 65_536);
     record.init({
@@ -168,7 +168,7 @@ it('keeps each model call: its wait for the lane, its round trips, its tokens an
 });
 
 it('keeps the time before an offer, also for an offer nobody accepts, and the ends of the accept call', async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'tenjin-diagnostics-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'eververb-diagnostics-'));
   try {
     const path = join(dataDir, 'model-jobs', 'job-2.diagnostics.json');
     await writeOfferTiming(dataDir, 'job-2', {

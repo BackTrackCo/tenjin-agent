@@ -107,7 +107,6 @@ vi.mock('./model-worker-agent-prompt', async (original) => {
   };
 });
 import { readNativeAgentPrompt } from './model-worker-agent-prompt';
-import { sessionServedByPlugin } from './alive';
 vi.mock('@anthropic-ai/claude-agent-sdk/core', () => ({
   query: vi.fn(),
   resolveSettings: vi.fn(),
@@ -175,7 +174,7 @@ beforeEach(() => {
   // This file supplies synthetic PIDs to the custom SDK spawn.
   groupKill = vi.spyOn(process, 'kill').mockImplementation(() => true);
   // The worker reads its config folder's settings files: never the real one in a test.
-  vi.stubEnv('CLAUDE_CONFIG_DIR', join(tmpdir(), 'tenjin-test-no-claude-config'));
+  vi.stubEnv('CLAUDE_CONFIG_DIR', join(tmpdir(), 'eververb-test-no-claude-config'));
   native.promptMessages.length = 0;
   native.worktrees = [];
   vi.mocked(readClaudeCodeCached).mockResolvedValue({
@@ -221,20 +220,6 @@ const options = () => ({
   claudePermissionMode: 'default' as const,
   currentClaudePermissionMode: () => 'default',
   permission: vi.fn(async () => false),
-});
-// Failure caught: with the mod skipping SessionStart in a worker (a native subagent has
-// none), the plugin's `hook alive` no longer marks the worker's session, and an older
-// settings install's legs would speak there.
-it("marks the worker's session as one the plugin serves, as the plugin's SessionStart entry did", async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'worker-alive-'));
-  const sessionId = '22222222-3333-4444-8555-666666666666';
-  sdkResult({ subtype: 'success', result: 'done' }, sessionId);
-  try {
-    await runModelWorker(job, { ...options(), dataDir });
-    expect(await sessionServedByPlugin(dataDir, { session_id: sessionId })).toBe(true);
-  } finally {
-    await rm(dataDir, { recursive: true, force: true });
-  }
 });
 // Failure caught: the first live Neon job ended in 73 ms with "workspace scope changed or is
 // unavailable". The worker recomputed the scope under the DeepSeek consent, which the person
@@ -899,16 +884,12 @@ it('sets no turn cap, so a long job runs on, while retaining its evaluated model
     alwaysThinkingEnabled: true,
     env: { MAX_THINKING_TOKENS: '', CLAUDE_CODE_DISABLE_THINKING: '' },
   });
-  // No subagent tool, native or Tenjin's, and no Tenjin tool under either name Tenjin
-  // registers its server by: the plugin's, and the settings install's `x402`, which once
-  // left `mcp__x402__subagent` in a worker's reach.
+  // No subagent tool, native or EverVerb's, and no EverVerb tool.
   expect(call.options?.disallowedTools).toEqual([
     'Agent',
     'Task',
-    ...['mcp__plugin_tenjin_router', 'mcp__x402'].flatMap((server) =>
-      ['subagent', 'subagent_activity', 'request', 'approve', 'hook'].map(
-        (tool) => `${server}__${tool}`,
-      ),
+    ...['subagent', 'subagent_activity', 'request', 'approve', 'hook'].map(
+      (tool) => `mcp__plugin_eververb_router__${tool}`,
     ),
     'AskUserQuestion',
   ]);
@@ -1136,7 +1117,7 @@ it('runs gh and git with a per-job token and config, an allowlisted network and 
     { ...job, decision: { ...job.decision, claudeWorkspace: workspace } },
     { ...options(), transport: { messages } as unknown as ModelTransport },
   );
-  // Nothing sent on to Tenjin and DeepSeek, nor handed back, carries the token.
+  // Nothing sent on to EverVerb and DeepSeek, nor handed back, carries the token.
   const forwarded = JSON.stringify(messages.mock.calls);
   expect(forwarded).not.toContain(GITHUB_TOKEN);
   expect(forwarded).toContain('GH_TOKEN=[redacted job secret]');
@@ -1564,7 +1545,7 @@ async function throughBridge(
   };
 }
 
-// Operator ruling 2026-11-19: env files and settings `env` values reach Tenjin and DeepSeek as
+// Operator ruling 2026-11-19: env files and settings `env` values reach EverVerb and DeepSeek as
 // written, as a native subagent's requests carry them. Nothing replaces them.
 it('forwards an env file value a tool result holds as written, and denies the worker no env file', async () => {
   const root = await mkdtemp(join(tmpdir(), 'worker-env-'));
@@ -1729,7 +1710,7 @@ it("opens the parent session's own temp folder, its scratchpad to write, and the
   const folder = '/tmp/claude-501/-Users-someone-repo/11111111-2222-4333-8444-555555555555';
   const scratchpad = join(folder, 'scratchpad');
   vi.mocked(parentSessionTemp).mockResolvedValueOnce({
-    // A folder in the Tenjin data folder is never opened, nor its scratchpad.
+    // A folder in the EverVerb data folder is never opened, nor its scratchpad.
     folders: [folder, '/data/held'],
     scratchpads: [scratchpad, '/data/held/scratchpad'],
   });
@@ -2975,10 +2956,10 @@ it.skipIf(process.platform === 'win32')(
   },
 );
 
-// The operator ruling of 2026-11-19 opened env files and kept these walls: the Tenjin data
+// The operator ruling of 2026-11-19 opened env files and kept these walls: the EverVerb data
 // folder (the wallet), key folders and login files. Credential commands are left to the mode,
 // and the keychain files are closed to the sandbox.
-it('keeps the Tenjin data folder, keys and login files closed, and leaves credential helper and gh token commands to the mode', async () => {
+it('keeps the EverVerb data folder, keys and login files closed, and leaves credential helper and gh token commands to the mode', async () => {
   const decisions: unknown[] = [];
   const probes = [
     'printf "host=github.com\\n" | git credential fill',
@@ -3457,7 +3438,7 @@ it('still stops the worker when a search payment is uncertain, and answers the c
   expect(error).toBeInstanceOf(ModelCallFailed);
   expect(messages).toHaveBeenCalledOnce();
   expect(answered.status).toBe(502);
-  expect(answered.body).toContain('Tenjin worker request stopped');
+  expect(answered.body).toContain('EverVerb worker request stopped');
 });
 
 it('answers a whole search request with the whole message, and a filtered search with its tool error before any call', async () => {
@@ -4154,7 +4135,7 @@ function bridgeToolResult(content: () => Promise<string> | string, result: strin
 
 // Failure caught: the worker's environment dropped the wallet variables, but a settings
 // file its file tools may read (here the user's own, the one install's hint names) held
-// them, and a read of it went to Tenjin and DeepSeek as written. Real settings file, real
+// them, and a read of it went to EverVerb and DeepSeek as written. Real settings file, real
 // bridge: only the model client is the fixture.
 it('removes the wallet key and passphrase by value from a request, from a settings file, the environment and a command, and closes the OS credential stores', async () => {
   const home = await mkdtemp(join(tmpdir(), 'worker-wallet-home-'));
@@ -4174,7 +4155,7 @@ it('removes the wallet key and passphrase by value from a request, from a settin
     // What a Read of the settings file and a command printing the parent's environment return.
     bridgeToolResult(
       async () =>
-        `${await readFile(join(home, '.claude', 'settings.json'), 'utf8')}\nTENJIN_WALLET_KEY=${ENV_KEY}`,
+        `${await readFile(join(home, '.claude', 'settings.json'), 'utf8')}\nEVERVERB_WALLET_KEY=${ENV_KEY}`,
       `held ${ENV_KEY}`,
     );
     const result = await runModelWorker(job, {

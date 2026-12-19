@@ -28,7 +28,7 @@ export interface FundingDeps {
 const MAX_FUND_USD = 100_000;
 
 /**
- * `tenjin install --fund <usd>`: the amount of the funding step, and nothing else.
+ * `eververb install --fund <usd>`: the amount of the funding step, and nothing else.
  * Checked before any write; a refresh and `--no-wallet` never fund, so they refuse it.
  */
 export function namedFund(args: {
@@ -46,7 +46,7 @@ export function namedFund(args: {
   }
   if (args.refresh === true) {
     throw new CliError('USAGE', '--fund cannot go with --refresh: a refresh never adds funds.', {
-      fix: `Run \`tenjin fund ${amount}\` to add funds.`,
+      fix: `Run \`eververb fund ${amount}\` to add funds.`,
     });
   }
   if (args.noWallet === true) {
@@ -87,7 +87,7 @@ export async function fundStep(
   if (funded === null)
     return {
       warning:
-        'Could not check your Tenjin funds. This does not mean you need to add money again. Ask your agent to check your balance later.',
+        'Could not check your EverVerb funds. This does not mean you need to add money again. Ask your agent to check your balance later.',
     };
   return {
     step: {
@@ -102,7 +102,7 @@ export async function fundStep(
         },
         { id: 'later', label: 'Not now', recommended: false, command: null },
       ],
-      next: `${process.platform === 'win32' ? 'Use PowerShell. ' : ''}Ask this once, after the limits question, with both options: Add funds opens a page in their browser; with Not now, you ask when a task first needs a paid tool. On Add funds, run its command yourself: opening it moves no money, and the person confirms any payment in their browser. Then follow that command's nextStep: run \`tenjin balance --wait\` in the background and carry on when it exits. Never ask the person to type "done". On Not now, continue activation and their task with the tools available, and do not offer funding again unless they ask.`,
+      next: `${process.platform === 'win32' ? 'Use PowerShell. ' : ''}Ask this once, after the limits question, with both options: Add funds opens a page in their browser; with Not now, you ask when a task first needs a paid tool. On Add funds, run its command yourself: opening it moves no money, and the person confirms any payment in their browser. Then follow that command's nextStep: run \`eververb balance --wait\` in the background and carry on when it exits. Never ask the person to type "done". On Not now, continue activation and their task with the tools available, and do not offer funding again unless they ask.`,
     },
   };
 }
@@ -146,7 +146,7 @@ function pendingFund(data: unknown): FundStep | undefined {
  * THE MONEY QUESTION IN A TERMINAL, after the receipt and before its tail:
  * the receipt is visible before checkout and stays true if checkout fails.
  * "Add funds" opens the fund page and watches a payment or a code land, with
- * the live status `tenjin fund` draws; the balance, the limits, the next step
+ * the live status `eververb fund` draws; the balance, the limits, the next step
  * and the disclosure close the output either way.
  */
 export async function finishTerminalFunding(
@@ -216,7 +216,7 @@ export async function finishTerminalFunding(
       ...result,
       humanLines: [
         `Checkout could not be opened: ${error instanceof Error ? error.message : String(error)}`,
-        'Tenjin remains installed. Ask your agent to add funds later.',
+        'EverVerb remains installed. Ask your agent to add funds later.',
       ],
     };
   }

@@ -15,7 +15,7 @@ import { resolveFromContext } from './config';
 import { either, KIND_FLAG } from './config-readback';
 
 /**
- * `tenjin config names [word] [--kind <kind>]`: EVERY NAME A RULE CAN USE,
+ * `eververb config names [word] [--kind <kind>]`: EVERY NAME A RULE CAN USE,
  * like `kubectl api-resources`. It lists the identities the rules resolve
  * against, so a name found here is one `block`, `prefer` and `only` take:
  * the label a person reads and the id to type after its flag. A word filters
@@ -121,7 +121,7 @@ function kindOf(word: string): TargetKind {
     word,
   );
   throw new CliError('USAGE', `--kind is one of ${either.format(KIND_CHOICES)}; got "${word}".`, {
-    fix: `tenjin config names --kind ${near?.id ?? 'task'}`,
+    fix: `eververb config names --kind ${near?.id ?? 'task'}`,
   });
 }
 
@@ -144,8 +144,8 @@ async function readNames(ctx: CommandContext, deps: ConfigNamesDeps): Promise<Na
   if (saved !== undefined) return { identities: saved, live: false, reason: read.reason };
   throw new CliError(
     read.unreachable === true ? 'API_UNREACHABLE' : 'NETWORK_ERROR',
-    `Tenjin couldn't look up the names right now, and has none saved from before. (${read.reason})`,
-    { fix: 'Try again once this machine is online: tenjin config names' },
+    `EverVerb couldn't look up the names right now, and has none saved from before. (${read.reason})`,
+    { fix: 'Try again once this machine is online: eververb config names' },
   );
 }
 
@@ -218,14 +218,16 @@ function humanLines(
     : [
         '',
         dim(
-          "Tenjin couldn't reach its router just now, so these are the names it saved last time.",
+          "EverVerb couldn't reach its router just now, so these are the names it saved last time.",
         ),
       ];
   if (groups.length === 0) {
     const what = kind === undefined ? 'name' : KIND_NOUN[kind];
     const every =
-      kind === undefined ? 'tenjin config names' : `tenjin config names --kind ${KIND_NOUN[kind]}`;
-    if (search.length === 0) return [`Tenjin's router lists no ${what}s right now.`, ...stale];
+      kind === undefined
+        ? 'eververb config names'
+        : `eververb config names --kind ${KIND_NOUN[kind]}`;
+    if (search.length === 0) return [`EverVerb's router lists no ${what}s right now.`, ...stale];
     return [
       `No ${what} matches "${sanitizeForTerminal(search)}".`,
       dim(`Every ${what}: ${every}`),

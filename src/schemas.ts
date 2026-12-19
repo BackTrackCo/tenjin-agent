@@ -39,11 +39,11 @@ export const ErrorCodeSchema = z.enum([
   // A send that reverted or produced no receipt AFTER the human approved it and
   // it was broadcast (exit 4), same post-decision class as PAYMENT_FAILED.
   'SEND_FAILED',
-  // `tenjin update`: the npm install it spawned exited nonzero or never started.
+  // `eververb update`: the npm install it spawned exited nonzero or never started.
   // Exit 1, not the post-decision class: nothing is half-written that the
   // operator must reconcile, and the old build keeps running.
   'UPDATE_FAILED',
-  // `tenjin pay` Bazaar lane: the live 402 does not match what a configured
+  // `eververb pay` Bazaar lane: the live 402 does not match what a configured
   // registry publicly advertises for this resource (understood-but-refused, 3);
   // nothing was signed and nothing was spent.
   'REGISTRY_MISMATCH',
@@ -74,12 +74,12 @@ export interface OutputError {
 }
 
 /**
- * "A newer tenjin-cli exists", carried on the envelope so an AGENT learns it.
+ * "A newer eververb exists", carried on the envelope so an AGENT learns it.
  *
  * The daily check's other surface is one dim stderr line, which only a human at
  * a terminal ever sees; on the machines that run this CLI most, nobody does.
  * This field is how the agent driving the command finds out it can run
- * `tenjin update` itself. Read from the check's cache, never fetched here: the
+ * `eververb update` itself. Read from the check's cache, never fetched here: the
  * envelope must not wait on a network call it did not need.
  */
 export interface UpdateAvailable {

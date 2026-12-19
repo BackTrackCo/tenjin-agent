@@ -13,7 +13,7 @@ import { tokenCostAtomic, type NeonTerms } from './neon-terms';
 /**
  * THE MOST ONE GEMINI 4 NEON RESPONSE MAY WRITE, thought included: the model's own limit, as the
  * provider's model list gives it (`max_output_tokens`, 65,536 combined thinking and output tokens
- * per response, read 2026-12-08). Tenjin sets no output cap of its own below it.
+ * per response, read 2026-12-08). EverVerb sets no output cap of its own below it.
  */
 export const NEON_MODEL_MAX_TOKENS = 65_536;
 /**

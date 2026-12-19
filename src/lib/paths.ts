@@ -5,7 +5,10 @@ import { join, resolve, sep } from 'node:path';
 /**
  * Where the CLI keeps its config and wallet. Defaults to ~/.tenjin, overridable
  * via TENJIN_DATA_DIR (CI, ephemeral agents, and every test — which point it at
- * a temp dir so the real home is never touched).
+ * a temp dir so the real home is never touched). The same folder and variable
+ * as Tenjin's, so both CLIs share one wallet, config, ledger and install id.
+ * What belongs to the program rather than the user has EverVerb's own name
+ * here ({@link runtimeDir}, {@link updateCheckPath}).
  */
 export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.TENJIN_DATA_DIR;
@@ -46,17 +49,23 @@ export function tilde(path: string, home: string): string {
 }
 
 /**
- * Tenjin's own runtime: copies of the CLI, the Node that runs them and the
+ * The runtime's folder name inside the data dir. Not `runtime`: that one is
+ * Tenjin's, and the data dir is shared with Tenjin.
+ */
+export const RUNTIME_FOLDER = 'eververb-runtime';
+
+/**
+ * EverVerb's own runtime: copies of the CLI, the Node that runs them and the
  * plugin folder Claude Code loads, so neither an npm folder nor the `node` on
  * PATH has to outlive an upgrade. Only the default data dir has one; see
  * `src/lib/runtime.ts`.
  */
 export function runtimeDir(dir: string = dataDir()): string {
-  return join(dir, 'runtime');
+  return join(dir, RUNTIME_FOLDER);
 }
 
 /**
- * Where the `tenjin` launcher goes: `~/.local/bin`, the folder the XDG layout
+ * Where the `eververb` launcher goes: `~/.local/bin`, the folder the XDG layout
  * and most shells' defaults already put on PATH, and none of a Node version
  * manager's.
  */
@@ -73,7 +82,7 @@ export function walletPath(dir: string = dataDir()): string {
 }
 
 /**
- * The anonymous install id sent to Tenjin as `tenjin-install-id` (lib/install-identity).
+ * The anonymous install id sent to EverVerb as `tenjin-install-id` (lib/install-identity).
  * Under the data dir so it survives upgrades and reinstalls of the CLI itself.
  */
 export function installIdPath(dir: string = dataDir()): string {
@@ -93,12 +102,12 @@ export function spendLedgerPath(dir: string = dataDir()): string {
 }
 
 /**
- * Where the once-a-day "a newer tenjin-cli exists" check caches the registry
+ * Where the once-a-day "a newer eververb exists" check caches the registry
  * answer. A pure cache: nothing here is authoritative, so an unreadable file is
  * simply re-fetched.
  */
 export function updateCheckPath(dir: string = dataDir()): string {
-  return join(dir, 'update-check.json');
+  return join(dir, 'eververb-update-check.json');
 }
 
 /**
@@ -165,7 +174,7 @@ export function downloadsDir(dir: string = dataDir()): string {
 /**
  * One JSON line per paid router call: what was bought, from whom, for how much,
  * the settlement it carried and the files it saved. The user's own record; only
- * reconcile reads it back (`tenjin payments reconcile`, and the `request` tool's
+ * reconcile reads it back (`eververb payments reconcile`, and the `request` tool's
  * pass beside each lookup), to settle what was left unknown.
  */
 export function paidLedgerPath(dir: string = dataDir()): string {

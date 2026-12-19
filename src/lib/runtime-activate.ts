@@ -103,9 +103,9 @@ async function putBack(path: string, body: string | null, mode: number): Promise
 function renderOrder(files: Record<string, string>): string[] {
   const rank = (path: string): number => {
     const inHost = path.slice(path.indexOf('/') + 1);
-    if (inHost === 'tenjin/hooks/hooks.json') return 1;
-    if (inHost.startsWith('tenjin/bin/')) return 2;
-    if (/^tenjin\/\.(claude|codex)-plugin\/plugin\.json$/.test(inHost)) return 3;
+    if (inHost === 'eververb/hooks/hooks.json') return 1;
+    if (inHost.startsWith('eververb/bin/')) return 2;
+    if (/^eververb\/\.(claude|codex)-plugin\/plugin\.json$/.test(inHost)) return 3;
     if (['.claude-plugin/marketplace.json', '.agents/plugins/marketplace.json'].includes(inHost)) {
       return 4;
     }
@@ -115,7 +115,7 @@ function renderOrder(files: Record<string, string>): string[] {
 }
 
 /**
- * The mod the build at `launch.entry` ships in its own `dist/hosts/claude/tenjin`,
+ * The mod the build at `launch.entry` ships in its own `dist/hosts/claude/eververb`,
  * so the runtime render carries the mod of the version it runs, never the
  * running package's. Undefined when that build carries none.
  */
@@ -144,7 +144,7 @@ export function runtimeHostFiles(
   ]);
 }
 
-const modeFor = (path: string): number => (path.includes('/tenjin/bin/') ? 0o755 : 0o644);
+const modeFor = (path: string): number => (path.includes('/eververb/bin/') ? 0o755 : 0o644);
 
 export interface Activation {
   previous: RuntimePointer | null;
@@ -163,7 +163,7 @@ export function runnable(root: string, p: RuntimePointer, platform: NodeJS.Platf
  */
 export class NewerRuntime extends Error {
   constructor(readonly current: RuntimePointer) {
-    super(`Tenjin ${current.cli} is already set up here`);
+    super(`EverVerb ${current.cli} is already set up here`);
   }
 }
 
@@ -212,7 +212,7 @@ export async function activate(
       ) {
         throw new CliError(
           'UPDATE_FAILED',
-          `tenjin-cli ${next.cli} or its Node ${next.node} is no longer in place in ${root}, so the runtime was not switched to it`,
+          `eververb ${next.cli} or its Node ${next.node} is no longer in place in ${root}, so the runtime was not switched to it`,
         );
       }
       const oldStateText = await readOrNull(runtimeStatePath(root));
@@ -292,7 +292,7 @@ const KEPT_FOR_FOLDER = 'a plugin folder runs it';
 /**
  * GC, under the lock. Keeps the current, previous and pending versions, every
  * version in `keep` (a plugin folder that runs it by absolute path), every
- * version a running `tenjin mcp` marked live, the Node versions they pin, and
+ * version a running `eververb mcp` marked live, the Node versions they pin, and
  * anything placed in the last {@link PLACED_GRACE_MS}: the lock is held per
  * step, so a version placed for an activation still on its way has no role
  * yet. Removes the rest by renaming into `tmp/trash-*` first; a folder held
@@ -360,7 +360,7 @@ export async function collect(
         if (role !== undefined) {
           kept.push({ path: dir, reason: role });
         } else if (live) {
-          kept.push({ path: dir, reason: 'a running tenjin mcp uses it' });
+          kept.push({ path: dir, reason: 'a running eververb mcp uses it' });
           const pin = readNodePin(dir);
           if (pin !== null) keepNode.add(pin.version);
         } else if (await placedJustNow(dir)) {

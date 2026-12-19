@@ -30,7 +30,7 @@ export interface EmitOptions {
   /** Keep a complete agent handoff on one line, including through `tail`. */
   compactJson?: boolean;
   /**
-   * "A newer tenjin-cli exists", from the daily check's cache. Rides the
+   * "A newer eververb exists", from the daily check's cache. Rides the
    * envelope so an agent learns it; a human at a TTY gets a stderr line.
    */
   updateAvailable?: UpdateAvailable | null;

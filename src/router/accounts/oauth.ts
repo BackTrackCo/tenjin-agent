@@ -11,7 +11,7 @@ import type {
 import pkg from '../../../package.json';
 import { isLoopbackHost } from '../../lib/destination';
 import { CliError } from '../../lib/errors';
-import { PRODUCTION_ORIGIN } from '../../lib/production-origin';
+import { PRODUCTION_ORIGIN, SITE_ORIGIN } from '../../lib/production-origin';
 import { accountFetch, type AccountServer } from './fetch';
 import { openRedirect, REDIRECT_PORTS } from './loopback';
 import { said } from './said';
@@ -21,21 +21,21 @@ import { said } from './said';
  * server that follows the MCP authorization spec signs a client in the same
  * way, so one flow serves Apify, fal, Firecrawl and an address the user
  * gives: discovery, the client's identity, the browser approval with PKCE, and
- * the code exchange are the SDK's. Tenjin supplies the redirect (loopback.ts),
+ * the code exchange are the SDK's. EverVerb supplies the redirect (loopback.ts),
  * a provider that holds everything in memory for this one sign-in, and the
  * `state` check, which the SDK leaves to its caller.
  *
- * The client's identity is Tenjin's published client document (CIMD) where
+ * The client's identity is EverVerb's published client document (CIMD) where
  * the authorization server takes one, and a dynamic registration where it
  * does not, as the SDK chooses. With the document the redirect uses one of
  * the fixed ports it lists, since such a server may match them exactly; a
  * registration names whatever free port this sign-in got.
  *
  * The SDK modules load through a dynamic import only. No
- * token, code or key ever reaches Tenjin's server.
+ * token, code or key ever reaches EverVerb's server.
  */
 
-/** Tenjin's client metadata document: public https, as the spec requires. */
+/** EverVerb's client metadata document: public https, as the spec requires. */
 export const CLIENT_METADATA_URL = `${PRODUCTION_ORIGIN}/oauth/client-metadata.json`;
 
 /** Every request this flow makes, bounded. */
@@ -85,13 +85,13 @@ export class ConnectProvider implements OAuthClientProvider {
   /** What a dynamic registration sends: a public client on this redirect. */
   get clientMetadata(): OAuthClientMetadata {
     return {
-      client_name: 'Tenjin',
-      client_uri: PRODUCTION_ORIGIN,
+      client_name: 'EverVerb',
+      client_uri: SITE_ORIGIN,
       redirect_uris: [this.opts.redirectUrl],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
-      software_id: 'tenjin-cli',
+      software_id: 'eververb',
       software_version: pkg.version,
     };
   }
@@ -162,7 +162,7 @@ export interface SignInDeps {
   waitMs: number;
   /** Test seam: the ports the redirect may use. */
   ports?: readonly number[];
-  /** Test seam: Tenjin's client document. */
+  /** Test seam: EverVerb's client document. */
   clientMetadataUrl?: string;
   now?: () => number;
 }
@@ -191,7 +191,7 @@ async function challenge(mcpUrl: string, fetchImpl: typeof fetch): Promise<Chall
       params: {
         protocolVersion: '2025-06-18',
         capabilities: {},
-        clientInfo: { name: 'tenjin', version: pkg.version },
+        clientInfo: { name: 'eververb', version: pkg.version },
       },
     }),
     redirect: 'manual',
@@ -210,9 +210,9 @@ async function challenge(mcpUrl: string, fetchImpl: typeof fetch): Promise<Chall
 function cannotSignIn(label: string, id: string, why: string): CliError {
   return new CliError(
     'REFUSED',
-    `Tenjin couldn't sign in to ${label}: ${why}. Nothing was saved.`,
+    `EverVerb couldn't sign in to ${label}: ${why}. Nothing was saved.`,
     {
-      fix: `If ${label} gives you an API key, the user can run \`tenjin connect ${id} --paste\` in their own terminal.`,
+      fix: `If ${label} gives you an API key, the user can run \`eververb connect ${id} --paste\` in their own terminal.`,
     },
   );
 }
@@ -239,7 +239,7 @@ export async function signIn(
   } catch (err) {
     throw new CliError(
       'NETWORK_ERROR',
-      `Tenjin couldn't reach ${label} (${said(err, SAID_CHARS)}). Nothing was saved.`,
+      `EverVerb couldn't reach ${label} (${said(err, SAID_CHARS)}). Nothing was saved.`,
       {
         fix: 'Check the network and the address, then run the command again.',
       },
@@ -265,7 +265,7 @@ export async function signIn(
   const clientMetadataUrl = deps.clientMetadataUrl ?? CLIENT_METADATA_URL;
   const byDocument = metadata?.client_id_metadata_document_supported === true;
   if (metadata === undefined || (!byDocument && metadata.registration_endpoint === undefined))
-    throw cannotSignIn(label, id, "it doesn't offer a sign-in Tenjin can use");
+    throw cannotSignIn(label, id, "it doesn't offer a sign-in EverVerb can use");
 
   const state = randomBytes(32).toString('base64url');
   const redirect = await openRedirect({
@@ -303,16 +303,16 @@ export async function signIn(
           throw cannotSignIn(label, id, 'its approval page is not an https address');
         if (deps.approving !== undefined) deps.approving(label, url.href);
         else {
-          deps.notice(`Approve Tenjin in your browser to connect ${label}:`);
+          deps.notice(`Approve EverVerb in your browser to connect ${label}:`);
           deps.notice(`  ${url.href}`);
         }
         if (await deps.open(url.href)) return;
         if (!deps.interactive) {
           throw new CliError(
             'REFUSED',
-            `Tenjin couldn't open a browser here, so it can't sign in to ${label} from this session. Nothing was saved.`,
+            `EverVerb couldn't open a browser here, so it can't sign in to ${label} from this session. Nothing was saved.`,
             {
-              fix: `The user can run \`tenjin connect ${id}\` in their own terminal, or \`tenjin connect ${id} --paste\` with a key.`,
+              fix: `The user can run \`eververb connect ${id}\` in their own terminal, or \`eververb connect ${id} --paste\` with a key.`,
             },
           );
         }
@@ -342,7 +342,7 @@ export async function signIn(
           back.error === 'access_denied'
             ? `The sign-in to ${label} was declined, so nothing was connected.`
             : `${label} did not finish the sign-in (${back.error}). Nothing was saved.`,
-          { fix: `Run \`tenjin connect ${id}\` again to try once more.` },
+          { fix: `Run \`eververb connect ${id}\` again to try once more.` },
         );
       }
       try {

@@ -31,7 +31,7 @@ import { accountIdOfStore, isAccountId, STORE_ACCOUNT, storeAccountFor } from '.
  * under a 32-byte key, the header bound in as additional data.
  *
  * The key lives in the OS store the wallet passphrase uses, under service
- * `tenjin-cli` and account `source:<id>:<folder>` (`ids.ts`: one key per data
+ * `eververb` and account `source:<id>:<folder>` (`ids.ts`: one key per data
  * folder, never shared): 43 base64url characters, which the
  * keychain's piped writer takes as a plain `-w` value, where a token bundle
  * as hex would run past its line. A refresh rewrites only this file; the store
@@ -42,7 +42,7 @@ import { accountIdOfStore, isAccountId, STORE_ACCOUNT, storeAccountFor } from '.
  * announced exception the wallet makes; a store that exists but is locked is
  * never worked around.
  *
- * Reading the header needs no key, so `tenjin status` and presence never
+ * Reading the header needs no key, so `eververb status` and presence never
  * touch the OS store. Every store call goes through an injected exec, so tests
  * never reach a real keychain.
  */
@@ -61,7 +61,7 @@ const HeaderSchema = z.strictObject({
   /** Where the vault key is kept. */
   store: z.enum(['keychain', 'secret-service', 'dpapi', 'file']),
   mcpUrl: z.string().min(1).max(2_048),
-  /** The user typed `mcpUrl` at `tenjin connect`: requests to its own origin
+  /** The user typed `mcpUrl` at `eververb connect`: requests to its own origin
    *  go out as the user named them (`fetch.ts`). Absent, the router named
    *  it, and every request is checked. Sealed in with the rest. */
   typed: z.literal(true).optional(),
@@ -146,8 +146,8 @@ async function lockedFor<T>(
     if (!(err instanceof LockTimeoutError)) throw err;
     throw new CliError(
       'REFUSED',
-      `Another Tenjin process is using this sign-in right now, so nothing was ${nothing}.`,
-      { fix: `Try again; if no other Tenjin process is running, remove ${err.lockPath} first.` },
+      `Another EverVerb process is using this sign-in right now, so nothing was ${nothing}.`,
+      { fix: `Try again; if no other EverVerb process is running, remove ${err.lockPath} first.` },
     );
   }
 }
@@ -214,12 +214,12 @@ function storeError(
   return new CliError(
     'REFUSED',
     doing === 'save'
-      ? `Tenjin couldn't keep the sign-in for ${label}: ${place} didn't answer. Nothing was saved.`
-      : `Tenjin couldn't read the sign-in for ${label}: ${place} didn't answer.`,
+      ? `EverVerb couldn't keep the sign-in for ${label}: ${place} didn't answer. Nothing was saved.`
+      : `EverVerb couldn't read the sign-in for ${label}: ${place} didn't answer.`,
     {
       fix:
         store === 'file'
-          ? `Check that ${folder} is yours and writable, then run \`tenjin connect ${id}\` again.`
+          ? `Check that ${folder} is yours and writable, then run \`eververb connect ${id}\` again.`
           : `Unlock ${place}, then run the command again.`,
       details: { store, ...(read.detail !== undefined ? { storeDetail: read.detail } : {}) },
     },
@@ -430,7 +430,7 @@ export async function readVault(id: string, label: string, deps: VaultDeps): Pro
   let key = await keyForRead(id, label, file.header.store, deps);
   let secret = key === null ? null : open(file, key);
   // A KEY THIS PROCESS CACHED MAY BE ANOTHER SIGN-IN'S: a disconnect and a
-  // reconnect in another terminal made a new one while a running `tenjin mcp`
+  // reconnect in another terminal made a new one while a running `eververb mcp`
   // still held the old. The store's own key is read once more before the
   // vault counts as unreadable, so a fresh reconnect never reads as expired.
   if (secret === null && cached) {

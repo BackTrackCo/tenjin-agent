@@ -68,7 +68,7 @@ let dir: string;
 let keychain: ReturnType<typeof fakeKeychain>;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-account-run-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-account-run-'));
   await mkdir(join(dir, '.git'));
   keychain = fakeKeychain();
   clearVaultKeyCache();
@@ -123,7 +123,7 @@ const REASK_NATIVE = read<Record<string, unknown>>('wire-refused-native.json');
 /** The offer the re-ask makes in the account's place. */
 const REPLACEMENT: OfferSpec = { ...REASK_OFFER.decision.spec, id: REASK_OFFER.decision.id };
 
-/** Tenjin's offer for the job, taking the Apify map's own inputs, so an
+/** EverVerb's offer for the job, taking the Apify map's own inputs, so an
  *  automatic switch can run it as it stands. */
 const FITTING: OfferSpec = {
   ...REPLACEMENT,
@@ -326,7 +326,7 @@ describe('a mapped job on the user’s own account', () => {
     expect(result.summary).toBe('Apify · your account · 2 places');
     expect(result.envelope).toMatchObject({
       status: 'fulfilled',
-      cost: ['billed to your Apify account, not the Tenjin balance'],
+      cost: ['billed to your Apify account, not the EverVerb balance'],
       receipt: 'Apify · your account · 2 places',
     });
     // THE TEMPLATE: the absent location dropped, the limit kept as a number,
@@ -450,7 +450,7 @@ describe('a mapped job on the user’s own account', () => {
     expect(first.envelope).toMatchObject({ status: 'running', job: FAL_LEAD.id });
     // Review: nothing shows yet that it billed, so the receipt never says so.
     expect(first.envelope.cost).toEqual([
-      'your fal plan may have charged for this, not the Tenjin balance',
+      'your fal plan may have charged for this, not the EverVerb balance',
     ]);
     expect(session.tools()).toEqual(['run_model', 'check_job']);
     // Review: an accepted job may already be billing the account, so it is
@@ -595,7 +595,7 @@ describe('a long job on the account', () => {
     expect(session.tools().filter((t) => t === 'run_model')).toHaveLength(1);
   });
 
-  it("says Tenjin couldn't check on a job when a status call errors, never that it is still running", async () => {
+  it("says EverVerb couldn't check on a job when a status call errors, never that it is still running", async () => {
     await falOffered();
     const session = falJob([{ isError: true, content: [{ type: 'text', text: 'Upstream 502' }] }]);
     const { fetchImpl } = network();
@@ -605,7 +605,7 @@ describe('a long job on the account', () => {
     );
     expect(result.envelope).toMatchObject({ status: 'running', providerError: 'Upstream 502' });
     expect(result.summary).toBe(
-      `Tenjin couldn't check on your fal job. Your fal account answered with an error; it's in providerError. Call request({job: "${FAL_LEAD.id}"}) for its result; nothing is sent to the account again.`,
+      `EverVerb couldn't check on your fal job. Your fal account answered with an error; it's in providerError. Call request({job: "${FAL_LEAD.id}"}) for its result; nothing is sent to the account again.`,
     );
   });
 
@@ -665,7 +665,7 @@ describe('when the job fails after it started', () => {
     expect(session.tools()).toEqual(['call-actor', 'get-actor-run']);
     expect(result.envelope).toMatchObject({ status: 'failed' });
     // Owner wording (A1igator round 2): it says what may have billed, and
-    // nothing about the Tenjin balance, which the re-ask's routing may draw on.
+    // nothing about the EverVerb balance, which the re-ask's routing may draw on.
     expect(result.summary).toMatch(/It may have billed your Apify plan\.$/);
     expect(result.envelope.cost).toEqual(['your Apify plan may have charged for this']);
     expect(await readPaidRecords(dir)).toMatchObject([
@@ -687,7 +687,7 @@ describe('when the job fails after it started', () => {
     });
     expect(result.envelope).not.toHaveProperty('switched');
     expect(result.summary).toContain(
-      `Tenjin has Firecrawl page read for $0.015: request({id: "${FITTING.id}", input}) to run it.`,
+      `EverVerb has Firecrawl page read for $0.015: request({id: "${FITTING.id}", input}) to run it.`,
     );
     expect(String(result.envelope.nextStep)).toContain("don't call it again for this");
   });
@@ -718,7 +718,7 @@ describe('when the account refuses', () => {
     return { fetchImpl, paid };
   }
 
-  it('stops an expired sign-in with nothing sent, asks Tenjin again, and names its offer with its price', async () => {
+  it('stops an expired sign-in with nothing sent, asks EverVerb again, and names its offer with its price', async () => {
     // A sign-in whose refresh was refused: its token still reads fresh.
     await settings([APIFY_ACCOUNT]);
     await signedIn(APIFY_ACCOUNT, { state: 'expired' });
@@ -729,7 +729,7 @@ describe('when the account refuses', () => {
     expect(result.isError).toBe(false);
     expect(result.summary).toMatch(
       new RegExp(
-        `^Your Apify sign-in has expired\\. Nothing was sent to your Apify account\\. Reconnect with \`tenjin connect apify\`\\. Tenjin has Firecrawl page read for \\$0\\.015: request\\(\\{id: "${REPLACEMENT.id}", input\\}\\) to run it\\.\\n`,
+        `^Your Apify sign-in has expired\\. Nothing was sent to your Apify account\\. Reconnect with \`eververb connect apify\`\\. EverVerb has Firecrawl page read for \\$0\\.015: request\\(\\{id: "${REPLACEMENT.id}", input\\}\\) to run it\\.\\n`,
       ),
     );
     expect(result.envelope).toMatchObject({
@@ -737,7 +737,7 @@ describe('when the account refuses', () => {
       // The re-ask went to the paid route: its cost line is any routing
       // answer's, never "nothing charged".
       cost: ['provider price 0 USD'],
-      refused: { account: 'Apify', reason: 'signin_expired', reconnect: 'tenjin connect apify' },
+      refused: { account: 'Apify', reason: 'signin_expired', reconnect: 'eververb connect apify' },
       offer: { id: REPLACEMENT.id, label: 'Firecrawl page read', price: '$0.015' },
     });
     expect(String(result.envelope.nextStep)).toContain(
@@ -790,7 +790,7 @@ describe('when the account refuses', () => {
     await signedIn(APIFY_ACCOUNT);
     clearVaultKeyCache();
     const replay = await runRequestTool({ id: LEAD.id, input: INPUT }, deps(fetchImpl, session));
-    expect(replay.summary).toContain("Tenjin's own tool already ran this job");
+    expect(replay.summary).toContain("EverVerb's own tool already ran this job");
     expect(session.opened).toEqual([]);
   });
 
@@ -863,7 +863,7 @@ describe('when the account refuses', () => {
 
   it('keeps the offer claimed after an error answer, and never switches on one', async () => {
     // The account's own words read as its plan running out, and the user
-    // opted in to Tenjin's tool: an error answer may still have started the
+    // opted in to EverVerb's tool: an error answer may still have started the
     // job, so the call is not sent again and nothing runs in its place.
     await apifyConnected({ onRefusal: 'tenjin' });
     const session = apifyScript({
@@ -902,12 +902,12 @@ describe('when the account refuses', () => {
       switched: { from: 'Apify', to: 'Firecrawl page read', reason: 'signin_expired' },
     });
     expect(result.summary).toMatch(
-      /^Your Apify sign-in has expired\. Tenjin ran its own tool for this job instead, as you set for Apify\.\n/,
+      /^Your Apify sign-in has expired\. EverVerb ran its own tool for this job instead, as you set for Apify\.\n/,
     );
   });
 
   it('keeps the offer claimed once the re-ask’s offer ran in its place: a replay never reaches the account', async () => {
-    // Review: a 429 freed the account offer's id before Tenjin's tool paid
+    // Review: a 429 freed the account offer's id before EverVerb's tool paid
     // under its own, so the same request after the limit cleared ran the
     // account's billing tool for a job already done and paid.
     await settings([{ ...APIFY_ACCOUNT, onRefusal: 'tenjin' }]);
@@ -933,7 +933,7 @@ describe('when the account refuses', () => {
     });
     const again = await runRequestTool({ id: LEAD.id, input: INPUT }, deps(fetchImpl, session));
     expect(again.envelope).toMatchObject({ status: 'needs_input', cost: ['nothing charged'] });
-    expect(again.summary).toContain("Tenjin's own tool already ran this job");
+    expect(again.summary).toContain("EverVerb's own tool already ran this job");
     expect(String(again.envelope.nextStep)).toContain(`request({job: "${FITTING.id}"})`);
     expect(session.tools()).toEqual(['call-actor']);
   });
@@ -961,7 +961,7 @@ describe('when the account refuses', () => {
     expect(result.envelope).toMatchObject({ refused: { reason: 'signin_expired' } });
     expect(result.envelope).not.toHaveProperty('offer');
     expect(result.summary).toBe(
-      'Your Apify sign-in has expired. Nothing was sent to your Apify account. Reconnect with `tenjin connect apify`.',
+      'Your Apify sign-in has expired. Nothing was sent to your Apify account. Reconnect with `eververb connect apify`.',
     );
   });
 
@@ -978,7 +978,7 @@ describe('when the account refuses', () => {
 });
 
 describe('a query answered with a map this account lacks', () => {
-  it('asks Tenjin again and shows its offer in the map’s place, with nothing sent to the account', async () => {
+  it('asks EverVerb again and shows its offer in the map’s place, with nothing sent to the account', async () => {
     await settings([FAL_ACCOUNT]);
     await signedIn(FAL_ACCOUNT, { missingTools: ['run_model'] });
     const answer = read<{ decision: { id: string } }>('wire-lookup-spec-account.json');
@@ -1079,7 +1079,7 @@ describe("the user's settings, before the account", () => {
   });
 
   it('sends nothing for a job once its account is disconnected, and keeps it for a reconnect', async () => {
-    // tenjin-agent#507 review: a resumed job sent its follow-up with the
+    // eververb-cli#507 review: a resumed job sent its follow-up with the
     // account's credential after the account was gone.
     const session = falScript();
     const fetchImpl = await falJobRunning(session);
@@ -1095,7 +1095,7 @@ describe("the user's settings, before the account", () => {
     const fetchImpl = await falJobRunning(session);
     await settings([FAL_ACCOUNT], { version: 99 });
     const resumed = await runRequestTool({ job: FAL_LEAD.id }, deps(fetchImpl, session));
-    expect(resumed.summary).toContain("Your saved Tenjin rules can't be read");
+    expect(resumed.summary).toContain("Your saved EverVerb rules can't be read");
     expect(String(resumed.envelope.nextStep)).toContain(`request({job: "${FAL_LEAD.id}"})`);
     expect(session.tools()).toEqual(['run_model', 'check_job']);
   });

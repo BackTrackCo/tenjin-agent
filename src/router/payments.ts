@@ -6,7 +6,7 @@ import { resolveContextSettings } from '../lib/settings';
 import type { CommandContext, CommandResult } from '../context';
 import { readPaidRecords, reconcilePayments, type Settlement } from './paid';
 
-/** How many of the newest records a bare `tenjin payments` prints. */
+/** How many of the newest records a bare `eververb payments` prints. */
 const LIST_LIMIT = 20;
 
 const SETTLEMENT_WORDS: Record<Settlement, string> = {
@@ -17,7 +17,7 @@ const SETTLEMENT_WORDS: Record<Settlement, string> = {
 };
 
 /**
- * `tenjin payments`: the newest paid lookups in the ledger, newest first, at
+ * `eververb payments`: the newest paid lookups in the ledger, newest first, at
  * most {@link LIST_LIMIT}. It reads the local file and nothing else; a record
  * whose settlement is unknown stays unknown here until `reconcile` asks.
  */
@@ -79,7 +79,7 @@ export async function runPaymentsList(ctx: CommandContext): Promise<CommandResul
         : `From ${ledger}.`,
       ...(unknown > 0
         ? [
-            `${unknown} with settlement unknown: \`tenjin payments reconcile\` asks the chain once they expire.`,
+            `${unknown} with settlement unknown: \`eververb payments reconcile\` asks the chain once they expire.`,
           ]
         : []),
     ],
@@ -87,7 +87,7 @@ export async function runPaymentsList(ctx: CommandContext): Promise<CommandResul
 }
 
 /**
- * `tenjin payments reconcile`: settle every "settlement unknown" record in the
+ * `eververb payments reconcile`: settle every "settlement unknown" record in the
  * paid ledger that the chain can now answer for. The `request` tool runs the
  * same pass, three records at a time, before each lookup; this one asks about
  * up to {@link MAX_COMMAND_CHECKS}.

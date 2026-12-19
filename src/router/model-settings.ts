@@ -20,7 +20,7 @@ export type ModelSettings = {
 };
 
 /**
- * A NEON JOB HAS NO TENJIN ROUTER AND NO CONSENT RECORD. The router never offers Neon, so a job
+ * A NEON JOB HAS NO EVERVERB ROUTER AND NO CONSENT RECORD. The router never offers Neon, so a job
  * starts only when the person, or a skill the person runs, asks for it by calling the door.
  * Its settings and its transport carry this fixed marker where a DeepSeek job carries the
  * router's origin. The seller is never named here: a job's seller comes from the provider row

@@ -54,7 +54,7 @@ export type ReadableWire = Extract<WireState, { status: 'ok' }>;
 /**
  * The rules saved now, read once, for a caller that checks more than one
  * thing against them: as every call sends them, or why they can't be read
- * (the read's own error, or the problem `tenjin config` names). A caller
+ * (the read's own error, or the problem `eververb config` names). A caller
  * refuses the second with {@link UNREADABLE}, or in its own words.
  */
 export async function rulesNow(
@@ -81,25 +81,25 @@ export function hashRefusal(wire: ReadableWire, hash: string | undefined): Setti
     return {
       code: 'settings_unconfirmed',
       reason:
-        "Tenjin's router did not confirm it applied your Tenjin settings to this offer, so it was not run and nothing was sent or paid.",
-      nextStep: `${ASK_AGAIN} If Tenjin keeps answering without your settings, use your own tools for this.`,
+        "EverVerb's router did not confirm it applied your EverVerb settings to this offer, so it was not run and nothing was sent or paid.",
+      nextStep: `${ASK_AGAIN} If EverVerb keeps answering without your settings, use your own tools for this.`,
     };
   }
   if (hash !== wire.settings.hash) {
     return {
       code: 'settings_changed',
       reason:
-        'Your Tenjin settings changed after this offer was made, so it was not run and nothing was sent or paid.',
+        'Your EverVerb settings changed after this offer was made, so it was not run and nothing was sent or paid.',
       nextStep: ASK_AGAIN,
     };
   }
   return null;
 }
 
-/** Rules this build cannot read: nothing runs, and `tenjin config` names why. */
+/** Rules this build cannot read: nothing runs, and `eververb config` names why. */
 export const UNREADABLE: SettingsRefusal = {
   code: 'settings_unreadable',
-  reason: "Your saved Tenjin rules can't be read, so Tenjin offers nothing.",
+  reason: "Your saved EverVerb rules can't be read, so EverVerb offers nothing.",
   nextStep:
-    '`tenjin config` shows the problem and `tenjin config reset --all` clears them; run either if the user asks.',
+    '`eververb config` shows the problem and `eververb config reset --all` clears them; run either if the user asks.',
 };

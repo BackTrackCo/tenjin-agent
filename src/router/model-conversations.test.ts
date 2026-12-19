@@ -12,7 +12,7 @@ afterEach(async () => {
   if (dir) await rm(dir, { recursive: true, force: true });
 });
 async function fixture() {
-  dir = await realpath(await mkdtemp(join(tmpdir(), 'tenjin-model-conversations-')));
+  dir = await realpath(await mkdtemp(join(tmpdir(), 'eververb-model-conversations-')));
   const root = join(dir, 'repo'),
     configDir = join(dir, 'claude-config'),
     dataDir = join(dir, 'data');
@@ -61,10 +61,10 @@ it('fences the initial activation, persists native identity and never resets the
   const budget = join(budgetDir, `${f.job.id}.budget.json`),
     ledger = '{"charged":"700000","calls":{"uncertain":{"quote":"500000"}}}';
   await writeFile(budget, ledger);
-  expect(handle).toMatch(/^tenjin-worker-[a-f0-9-]{36}$/);
+  expect(handle).toMatch(/^eververb-worker-[a-f0-9-]{36}$/);
   expect(handle).not.toContain(f.sdkSessionId);
   // Fixed by the first job, so an offer can name it before the accept.
-  expect(handle).toBe(`tenjin-worker-${f.job.id}`);
+  expect(handle).toBe(`eververb-worker-${f.job.id}`);
   expect(await f.store.offer(handle, f.owner, f.followup())).toBeNull();
   const first = await f.store.accept(handle, f.owner, f.job.id);
   expect(first?.action).toBe('start');
@@ -83,7 +83,7 @@ it('fences the initial activation, persists native identity and never resets the
   const registry = join(f.dataDir, 'model-conversations');
   expect((await stat(registry)).mode & 0o777).toBe(0o700);
   expect(
-    (await stat(join(registry, handle.slice('tenjin-worker-'.length) + '.json'))).mode & 0o777,
+    (await stat(join(registry, handle.slice('eververb-worker-'.length) + '.json'))).mode & 0o777,
   ).toBe(0o600);
 });
 
@@ -201,7 +201,7 @@ it('recovers only a durably completed local result after a crash before reopenin
   const file = join(
     f.dataDir,
     'model-conversations',
-    handle.slice('tenjin-worker-'.length) + '.json',
+    handle.slice('eververb-worker-'.length) + '.json',
   );
   const completed = JSON.parse(await readFile(file, 'utf8'));
   await writeFile(file, JSON.stringify({ ...completed, state: 'running' }));
@@ -278,8 +278,8 @@ it('rejects foreign sessions, roots, config directories and malformed or unreada
   }
   for (const invalid of [
     'native-agent',
-    'tenjin-worker-../../foreign',
-    'tenjin-worker-' + randomUUID(),
+    'eververb-worker-../../foreign',
+    'eververb-worker-' + randomUUID(),
   ])
     expect(await f.store.lookup(invalid, f.owner)).toBeNull();
   const alias = join(dir, 'repo-alias');
@@ -290,7 +290,7 @@ it('rejects foreign sessions, roots, config directories and malformed or unreada
   const file = join(
     f.dataDir,
     'model-conversations',
-    handle.slice('tenjin-worker-'.length) + '.json',
+    handle.slice('eververb-worker-'.length) + '.json',
   );
   await writeFile(file, '{broken');
   expect(await f.store.lookup(handle, f.owner)).toBeNull();

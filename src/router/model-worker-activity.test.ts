@@ -13,14 +13,14 @@ import {
 } from './model-worker-activity';
 
 function fixture() {
-  const dir = join(tmpdir(), 'tenjin-worker-activity-' + randomUUID());
+  const dir = join(tmpdir(), 'eververb-worker-activity-' + randomUUID());
   const dataDir = join(dir, 'data');
   const binding: ModelWorkerActivityBinding = {
     parentSessionId: randomUUID(),
     root: join(dir, 'repo'),
     configDir: join(dir, 'native'),
     offerId: randomUUID(),
-    workerHandle: 'tenjin-worker-' + randomUUID(),
+    workerHandle: 'eververb-worker-' + randomUUID(),
     nativeProfile: 'general-purpose',
     continuationId: randomUUID(),
     sdkSessionId: randomUUID(),
@@ -357,7 +357,7 @@ it('finishes the previous row after resume without altering the new activation',
   expect(f.activity.snapshot().state).toBe('completed');
 });
 
-it('keeps identical worker identities independent in separate Tenjin data namespaces', () => {
+it('keeps identical worker identities independent in separate EverVerb data namespaces', () => {
   const f = fixture();
   const other = new ModelWorkerActivity({
     dataDir: join(f.dir, 'other-data'),
@@ -499,7 +499,7 @@ it("binds a worker that runs as a custom agent, never one named like a plugin's 
   const bind = (nativeProfile: string) =>
     new ModelWorkerActivity({ dataDir: f.dataDir, binding: { ...f.binding, nativeProfile } });
   expect(bind('loop-worker-high').snapshot().binding.nativeProfile).toBe('loop-worker-high');
-  expect(() => bind('tenjin:deepseek-viewer')).toThrow();
+  expect(() => bind('eververb:deepseek-viewer')).toThrow();
   expect(() => bind('loop worker')).toThrow();
 });
 

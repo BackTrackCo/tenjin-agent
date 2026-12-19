@@ -19,7 +19,7 @@ import { readVaultHeader } from './vault';
 
 /**
  * A CONNECTED ACCOUNT'S OWN TOOLS, RUN BECAUSE THE USER NAMED THE ACCOUNT
- * (plan 37). An account Tenjin has no map for, or a tool its map leaves out,
+ * (plan 37). An account EverVerb has no map for, or a tool its map leaves out,
  * is never suggested; when the user asks for it by name:
  *
  * - `request({source})` lists its tools, free: names, the top-level
@@ -31,34 +31,34 @@ import { readVaultHeader } from './vault';
  * - `request({source, tool, input})` runs that tool on the account with the
  *   agent's arguments as written, with a receipt and a ledger row.
  *
- * AN ACCOUNT TENJIN HAS NO MAP FOR carries {@link UNMAPPED_NOTE} on each of
- * these answers: Tenjin knows nothing of its tools. An account it maps
+ * AN ACCOUNT EVERVERB HAS NO MAP FOR carries {@link UNMAPPED_NOTE} on each of
+ * these answers: EverVerb knows nothing of its tools. An account it maps
  * carries none.
  *
  * THE AGENT IS ASKING BY NAME, so the user's rules, which govern only what
- * Tenjin picks on its own, never stop it: a block on this very account
+ * EverVerb picks on its own, never stop it: a block on this very account
  * included. It only refuses while the saved rules can't be read. Pausing
- * Tenjin stops it too, before anything here runs.
+ * EverVerb stops it too, before anything here runs.
  *
- * THE STOP FOR A NAMED ACCOUNT IS `tenjin disconnect <id>`, which every
+ * THE STOP FOR A NAMED ACCOUNT IS `eververb disconnect <id>`, which every
  * result here names as `stop`. A block can't be the one: it stops only
- * Tenjin's own picks, and `config block --source` resolves names against the
+ * EverVerb's own picks, and `config block --source` resolves names against the
  * router's identities read, which never lists an account connected by its
  * address.
  *
- * ON AN ACCOUNT TENJIN MAPS, every tool its maps call (Apify's `call-actor`,
+ * ON AN ACCOUNT EVERVERB MAPS, every tool its maps call (Apify's `call-actor`,
  * fal's `run_model`) runs only through a mapped job, which pins its cost: a
  * named call for it is refused with the job's own `request({tool})`. The
  * account's other tools run here as they would on any account.
  *
- * Nothing here is a lookup: no routing decision, nothing from the Tenjin
+ * Nothing here is a lookup: no routing decision, nothing from the EverVerb
  * balance. The account's own plan pays for what its tool does.
  */
 
 type Json = Record<string, unknown>;
 
-/** What every answer for an account Tenjin has no map for says. */
-const UNMAPPED_NOTE = "Tenjin doesn't know this service's tools. Your plan pays.";
+/** What every answer for an account EverVerb has no map for says. */
+const UNMAPPED_NOTE = "EverVerb doesn't know this service's tools. Your plan pays.";
 
 /** How much of an untrusted description a row shows. */
 const DESCRIPTION_CHARS = 200;
@@ -129,7 +129,7 @@ function row(tool: AccountTool): ToolRow {
   };
 }
 
-/** The call that runs a task on the user's account through Tenjin's map. */
+/** The call that runs a task on the user's account through EverVerb's map. */
 export function jobForm(jobs: readonly string[]): string {
   return jobs.length > 0
     ? `request({tool: "<one of ${jobs.map((job) => JSON.stringify(job)).join(', ')}>"}) for its spec, then request({id, input})`
@@ -140,7 +140,7 @@ export function jobForm(jobs: readonly string[]): string {
 const connectableOf = (account: SavedAccount, identities: Identities | undefined) =>
   identities?.sources.find(({ id }) => id === account.id)?.connectable;
 
-/** Whether Tenjin has maps for this account: the descriptor connect wrote
+/** Whether EverVerb has maps for this account: the descriptor connect wrote
  *  says so, or the identities read kept on disk lists it. */
 function hasMaps(account: SavedAccount, identities: Identities | undefined): boolean {
   return account.mapped === true || connectableOf(account, identities) !== undefined;
@@ -168,7 +168,7 @@ function jobsOnlyTools(
  *  be read, never a rule, since the agent is asking by name. */
 async function settingsStop(dataDir: string): Promise<string | null> {
   const now = await rulesNow(dataDir);
-  return 'problem' in now ? `your Tenjin settings can't be read (${now.problem})` : null;
+  return 'problem' in now ? `your EverVerb settings can't be read (${now.problem})` : null;
 }
 
 /** `request({source, tool?, input?})`. */
@@ -187,7 +187,7 @@ export async function runSourceRequest(
       `"${clip(flat(args.source), 80)}" isn't one of the user's connected accounts, so nothing was sent.`,
       {
         nextStep:
-          'If the user wants it, they can connect it with `tenjin connect <name or https address>`.',
+          'If the user wants it, they can connect it with `eververb connect <name or https address>`.',
       },
     );
   }
@@ -195,7 +195,7 @@ export async function runSourceRequest(
   const header = await readVaultHeader(dataDir, id).catch(() => null);
   if (header === null) {
     return fail('needs_input', `${label} isn't signed in on this machine, so nothing was sent.`, {
-      nextStep: `The user can sign in with \`tenjin connect ${id}\`.`,
+      nextStep: `The user can sign in with \`eververb connect ${id}\`.`,
     });
   }
   // THE SIGN-IN IS FOR ONE SERVER: the one sealed with it. A descriptor that
@@ -205,7 +205,7 @@ export async function runSourceRequest(
     return fail(
       'needs_input',
       `The address saved for ${label} isn't the one it was signed in for, so nothing was sent.`,
-      { nextStep: `The user can reconnect with \`tenjin connect ${id}\`.` },
+      { nextStep: `The user can reconnect with \`eververb connect ${id}\`.` },
     );
   }
   const tool = args.tool?.trim();
@@ -233,7 +233,7 @@ export async function runSourceRequest(
   // A MAPPED JOB'S TOOLS run only through that job, with the map's cost
   // pins: never with the agent's own arguments.
   const identities = await cachedIdentities(dataDir);
-  // The jobs Tenjin maps on this account, by their service ids, from the
+  // The jobs EverVerb maps on this account, by their service ids, from the
   // identities read kept on disk.
   const jobs = accountServices(account.id, identities).map(({ id }) => id);
   const jobsOnly = jobsOnlyTools(account, identities);
@@ -241,13 +241,13 @@ export async function runSourceRequest(
     return fail(
       'needs_input',
       jobsOnly === null
-        ? `Tenjin can't tell which of your ${label} account's tools its jobs use, so nothing was sent.`
-        : `Tenjin runs ${toRun.tool} on your ${label} account only through the jobs it maps it to, with their spending caps, so nothing was sent.`,
+        ? `EverVerb can't tell which of your ${label} account's tools its jobs use, so nothing was sent.`
+        : `EverVerb runs ${toRun.tool} on your ${label} account only through the jobs it maps it to, with their spending caps, so nothing was sent.`,
       {
         nextStep:
           jobsOnly === null
-            ? `The user can reconnect with \`tenjin connect ${id}\`.`
-            : `For a task Tenjin has a job for on ${label}, call ${jobForm(jobs)}: it runs there with Tenjin's settings for that job. Otherwise continue with your own tools.`,
+            ? `The user can reconnect with \`eververb connect ${id}\`.`
+            : `For a task EverVerb has a job for on ${label}, call ${jobForm(jobs)}: it runs there with EverVerb's settings for that job. Otherwise continue with your own tools.`,
       },
     );
   }
@@ -257,11 +257,11 @@ export async function runSourceRequest(
   if (stop !== null) {
     return fail('needs_input', `${stop}, so nothing was sent to it.`, {
       nextStep:
-        "Tell the user which setting stopped it; they can change it with `tenjin config`. Don't change it yourself.",
+        "Tell the user which setting stopped it; they can change it with `eververb config`. Don't change it yourself.",
     });
   }
 
-  // THE NOTE, only on an account Tenjin has no map for.
+  // THE NOTE, only on an account EverVerb has no map for.
   const unmapped = hasMaps(account, identities) ? undefined : UNMAPPED_NOTE;
   const noted = unmapped !== undefined ? { warning: unmapped } : {};
   const target = { id, label };
@@ -270,7 +270,7 @@ export async function runSourceRequest(
   const refused = (reason: StopReason, detail?: string, answered = false) => {
     const words = refusalWords(reason, { id, label }, detail);
     const text = answered
-      ? `${words.said} It may have run on your ${label} account; nothing was charged to your Tenjin balance.`
+      ? `${words.said} It may have run on your ${label} account; nothing was charged to your EverVerb balance.`
       : `${words.said} Nothing ran on your ${label} account.`;
     return accountResult('needs_input', `${text} ${words.fix}`, text, label, {
       nextStep: answered
@@ -278,7 +278,7 @@ export async function runSourceRequest(
         : `Tell the user: ${words.fix}`,
       ...(answered && detail !== undefined ? { providerError: detail } : {}),
       ...(answered ? { ran: 'maybe' as const } : {}),
-      extra: { refused: { account: label, reason, reconnect: `tenjin connect ${id}` } },
+      extra: { refused: { account: label, reason, reconnect: `eververb connect ${id}` } },
     });
   };
 
@@ -296,7 +296,7 @@ export async function runSourceRequest(
       const schema = shownSchema(found.inputSchema ?? { arguments: found.arguments });
       const next =
         jobsOnly === null || jobsOnly.has(tool)
-          ? `Tenjin runs ${tool} on the user's ${label} account only through its jobs there: call ${jobForm(jobs)}.`
+          ? `EverVerb runs ${tool} on the user's ${label} account only through its jobs there: call ${jobForm(jobs)}.`
           : `To run it on the user's ${label} account, call request({source: ${JSON.stringify(id)}, tool: ${JSON.stringify(tool)}, input: {...}}).`;
       return {
         isError: false,
@@ -316,7 +316,7 @@ export async function runSourceRequest(
           ...row(found),
           ...(found.inputSchema !== undefined ? { inputSchema: schema } : {}),
           ...noted,
-          stop: `tenjin disconnect ${id}`,
+          stop: `eververb disconnect ${id}`,
           nextStep: next,
           cost: ['nothing charged'],
           providerContentUntrusted: true,
@@ -341,7 +341,7 @@ export async function runSourceRequest(
         ...(tools.length > MAX_ROWS ? [`And ${tools.length - MAX_ROWS} more, not shown.`] : []),
         ...(viaJobs.length > 0
           ? [
-              `Tenjin runs ${viaJobs.join(', ')} only through its jobs on ${label}: for those, call ${jobForm(jobs)}.`,
+              `EverVerb runs ${viaJobs.join(', ')} only through its jobs on ${label}: for those, call ${jobForm(jobs)}.`,
             ]
           : []),
         next,
@@ -352,7 +352,7 @@ export async function runSourceRequest(
         tools: rows,
         ...(viaJobs.length > 0 ? { jobsOnly: viaJobs, jobForm: jobForm(jobs) } : {}),
         ...noted,
-        stop: `tenjin disconnect ${id}`,
+        stop: `eververb disconnect ${id}`,
         nextStep: next,
         cost: ['nothing charged'],
         providerContentUntrusted: true,
@@ -420,7 +420,7 @@ export async function runSourceRequest(
     case 'failed': {
       await keepRow();
       await footer.done('failed', { ...named, price: 'your account' });
-      const reason = `Your ${label} account ran ${toRun.tool}, but ${run.why}. It may have billed your ${label} plan; nothing was charged to your Tenjin balance.`;
+      const reason = `Your ${label} account ran ${toRun.tool}, but ${run.why}. It may have billed your ${label} plan; nothing was charged to your EverVerb balance.`;
       return accountResult('failed', reason, reason, label, {
         ...(run.detail !== undefined ? { providerError: run.detail } : {}),
         nextStep: `Tell the user it may have run on their ${label} account; don't call it again for this.`,
@@ -442,7 +442,7 @@ export async function runSourceRequest(
       return {
         ...result,
         summary: unmapped !== undefined ? `${result.summary}\n${unmapped}` : result.summary,
-        envelope: { ...result.envelope, ...noted, stop: `tenjin disconnect ${id}` },
+        envelope: { ...result.envelope, ...noted, stop: `eververb disconnect ${id}` },
       };
     }
   }

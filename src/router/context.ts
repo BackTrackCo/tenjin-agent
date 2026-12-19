@@ -30,7 +30,7 @@ import type { Harness } from './names';
 
 export const MAX_HISTORY = 6;
 export const MAX_PACKET_BYTES = 16 * 1024;
-/** Every bound here is the server's own (tenjin `lib/x402-router/wire.ts`). A
+/** Every bound here is the server's own (eververb `lib/x402-router/wire.ts`). A
  *  packet this side lets through and that side refuses is a paid 400. */
 export const MAX_MESSAGE_CHARS = 16_000;
 /** How much of a transcript is read: all of a smaller one, the last this many
@@ -487,7 +487,7 @@ export async function buildNativePacket(
   // A SUBAGENT'S CALL BELONGS TO ITS OWN TASK. The harness hands every
   // subagent hook the PARENT's transcript, whose latest user message is not
   // what this subagent was asked to do, so two subagents with different
-  // assignments sent the same packet (tenjin-agent#377). Its own transcript
+  // assignments sent the same packet (eververb-cli#377). Its own transcript
   // opens with the delegated task; the parent's messages stay in front of it
   // as history, which is how a restriction the user gave the parent still
   // reaches this call. A subagent file that cannot be read is today's
@@ -685,7 +685,7 @@ function parseRows(raw: string, scope: RowScope): PacketMessage[] {
     } catch {
       continue; // A row this build cannot read contributes nothing, and no more.
     }
-    // Nor is what the harness writes back into the user's turn (tenjin-agent#401).
+    // Nor is what the harness writes back into the user's turn (eververb-cli#401).
     if (row.type === 'user' && harnessUserRow(row, text)) continue;
     if (text.length > 0) messages.push({ role: row.type, text });
   }

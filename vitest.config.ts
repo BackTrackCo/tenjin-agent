@@ -10,7 +10,7 @@ export default defineConfig({
     // The default 5s testTimeout stands globally so a genuine hang (MCP/stdio,
     // e2e) surfaces fast. The cheap test scrypt cost keeps the wallet suites
     // inside it; real ox scrypt at N=262144 flaked the default under
-    // parallel load (tenjin-agent#47).
+    // parallel load (eververb-cli#47).
     reporters: ['default'],
   },
 });

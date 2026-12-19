@@ -60,7 +60,7 @@
       "id": "secret-assignment",
       "tier": "warn",
       "description": "Secret-named assignment (API_KEY=, password:, token=) with a literal value. The JSON-quoted form (\"password\": \"...\") is the third row, not a quote read here: reading a quote after this name turned ordinary config keys into findings ({\"credentials\": \"include\"}, {\"max_tokens\": 128000}, {\"tokenizer\": \"cl100k_base\"}, review round 6). The separator class is [ \\t] rather than \\s so a heading line (`## Token:`) never swallows the next line when mask() runs over whole text. FIRST IN THE TABLE ON PURPOSE: mask() applies rows in table order, and a value that is itself a vendor token (`OPENAI_API_KEY=sk-...`) must be taken whole by this row, name kept, before a vendor row could leave a stub for this row to re-match.",
-      "source": "tenjin",
+      "source": "eververb",
       "match": {
         "kind": "regex",
         "pattern": "\\b([A-Za-z0-9_]*(?:API[_-]?KEY|SECRET|ACCESS[_-]?KEY|SUBSCRIPTION[_-]?KEY|PRIVATE[_-]?KEY|PASSW(?:OR)?D|TOKEN|CREDENTIALS?|AUTH[_-]?TOKEN)[A-Za-z0-9_]*)[ \\t]*[:=][ \\t]*(\"[^\"]{6,}\"|'[^']{6,}'|[^\\s\"']{6,})",
@@ -77,8 +77,8 @@
     {
       "id": "secret-assignment",
       "tier": "warn",
-      "description": "Secret-named command-line flag with a SPACE-separated literal value (--api-key <v>, --token <v>): the one credential position the assignment form above cannot see, since it needs `=` or `:` after the name. `X-Api-Key: <v>` and `--api-key=<v>` already match above (Api-Key, api-key) and are deliberately not repeated here, so one value yields one finding. For the shapes a recorded command line takes (tenjin-agent#281): a hex-only key has no vendor prefix, and bare hex is deliberately never reported so a commit SHA still syncs, so the credential POSITION is the signal.",
-      "source": "tenjin (closes tenjin-agent#281)",
+      "description": "Secret-named command-line flag with a SPACE-separated literal value (--api-key <v>, --token <v>): the one credential position the assignment form above cannot see, since it needs `=` or `:` after the name. `X-Api-Key: <v>` and `--api-key=<v>` already match above (Api-Key, api-key) and are deliberately not repeated here, so one value yields one finding. For the shapes a recorded command line takes (eververb-cli#281): a hex-only key has no vendor prefix, and bare hex is deliberately never reported so a commit SHA still syncs, so the credential POSITION is the signal.",
+      "source": "eververb (closes eververb-cli#281)",
       "match": {
         "kind": "regex",
         "pattern": "(--(?:[a-z0-9]+-)*(?:api[_-]?key|api[_-]?token|access[_-]?key|access[_-]?token|auth[_-]?token|secret[_-]?key|private[_-]?key|subscription[_-]?key|credentials?|secret|token|password|passwd))[ \\t]+(\"[^\"]{6,}\"|'[^']{6,}'|[^\\s\"']{6,})",
@@ -95,8 +95,8 @@
     {
       "id": "secret-assignment",
       "tier": "warn",
-      "description": "Quoted secret name before `:` or `=` with a quoted value (\"password\": \"...\", 'api_key' = '...'), the JSON and YAML form of the first row (tenjin-agent#296). Narrower than the first row on purpose, so the review-round-6 config keys stay clean: the name must END in the secret word (no `max_tokens`, `tokenizer`, `passwordHash`), and the value must be quoted and carry a letter and a digit (no `128000`, no `\"include\"`). A letters-only quoted password is an accepted miss.",
-      "source": "tenjin (tenjin-agent#296)",
+      "description": "Quoted secret name before `:` or `=` with a quoted value (\"password\": \"...\", 'api_key' = '...'), the JSON and YAML form of the first row (eververb-cli#296). Narrower than the first row on purpose, so the review-round-6 config keys stay clean: the name must END in the secret word (no `max_tokens`, `tokenizer`, `passwordHash`), and the value must be quoted and carry a letter and a digit (no `128000`, no `\"include\"`). A letters-only quoted password is an accepted miss.",
+      "source": "eververb (eververb-cli#296)",
       "match": {
         "kind": "regex",
         "pattern": "(?<=[\"'])([A-Za-z0-9_-]*(?:API[_-]?KEY|SECRET|ACCESS[_-]?KEY|SUBSCRIPTION[_-]?KEY|PRIVATE[_-]?KEY|PASSW(?:OR)?D|TOKEN|CREDENTIALS?|AUTH[_-]?TOKEN))[\"'][ \\t]*[:=][ \\t]*(\"(?=[^\"]*\\d)(?=[^\"]*[A-Za-z])[^\"]{6,}\"|'(?=[^']*\\d)(?=[^']*[A-Za-z])[^']{6,}')",
@@ -309,7 +309,7 @@
       "id": "vercel-token",
       "tier": "block",
       "description": "Vercel Blob read/write store token.",
-      "source": "tenjin (shape from the Vercel Blob docs)",
+      "source": "eververb (shape from the Vercel Blob docs)",
       "match": {
         "kind": "regex",
         "pattern": "\\bvercel_blob_[a-z]{2}_[0-9A-Za-z_]{24,}\\b",
@@ -459,7 +459,7 @@
       "id": "totp-uri",
       "tier": "block",
       "description": "otpauth:// TOTP/HOTP provisioning URI; its secret= parameter is a live second factor.",
-      "source": "tenjin (RFC-style otpauth key URI)",
+      "source": "eververb (RFC-style otpauth key URI)",
       "match": {
         "kind": "regex",
         "pattern": "\\botpauth:\\/\\/[ht]otp\\/[^\\s\"'`<>)\\]]+",
@@ -474,7 +474,7 @@
       "id": "db-connection-uri",
       "tier": "block",
       "description": "Basic-auth style URI with an embedded password (scheme://user:pass@host), including database connection strings. The scheme run is length-bounded: unbounded, it backtracks quadratically across a transcript-length dotted-token line that never reaches ://. The user may be empty: `redis://:password@host` is the standard Redis form.",
-      "source": "tenjin",
+      "source": "eververb",
       "match": {
         "kind": "regex",
         "pattern": "\\b([a-z][a-z0-9+.-]{0,31}):\\/\\/([^\\s:@/]*):([^\\s@/]+)@([^\\s/:]+)",
@@ -492,7 +492,7 @@
       "id": "bearer-token",
       "tier": "block",
       "description": "Authorization: Bearer header carrying a live token.",
-      "source": "tenjin",
+      "source": "eververb",
       "match": {
         "kind": "regex",
         "pattern": "\\bAuthorization:\\s*Bearer\\s+(\\S{8,})",
@@ -509,8 +509,8 @@
     {
       "id": "basic-auth-header",
       "tier": "warn",
-      "description": "Authorization: Basic header: the base64 of user:password, under the entropy floor and on no vendor prefix (tenjin-agent#296). The header name is a bounded lookbehind behind a shape lookahead, so the mask keeps it, replaces the credential alone, and a whitespace run stays linear.",
-      "source": "tenjin (tenjin-agent#296)",
+      "description": "Authorization: Basic header: the base64 of user:password, under the entropy floor and on no vendor prefix (eververb-cli#296). The header name is a bounded lookbehind behind a shape lookahead, so the mask keeps it, replaces the credential alone, and a whitespace run stays linear.",
+      "source": "eververb (eververb-cli#296)",
       "match": {
         "kind": "regex",
         "pattern": "(?=[A-Za-z0-9+/]{8})(?<=\\bAuthorization:[ \\t]{0,16}Basic[ \\t]{1,16})[A-Za-z0-9+/]{8,}={0,2}(?![A-Za-z0-9+/=])",
@@ -524,8 +524,8 @@
     {
       "id": "curl-user-credential",
       "tier": "warn",
-      "description": "curl -u / --user user:password on one command (tenjin-agent#296): the password is masked and the command and user kept. Anchored on `curl` within 200 characters of the flag on the same pipeline segment, so `docker run -u 1000:1000` never matches. A `$VAR`, a placeholder or a bare lowercase word is skipped as the assignment row skips it.",
-      "source": "tenjin (tenjin-agent#296)",
+      "description": "curl -u / --user user:password on one command (eververb-cli#296): the password is masked and the command and user kept. Anchored on `curl` within 200 characters of the flag on the same pipeline segment, so `docker run -u 1000:1000` never matches. A `$VAR`, a placeholder or a bare lowercase word is skipped as the assignment row skips it.",
+      "source": "eververb (eververb-cli#296)",
       "match": {
         "kind": "regex",
         "pattern": "(\\bcurl\\b[^\\n|;&]{0,200}?[ \\t](?:-u|--user)(?:[ \\t]+|=)[\"']?[^\\s:\"']{1,64}):([^\\s\"']+)",
@@ -542,8 +542,8 @@
     {
       "id": "rpc-url-key",
       "tier": "warn",
-      "description": "An RPC provider key in a URL path, keyed on the provider's documented host: QuickNode (<name>.<network>.quiknode.pro/<key>/), Alchemy (<chain>.g.alchemy.com/v2/<key> and /nft/v3/<key>), Infura (<network>.infura.io/v3/<key> and /ws/v3/<key>), Ankr (rpc.ankr.com/<chain>/<token>), Chainstack (nd-NNN-NNN-NNN.p2pify.com/<key>, <network>.core.chainstack.com/<key> and /ws/<key>), GetBlock (go.getblock.io/<token>/, shared.<region>.getblock.io/<token>/), dRPC (lb.drpc.live/<network>/<key>) and Tenderly (<network>.gateway.tenderly.co/<key>). It keeps the node key of tenjin-agent#388 out of a router packet now that url-path-credential no longer masks in queries (tenjin-agent#489). The key must be 16 or more [A-Za-z0-9_-] characters with a letter and a digit, so a keyless path (Alchemy `demo`, a chain name) stays. Blast API is left out: it shut down.",
-      "source": "tenjin (tenjin-agent#489)",
+      "description": "An RPC provider key in a URL path, keyed on the provider's documented host: QuickNode (<name>.<network>.quiknode.pro/<key>/), Alchemy (<chain>.g.alchemy.com/v2/<key> and /nft/v3/<key>), Infura (<network>.infura.io/v3/<key> and /ws/v3/<key>), Ankr (rpc.ankr.com/<chain>/<token>), Chainstack (nd-NNN-NNN-NNN.p2pify.com/<key>, <network>.core.chainstack.com/<key> and /ws/<key>), GetBlock (go.getblock.io/<token>/, shared.<region>.getblock.io/<token>/), dRPC (lb.drpc.live/<network>/<key>) and Tenderly (<network>.gateway.tenderly.co/<key>). It keeps the node key of eververb-cli#388 out of a router packet now that url-path-credential no longer masks in queries (eververb-cli#489). The key must be 16 or more [A-Za-z0-9_-] characters with a letter and a digit, so a keyless path (Alchemy `demo`, a chain name) stays. Blast API is left out: it shut down.",
+      "source": "eververb (eververb-cli#489)",
       "match": {
         "kind": "regex",
         "pattern": "\\/(?=[\\w-]{16})(?<=\\b(?:https?|wss?):\\/\\/(?:[\\w-]+(?:\\.[\\w-]+)*\\.quiknode\\.pro|[\\w-]+\\.g\\.alchemy\\.com\\/(?:v2|nft\\/v3)|[\\w-]+\\.infura\\.io\\/(?:ws\\/)?v3|rpc\\.ankr\\.com\\/[\\w-]+|(?:ws-)?nd-[\\d-]+\\.p2pify\\.com|[\\w-]+\\.core\\.chainstack\\.com(?:\\/ws)?|(?:go|(?:shared|dedicated|limitless)\\.[\\w-]+)\\.getblock\\.io|lb\\.drpc\\.(?:live|org)\\/[\\w-]+|[\\w-]+\\.gateway\\.tenderly\\.co)\\/)(?=[\\w-]*[A-Za-z])(?=[\\w-]*\\d)[\\w-]{16,}(?=[.;:!]*(?:[\\/?#\\s\\\"'<>(),\\[\\]{}`]|$))",
@@ -557,8 +557,8 @@
     {
       "id": "webhook-url-token",
       "tier": "warn",
-      "description": "A webhook token in a URL path, keyed on the service's documented host: Slack (hooks.slack.com/services/T.../B.../<token> and /triggers/...), Discord (discord.com/api/webhooks/<id>/<token>, with or without /v10, and the discordapp.com, ptb and canary hosts) and Make (hook.make.com/<token>, and the regional hook.<region>.make.com). Anyone holding the URL can post as the hook, and url-path-credential no longer masks in queries (tenjin-agent#489). Any path segment of 16 or more [A-Za-z0-9_-] characters after the host is the token; ids before it are shorter. The Slack lookbehind spans at most four segments, so a line of long segments stays linear. Google Chat carries its token in the query string, which url-query-credential masks. Teams connector URLs are retired (2026-05), and a Zapier catch-hook id is 5 characters, so neither is listed.",
-      "source": "tenjin (tenjin-agent#489)",
+      "description": "A webhook token in a URL path, keyed on the service's documented host: Slack (hooks.slack.com/services/T.../B.../<token> and /triggers/...), Discord (discord.com/api/webhooks/<id>/<token>, with or without /v10, and the discordapp.com, ptb and canary hosts) and Make (hook.make.com/<token>, and the regional hook.<region>.make.com). Anyone holding the URL can post as the hook, and url-path-credential no longer masks in queries (eververb-cli#489). Any path segment of 16 or more [A-Za-z0-9_-] characters after the host is the token; ids before it are shorter. The Slack lookbehind spans at most four segments, so a line of long segments stays linear. Google Chat carries its token in the query string, which url-query-credential masks. Teams connector URLs are retired (2026-05), and a Zapier catch-hook id is 5 characters, so neither is listed.",
+      "source": "eververb (eververb-cli#489)",
       "match": {
         "kind": "regex",
         "pattern": "\\/(?=[\\w-]{16})(?<=\\bhttps?:\\/\\/(?:hooks\\.slack\\.com(?:\\/[\\w-]+){1,4}|(?:(?:ptb|canary)\\.)?discord(?:app)?\\.com\\/api(?:\\/v\\d+)?\\/webhooks\\/\\d+|hook(?:\\.[a-z]{2}\\d)?\\.make\\.com)\\/)[\\w-]{16,}(?=[.;:!]*(?:[\\/?#\\s\\\"'<>(),\\[\\]{}`]|$))",
@@ -573,7 +573,7 @@
       "id": "url-query-credential",
       "tier": "warn",
       "description": "Credential-named query parameter on a URL (?key=, &api_key=, ?token=, ?sig=, ?password=): the value is masked and the name kept. The value class stops at `&`, `#`, whitespace, quotes and brackets, so a value another row already replaced with `[redacted …]` is not masked twice.",
-      "source": "tenjin (tenjin-agent#388)",
+      "source": "eververb (eververb-cli#388)",
       "match": {
         "kind": "regex",
         "pattern": "([?&](?:key|apikey|api_key|api-key|token|access_token|auth|secret|client_secret|sig|signature|password|pwd))=([^&#\\s\"'<>\\[\\]]+)",
@@ -587,8 +587,8 @@
     {
       "id": "bare-hex-key",
       "tier": "warn",
-      "description": "64 hex with no 0x, the shape a private key takes when a tool exports it bare (tenjin-agent#388). A hash label within two tokens before it (tx, txn, txid, hash, sha, sha256, hmac, digest, commit, id, checksum, sig, signature, across markdown emphasis) or an http(s) URL around it makes it a hash and it is kept, the same downgrade the 0x form has. A 128-hex run (sha512) is not a 64-hex run and never matches.",
-      "source": "tenjin (tenjin-agent#388)",
+      "description": "64 hex with no 0x, the shape a private key takes when a tool exports it bare (eververb-cli#388). A hash label within two tokens before it (tx, txn, txid, hash, sha, sha256, hmac, digest, commit, id, checksum, sig, signature, across markdown emphasis) or an http(s) URL around it makes it a hash and it is kept, the same downgrade the 0x form has. A 128-hex run (sha512) is not a 64-hex run and never matches.",
+      "source": "eververb (eververb-cli#388)",
       "match": {
         "kind": "regex",
         "pattern": "(?<![0-9A-Za-z])[0-9a-fA-F]{64}(?![0-9A-Za-z])",
@@ -606,7 +606,7 @@
       "id": "bare-hex-key",
       "tier": "warn",
       "description": "A 64-hex key split into two 32-hex halves by one space or one newline, with an optional 0x on the first half. Bounded to exactly two adjacent halves: a third 32-hex run before or after (a list of MD5 sums) keeps the whole list as written, and a hash label keeps it as for the row above.",
-      "source": "tenjin (tenjin-agent#388)",
+      "source": "eververb (eververb-cli#388)",
       "match": {
         "kind": "regex",
         "pattern": "(?<![0-9A-Za-z])(?<![0-9a-fA-F]{32}[ \\n])(?:0x)?[0-9a-fA-F]{32}[ \\n][0-9a-fA-F]{32}(?![0-9A-Za-z])(?![ \\n][0-9a-fA-F]{32})",
@@ -623,8 +623,8 @@
     {
       "id": "solana-secret-key",
       "tier": "warn",
-      "description": "An 87 or 88 character base58 run: a Solana keypair's 64-byte secret key as a wallet exports it (tenjin-agent#388). A transaction signature has the same shape, so a tx or sig label before it or an http(s) URL around it keeps it, as for bare-hex-key. A 32-byte public key is 43 or 44 characters and never matches.",
-      "source": "tenjin (tenjin-agent#388)",
+      "description": "An 87 or 88 character base58 run: a Solana keypair's 64-byte secret key as a wallet exports it (eververb-cli#388). A transaction signature has the same shape, so a tx or sig label before it or an http(s) URL around it keeps it, as for bare-hex-key. A 32-byte public key is 43 or 44 characters and never matches.",
+      "source": "eververb (eververb-cli#388)",
       "match": {
         "kind": "regex",
         "pattern": "(?<![1-9A-HJ-NP-Za-km-z])[1-9A-HJ-NP-Za-km-z]{87,88}(?![1-9A-HJ-NP-Za-km-z])",
@@ -642,7 +642,7 @@
       "id": "solana-secret-key",
       "tier": "warn",
       "description": "A JSON array of exactly 64 integers from 0 to 255: the solana-keygen keypair file.",
-      "source": "tenjin (tenjin-agent#388)",
+      "source": "eververb (eververb-cli#388)",
       "match": {
         "kind": "regex",
         "pattern": "\\[\\s*(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\s*,\\s*){63}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\s*\\]",
@@ -684,8 +684,8 @@
     {
       "id": "bip39-seed-phrase",
       "tier": "block",
-      "description": "Twelve or more consecutive BIP-39 English wordlist words separated only by whitespace or quote characters, so a quoted `.env` value (MNEMONIC=\"abandon ... about\") counts (tenjin-agent#296): a wallet recovery phrase.",
-      "source": "tenjin; wordlist from BIP-0039 (see NOTICE.md)",
+      "description": "Twelve or more consecutive BIP-39 English wordlist words separated only by whitespace or quote characters, so a quoted `.env` value (MNEMONIC=\"abandon ... about\") counts (eververb-cli#296): a wallet recovery phrase.",
+      "source": "eververb; wordlist from BIP-0039 (see NOTICE.md)",
       "match": {
         "kind": "algorithm",
         "algorithm": "bip39"

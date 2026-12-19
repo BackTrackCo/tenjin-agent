@@ -64,7 +64,7 @@ import type { PinnedFetchOptions } from './pinned-fetch';
 
 /**
  * How long a run's end waits for the channel refund before it delivers the result. A refund that
- * does not finish stays on record as failed, for `tenjin refund`.
+ * does not finish stays on record as failed, for `eververb refund`.
  */
 export const NEON_CLOSE_MS = 15_000;
 
@@ -162,7 +162,7 @@ export type NeonCall = z.infer<typeof callSchema>;
  */
 const TIMEOUT_STATUSES = new Set([502, 504, 522, 524]);
 
-/** Where the text of a Neon call that was not passed on is kept, in the Tenjin data folder. */
+/** Where the text of a Neon call that was not passed on is kept, in the EverVerb data folder. */
 export const neonPartialFile = (jobId: string, n: number) =>
   `model-jobs/${jobId}.neon-partial-${n}.txt`;
 
@@ -173,7 +173,7 @@ export const neonPartialFile = (jobId: string, n: number) =>
  * machine names it at run time.
  */
 export const neonPaymentNotTaken = (path: string) =>
-  `The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so Tenjin did not pass it on. Its text is kept in \`${path}\`.`;
+  `The seller could not take the payment for this reply, because the reply ended after its payment window closed. The reply may not have been paid for, so EverVerb did not pass it on. Its text is kept in \`${path}\`.`;
 /**
  * What the caller is told when the seller refused a call's voucher with a 402. The seller still
  * holds the signed voucher, so the call stays counted. The parent agent reads it as the job's end.
@@ -206,7 +206,7 @@ export const neonCheckRefused = (why: string) =>
     )}. That turn was not sent, and nothing more was signed for it. The call that funded the channel keeps its own count, and what is left in the channel comes back with the refund when the job ends.`;
 
 export const NEON_VOUCHER_REFUSED =
-  "The seller refused the payment for this call and served nothing. The seller holds a signed voucher for it, so the call stays counted against the spend limits until the day's window rolls. Tenjin does not use that payment channel again.";
+  "The seller refused the payment for this call and served nothing. The seller holds a signed voucher for it, so the call stays counted against the spend limits until the day's window rolls. EverVerb does not use that payment channel again.";
 
 /**
  * A NEON JOB'S RECORD, kept with the job's other records (`model-jobs/<id>.neon.json`) so a
@@ -538,7 +538,7 @@ const effortOfJob = (job: Pick<ModelJob, 'decision'>): NeonEffort =>
  * THE NEON WORKER'S TRANSPORT: what `ModelTransport` is to the DeepSeek worker, for the seller a
  * provider row names. Each model call is one voucher on a batch-settlement channel, signed by the
  * person's own wallet for the row's payee, so the call meets the per-call limit, the daily budget
- * and the job's own ceiling before anything is signed. There is no Tenjin proxy and no routing
+ * and the job's own ceiling before anything is signed. There is no EverVerb proxy and no routing
  * fee. The terms of the seller are the job's saved terms: this class names no seller.
  *
  * A CALL IS NEVER TRIED AGAIN UNLESS IT IS PROVEN UNPAID. A call that failed before any voucher
@@ -604,7 +604,7 @@ export class NeonTransport {
       const ended = [...this.touched];
       this.touched = new Set();
       // THE JOB'S END: what the channel still holds comes back to the wallet now, so nothing
-      // waits at the seller between jobs. A refund that fails stays on record for `tenjin refund`.
+      // waits at the seller between jobs. A refund that fails stays on record for `eververb refund`.
       await this.refunds
         .settle(ended, (this.options.closeSignal ?? (() => AbortSignal.timeout(NEON_CLOSE_MS)))())
         .catch(() => undefined);
@@ -612,7 +612,7 @@ export class NeonTransport {
     }
   }
   async recoverInferenceRefunds(_signal: AbortSignal): Promise<void> {}
-  /** Calls are settled or kept `unknown` in the record; `tenjin payments` reconciles them. */
+  /** Calls are settled or kept `unknown` in the record; `eververb payments` reconciles them. */
   async reconcile(_job: ModelJob, _signal: AbortSignal): Promise<void> {}
   async requireResumeBudget(job: ModelJob): Promise<void> {
     if (!(await readNeonRecord(this.options.dataDir, job.id)))
@@ -1226,7 +1226,7 @@ export class NeonTransport {
   }
 
   /**
-   * OPT-IN CAPTURE (`TENJIN_NEON_CAPTURE=1` in the environment of `tenjin mcp`): the call's raw
+   * OPT-IN CAPTURE (`TENJIN_NEON_CAPTURE=1` in the environment of `eververb mcp`): the call's raw
    * response and its request beside the job's record, to see what a turn really carried. The
    * request keeps the system prompt and the tools as sizes. No payment header or signature is
    * ever in either: the body is what the seller's reply carried.
@@ -1323,7 +1323,7 @@ export class NeonTransport {
     }
     // WHAT THE SELLER HOLDS, kept where a chain read can prove it: a payment that was sent and not
     // answered with a charge is never released on the seller's word, whatever status it gave. The
-    // deposit authorization's nonce and expiry go to the paid record `tenjin payments reconcile`
+    // deposit authorization's nonce and expiry go to the paid record `eververb payments reconcile`
     // reads; after the expiry it asks the token whether the authorization was used, and only an
     // authorization that never was releases this amount. Without one (the voucher spent a channel
     // that was already funded) nothing can prove it, and it stays counted until the window rolls.
@@ -1334,7 +1334,7 @@ export class NeonTransport {
         .retire(savedTerms, salt, signed ? Number(signed.validBefore) * 1000 : undefined)
         .catch(() => undefined);
     // A VOUCHER NO AUTHORIZATION CAN PROVE UNUSED keeps a row too, by the key its spend is
-    // counted under, so `tenjin payments` shows it, and the channel's provable end resolves it.
+    // counted under, so `eververb payments` shows it, and the channel's provable end resolves it.
     const voucher =
       !signed?.onlyThroughDeposit && more.voucher
         ? {
@@ -1450,7 +1450,7 @@ export class NeonTransport {
     return kept;
   }
 
-  /** The amount a call signed, for `tenjin payments` and its reconcile. */
+  /** The amount a call signed, for `eververb payments` and its reconcile. */
   private async ledger(
     job: ModelJob,
     terms: NeonTerms,

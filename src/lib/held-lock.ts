@@ -45,7 +45,7 @@ export class HeldLockTimeoutError extends LockTimeoutError {
     const held = `${lockPath}.held`;
     // The lock file itself is what is held: it is never removed by hand.
     (this as { lockPath: string }).lockPath = held;
-    this.message = `Timed out waiting for lock ${held} after ${timeoutMs}ms. Another Tenjin process holds it, and the lock ends when that process ends; do not delete the file.`;
+    this.message = `Timed out waiting for lock ${held} after ${timeoutMs}ms. Another EverVerb process holds it, and the lock ends when that process ends; do not delete the file.`;
   }
 }
 
@@ -163,7 +163,7 @@ export function openAttempt(file: string, deps: OpenDeps): Attempt {
   };
 }
 
-const NO_FLAG = 'This Node does not honour the exclusive-open flag, so Tenjin cannot lock files.';
+const NO_FLAG = 'This Node does not honour the exclusive-open flag, so EverVerb cannot lock files.';
 
 /** A second exclusive open of the held file must fail as held; a Node that ignores the flag fails loudly. */
 function selfTest(fd: number, openOnce: () => number | null, deps: OpenDeps) {
@@ -197,7 +197,7 @@ function defaultFactory(): AttemptFactory {
       return sqliteAttempt(held, sqlite);
     };
   return () => {
-    throw new LockUnavailableError(`Tenjin cannot lock files on ${platform}`);
+    throw new LockUnavailableError(`EverVerb cannot lock files on ${platform}`);
   };
 }
 const factory = defaultFactory();
@@ -219,7 +219,7 @@ const atLeastSqliteNode = (version: string) => {
  * Whether this platform and Node can take a held lock, and if not, one sentence why. Linux needs
  * the built-in node:sqlite (Node 22.13 or later); macOS and Windows need nothing. `nodeVersion`
  * is the version of the Node that will take the lock when that is not this process: a terminal
- * command judging the Node of Tenjin's own runtime, which runs the plugin and its workers.
+ * command judging the Node of EverVerb's own runtime, which runs the plugin and its workers.
  */
 export function lockSupport(nodeVersion?: string): { ok: true } | { ok: false; reason: string } {
   const { platform } = process;
@@ -231,7 +231,7 @@ export function lockSupport(nodeVersion?: string): { ok: true } | { ok: false; r
         : { ok: false, reason: sqliteMissing(nodeVersion) };
     return loadSqlite() ? { ok: true } : { ok: false, reason: sqliteMissing() };
   }
-  return { ok: false, reason: `Tenjin cannot lock files on ${platform}.` };
+  return { ok: false, reason: `EverVerb cannot lock files on ${platform}.` };
 }
 
 /**

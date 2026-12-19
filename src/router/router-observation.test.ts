@@ -23,7 +23,7 @@ const B = '0x' + 'b'.repeat(40);
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-ro-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-ro-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
