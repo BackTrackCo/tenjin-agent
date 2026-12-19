@@ -66,7 +66,8 @@ function writeMetafile(name: string): NonNullable<Options['esbuildPlugins']>[num
  * drops each chunk that no import, static or dynamic, reaches from the entry,
  * with its map, before tsup writes anything. A chunk is loaded only by an
  * import of its hashed file name, which the metafile records, so a chunk it
- * shows unreached is one no code can load.
+ * shows unreached is one no code can load. Drop this plugin once esbuild stops
+ * making these chunks itself (https://github.com/evanw/esbuild/pull/4532).
  */
 function dropUnreachableChunks(): NonNullable<Options['esbuildPlugins']>[number] {
   return {
