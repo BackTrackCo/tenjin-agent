@@ -46,6 +46,7 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "docs",
     "scripts/installers",
     "NOTICE.md"
@@ -60,6 +61,7 @@
     "format:check": "prettier --check .",
     "check": "pnpm run build && pnpm run test",
     "pack-smoke": "bash scripts/pack-smoke.sh",
+    "size": "node scripts/bundle-size.mjs",
     "changeset": "changeset",
     "prepublishOnly": "pnpm run build",
     "githooks": "git config core.hooksPath .githooks"
