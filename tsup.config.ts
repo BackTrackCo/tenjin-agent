@@ -11,7 +11,7 @@ import {
 /**
  * THE PLUGINS SHIP IN `dist/hosts/claude` AND `dist/hosts/codex`, rendered from
  * the same module the CLI reads, with this build's version stamped into the
- * Claude Code manifest (the Codex plugin carries none). `tenjin install`
+ * Claude Code manifest (the Codex plugin carries none). `eververb install`
  * registers those folders as local marketplaces, so they must sit inside the
  * published `files`; `dist` already is. The checked-in `hosts/` templates are
  * pinned to the same render by a test, and the Claude mod's source files are
@@ -58,14 +58,14 @@ function writeMetafile(name: string): NonNullable<Options['esbuildPlugins']>[num
   };
 }
 
-// commander is CommonJS; bundled into ESM its internal require('events') would
-// hit esbuild's throwing `__require` shim. A real createRequire satisfies that
+// Bundled CommonJS dependencies still call require() for Node builtins, which in
+// ESM hits esbuild's throwing `__require` shim. A real createRequire satisfies that
 // shim's `typeof require` check. This banner lands on every chunk (esbuild
 // keeps it below the entry's hashbang, verified); on index.js it is an inert
 // node:module import that cannot crash old Node, so the version guard below it
 // still fires before any heavy module is imported.
 export const banner = {
-  js: "import { createRequire as __tenjinCreateRequire } from 'node:module'; const require = __tenjinCreateRequire(import.meta.url);",
+  js: "import { createRequire as __eververbCreateRequire } from 'node:module'; const require = __eververbCreateRequire(import.meta.url);",
 };
 
 export default defineConfig([

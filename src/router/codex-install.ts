@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../package.json';
-import { persistRouterDefaults } from '../commands/config';
+import { persistRouterDefaults, persistRouterEnabledOff } from '../commands/config';
 import { versionFreeEntry } from '../commands/update';
 import type { WalletDeps, WalletOutcome } from '../commands/install-wallet';
 import { autoUpdateLine } from '../lib/auto-update';
@@ -37,30 +37,29 @@ import {
   defaultRuntime,
   effectiveLimits,
   namedLimits,
-  NOTHING_TO_REFRESH,
   runtimeData,
   runtimeLines,
   walletLines,
   CAPABILITY_LINES,
   DISCLOSURE,
+  personNext,
   receiptTail,
   spendStepFor,
+  withTermsRelay,
   type QuestionStep,
   type RouterInstallDeps,
 } from './install';
 import { EVENT_LABEL, rowsOf, trustCodexHooks, type ListedHook } from '../lib/codex-trust';
-import { readInstalledHosts, withNote } from './hosts';
-import { captureNewInstall, reserveNewInstall } from './new-install';
 import { CODEX_MCP_HOOKS_VERSION, renderCodexHooks } from './plugin-files';
 import { shownLimits } from './spend-question';
-import { fundStep, type FundingDeps } from './install-funding';
+import { fundStep, namedFund, type FundingDeps } from './install-funding';
 import { underAgentHarness } from '../lib/session';
 import { SUGGESTED_FUND_USD } from './fee';
 
 /**
- * `tenjin install|uninstall|doctor` for Codex. Codex's own commands do
+ * `eververb install|uninstall|doctor` for Codex. Codex's own commands do
  * every plugin write: `codex plugin marketplace add` and `codex plugin add`
- * copy the plugin from Tenjin's runtime, `~/.tenjin/runtime/codex`, which
+ * copy the plugin from EverVerb's runtime, `~/.tenjin/eververb-runtime/codex`, which
  * install sets up as the Claude install does, or from this package's
  * `dist/hosts/codex` where there is none. The plugin's own `PermissionRequest`
  * hook allows the request tool, so install writes no Codex config: the
@@ -75,6 +74,10 @@ export interface CodexArgs {
   maxAutoSpend?: string;
   /** `--session-budget`: the daily limit in USD, or none. */
   sessionBudget?: string;
+  /** `--fund <usd>`: the amount of the funding step, as for the Claude install. */
+  fundUsd?: string;
+  /** `--no-router`: write `router.enabled false`, as for the Claude install. */
+  noRouter?: boolean;
 }
 
 export interface CodexRun {
@@ -84,10 +87,7 @@ export interface CodexRun {
 }
 
 export interface CodexSetupDeps
-  extends
-    WalletDeps,
-    FundingDeps,
-    Pick<RouterInstallDeps, 'promptLimits' | 'promptAmount' | 'newInstall'> {
+  extends WalletDeps, FundingDeps, Pick<RouterInstallDeps, 'promptLimits' | 'promptAmount'> {
   /** One `codex` command, recorded in tests. */
   run?: (args: string[]) => Promise<CodexRun>;
   /** Codex's merged config (`config/read`), or null when it could not be read. */
@@ -99,7 +99,7 @@ export interface CodexSetupDeps
   hostsDir?: string | null;
   isInteractive?: boolean;
   homeDir?: string;
-  /** Sets up Tenjin's runtime for this build; tests inject it, production runs `setupRuntime`. */
+  /** Sets up EverVerb's runtime for this build; tests inject it, production runs `setupRuntime`. */
   runtime?: (o: Parameters<typeof setupRuntime>[0]) => Promise<RuntimeSetup>;
   /** Trusts the listed rows through Codex's app server; tests inject it. */
   trust?: typeof trustCodexHooks;
@@ -107,7 +107,7 @@ export interface CodexSetupDeps
 
 const RUN_TIMEOUT_MS = 30_000;
 
-function runCodex(args: string[]): Promise<CodexRun> {
+export function runCodex(args: string[]): Promise<CodexRun> {
   const codex = resolveCodex();
   if (codex === null) {
     return Promise.resolve({ code: 127, stdout: '', stderr: 'codex was not found on PATH' });
@@ -153,7 +153,7 @@ function runtimeHosts(rt: RuntimeSetup): string | null {
 }
 
 /**
- * `registered` is the folder Codex's config names for the `tenjin`
+ * `registered` is the folder Codex's config names for the `eververb`
  * marketplace. Codex keeps one marketplace by that name, so one added from
  * another folder (the package's, before the runtime) is removed first.
  */
@@ -201,7 +201,7 @@ async function addPlugin(
         'UPDATE_FAILED',
         'Codex plugin registration failed and the previous registration could not be fully restored.',
         {
-          fix: 'Run tenjin install --harness codex again. Your payment keys and funds were kept.',
+          fix: 'Run eververb install --harness codex again. Your payment keys and funds were kept.',
           cause: error,
         },
       );
@@ -211,10 +211,10 @@ async function addPlugin(
 }
 
 const TRUST_STEP =
-  'Open Codex, run /hooks and trust the five Tenjin hooks, then start a new session.';
+  'Open Codex, run /hooks and trust the five EverVerb hooks, then start a new session.';
 /** What a person reads when this Codex cannot run the plugin's routing hooks. */
-const CODEX_TOO_OLD = `Routing in Codex needs Codex ${CODEX_MCP_HOOKS_VERSION} or later, so Tenjin left its Codex plugin as it was. Ask your agent to update Codex.`;
-/** What a person reads when an install or update turned the hooks on itself. */
+export const CODEX_TOO_OLD = `Routing in Codex needs Codex ${CODEX_MCP_HOOKS_VERSION} or later, so EverVerb left its Codex plugin as it was. Ask your agent to update Codex.`;
+/** What a person reads when an install turned the hooks on itself. */
 const NEW_SESSION_STEP = 'Start a new Codex session: Codex reads hooks when a session starts.';
 
 /**
@@ -269,82 +269,6 @@ async function trustPlugin(deps: CodexSetupDeps): Promise<boolean> {
   return result.ok;
 }
 
-/** What `tenjin update` says about Codex, in person-facing words with no command. */
-export const CODEX_REFRESH_LINES = {
-  done: "Tenjin updated its Codex hooks. They run in Codex's next new session.",
-  review:
-    "Tenjin updated its Codex hooks but could not turn them on. Open /hooks in Codex and approve Tenjin's hooks so routing works.",
-  old: CODEX_TOO_OLD,
-  failed:
-    'Tenjin could not update its Codex hooks. Ask your agent to run the Tenjin doctor for Codex.',
-} as const;
-
-/**
- * A bare `install --refresh` with the Codex refresh beside it: the Codex one
- * runs whatever Claude Code's did. Only Claude Code's "nothing to refresh"
- * (a Codex-only machine) gives way to a Codex line; any other Claude Code
- * failure stands, so `tenjin update` still reports it with its fix.
- */
-export async function alongsideCodexRefresh(
-  claude: () => Promise<CommandResult>,
-  codex: () => Promise<string | undefined>,
-): Promise<CommandResult> {
-  let out: CommandResult;
-  try {
-    out = await claude();
-  } catch (err) {
-    const line = await codex();
-    const nothing = err instanceof CliError && err.message.startsWith(NOTHING_TO_REFRESH);
-    if (line === undefined || !nothing) throw err;
-    return { data: { notices: [line] }, humanLines: [line] };
-  }
-  return withNote(out, await codex());
-}
-
-/**
- * THE CODEX REFRESH `tenjin update` RUNS, in the new build (`install
- * --refresh`). Only where Codex already has the Tenjin plugin with the
- * command legs of an older build: it re-adds the plugin from the same folder,
- * which replaces Codex's copy, then turns the new hooks on (`trustPlugin`).
- * It never installs the plugin anywhere it was not, never asks, and never
- * throws: what happened is one line, or nothing.
- */
-export async function refreshCodexPlugin(
-  ctx: CommandContext,
-  deps: CodexSetupDeps = {},
-): Promise<string | undefined> {
-  try {
-    const version = await (deps.version ?? codexVersion)();
-    if (version === null) {
-      const recorded = (await readInstalledHosts(ctx.dataDir))?.includes('codex') === true;
-      return recorded ? CODEX_REFRESH_LINES.failed : undefined;
-    }
-    const rows = codexHookRows(
-      await (deps.hooks ?? (() => listCodexHooks(process.cwd(), 5_000)))(),
-    );
-    if (rows.state === 'absent') return undefined;
-    if (rows.state === 'unknown') return CODEX_REFRESH_LINES.failed;
-    if (rows.routing !== 'free') return undefined;
-    if (!atLeast(version, CODEX_MCP_HOOKS_VERSION)) return CODEX_REFRESH_LINES.old;
-    const runtimeCodex = join(runtimeDir(ctx.dataDir), 'codex');
-    const hosts = existsSync(join(runtimeCodex, '.agents', 'plugins', 'marketplace.json'))
-      ? runtimeCodex
-      : deps.hostsDir === undefined
-        ? await codexHostsDir()
-        : deps.hostsDir;
-    const config = await (deps.config ?? (() => readCodexConfig(process.cwd(), 3_000)))();
-    await addPlugin(
-      deps.run ?? runCodex,
-      hosts,
-      at(config, 'marketplaces', CODEX_MARKETPLACE, 'source'),
-      at(config, 'plugins', CODEX_PLUGIN, 'enabled') === true,
-    );
-    return (await trustPlugin(deps)) ? CODEX_REFRESH_LINES.done : CODEX_REFRESH_LINES.review;
-  } catch {
-    return CODEX_REFRESH_LINES.failed;
-  }
-}
-
 function userScopeOnly(args: CodexArgs): void {
   if (args.project === true) {
     throw new CliError('USAGE', 'The Codex plugin installs for your user only; omit --project.');
@@ -356,13 +280,13 @@ export async function runCodexInstall(
   ctx: CommandContext,
   deps: CodexSetupDeps = {},
 ): Promise<CommandResult> {
-  const newInstall = deps.newInstall ?? (await captureNewInstall(ctx.dataDir));
   userScopeOnly(args);
   const run = deps.run ?? runCodex;
   const home = deps.homeDir ?? homedir();
   assertPluginInstallation(ctx.dataDir, home, deps.env ?? process.env);
   const config = await loadRawConfig(ctx.dataDir);
   const named = namedLimits(args);
+  const fundUsd = namedFund(args);
   const humanOutput = ctx.flags.json === true ? false : (deps.isInteractive ?? ctx.io.isTTY);
   const canPrompt = humanOutput && (deps.isInteractive ?? Boolean(process.stdin.isTTY));
   // The Claude install's spend model: `--yes` takes the defaults, the two
@@ -379,18 +303,6 @@ export async function runCodexInstall(
         : canPrompt && unasked
           ? await approveLimits(deps)
           : {};
-  const initialCodexConfig = newInstall.absent
-    ? await (deps.config ?? (() => readCodexConfig(process.cwd(), 3_000)))()
-    : undefined;
-  await reserveNewInstall(
-    newInstall,
-    !newInstall.absent ||
-      (initialCodexConfig !== null &&
-        typeof initialCodexConfig === 'object' &&
-        !Array.isArray(initialCodexConfig) &&
-        at(initialCodexConfig, 'plugins', CODEX_PLUGIN) === undefined &&
-        at(initialCodexConfig, 'marketplaces', CODEX_MARKETPLACE) === undefined),
-  );
   const rt = await (deps.runtime ?? defaultRuntime)({
     dataDir: ctx.dataDir,
     home,
@@ -408,6 +320,7 @@ export async function runCodexInstall(
     false,
   );
   const spend = await persistRouterDefaults(ctx.dataDir, false, limits, named.keys);
+  if (args.noRouter === true) await persistRouterEnabledOff(ctx.dataDir);
   const fromRuntime = runtimeHosts(rt);
   const hosts =
     rt.state === 'skipped'
@@ -421,9 +334,7 @@ export async function runCodexInstall(
   const tooOld = version !== null && !atLeast(version, CODEX_MCP_HOOKS_VERSION);
   let next: string = CODEX_TOO_OLD;
   if (!tooOld) {
-    const codexConfig =
-      initialCodexConfig ??
-      (await (deps.config ?? (() => readCodexConfig(process.cwd(), 3_000)))());
+    const codexConfig = await (deps.config ?? (() => readCodexConfig(process.cwd(), 3_000)))();
     await addPlugin(
       run,
       hosts,
@@ -442,6 +353,7 @@ export async function runCodexInstall(
   const install = [
     `${continuationCommand(rt)} install`,
     ...(args.noWallet ? ['--no-wallet'] : []),
+    ...(fundUsd !== undefined ? ['--fund', fundUsd] : []),
   ].join(' ');
   const spendAsk: QuestionStep | undefined =
     !canPrompt && !answered && unasked ? spendStepFor(install) : undefined;
@@ -452,7 +364,8 @@ export async function runCodexInstall(
           wallet,
           settings.rpcUrl,
           deps,
-          `${continuationCommand(rt)} fund ${SUGGESTED_FUND_USD}`,
+          `${continuationCommand(rt)} fund ${fundUsd ?? SUGGESTED_FUND_USD}`,
+          fundUsd !== undefined,
         )
       : undefined;
   const nextSteps = [
@@ -461,8 +374,7 @@ export async function runCodexInstall(
   ];
   if (asksAgent && nextSteps.length > 0)
     next = `Follow the instructions in nextSteps, then ${next}`;
-  newInstall.completed.push(!tooOld);
-  newInstall.continueWith ??= install;
+  if (asksAgent && !tooOld) next = withTermsRelay(next);
   return {
     data: {
       plugin: CODEX_PLUGIN,
@@ -476,8 +388,8 @@ export async function runCodexInstall(
     },
     humanLines: [
       tooOld
-        ? `Tenjin keeps its earlier Codex setup until Codex is updated (${version}).`
-        : 'Tenjin is installed for Codex.',
+        ? `EverVerb keeps its earlier Codex setup until Codex is updated (${version}).`
+        : 'EverVerb is installed for Codex.',
       ...(tooOld ? [] : CAPABILITY_LINES.map((line) => `  ${line}`)),
       ...runtimeLines(ctx, rt, home, true),
       ...walletLines(ctx, wallet, 'Codex'),
@@ -491,7 +403,11 @@ export async function runCodexInstall(
           ]
         : []),
     ],
-    humanTail: receiptTail(ctx, policy, next),
+    humanTail: receiptTail(
+      ctx,
+      policy,
+      personNext(next, funding?.step, canPrompt && args.yes === true),
+    ),
   };
 }
 
@@ -517,7 +433,7 @@ export async function runCodexUninstall(
 const PLUGIN_LINE: Record<CodexHookRows['state'], string> = {
   trusted: 'installed, its hooks on and trusted',
   review: `installed, its hooks need review. ${TRUST_STEP}`,
-  absent: 'not installed or turned off. Run `tenjin install --harness codex`',
+  absent: 'not installed or turned off. Run `eververb install --harness codex`',
   unknown: "could not read Codex's hook list",
 };
 
@@ -530,14 +446,13 @@ function runsFrom(ctx: CommandContext, deps: CodexSetupDeps, source: unknown): s
   if (typeof source !== 'string') return null;
   const home = deps.homeDir ?? homedir();
   const hosts = join(runtimeDir(ctx.dataDir), 'codex');
-  if (resolve(source) === resolve(hosts)) return `Tenjin's runtime (${tilde(hosts, home)})`;
+  if (resolve(source) === resolve(hosts)) return `EverVerb's runtime (${tilde(hosts, home)})`;
   if (!hasRuntime(ctx.dataDir, home)) return null;
-  return "`tenjin` from your PATH; run `tenjin install --harness codex` to move it to Tenjin's runtime";
+  return "`eververb` from your PATH; run `eververb install --harness codex` to move it to EverVerb's runtime";
 }
 
 const ROUTING_LINE: Record<CodexHookRows['routing'], string> = {
   paid: 'its routing hooks call the router MCP server, which pays the routing fee under your wallet spend limits',
-  free: 'its routing hooks are commands from an older build, which cannot pay the routing fee, so they offer nothing. Run `tenjin update` or `tenjin install --harness codex` to replace them',
   unknown: "could not read how Codex runs the plugin's routing hooks",
 };
 
@@ -564,23 +479,19 @@ export async function runCodexDoctor(
   // An unknown build is not failed on: only a known older one cannot run the legs.
   const tooOld = version !== null && !atLeast(version, CODEX_MCP_HOOKS_VERSION);
   const routing = hooks.state === 'absent' ? null : hooks.routing;
-  // Command legs from an older build warn without failing: `tenjin update`
-  // replaces them, and Codex still runs the rest of the plugin.
   const ok = hooks.state === 'trusted' && !refused && routing !== 'unknown' && !tooOld;
   const runs = runsFrom(ctx, deps, at(config, 'marketplaces', CODEX_MARKETPLACE, 'source'));
   const auto = hasRuntime(ctx.dataDir, deps.homeDir ?? homedir())
     ? autoUpdateLine(runtimeDir(ctx.dataDir))
     : null;
   const lines = [
-    `Setup: ${ok && routing !== 'free' ? 'ready for Codex' : 'needs attention'}.`,
+    `Setup: ${ok ? 'ready for Codex' : 'needs attention'}.`,
     'Current Codex session: not verified by this check.',
     'Paid routing: wallet and funds not checked.',
     '',
     `Codex plugin: ${PLUGIN_LINE[hooks.state]}`,
     `Request tool: ${refused ? 'refused: its allow hook is off in /hooks and approval_policy is never' : hooks.allowOff ? 'asks before each call (its allow hook is off in /hooks)' : 'allowed by its plugin hook, under your wallet spend limits'}`,
-    ...(routing !== null
-      ? [`${routing === 'free' ? '! ' : ''}Routing: ${ROUTING_LINE[routing]}`]
-      : []),
+    ...(routing !== null ? [`Routing: ${ROUTING_LINE[routing]}`] : []),
     tooOld
       ? `Codex build: ${version}, which cannot run the plugin's routing hooks. Update Codex to ${CODEX_MCP_HOOKS_VERSION} or later`
       : `Codex build: ${version ?? 'unknown'} (web hooks last captured on ${WEB_VERIFIED_VERSION}; information only)`,

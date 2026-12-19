@@ -14,7 +14,7 @@ import type { PayerObservation } from './routing-payer';
 import { stillLockedSentence, WALLET_UNLOCKED } from './wallet-reasons';
 
 /**
- * WHAT THIS `tenjin mcp` SAW, written down for the processes that cannot ask
+ * WHAT THIS `eververb mcp` SAW, written down for the processes that cannot ask
  * it (doctor, install), and the one-time wallet lines it owes the session it
  * serves. One per router process, built in `runRouterMcpServer`.
  *
@@ -22,16 +22,16 @@ import { stillLockedSentence, WALLET_UNLOCKED } from './wallet-reasons';
  *   verdicts as they change ({@link RouterObserver.observe}), the env's shape
  *   (whether a variable is set, never its value) and whether this router has
  *   served a session. Removed when the process exits.
- * - THE WALLET NEWS ({@link RouterObserver.takeNews}): "Tenjin wallet
+ * - THE WALLET NEWS ({@link RouterObserver.takeNews}): "EverVerb wallet
  *   unlocked." after a repair or an earlier block, a still-locked line when a
  *   repair did not take, and the payer provider's wrong-variable warning.
  *
  * A health-check router is not a session: `claude mcp get` and `claude mcp
- * list` start a `tenjin mcp` that answers `tools/list` and exits. It prewarms
+ * list` start an `eververb mcp` that answers `tools/list` and exits. It prewarms
  * like any other, and its observation says what the prewarm saw, but it stays
  * `servedSession: false` and NEVER reads or writes unlock-state: otherwise a
  * doctor run would consume the `awaiting_confirmation` a repair left for the
- * real session, and "Tenjin wallet unlocked." would never be said. Only the
+ * real session, and "EverVerb wallet unlocked." would never be said. Only the
  * first hook leg carrying a session id (`takeNews`) makes this router the
  * running Claude session.
  *

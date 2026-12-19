@@ -12,8 +12,8 @@ describe('the plugin folder with a linked skill directory', () => {
   let external: string;
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'tenjin-folder-'));
-    folder = join(root, 'skills', 'tenjin-router');
+    root = await mkdtemp(join(tmpdir(), 'eververb-folder-'));
+    folder = join(root, 'skills', 'eververb-router');
     external = join(root, 'mine');
     expect((await writePluginFolder(folder, renderPluginFiles('1.0.0'))).state).toBe('written');
     const skillDir = join(folder, dirname(PAY_SKILL_PATH));

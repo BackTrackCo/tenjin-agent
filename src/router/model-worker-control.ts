@@ -153,24 +153,72 @@ export function timedOut(error: unknown): boolean {
 export function modelCallStop(error: unknown): unknown {
   if (!(error instanceof ModelCallFailed)) return error;
   const { cause, status, payer, code } = error.detail;
-  return new ModelWorkerStopped({
-    kind: cause === 'budget' ? 'harness_limit' : 'execution_failure',
-    reason:
-      cause === 'budget'
-        ? 'budget_guard'
-        : cause === 'timeout'
-          ? 'model_call_timeout'
-          : cause === 'payment_refused'
-            ? 'payment_refused'
-            : cause === 'provider'
-              ? 'provider_failed'
-              : 'model_call_failed',
-    ...(status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599
-      ? { status }
-      : {}),
-    ...(payer !== undefined && /^[a-z][a-z_]{0,47}$/.test(payer) ? { payer } : {}),
-    ...(code !== undefined && /^[a-z][a-z0-9_]{0,63}$/.test(code) ? { code } : {}),
-  });
+  return new ModelWorkerStopped(
+    {
+      kind: cause === 'budget' ? 'harness_limit' : 'execution_failure',
+      reason:
+        cause === 'budget'
+          ? 'budget_guard'
+          : cause === 'timeout'
+            ? 'model_call_timeout'
+            : cause === 'payment_refused'
+              ? 'payment_refused'
+              : cause === 'provider'
+                ? 'provider_failed'
+                : 'model_call_failed',
+      ...(status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599
+        ? { status }
+        : {}),
+      ...(payer !== undefined && /^[a-z][a-z_]{0,47}$/.test(payer) ? { payer } : {}),
+      ...(code !== undefined && /^[a-z][a-z0-9_]{0,63}$/.test(code) ? { code } : {}),
+    },
+    { cause: error },
+  );
+}
+
+/**
+ * WHAT A STOPPED WORKER'S PARENT READS WHEN ITS LAST MODEL CALL WAS REFUSED BEFORE ANYTHING WAS
+ * SENT (the person's limits, the allowlist or the channel): that nothing was sent, charged or
+ * reserved, and the refusal's own words, which carry the amounts. Undefined for any other stop.
+ */
+export function unsentCall(error: unknown): string | undefined {
+  const cause = error instanceof ModelWorkerStopped ? error.cause : undefined;
+  if (!(cause instanceof ModelCallFailed)) return undefined;
+  if (cause.detail.cause !== 'budget' || cause.detail.uncharged !== true) return undefined;
+  const why = cause.message.replace(/^The Neon call was not sent to its seller:\s*/, '').trim();
+  return `${why.slice(0, 300).replace(/[.]$/, '')}. Nothing was sent, nothing was charged and nothing is reserved.`;
+}
+
+/**
+ * The longest end text a Neon call's own words may give: its fixed text plus a file's full path,
+ * which the system bounds at 4,096. The failure record keeps the same text whole.
+ */
+export const NEON_PAYMENT_END_MAX = 5_000;
+/** The fixed codes of a Neon call that ended on its payment, whose own words the parent reads. */
+export const NEON_PAYMENT_END_CODES: ReadonlySet<string> = new Set([
+  'payment_not_taken',
+  'voucher_refused',
+  'stream_cut',
+  'check_refused',
+]);
+
+/**
+ * WHAT A STOPPED WORKER'S PARENT READS WHEN ITS LAST NEON CALL ENDED ON ITS PAYMENT: the reply
+ * ended after the seller's payment window, the seller refused the voucher, the seller's reply
+ * stream ended early after the payment left, or the worker's own check stopped a long turn after
+ * the call that funded its channel. The end text of `model_call_failed` ("returned no result;
+ * that call stays reserved") is not true of any of them: the first reply arrived and can be proven
+ * not charged, the second stays counted, not reserved, the third stays counted until its charge
+ * is read, with its cause named and, where text arrived, its file, and the fourth was not sent,
+ * so nothing was signed for it. The call's own words say what happened. Undefined for any other
+ * stop.
+ */
+export function neonPaymentEnd(error: unknown): string | undefined {
+  const cause = error instanceof ModelWorkerStopped ? error.cause : undefined;
+  if (!(cause instanceof ModelCallFailed)) return undefined;
+  const { code } = cause.detail;
+  if (code === undefined || !NEON_PAYMENT_END_CODES.has(code)) return undefined;
+  return cause.message.slice(0, NEON_PAYMENT_END_MAX);
 }
 
 /** Only bounded machine-readable diagnostics cross the worker boundary. */
@@ -193,17 +241,17 @@ export const WORKER_ENDS = {
   parent_cancel: 'The parent cancelled it with subagent({cancel}).',
   agent_stopped: "The person stopped the worker's agent.",
   host_aborted: 'The host ended the call that was running it.',
-  session_ended: 'Its session or its Tenjin process ended.',
+  session_ended: 'Its session or its EverVerb process ended.',
   turn_limit: "It reached the job's turn limit.",
   budget: 'It reached its spending limit.',
   output_limit: "It reached the model's output limit.",
   context_limit: "It reached the model's context limit.",
   not_started: 'Its Claude Code did not start.',
   model_call_failed:
-    'Its model call through Tenjin returned no result; that call stays reserved until its receipt is read.',
+    'Its model call through EverVerb returned no result; that call stays reserved until its receipt is read.',
   model_call_timeout:
-    'Its model call through Tenjin timed out; that call stays reserved until its receipt is read.',
-  payment_refused: 'Tenjin refused to pay for its next model call, and sent nothing for it.',
+    'Its model call through EverVerb timed out; that call stays reserved until its receipt is read.',
+  payment_refused: 'EverVerb refused to pay for its next model call, and sent nothing for it.',
   provider: 'DeepSeek could not take its next request, and nothing was charged for that call.',
   refused: 'DeepSeek refused to answer this request, and nothing was charged for that call.',
   worker_error: 'The worker or the provider failed.',
@@ -330,4 +378,29 @@ export class WorkerRepeatReminder {
           : detailedRepeatReminder(tool, this.count, canonical),
     };
   }
+}
+
+/**
+ * WORKER_ENDS in the words of the job's provider. The Neon worker's model calls go to
+ * the provider of its row and are paid by this machine, not sent through EverVerb: "through
+ * EverVerb" and DeepSeek's name would say what did not happen.
+ */
+export function workerEndText(code: WorkerEnd, provider: 'deepseek' | 'neon'): string {
+  const text: string = WORKER_ENDS[code];
+  if (provider !== 'neon') return text;
+  return (
+    text
+      .replace('through EverVerb', 'to its provider')
+      .replace(
+        'EverVerb refused to pay for its next model call, and sent nothing for it.',
+        'EverVerb did not pay for its next model call, and sent nothing for it.',
+      )
+      .replace('DeepSeek could not take', 'The provider could not take')
+      .replace('DeepSeek refused', 'The model refused')
+      // A call that spent its whole output on thought is charged and has no answer: it is said so.
+      .replace(
+        "It reached the model's output limit.",
+        'A model call spent its whole output limit on thought and wrote no answer. It was charged, it counts in the daily budget, and it is not sent again.',
+      )
+  );
 }

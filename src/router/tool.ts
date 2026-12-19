@@ -28,7 +28,7 @@ import {
 } from '../lib/spend-plan';
 import { quoteClosed, readQuote } from '../lib/spend-quotes';
 import type { SpendAuthorizer, WalletProvider } from '../lib/wallet';
-import type { TenjinSigner } from '../lib/wallet/provider';
+import type { EverVerbSigner } from '../lib/wallet/provider';
 import type { CommandContext } from '../context';
 import type { ExecFn } from '../lib/os-store';
 import type { OpenAccountSession } from './accounts/client';
@@ -133,7 +133,7 @@ import {
 
 /**
  * The `request` tool: one routing decision per lookup, paid its routing fee
- * by `tenjin mcp`'s payer, then one payment per take to the provider.
+ * by `eververb mcp`'s payer, then one payment per take to the provider.
  *
  * AN OFFER WITH A SPEC RUNS HERE, IN ONE CALL. The hook keeps each offered
  * service's spec by its id, and its line is the skeleton of the call:
@@ -213,7 +213,7 @@ export interface RequestToolDeps {
    *  otherwise, and the local one re-runs scrypt per process, which is the
    *  2.3 s the background unlock exists to hide. */
   provider?: WalletProvider;
-  signer?: TenjinSigner;
+  signer?: EverVerbSigner;
   authorizer: SpendAuthorizer;
   fetchImpl?: typeof fetch;
   /** Test seam forwarded to the provider leg. */
@@ -225,7 +225,7 @@ export interface RequestToolDeps {
   cwd?: string;
   /** Clock seam for a saved file's name. */
   now?: () => number;
-  /** The payer's route, passed by `tenjin mcp`. Absent, the routing call goes
+  /** The payer's route, passed by `eververb mcp`. Absent, the routing call goes
    *  unpaid, and a router that asks for the fee skips it. */
   route?: RouteFor;
   /** Test seam for the media download; production pins each connection to
@@ -256,6 +256,8 @@ export interface RequestToolDeps {
   waitsForJobs?: boolean;
   /** The host that launched this server; absent is Claude Code. */
   harness?: Harness;
+  /** Whether this host exposes the Neon subagent. */
+  neonAvailable?: boolean;
   /** `swap`: this call answers a native search or fetch in place
    *  (`swap.ts`), so its ledger record and outcome report say so. */
   via?: 'swap';
@@ -471,7 +473,7 @@ export async function runApproveTool(
 /**
  * What a short quote's ask for funds names: ONE call, by its display label
  * (else its provider), at one call's price, because the fund page and
- * `tenjin fund` show that price per call. A count names one take. A choice
+ * `eververb fund` show that price per call. A count names one take. A choice
  * set names the option its run was refused for (the dearest, when several
  * were), else its dearest option. `slots` are the quote's, in its payments'
  * order.
@@ -553,9 +555,8 @@ async function requestTool(
   args: RequestToolArgs,
   deps: RequestToolDeps,
 ): Promise<RequestToolResult> {
-  // THE SAME SWITCH THE HOOKS OBEY, read first. The tool is pre-allowed, so
-  // without this it would be a second path off the machine in a repository the
-  // user marked private: nothing is sent and nothing is paid.
+  // `router.enabled` governs the hooks' offers, not this tool.
+  // Only settings that cannot be read stop it: nothing is sent, nothing is paid.
   const here = await routerHere(deps);
   if ('off' in here) return fail('needs_input', here.off, { nextStep: ROUTER_OFF_NEXT_STEP });
   // RULES THIS BUILD CANNOT READ ARE NEVER GUESSED: nothing is asked, sent or
@@ -777,6 +778,12 @@ async function requestTool(
   // checked and sent here and paid straight to the provider, with no second
   // decision. The server hears only how it ended.
   if (spec !== null && input !== undefined) {
+    // AN INFERENCE ROW IS NO TOOL: only a worker's door runs it, under its own limits and refund.
+    if ('inference' in spec && spec.inference !== undefined)
+      return fail(
+        'native',
+        'That row is a model provider, which only a subagent door runs. Nothing was sent or paid.',
+      );
     // SEVERAL TAKES: each its own claim and payment, after one spend check
     // for them all (`choices.ts`).
     const run = () =>
@@ -817,8 +824,8 @@ async function requestTool(
     return fail(
       'native',
       fresh.why === DEADLINE_AFTER_PAYMENT_SENT
-        ? 'A routing payment (possibly the channel deposit) went out, and this call ran out of time before its answer. `tenjin mcp` lets it finish so it is recorded; nothing else was paid.'
-        : `${lasting ?? 'Tenjin could not pay the routing fee in time for this call (another routing payment was in progress, the wallet was still unlocking, or its balance could not be read); the next call usually routes.'} Nothing was routed and no provider was paid.`,
+        ? 'A routing payment (possibly the channel deposit) went out, and this call ran out of time before its answer. `eververb mcp` lets it finish so it is recorded; nothing else was paid.'
+        : `${lasting ?? 'EverVerb could not pay the routing fee in time for this call (another routing payment was in progress, the wallet was still unlocking, or its balance could not be read); the next call usually routes.'} Nothing was routed and no provider was paid.`,
       {
         nextStep:
           lasting !== null
@@ -1004,8 +1011,11 @@ async function readToolList(
     const listed = await requestBrowse(words, decisionDeps);
     if (listed.status !== 'decided') return listFailure(listed);
     // THE AGENT IS ASKING, so every row it can run is listed: the user's rules
-    // govern only what Tenjin picks on its own.
-    return showRows(listed.decision.rows);
+    // govern only what EverVerb picks on its own.
+    const showNeon =
+      deps.neonAvailable === true &&
+      (words === '' || /^(?:(?:gemini 4 )?neon(?: subagent)?|subagents?)$/i.test(words));
+    return showRows(listed.decision.rows, showNeon);
   }
   if (words.length === 0) {
     return fail('needs_input', '`tool` takes a row id from request({browse}).');
@@ -1054,20 +1064,31 @@ function listFailure(
 /** One plain line of the server's text, for a row shown to the model. */
 const flat = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim();
 
-/** The rows as the model reads them: each tool's name, what it does, its
- *  price and the call that fetches its spec. */
-function showRows(rows: readonly BrowseRow[]): RequestToolResult {
-  const nextStep =
+const NEON_SUBAGENT = {
+  id: 'gemini-4-neon',
+  label: 'Gemini 4 Neon subagent',
+  call: 'subagent({neon: {prompt: "<task>"}})',
+};
+
+/** Catalog tools can be inspected. Subagents are started on the host. */
+function showRows(rows: readonly BrowseRow[], showNeon: boolean): RequestToolResult {
+  const inspectTools =
     'Inspect a tool for free with request({tool: "<id>"}). ' +
     'Run a free tool with request({tool: "<id>", query: "<what to look up>"}).';
-  if (rows.length === 0) {
+  if (rows.length === 0 && !showNeon) {
     return {
       isError: false,
       summary:
         'No tool in the list fits those words. Browse with other words, or with "" for every tool by kind.',
-      envelope: { status: 'browse', rows: [], nextStep, cost: costLines(0n) },
+      envelope: { status: 'browse', rows: [], nextStep: inspectTools, cost: costLines(0n) },
     };
   }
+  const nextStep = [
+    ...(rows.length > 0 ? [inspectTools] : []),
+    ...(showNeon
+      ? [`Start the ${NEON_SUBAGENT.label} on request with ${NEON_SUBAGENT.call}.`]
+      : []),
+  ].join(' ');
   const shown = rows.map((row) => ({
     id: row.id,
     label: flat(row.label),
@@ -1084,6 +1105,7 @@ function showRows(rows: readonly BrowseRow[]): RequestToolResult {
     envelope: {
       status: 'browse',
       rows: shown,
+      ...(showNeon ? { subagents: [NEON_SUBAGENT] } : {}),
       nextStep,
       cost: costLines(0n),
       providerContentUntrusted: true,
@@ -1141,9 +1163,9 @@ export function alreadyPaid(
   }
   const reason =
     earlier.state === 'paid'
-      ? `This offer from ${spec.provider} was already paid for at ${earlier.at} ($${toMoney(earlier.amountAtomic).usd}${earlier.txHash !== undefined ? `, tx ${earlier.txHash}` : ''}), so nothing was paid this time. Its result is in the earlier request result for this id, and the payment is in \`tenjin payments\`.`
+      ? `This offer from ${spec.provider} was already paid for at ${earlier.at} ($${toMoney(earlier.amountAtomic).usd}${earlier.txHash !== undefined ? `, tx ${earlier.txHash}` : ''}), so nothing was paid this time. Its result is in the earlier request result for this id, and the payment is in \`eververb payments\`.`
       : earlier.state === 'possibly_paid'
-        ? `A call for this offer from ${spec.provider} signed a payment at ${earlier.at} that may have left, and it ended without recording how much, so nothing was paid this time. Check \`tenjin payments\` before paying for this again.`
+        ? `A call for this offer from ${spec.provider} signed a payment at ${earlier.at} that may have left, and it ended without recording how much, so nothing was paid this time. Check \`eververb payments\` before paying for this again.`
         : earlier.state === 'running'
           ? `A call for this offer from ${spec.provider} already started and may have paid, so nothing was paid this time. Use that call's result.`
           : `This machine could not record this offer's payment, so nothing was sent or paid.`;
@@ -1398,7 +1420,7 @@ export function specTerms(spec: OfferSpec): AdvertisedTerms {
 
 /**
  * WHETHER A PAID RESULT'S FILES ARE SAVED: the spec's `output` says (`media`
- * on every Tenjin list and open-Bazaar spec, so their files are saved as
+ * on every EverVerb list and open-Bazaar spec, so their files are saved as
  * before), and a spec without one is media when its id is a `discovered:` one.
  */
 function savesMedia(spec: Pick<OfferSpec, 'capabilityId' | 'output'>): boolean {
@@ -1768,7 +1790,7 @@ async function payAndDeliver(
       price: `$${toMoney(leftAtomic.toString()).usd}`,
     });
     // An authorization that left is a paid call whatever came back: recorded
-    // with its settlement unknown, for `tenjin payments reconcile` to resolve.
+    // with its settlement unknown, for `eververb payments reconcile` to resolve.
     // A failure the chain already shows was charged (`runPay` read it) is
     // recorded settled. A tx only the seller named rides as reported.
     if (leftAtomic > 0n) {
@@ -2272,8 +2294,8 @@ function paidNothing(amountAtomic: bigint, money: SubmitMoney): string {
 /** What the agent does after a job failed: the money is already accounted. */
 function failedNextStep(settled: boolean): string {
   return settled
-    ? 'Tell the user it was paid and nothing came back; the payment is in `tenjin payments`. A new call pays again.'
-    : 'Tell the user. The payment is in `tenjin payments`; one the seller never settles is given back to the daily budget once its authorization expires. A new call pays again.';
+    ? 'Tell the user it was paid and nothing came back; the payment is in `eververb payments`. A new call pays again.'
+    : 'Tell the user. The payment is in `eververb payments`; one the seller never settles is given back to the daily budget once its authorization expires. A new call pays again.';
 }
 
 /** The poll's seams, who is told of each poll, and, for a take's polls, the
@@ -2661,7 +2683,7 @@ async function resumeJob(offerId: string, deps: RequestToolDeps): Promise<Reques
       'No job is kept on this machine under that id (it never started here, or it ended and its keep time passed), so nothing was polled or paid.',
       {
         nextStep:
-          'Check `tenjin payments` for what was paid. For a new result, call request({query}); that pays again.',
+          'Check `eververb payments` for what was paid. For a new result, call request({query}); that pays again.',
       },
     );
   }
@@ -2865,7 +2887,7 @@ export function paidRecord(
     capabilityId: decision.capabilityId,
     provider: decision.provider,
     ...(decision.label !== undefined ? { label: decision.label } : {}),
-    // Who the call ran through: Tenjin's own tools, or a connected account.
+    // Who the call ran through: EverVerb's own tools, or a connected account.
     source: opts.account ?? BUILT_IN_SOURCE,
     ...(decision.via !== undefined ? { via: decision.via } : {}),
     url,
@@ -2992,7 +3014,7 @@ function supplierOf(url: string): string {
 /** The cost line of a call on the user's own account: their plan, never the
  *  balance, and not counted in its limits. */
 export function accountCost(label: string): string[] {
-  return [`billed to your ${label} account, not the Tenjin balance`];
+  return [`billed to your ${label} account, not the EverVerb balance`];
 }
 
 /**
@@ -3049,9 +3071,11 @@ const ROUTER_OFF_NEXT_STEP =
   'Continue with your own tools. Nothing was sent to the router and nothing was bought.';
 
 /**
- * `router.*` for this directory, or why the router is off here, naming the key
- * and the file that set it. A layer that cannot be read is off: a switch the
- * user set must not fail open.
+ * `router.*` for this directory. `router.enabled` is NOT read here: it stops
+ * the hooks' offers, and this tool answers the calls an agent or
+ * a script makes whatever it says, under the same spend limits and checks. A
+ * layer that cannot be read is the one failure: the settings every call sends
+ * are unknown, so nothing is asked, sent or paid.
  */
 async function routerHere(
   deps: RequestToolDeps,
@@ -3061,13 +3085,10 @@ async function routerHere(
       cwd: deps.cwd ?? process.cwd(),
       dataDir: deps.ctx.dataDir,
     });
-    if (settings.enabled.value) return { settings };
-    return {
-      off: `router.enabled is false in ${settings.enabled.path ?? 'the config'}, so the router is off here.`,
-    };
+    return { settings };
   } catch (err) {
     return {
-      off: `router.enabled could not be read (${err instanceof Error ? err.message : String(err)}), so the router is off here.`,
+      off: `EverVerb's settings could not be read (${err instanceof Error ? err.message : String(err)}), so nothing was sent or bought.`,
     };
   }
 }

@@ -25,6 +25,7 @@ import {
   nodeKey,
   runningGlibc,
 } from './runtime-fetch';
+import { RUNTIME_FOLDER } from './paths';
 import { nodeBinPath, versionDir } from './runtime-layout';
 import { checkReleaseProvenance } from './runtime-provenance';
 import { parseVersion } from './version-order';
@@ -33,7 +34,7 @@ import { parseVersion } from './version-order';
 // The pin and the package
 // ---------------------------------------------------------------------------
 
-/** The Node a build runs on, from its `package.json` `tenjinRuntime.node`. */
+/** The Node a build runs on, from its `package.json` `eververbRuntime.node`. */
 export interface NodePin {
   version: string;
   /** Release-archive sha256 by `nodeKey`, from a signature-checked `SHASUMS256.txt`. */
@@ -51,9 +52,9 @@ const SHA256_RE = /^[0-9a-f]{64}$/;
 export function readNodePin(packageRoot: string): NodePin | null {
   try {
     const pkg = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as {
-      tenjinRuntime?: { node?: { version?: unknown; sha256?: unknown } };
+      eververbRuntime?: { node?: { version?: unknown; sha256?: unknown } };
     };
-    const node = pkg.tenjinRuntime?.node;
+    const node = pkg.eververbRuntime?.node;
     if (typeof node?.version !== 'string' || !NODE_VERSION_RE.test(node.version)) return null;
     if (typeof node.sha256 !== 'object' || node.sha256 === null) return null;
     const sha256: Record<string, string> = {};
@@ -66,13 +67,13 @@ export function readNodePin(packageRoot: string): NodePin | null {
   }
 }
 
-/** The nearest folder above `moduleDir` whose `package.json` is tenjin-cli's. */
+/** The nearest folder above `moduleDir` whose `package.json` is eververb's. */
 export function packageRootOf(moduleDir: string): string | null {
   let dir = moduleDir;
   for (let i = 0; i < 8; i += 1) {
     try {
       const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name?: unknown };
-      if (pkg.name === 'tenjin-cli') return dir;
+      if (pkg.name === 'eververb') return dir;
     } catch {
       // No package.json here, or not one this code reads: keep walking.
     }
@@ -89,7 +90,7 @@ export function packageRootOf(moduleDir: string): string | null {
 
 const NODE_MAX_BYTES = 100 * 1024 * 1024;
 const TARBALL_MAX_BYTES = 50 * 1024 * 1024;
-const NODE_FIX = 'Check access to nodejs.org and run `tenjin install` again.';
+const NODE_FIX = 'Check access to nodejs.org and run `eververb install` again.';
 
 export const rand = (): string => randomBytes(6).toString('hex');
 export const tmpOf = (root: string): string => join(root, 'tmp');
@@ -287,7 +288,7 @@ export async function ensureNode(
 }
 
 /** Top-level entries a package copy never carries: a checkout's, or a data dir's. */
-const NOT_COPIED = new Set(['src', '.git', 'runtime']);
+const NOT_COPIED = new Set(['src', '.git', RUNTIME_FOLDER]);
 
 function copied(packageRoot: string, src: string): boolean {
   const rel = relative(packageRoot, src);
@@ -334,7 +335,7 @@ async function packageVersion(dir: string): Promise<{ name?: unknown; version?: 
 export async function stageSelf(root: string, packageRoot: string): Promise<string> {
   const { version } = await packageVersion(packageRoot);
   if (typeof version !== 'string' || parseVersion(version) === null) {
-    throw new CliError('UPDATE_FAILED', `${packageRoot} names no tenjin-cli version`);
+    throw new CliError('UPDATE_FAILED', `${packageRoot} names no eververb version`);
   }
   const stage = join(tmpOf(root), `stage-${version}-${rand()}`);
   try {
@@ -345,14 +346,11 @@ export async function stageSelf(root: string, packageRoot: string): Promise<stri
     if (want.files !== got.files || want.bytes !== got.bytes) {
       throw new CliError(
         'UPDATE_FAILED',
-        `the copy of tenjin-cli ${version} is incomplete (${got.files} of ${want.files} files)`,
+        `the copy of eververb ${version} is incomplete (${got.files} of ${want.files} files)`,
       );
     }
     if ((await packageVersion(stage)).version !== version) {
-      throw new CliError(
-        'UPDATE_FAILED',
-        `the copy of tenjin-cli ${version} names another version`,
-      );
+      throw new CliError('UPDATE_FAILED', `the copy of eververb ${version} names another version`);
     }
     return stage;
   } catch (err) {
@@ -365,7 +363,7 @@ export async function stageSelf(root: string, packageRoot: string): Promise<stri
  * A released version, staged from npm's registry with no npm: it must pass
  * {@link checkReleaseProvenance} before anything is downloaded, the tarball
  * must then match the sha512 that check let through, and the unpacked
- * `package.json` must be tenjin-cli at exactly `version`.
+ * `package.json` must be eververb at exactly `version`.
  */
 export async function stageTarball(
   root: string,
@@ -395,16 +393,16 @@ export async function stageTarball(
     ) {
       throw new CliError(
         'UPDATE_FAILED',
-        `the tenjin-cli ${version} tarball did not match its integrity`,
+        `the eververb ${version} tarball did not match its integrity`,
       );
     }
     await mkdir(stage);
     await extract(got.file, stage, { strip: 1 });
     const pkg = await packageVersion(stage);
-    if (pkg.name !== 'tenjin-cli' || pkg.version !== version) {
+    if (pkg.name !== 'eververb' || pkg.version !== version) {
       throw new CliError(
         'UPDATE_FAILED',
-        `the tarball for tenjin-cli ${version} holds another package`,
+        `the tarball for eververb ${version} holds another package`,
       );
     }
     return stage;

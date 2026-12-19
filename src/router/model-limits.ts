@@ -6,7 +6,7 @@ export const MODEL_NATIVE_TEXT_BYTES = 256_000;
 export const MODEL_OUTPUT_TOKENS = 65_536;
 /**
  * The least output a call is stepped down to when the job's ceiling cannot hold more. The
- * router accepts any `max_tokens` from 1 (its contract), so this is Tenjin's own floor: a
+ * router accepts any `max_tokens` from 1 (its contract), so this is EverVerb's own floor: a
  * reply of this size is still useful, and the call still goes on when little is left.
  */
 export const MODEL_OUTPUT_FLOOR_TOKENS = 8_192;
@@ -110,7 +110,7 @@ export function fittingOutputTokens(bytes: number, asked: number, remaining: big
   return fits;
 }
 /**
- * The least job ceiling Tenjin offers a job under, and the floor configuration refuses below:
+ * The least job ceiling EverVerb offers a job under, and the floor configuration refuses below:
  * one call at 65,536 output tokens with no body, so a job can pay a normal call and its fee.
  */
 export const MODEL_MINIMUM_CALL_ATOMIC = modelPeakQuoteAtomic(0, MODEL_OUTPUT_TOKENS);

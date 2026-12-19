@@ -5,6 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+// No setting turns an offer on any more; this test drives the offer path with its own saved consent.
+vi.mock('./model-settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./model-settings')>()),
+  modelSettings: (await import('./saved-consent-test-utils')).savedModelSettings,
+}));
 import { buildPaymentRequired, testSigner, testWalletProvider } from '../lib/read-test-utils';
 import type { SpendAuthorization, SpendAuthorizer } from '../lib/wallet';
 import type { CommandContext } from '../context';
@@ -30,7 +35,7 @@ import { runRequestTool } from './tool';
 
 /**
  * A worker's WebSearch becomes one Messages call with DeepSeek's own search tool, and a
- * page its WebFetch could not fetch is read through Exa page read as a paid Tenjin tool
+ * page its WebFetch could not fetch is read through Exa page read as a paid EverVerb tool
  * call counted in the job's budget by the real transport. No test signs a real payment or
  * opens a socket.
  */
@@ -108,7 +113,7 @@ async function configure(
           version: 2,
           instructions: 'applicable',
           reads: 'claude-home',
-          recipients: ['Tenjin', 'DeepSeek', 'Exa'],
+          recipients: ['EverVerb', 'DeepSeek', 'Exa'],
           repositories: [repo],
           maxJobAtomic: options.cap ?? '1000000',
           routerOrigin: ROUTER,
@@ -219,7 +224,7 @@ function ctx(): CommandContext {
   };
 }
 
-/** The executor `tenjin mcp` hands a worker, over the scripted network. */
+/** The executor `eververb mcp` hands a worker, over the scripted network. */
 function executor(
   fetchImpl: typeof fetch,
   auth: SpendAuthorizer,
@@ -494,7 +499,7 @@ it("reads no page through Exa, and pays nothing, when the person's rules block E
     identities: async () => IDENTITIES,
     redact: (text) => text,
   });
-  expect(read).toContain('keep Tenjin from using Exa contents on its own');
+  expect(read).toContain('keep EverVerb from using Exa contents on its own');
   expect(read).not.toContain('The whole page.');
   expect(seen).toEqual([]);
   expect(auth.authorize).not.toHaveBeenCalled();
@@ -541,7 +546,7 @@ it('refuses a page read, unpaid, when a block rule cannot be checked because no 
     identities: async () => undefined,
     redact: (text) => text,
   });
-  expect(read).toContain('keep Tenjin from using exa-contents on its own');
+  expect(read).toContain('keep EverVerb from using exa-contents on its own');
   expect(seen).toEqual([]);
 });
 
@@ -584,7 +589,7 @@ it('says so when the router declines the page read, and pays nothing', async () 
   const { fetchImpl, seen } = network({ routerAnswer: { status: 503, body: {} } });
   const { job, transport, deps } = setup(fetchImpl);
   const read = await workerFetchFallback(FAILED_FETCH, { ...deps, redact: (text) => text });
-  expect(read).toMatch(/Tenjin's router did not offer it/);
+  expect(read).toMatch(/EverVerb's router did not offer it/);
   expect(seen.some((call) => call.url === EXA_CONTENTS)).toBe(false);
   expect((await transport.summary(job)).actualAtomic).toBe(ROUTING_FEE.toString());
 });

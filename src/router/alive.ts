@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { chmod, mkdir, readdir, readFile, rm, rmdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEFAULT_MAX_AUTO_SPEND, loadRawConfig, type PartialConfig } from '../lib/config';
@@ -11,22 +10,11 @@ import { PRIVATE, writePrivate } from './store-files';
 import { sessionStartMessage } from './wallet-reasons';
 
 /**
- * THE PLUGIN SAYS IT IS HERE. While a machine carries both the plugin and the
- * settings install it replaces, every event would run two sets of routing legs
- * and offer the same lookup twice. The plugin's `SessionStart` entry runs
- * `tenjin hook alive` before any other event of the session, and it writes:
- *
- * - a per-session marker, which every leg a settings install launched checks
- *   first, staying silent in a session the plugin serves;
- * - a per-machine stamp, the proof the guarded migration waits for: the plugin
- *   has loaded in a real session on this machine at least once, so the
- *   settings install can be removed without leaving the machine unrouted.
- *
- * Outside `progress/`, whose files are pruned after ten minutes. Markers are
- * pruned here after a week, which outlasts any session that still matters.
- *
- * SHIM: the per-session check goes on or after 2026-12-01, the first release
- * cut 30 or more days after the plugin PR 2 ships; the stamp stays for doctor.
+ * THE PLUGIN SAYS IT IS HERE. The plugin's `SessionStart` entry runs
+ * `eververb hook alive` before any other event of the session, and it writes a
+ * per-machine stamp: the plugin has loaded in a real session on this machine,
+ * at this version. Doctor reads it to tell whether a session has started the
+ * plugin. It lives outside `progress/`, whose files are pruned after ten minutes.
  *
  * It also says, once, when the wallet's FILES already show it cannot sign in
  * this session ({@link walletAtStart}). That is a file fact, not a verdict:
@@ -36,11 +24,11 @@ import { sessionStartMessage } from './wallet-reasons';
  * most once a day and bounded at 2 s, through the env proxy it sets up then.
  */
 
-const MARKER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const STAMP = 'plugin-loaded.json';
+/** EverVerb's own name: the folder is shared with Tenjin, whose plugin writes `plugin-loaded.json`. */
+const STAMP = 'eververb-plugin-loaded.json';
 /** When the balance was last read for the notice ({@link walletNotice}). */
 const BALANCE_NOTICE_FILE = 'balance-notice.json';
-/** A session id names a file only through its hash, so any string is safe. */
+/** The longest session id the hook schemas take. */
 const MAX_SESSION_ID = 200;
 
 export function aliveDir(dataDir: string): string {
@@ -56,10 +44,6 @@ async function privateAliveDir(dataDir: string): Promise<string> {
   await mkdir(dir, { recursive: true, mode: PRIVATE.dirMode });
   if (process.platform !== 'win32') await chmod(dir, PRIVATE.dirMode);
   return dir;
-}
-
-function markerName(sessionId: string): string {
-  return createHash('sha256').update(sessionId).digest('hex').slice(0, 32);
 }
 
 function sessionIdOf(event: unknown): string | null {
@@ -82,7 +66,7 @@ export interface AliveAnswer {
 }
 
 /**
- * The `alive` leg: marker, stamp, prune, then the wallet's files. It prints
+ * The `alive` leg: the stamp, then the wallet's files. It prints
  * only when the wallet file is unreadable or the saved passphrase file is gone
  * (with TENJIN_WALLET_PASSPHRASE unset), because a `SessionStart` hook's stdout
  * is added to the session's context and nothing else there is definite before
@@ -99,17 +83,12 @@ export async function runAliveHook(
 ): Promise<AliveAnswer | null> {
   const sessionId = sessionIdOf(event);
   const now = opts.now ?? Date.now();
-  const dir = aliveDir(opts.dataDir);
   try {
-    await privateAliveDir(opts.dataDir);
-    if (sessionId !== null) {
-      await writePrivate(join(dir, markerName(sessionId)), `${new Date(now).toISOString()}\n`);
-    }
+    const dir = await privateAliveDir(opts.dataDir);
     const stamp: AliveStamp = { at: new Date(now).toISOString(), version: opts.version };
     await writePrivate(join(dir, STAMP), `${JSON.stringify(stamp)}\n`);
-    await pruneMarkers(dir, now);
   } catch {
-    // A marker that could not be written costs only a duplicate offer.
+    // A stamp that could not be written leaves doctor less to go on, nothing more.
   }
   try {
     const reason = await walletAtStart(opts.dataDir, opts.env ?? process.env);
@@ -133,7 +112,7 @@ export async function runAliveHook(
  * exec, no keychain, no scrypt, and never the router's unlock-state, so it
  * cannot repeat a verdict that has since changed. In order:
  *
- * - a TENJIN_WALLET_KEY (valid or not) shadows the file, and whether it works
+ * - an TENJIN_WALLET_KEY (valid or not) shadows the file, and whether it works
  *   is the router's to report: null;
  * - no wallet.json: null, never `no_wallet`, because the person may have
  *   installed with `--no-wallet` on purpose;
@@ -154,22 +133,6 @@ export async function walletAtStart(
   return null;
 }
 
-async function pruneMarkers(dir: string, now: number): Promise<void> {
-  for (const name of await readdir(dir).catch(() => [] as string[])) {
-    if (!/^[0-9a-f]{32}$/.test(name)) continue;
-    const path = join(dir, name);
-    const s = await stat(path).catch(() => null);
-    if (s !== null && now - s.mtimeMs > MARKER_TTL_MS) await rm(path, { force: true });
-  }
-}
-
-/** Has the plugin's `alive` leg marked this session? False on any doubt. */
-export async function sessionServedByPlugin(dataDir: string, event: unknown): Promise<boolean> {
-  const sessionId = sessionIdOf(event);
-  if (sessionId === null) return false;
-  return (await stat(join(aliveDir(dataDir), markerName(sessionId))).catch(() => null)) !== null;
-}
-
 /** The machine's stamp, or null when the plugin has never loaded here. */
 export async function readAliveStamp(dataDir: string): Promise<AliveStamp | null> {
   try {
@@ -182,14 +145,13 @@ export async function readAliveStamp(dataDir: string): Promise<AliveStamp | null
   }
 }
 
-/** `uninstall`: the markers, the stamp and the notice record, and nothing else under the data dir. */
+/** `uninstall`: the stamp and the notice record, and nothing else under the data dir. */
 export async function removeAliveState(dataDir: string): Promise<boolean> {
   const dir = aliveDir(dataDir);
   const existed = (await stat(dir).catch(() => null)) !== null;
   if (!existed) return false;
   for (const name of await readdir(dir).catch(() => [] as string[])) {
-    if (name === STAMP || name === BALANCE_NOTICE_FILE || /^[0-9a-f]{32}$/.test(name))
-      await rm(join(dir, name), { force: true });
+    if (name === STAMP || name === BALANCE_NOTICE_FILE) await rm(join(dir, name), { force: true });
   }
   // Only when empty: a file somebody else put there keeps the folder.
   await rmdir(dir).catch(() => undefined);
@@ -208,7 +170,7 @@ export const BALANCE_NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
  * user and never the model, on every surface and without the mod. The read
  * behind it is one bounded balance read, at most once a day
  * (`balance-notice.json`), so the notice is too: a reminder at every session
- * start gets Tenjin uninstalled. Null when there is no wallet, a
+ * start gets EverVerb uninstalled. Null when there is no wallet, a
  * TENJIN_WALLET_KEY shadows wallet.json, the router is off, the balance was
  * read in the last day, it could not be read in time, or it holds at least the
  * per-call limit.
@@ -265,7 +227,7 @@ export async function walletNotice(
   const cap = BigInt(config.maxAutoSpend ?? DEFAULT_MAX_AUTO_SPEND);
   if (balance > 0n && balance >= cap) return null;
   // Only the person reads it, inside the session: they say so, the agent runs it.
-  return `Tenjin balance $${dollars(balance)} · low. Say "add funds" when you're ready.`;
+  return `EverVerb balance $${dollars(balance)} · low. Say "add funds" when you're ready.`;
 }
 
 /**
@@ -296,7 +258,7 @@ async function readJson(path: string): Promise<Record<string, unknown> | null> {
 }
 
 /**
- * The command form's entry, read off stdin: `tenjin hook alive`. It writes the
+ * The command form's entry, read off stdin: `eververb hook alive`. It writes the
  * answer, when there is one, as one JSON line and WAITS for the write to land:
  * on macOS stdout to a pipe is asynchronous, and `src/index.ts` calls
  * `process.exit(0)` right after this returns, which would drop it. With no
@@ -378,23 +340,4 @@ function readStdin(timeoutMs: number): Promise<string> {
       reject(new Error('harness event unreadable'));
     });
   });
-}
-
-/**
- * A plugin leg marks its own session too, for a session that loaded the plugin
- * without a `SessionStart` (a `/reload-plugins` mid-session): from the next
- * event on, the settings install's legs there stay silent. A stat when the
- * marker is already there.
- */
-export async function markSessionServed(dataDir: string, event: unknown): Promise<void> {
-  const sessionId = sessionIdOf(event);
-  if (sessionId === null) return;
-  const path = join(aliveDir(dataDir), markerName(sessionId));
-  if ((await stat(path).catch(() => null)) !== null) return;
-  try {
-    await privateAliveDir(dataDir);
-    await writePrivate(path, `${new Date().toISOString()}\n`);
-  } catch {
-    // Costs only a duplicate offer.
-  }
 }

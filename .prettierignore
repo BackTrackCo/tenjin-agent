@@ -5,5 +5,5 @@ pnpm-lock.yaml
 .changeset/pre.json
 # Written by Claude Code beside the mod each time it loads it from this folder
 # (`--plugin-dir`). Engine-owned and git-ignored (hosts/claude/.gitignore).
-hosts/claude/tenjin/.claude-plugin/types/
-hosts/claude/tenjin/tsconfig.json
+hosts/claude/eververb/.claude-plugin/types/
+hosts/claude/eververb/tsconfig.json

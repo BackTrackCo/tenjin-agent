@@ -35,14 +35,14 @@ export function workerPermissionForm(
   tool: string,
   input: Record<string, unknown>,
   ask: WorkerPermissionAsk = {},
-  { jobChoice = true }: { jobChoice?: boolean } = {},
+  { jobChoice = true, worker = 'DeepSeek' }: { jobChoice?: boolean; worker?: string } = {},
 ) {
   const what = summary(input);
   const choices = jobChoice
     ? { enum: ['once', 'job', 'deny'], enumNames: ['Allow once', 'Allow for this job', 'Deny'] }
     : { enum: ['once', 'deny'], enumNames: ['Allow once', 'Deny'] };
   const lines = [
-    ask.title?.trim() || `DeepSeek worker wants to use ${tool}`,
+    ask.title?.trim() || `${worker} worker wants to use ${tool}`,
     what.length > MAX_SUMMARY_CHARS ? what.slice(0, MAX_SUMMARY_CHARS) + '…' : what,
     ...(ask.description?.trim() ? [ask.description.trim()] : []),
     ...(ask.reason?.trim() ? [`Why it asks: ${ask.reason.trim()}`] : []),
@@ -55,7 +55,7 @@ export function workerPermissionForm(
       properties: {
         decision: {
           type: 'string' as const,
-          title: 'DeepSeek worker request',
+          title: `${worker} worker request`,
           ...choices,
           default: 'deny',
         },

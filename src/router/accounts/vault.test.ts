@@ -20,7 +20,7 @@ import {
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-vault-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-vault-'));
   clearVaultKeyCache();
 });
 
@@ -139,7 +139,7 @@ describe('the vault of a connected account', () => {
     }).catch((err: unknown) => err);
     expect(error).toBeInstanceOf(CliError);
     expect((error as CliError).message).toBe(
-      "Tenjin couldn't keep the sign-in for Apify: your macOS keychain didn't answer. Nothing was saved.",
+      "EverVerb couldn't keep the sign-in for Apify: your macOS keychain didn't answer. Nothing was saved.",
     );
     // The account's lock leaves its private folder behind, and nothing in it.
     expect(await readdir(sourcesDir(dir))).toEqual([]);
@@ -178,7 +178,7 @@ describe('the vault of a connected account', () => {
     // Review: both folders' vaults were sealed under one keychain item, so a
     // disconnect in one took the key the other still needed.
     const keychain = fakeKeychain();
-    const other = await mkdtemp(join(tmpdir(), 'tenjin-vault-other-'));
+    const other = await mkdtemp(join(tmpdir(), 'eververb-vault-other-'));
     try {
       const here = { dataDir: dir, platform: 'darwin' as const, exec: keychain.exec };
       const there = { ...here, dataDir: other };
@@ -193,7 +193,7 @@ describe('the vault of a connected account', () => {
   });
 
   it('reads a reconnect another process made, past the key this one cached', async () => {
-    // tenjin-agent#507 review: a running `tenjin mcp` kept the old key, and a
+    // eververb-cli#507 review: a running `eververb mcp` kept the old key, and a
     // disconnect and reconnect in another terminal read here as an expired
     // sign-in, which an opted-in fallback then paid for from the balance.
     const keychain = fakeKeychain();

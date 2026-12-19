@@ -22,7 +22,7 @@ const HELD = {
 };
 
 async function heldAgentCall() {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-model-repeat-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-model-repeat-'));
   const store = new ModelJobStore(dir);
   const job = await store.offer({
     sessionId: 'root',
@@ -135,7 +135,7 @@ it('ignores a repeat index an earlier dev build wrote in the older shape', async
 });
 
 it('keeps why a call got no offer as codes in one private bounded file, with no text of the call', async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-model-no-offer-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-model-no-offer-'));
   const store = new ModelJobStore(dir);
   const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
   await store.noOffer({ sessionId: 's', tool: 'Agent', code: 'input_filter', detail: 'name' });
@@ -204,7 +204,7 @@ it('lets exactly one of a repeat and an acceptance win across stores', async () 
 });
 
 it('claims acceptance once across processes and refuses a foreign root or changed task', async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-model-jobs-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-model-jobs-'));
   const a = new ModelJobStore(dir),
     b = new ModelJobStore(dir);
   const job = await a.offer({
@@ -382,7 +382,7 @@ it('removes a record 7 days after its last write and keeps one written a moment 
 it('keeps the original job files and conversation of a running continuation, whatever their age', async () => {
   const { store, job: original } = await heldAgentCall();
   await mkdir(join(dir, 'model-conversations'));
-  const handle = `tenjin-worker-${original.id}`;
+  const handle = `eververb-worker-${original.id}`;
   const continuation = await store.offer({
     sessionId: 'root',
     turnId: 'followup',

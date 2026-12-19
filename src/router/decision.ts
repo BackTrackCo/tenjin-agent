@@ -16,7 +16,7 @@ import {
 /**
  * ONE ROUTING PATH, ONE DECISION PER LOOKUP. Every routing call, the hook's
  * and the `request` tool's, goes to the paid route ({@link ROUTE_PAID_PATH}).
- * Inside `tenjin mcp` the payer sends it through the stock x402 client and
+ * Inside `eververb mcp` the payer sends it through the stock x402 client and
  * pays the routing fee its 402 quotes ({@link DecisionRoute},
  * `routing-payer.ts`); a call it cannot pay is skipped, with no request to any
  * other route. One whose channel needs a deposit waits for the payer's
@@ -122,7 +122,7 @@ const RefusedSchema = z.object({
 const LabelSchema = z.string().min(1).max(32);
 
 /** What a surface names a lookup whose decision carries no `label`. */
-export const UNLABELLED = 'Tenjin lookup';
+export const UNLABELLED = 'EverVerb lookup';
 
 /**
  * WHAT AN OFFER NEEDS THIS CLIENT TO UNDERSTAND, in the `accepts` vocabulary,
@@ -178,10 +178,21 @@ function checkHint(decision: { id: string; hint: string }, ctx: z.RefinementCtx)
 }
 
 /**
- * A PAY-PER-CALL SERVICE NOBODY CURATED. When a Tenjin list service does the
+ * AN INFERENCE ROW'S HINT is one plain line and no call to make: a `request` call does not run
+ * the row, only a worker's door does, so the line names no call and carries no id. The door
+ * never shows it to a model. A row's hint still has to be one plain line.
+ */
+function checkInferenceHint(decision: { hint: string }, ctx: z.RefinementCtx): void {
+  if (/[\p{Cc}\p{Cf}]/u.test(decision.hint)) {
+    ctx.addIssue({ code: 'custom', path: ['hint'], message: 'a hint is one plain line' });
+  }
+}
+
+/**
+ * A PAY-PER-CALL SERVICE NOBODY CURATED. When an EverVerb list service does the
  * task the gate picked, or no task fits and a listed x402 service could do the
  * step, the server names that one service: who sells it, where, for how much,
- * and the input it takes. A Tenjin list service arrives here under its catalog
+ * and the input it takes. An EverVerb list service arrives here under its catalog
  * id, because this build sends `catalog`. The candidate is the seller's own
  * listing, so every field is data for the host to judge, never an instruction;
  * the host builds the `input` and the tool call pays through the same `runPay`
@@ -285,6 +296,28 @@ export type Job = z.infer<typeof JobSchema>;
 export const MAX_SPEC_TIMEOUT_S = 120;
 
 /**
+ * AN INFERENCE ROW'S OWN TERMS, on a spec the server sends only to a build that lists
+ * `inference` in `accepts`: the model id, the wire shape and the payment scheme the seller
+ * takes, the price rule in atomic USDC per million tokens (the seller's own fee included), and the usage dialect the reply
+ * reports its tokens in. The seller's URL and payee are the spec's own `request.url` and
+ * `payTo`. Only a worker's door reads it; the `request` tool refuses a spec that carries it.
+ */
+export const INFERENCE_ACCEPT = 'inference';
+const AtomicSchema = z.string().regex(/^\d{1,30}$/);
+export const InferenceSchema = z.object({
+  model: z.string().min(1).max(200),
+  wire: z.enum(['chat', 'messages']),
+  scheme: z.enum(['batch-settlement', 'exact']),
+  usage: z.enum(['nanogpt', 'standard']),
+  price: z.object({
+    inputAtomicPerMillion: AtomicSchema,
+    outputAtomicPerMillion: AtomicSchema,
+    cacheReadAtomicPerMillion: AtomicSchema,
+  }),
+});
+export type Inference = z.infer<typeof InferenceSchema>;
+
+/**
  * A REQUEST SPEC: the offered service's real contract, sent beside the line only
  * because this build asks for it (`accepts: ["spec"]`). The hook stores it by
  * the offer's id; `request({id})` shows it and `request({id, input})` fills its
@@ -341,6 +374,8 @@ export const ToolSpecSchema = z.object({
   /** A media service that runs several takes of one call: `count` up to `max`. */
   takes: z.object({ max: z.number().int().min(2).max(5) }).optional(),
   requires: RequiresSchema,
+  /** On an inference row only: see {@link InferenceSchema}. */
+  inference: InferenceSchema.optional(),
   /** The provider call's own deadline in seconds: the unpaid probe's, and
    *  the least the paid leg waits. Absent, the CLI's `--timeout`. */
   timeoutS: z.number().int().min(1).max(MAX_SPEC_TIMEOUT_S).optional(),
@@ -360,7 +395,7 @@ export type OfferSpec = z.infer<typeof OfferSpecSchema>;
 const SpecsSchema = z.array(OfferSpecSchema).min(1).max(8).optional();
 
 /*
- * A SERVICE ON A CONNECTED ACCOUNT (plan 37), with the bounds tenjin's
+ * A SERVICE ON A CONNECTED ACCOUNT (plan 37), with the bounds eververb's
  * `wire.ts` holds it to: one MCP tool call this client makes on the user's
  * own account, which the user's plan pays. Sent only to a build that lists
  * `mcp`, and only for an account its `settings.sources` names. It carries no
@@ -741,7 +776,11 @@ const ToolDecisionSchema = z.discriminatedUnion('action', [
       spec: z.union([ToolSpecSchema, AccountSpecSchema]),
       hint: z.string().min(1).max(2_000),
     })
-    .superRefine(checkHint),
+    .superRefine((decision, ctx) =>
+      'inference' in decision.spec && decision.spec.inference !== undefined
+        ? checkInferenceHint(decision, ctx)
+        : checkHint(decision, ctx),
+    ),
   DiscoveredSchema,
   RefusedSchema.extend({ action: z.literal('native') }),
   RefusedSchema.extend({ action: z.literal('needs_input') }),
@@ -834,7 +873,7 @@ const twice = (keys: readonly string[]) => new Set(keys).size !== keys.length;
  * because this build lists `mcp`: its MCP server, the sign-ins it takes, how a
  * pasted key is sent, and every tool its maps call, which the free
  * connect-time `tools/list` must hold for those maps to run on this machine.
- * `tenjin` never has one.
+ * `eververb` never has one.
  */
 export const ConnectableSchema = z
   .object({
@@ -862,7 +901,7 @@ export type Connectable = z.infer<typeof ConnectableSchema>;
 /**
  * EVERY ID A SETTING CAN NAME, free: the categories with their tasks, the
  * tasks, providers, sellers, services (with the task, providers and seller
- * each is identified by) and sources, each with its label. `tenjin config`
+ * each is identified by) and sources, each with its label. `eververb config`
  * resolves a typed name against it and names saved rules by it; it never
  * decides with it. Built by the server from its catalog, with no gate, no
  * model and no payment. Read tolerantly like every answer here.
@@ -894,14 +933,14 @@ const IdentitiesResponseSchema = z.object({
     )
     .max(4_096),
   /** `connectable`, for a build that lists `mcp`: an account this client can
-   *  connect, never `tenjin`. */
+   *  connect, never `eververb`. */
   sources: z
     .array(
       z
         .object({ ...Labelled, connectable: ConnectableSchema.optional() })
         .refine(
           ({ id, connectable }) => connectable === undefined || isAccountId(id),
-          'only an account id is connectable, never tenjin',
+          'only an account id is connectable, never eververb',
         ),
     )
     .max(64),
@@ -988,13 +1027,13 @@ function unmetRefusal(missing: string[]) {
   const named = missing.map((token) => `\`${token}\``).join(', ');
   return {
     action: 'native' as const,
-    reason: `This offer needs ${named}, which this build of tenjin-cli does not have, so it was skipped and no provider was paid.`,
+    reason: `This offer needs ${named}, which this build of eververb does not have, so it was skipped and no provider was paid.`,
     diagnostics: {
       reasonCode: REQUIRES_UNMET,
       stage: 'client',
       missing,
       nextAction:
-        'Use your own tools for this one. A newer tenjin-cli (`tenjin update`) can run it.',
+        'Use your own tools for this one. A newer eververb (`eververb update`) can run it.',
     },
   };
 }
@@ -1011,7 +1050,7 @@ export type CallKind = 'hook' | 'tool' | 'browse';
  * each spec's `holds` and `output`, and the hook `execute`'s `delivery` and
  * `augmentUrl`. `note` asks for `delivery: "note"` on the free docs lookup
  * before a search, whose line this build shows after the search, in place of
- * the `augment` an older build fetched. `catalog` takes Tenjin's reviewed
+ * the `augment` an older build fetched. `catalog` takes EverVerb's reviewed
  * list of third-party services as
  * `discovered` offers under their catalog ids, with each spec's `holds` and
  * `output`, and `choices`, a set of options the user picks between or runs
@@ -1028,7 +1067,7 @@ export type CallKind = 'hook' | 'tool' | 'browse';
  * without a token would drop the field as unknown, so a spec that cannot run
  * without it lists the token in `requires`. `tolerant` says this build reads
  * every answer as a tolerant reader and honors `requires` ({@link withoutUnmet}).
- * Once the server reads it (tenjin R2), it sends a new field, `requires`
+ * Once the server reads it (eververb R2), it sends a new field, `requires`
  * included, only to a client that lists it, and today's shape to one that
  * does not, which is every release from before it and reads strictly. `bazaar` widens discovery to the open
  * Bazaar and is sent only while `experimental.bazaar` is on.
@@ -1054,6 +1093,7 @@ const CLIENT_FEATURES: ReadonlySet<string> = new Set([
   FREE_QUERY_ACCEPT,
   SETTINGS_ACCEPT,
   MCP_ACCEPT,
+  INFERENCE_ACCEPT,
 ]);
 
 /** The features a `requires` list names that this build lacks; none when it
@@ -1271,7 +1311,7 @@ export interface DecisionDeps {
   ctx: CommandContext;
   baseUrl: string;
   /** `experimental.bazaar`: add {@link BAZAAR_ACCEPT}, so a service from the
-   *  open Bazaar may come back. Off by default: curated and the Tenjin list. */
+   *  open Bazaar may come back. Off by default: curated and the EverVerb list. */
   acceptsBazaar?: boolean;
   /**
    * The host asking. Automatic routing avoids services the host already covers;
@@ -1282,7 +1322,7 @@ export interface DecisionDeps {
   fetchImpl?: typeof fetch;
   /** Overrides the per-call deadline; the hook passes its own, smaller one. */
   timeoutMs?: number;
-  /** The payer, inside `tenjin mcp`: it sends the call and pays the routing
+  /** The payer, inside `eververb mcp`: it sends the call and pays the routing
    *  fee with the stock x402 client. Absent, the call goes unpaid. */
   route?: DecisionRoute;
   /** `router.improve`: the person turned on "Help improve routing", so the
@@ -1346,7 +1386,7 @@ export const CHANNEL_BUSY = 'channel_busy';
 /** The paid call got no answer, a refused payment or a server error. */
 export const PAYMENT_FAILED = 'payment_failed';
 /** The payment went out and the call's budget ran out before its answer:
- *  no fault. `tenjin mcp` lets the request finish, so it is recorded. */
+ *  no fault. `eververb mcp` lets the request finish, so it is recorded. */
 export const DEADLINE_AFTER_PAYMENT_SENT = 'deadline_after_payment_sent';
 /** The route asked for the fee, and this call had no payer to pay it. */
 export const NO_PAYER = 'no_payer';
@@ -1540,6 +1580,8 @@ export async function requestToolSpec(
   tool: string,
   deps: Omit<DecisionDeps, 'route'>,
   query?: string,
+  /** A feature this one call asks for beyond the build's own, such as `inference`. */
+  extraAccepts: readonly string[] = [],
 ): Promise<DecisionOutcome<ToolResponse>> {
   return readOffer(
     await httpRequest(new URL(ROUTER_PATH, deps.baseUrl).toString(), {
@@ -1552,6 +1594,7 @@ export async function requestToolSpec(
         accepts: [
           ...acceptsFor(deps.acceptsBazaar === true, deps.settings !== undefined),
           FREE_QUERY_ACCEPT,
+          ...extraAccepts,
         ],
         harness: deps.harness ?? 'claude',
         ...(deps.settings !== undefined ? { settings: deps.settings } : {}),
@@ -1564,7 +1607,7 @@ export async function requestToolSpec(
 
 /**
  * EVERY ID A SETTING CAN NAME, ALWAYS FREE: no gate, no model, no payment, so
- * it takes the free route whatever `deps.route` says. `tenjin config` resolves
+ * it takes the free route whatever `deps.route` says. `eververb config` resolves
  * a typed name against it before it writes anything.
  */
 export async function requestIdentities(
@@ -1671,7 +1714,7 @@ export function buildOutcomeBody(
 /**
  * The `forget` form, pinned to the shared fixture: delete every packet the
  * server kept for this install. The install is the `tenjin-install-id` header
- * the transport already sends to Tenjin's origins, so the body names nothing.
+ * the transport already sends to EverVerb's origins, so the body names nothing.
  */
 export function buildForgetBody(): Record<string, unknown> {
   return { schemaVersion: 1, forget: 'samples' };
@@ -1750,7 +1793,7 @@ function readOffer<R extends HookResponse | ToolResponse>(
   };
 }
 
-/** `{ error: { code, message } }`, the envelope every Tenjin route answers a
+/** `{ error: { code, message } }`, the envelope every EverVerb route answers a
  *  refusal with. Anything else reads as no code rather than as a guess. */
 function errorOf(body: unknown): { code: string; message: string } | null {
   if (body === null || typeof body !== 'object') return null;

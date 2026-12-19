@@ -13,7 +13,7 @@ import { testCtx } from '../context-test-utils';
 let dir: string;
 let prevCwd: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-cfg-cmd-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-cfg-cmd-'));
   // Every command here resolves `router.*` from the cwd,
   // so each test runs from a git root of its own and no file on the machine
   // running the suite can change what it reads.
@@ -79,7 +79,7 @@ describe('runConfigList', () => {
     expect(d.baseUrl).toEqual({ value: PRODUCTION_ORIGIN, source: 'default' });
     expect(d.rpcUrl).toEqual({ value: 'https://mainnet.base.org', source: 'default' });
     // No numeric or 'none' default: absent resolves to the 'unset' sentinel and
-    // `tenjin send` refuses until the cap is set (require-set-before-first-send).
+    // `eververb send` refuses until the cap is set (require-set-before-first-send).
     expect(d.sendMaxAmount).toMatchObject({ value: 'unset', source: 'default' });
     expect(d['update.mode']).toEqual({ value: 'auto', source: 'default' });
     expect(d['router.enabled']).toEqual({ value: true, source: 'default' });
@@ -90,28 +90,28 @@ describe('runConfigList', () => {
     // nothing, so no key is listed at all.
     expect(humanLines).toEqual([
       'Your rules',
-      '  none yet, so Tenjin uses its defaults',
+      '  none yet, so EverVerb uses its defaults',
       '      Automatic picks   off',
       '',
       'Limits',
       '      $1.00 a call · $5.00 a day',
       '',
-      'Every setting: tenjin config --all · How to change: tenjin config --help',
+      'Every setting: eververb config --all · How to change: eververb config --help',
     ]);
     expect((data as { settings: { rules: unknown[] } }).settings.rules).toEqual([]);
-    // `--all`: 6 scalar keys + update.mode + 4 router.* + experimental.bazaar,
+    // `--all`: 6 scalar keys + update.mode + 3 router.* + experimental.bazaar,
     // then the settings readback after a blank line. allowlistCreators stays
     // in `data` only, and the JSON is the same either way.
     const all = await runConfigList(makeCtx(), { all: true });
     const lines = all.humanLines ?? [];
-    expect(lines.indexOf('')).toBe(12);
+    expect(lines.indexOf('')).toBe(11);
     expect(lines.join('\n')).not.toMatch(/allowlistCreators/);
-    expect(lines.slice(13)).toEqual([
+    expect(lines.slice(12)).toEqual([
       'Your settings (saved on this machine, not synced):',
-      '  No custom rules: Tenjin uses its defaults.',
-      "  Run Tenjin's picks automatically: off.",
-      '  Limits: $1.00 a call, $5.00 a day (Tenjin balance).',
-      '  Change them with `tenjin config --help`.',
+      '  No custom rules: EverVerb uses its defaults.',
+      "  Run EverVerb's picks automatically: off.",
+      '  Limits: $1.00 a call, $5.00 a day (EverVerb balance).',
+      '  Change them with `eververb config --help`.',
     ]);
     expect(all.data).toEqual(data);
   });
@@ -163,7 +163,7 @@ describe('runConfigList', () => {
     const { data, humanLines } = await runConfigList(makeCtx(), { all: true });
     const text = (humanLines ?? []).join('\n');
     expect(text).toContain('daily budget shared across chats');
-    expect(text).toContain('Tenjin API base URL the router asks');
+    expect(text).toContain('EverVerb API base URL the router asks');
     // Money and provenance remain alongside the meaning an agent needs.
     const d = data as Record<string, Record<string, unknown>>;
     expect(Object.keys(d.sessionBudget ?? {}).sort()).toEqual(['description', 'source', 'value']);
@@ -287,7 +287,7 @@ describe('runConfigSet — experimental.bazaar', () => {
       "short snippets of your prompts are sent to Coinbase's public Bazaar search",
     );
     expect(warning).toContain('payments are real');
-    expect(warning).toContain('tenjin config set experimental.bazaar off');
+    expect(warning).toContain('eververb config set experimental.bazaar off');
     expect(on.humanLines).toContain(warning);
     expect(await readRawFile()).toEqual({ experimental: { bazaar: 'on' } });
     const got = await runConfigGet({ key: 'experimental.bazaar' }, makeCtx());
@@ -302,14 +302,6 @@ describe('runConfigSet — experimental.bazaar', () => {
       runConfigSet({ key: 'experimental.bazaar', value: 'yes' }, makeCtx()),
     );
     expect(err.code).toBe('USAGE');
-  });
-});
-
-describe('retired payment setters', () => {
-  it.each(['confirm', 'bazaarPay'])('rejects %s with replacement guidance', async (key) => {
-    const err = await caught(() => runConfigSet({ key, value: 'always' }, makeCtx()));
-    expect(err.code).toBe('USAGE');
-    expect(err.fix).toContain('manual pay always requires consent');
   });
 });
 
@@ -496,7 +488,7 @@ describe('payment configuration', () => {
 
 describe('config set router.* at each scope', () => {
   async function inRepo<T>(run: (repo: string) => Promise<T>): Promise<T> {
-    const repo = await mkdtemp(join(tmpdir(), 'tenjin-cfg-router-'));
+    const repo = await mkdtemp(join(tmpdir(), 'eververb-cfg-router-'));
     await mkdir(join(repo, '.git'));
     const prev = process.cwd();
     try {
@@ -637,7 +629,7 @@ describe('config set router.improve', () => {
       router: { improve: true },
     });
     expect((on.humanLines ?? []).join('\n')).toContain('secret-masked text');
-    expect((on.humanLines ?? []).join('\n')).toContain('tenjin config set router.improve false');
+    expect((on.humanLines ?? []).join('\n')).toContain('eververb config set router.improve false');
     const project = await caught(() =>
       runConfigSet({ key: 'router.improve', value: 'true', project: true }, ctx()),
     );
@@ -703,29 +695,6 @@ describe('daily limit configuration cutover', () => {
       stored === 'none' ? null : BigInt(stored as string),
     );
   });
-  it.each([false, true, null])(
-    'ignores retired values (%s) without read-time writes or blocking config edits',
-    async (value) => {
-      const raw = JSON.stringify({
-        bazaarPay: value,
-        confirm: value,
-        sessionBudget: '0',
-        router: { enabled: false },
-      });
-      await writeFile(join(dir, 'config.json'), raw);
-      const result = await runConfigList(makeCtx());
-      expect(result.data).not.toHaveProperty('confirm');
-      expect(result.data).not.toHaveProperty('bazaarPay');
-      expect(await readFile(join(dir, 'config.json'), 'utf8')).toBe(raw);
-      await runConfigSet({ key: 'sessionBudget', value: 'none' }, makeCtx());
-      expect(await readRawFile()).toMatchObject({
-        bazaarPay: value,
-        confirm: value,
-        sessionBudget: 'none',
-        router: { enabled: false },
-      });
-    },
-  );
   it('does not accept none as a per-call automatic approval threshold', async () => {
     await expect(
       runConfigSet({ key: 'maxAutoSpend', value: 'none' }, makeCtx()),

@@ -320,7 +320,7 @@ describe('routing outcomes that buy nothing', () => {
     expect(calls.map((c) => new URL(c.url).pathname)).toEqual(['/api/x402-router/route']);
     expect(result.envelope).toMatchObject({ status: 'native', cost: ['provider price 0 USD'] });
     expect(String(result.envelope.reason)).toContain('could not pay');
-    expect(String(result.envelope.reason)).toContain('`tenjin doctor`');
+    expect(String(result.envelope.reason)).toContain('`eververb doctor`');
     expect(result.envelope.nextStep).toBe(
       'Tell the user this once, and use your own tools for now.',
     );
@@ -388,7 +388,7 @@ describe('routing outcomes that buy nothing', () => {
       { ...deps(fetchImpl), route },
     );
     expect(first.summary.split('\n').at(-1)).toBe(
-      'Tenjin set aside $0.05 for routing. It counts toward your spend limits.',
+      'EverVerb set aside $0.05 for routing. It counts toward your spend limits.',
     );
     deposited = 0n;
     const next = await runRequestTool(
@@ -952,36 +952,6 @@ describe('the redirect a lookup answers', () => {
     );
     expect(result.envelope.status).toBe(status);
     expect(await claimRedirect(dir, 'sess-1', undefined, TARGET)).toBe(false);
-  });
-});
-
-/**
- * THE TOOL OBEYS THE SAME SWITCH AS THE HOOKS. It is pre-allowed, so without
- * this a repository marked private would still have a path off the machine.
- */
-describe('the request tool in a directory where the router is off', () => {
-  it('refuses with needs_input naming the key, and sends and pays nothing', async () => {
-    const repo = join(dir, 'repo');
-    await mkdir(join(repo, '.git'), { recursive: true });
-    await mkdir(join(repo, '.tenjin'), { recursive: true });
-    const file = join(repo, '.tenjin', 'config.json');
-    await writeFile(file, JSON.stringify({ router: { enabled: false } }));
-    const { fetchImpl, calls } = net([
-      { url: ROUTER, status: 200, body: decision() },
-      ...providerLegs(),
-    ]);
-    const auth = authorizer();
-    const result = await runRequestTool(
-      { query: 'BTC and ETH price', id: 'k3f9-abcd' },
-      { ...deps(fetchImpl, auth), cwd: repo },
-    );
-    expect(result.isError).toBe(false);
-    expect(result.envelope.status).toBe('needs_input');
-    expect(result.envelope.reason).toContain('router.enabled');
-    expect(result.envelope.reason).toContain(file);
-    expect(result.envelope.nextStep).toContain('Nothing was sent');
-    expect(calls).toHaveLength(0);
-    expect(auth.authorize).not.toHaveBeenCalled();
   });
 });
 
@@ -1707,6 +1677,35 @@ describe('an offer with a request spec', () => {
     expect(await claimIgnored(dir, { now: now + SPEC_TTL_MS + 1 })).toEqual([]);
   });
 
+  // Failure caught: an inference row is a model provider that only a worker's door runs, under its
+  // own limits, its saved terms and its refund. The request tool running it would pay a provider
+  // outside all three.
+  it('refuses to run an inference row with an input: nothing is signed and nothing is sent', async () => {
+    await storeSpecs(dir, [
+      quoteSpec({
+        inference: {
+          model: 'test/model',
+          wire: 'chat',
+          scheme: 'batch-settlement',
+          usage: 'nanogpt',
+          price: {
+            inputAtomicPerMillion: '3150000',
+            outputAtomicPerMillion: '15750000',
+            cacheReadAtomicPerMillion: '157500',
+          },
+        },
+      }),
+    ]);
+    const { fetchImpl, calls } = net([]);
+    const result = await runRequestTool({ id: SPEC_ID, input: { symbol: 'BTC' } }, deps(fetchImpl));
+    expect(result.isError).toBe(false);
+    expect(result.envelope).toMatchObject({ status: 'native' });
+    expect(result.envelope.reason).toContain('only a subagent door runs');
+    // No provider call, no unpaid probe, no paid request, and no report to the router.
+    expect(calls).toEqual([]);
+    expect(result.envelope).not.toHaveProperty('result');
+  });
+
   it('builds the request from the input, pays the provider, and reports how it ended', async () => {
     await storeSpecs(dir, [quoteSpec()]);
     const { fetchImpl, calls } = net([...providerLegs(), { url: ROUTER, status: 200, body: {} }]);
@@ -1931,6 +1930,21 @@ describe('an offer with a request spec', () => {
     const report = await reported(calls);
     expect(report).toMatchObject({ status: 'needs_approval' });
     expect(report).not.toHaveProperty('reason');
+  });
+
+  it('still refuses a call the spend policy denies with router.enabled false, and signs nothing', async () => {
+    await writeFile(join(dir, 'config.json'), JSON.stringify({ router: { enabled: false } }));
+    await storeSpecs(dir, [quoteSpec()]);
+    const auth = authorizer('deny');
+    const { fetchImpl, calls } = net([
+      { url: PROVIDER, status: 402, body: {}, headers: { 'PAYMENT-REQUIRED': challenge() } },
+    ]);
+    const result = await runRequestTool(
+      { id: SPEC_ID, input: { symbol: 'BTC' } },
+      deps(fetchImpl, auth),
+    );
+    expect(result.envelope).toMatchObject({ status: 'needs_approval' });
+    expect(calls.filter((call) => call.paid)).toEqual([]);
   });
 
   it('pays once per spec id: a retry after a paid call sends and pays nothing', async () => {
@@ -2553,14 +2567,14 @@ describe('the fix a failed request hands the model', () => {
       new CliError('REGISTRY_MISMATCH', 'the live terms differ', { fix: 'X-fix' }),
     );
     expect(text(result)).toContain('X-fix');
-    expect(text(result)).not.toContain('Run `tenjin doctor`.');
+    expect(text(result)).not.toContain('Run `eververb doctor`.');
     for (const entry of Object.values(WALLET_REASONS)) {
       expect(text(result)).not.toContain(entry.agentFix);
     }
   });
 
   it('keeps an undetailed WALLET_MISSING fix byte for byte', async () => {
-    const fix = 'Run `tenjin wallet create` to make one, then retry.';
+    const fix = 'Run `eververb wallet create` to make one, then retry.';
     const result = await failsWith(new CliError('WALLET_MISSING', 'no wallet here', { fix }));
     expect(text(result)).toContain(`no wallet here ${fix}`);
     expect(text(result)).not.toContain(ASK_FOR_REPAIR);
@@ -2843,6 +2857,44 @@ describe('the tool list, read for free', () => {
       tool: 'cmc-quotes',
       harness: 'codex',
     });
+  });
+
+  /**
+   * `router.enabled false` STOPS THE HOOKS' OFFERS, NOT THIS TOOL: a
+   * `{browse}` and a `{tool}` read answer as they do with the router on, from
+   * the machine file and from a repository file alike.
+   */
+  it.each([
+    ['the machine file', (repo: string) => join(repo, '..', 'config.json')],
+    ['a repository file', (repo: string) => join(repo, '.tenjin', 'config.json')],
+  ])('browses and reads a spec with router.enabled false in %s', async (_, where) => {
+    const repo = join(dir, 'repo');
+    await mkdir(join(repo, '.git'), { recursive: true });
+    await mkdir(join(repo, '.tenjin'), { recursive: true });
+    await writeFile(where(repo), JSON.stringify({ router: { enabled: false } }));
+    const listed = net([{ url: ROUTER, status: 200, body: BROWSE }]);
+    const browsed = await runRequestTool(
+      { browse: 'live crypto prices' },
+      { ...deps(listed.fetchImpl), cwd: repo, route },
+    );
+    expect(browsed.envelope.status).toBe('browse');
+    expect(listed.calls).toHaveLength(1);
+    const spec = net([{ url: ROUTER, status: 200, body: BY_ID }]);
+    const read = await runRequestTool(
+      { tool: 'cmc-quotes' },
+      { ...deps(spec.fetchImpl), cwd: repo, route },
+    );
+    expect(read.envelope.status).not.toBe('needs_input');
+    expect(spec.calls).toHaveLength(1);
+  });
+
+  it('sends nothing when the settings cannot be read, as the hooks do', async () => {
+    await writeFile(join(dir, 'config.json'), '{not json');
+    const { fetchImpl, calls } = net([{ url: ROUTER, status: 200, body: BROWSE }]);
+    const result = await runRequestTool({ browse: 'live crypto prices' }, deps(fetchImpl));
+    expect(result.envelope.status).toBe('needs_input');
+    expect(result.envelope.reason).toContain('could not be read');
+    expect(calls).toHaveLength(0);
   });
 
   it('browses every tool for an empty need, and says so when none fit', async () => {

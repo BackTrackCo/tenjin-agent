@@ -24,7 +24,7 @@ import {
 import { UNKNOWN_DETAIL } from './wallet-reasons';
 
 /**
- * The whole eligibility picture for one shell, for `tenjin doctor`: gather the
+ * The whole eligibility picture for one shell, for `eververb doctor`: gather the
  * facts with real I/O (wallet files, a no-prompt verify, the spend ledger, the
  * routing channel, the chain balance), then decide with the pure rules in
  * `eligibility.ts`, so doctor agrees with the payer and the hooks.

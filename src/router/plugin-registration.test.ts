@@ -20,12 +20,12 @@ afterEach(() => {
 });
 
 describe('recordedInstalls', () => {
-  it("reads every tenjin@tenjin install in the lab's shape, whatever the key order", async () => {
+  it("reads every eververb@eververb-cli install in the lab's shape, whatever the key order", async () => {
     record(
       JSON.stringify({
         version: 2,
         plugins: {
-          'tenjin@tenjin': [
+          'eververb@eververb-cli': [
             {
               scope: 'local',
               projectPath: '/work/a',
@@ -58,7 +58,7 @@ describe('recordedInstalls', () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(
       join(dir, 'installed_plugins.json'),
-      JSON.stringify({ version: 2, plugins: { 'tenjin@tenjin': [{ scope: 'user' }] } }),
+      JSON.stringify({ version: 2, plugins: { 'eververb@eververb-cli': [{ scope: 'user' }] } }),
     );
     expect(await recordedInstalls({ CLAUDE_CONFIG_DIR: join(home, 'cfg') }, home)).toEqual([
       { scope: 'user', projectPath: null },
@@ -67,7 +67,7 @@ describe('recordedInstalls', () => {
 
   it('is [] with no file, and when only another plugin is recorded', async () => {
     expect(await recordedInstalls({}, home)).toEqual([]);
-    record(JSON.stringify({ version: 2, plugins: { 'tenjin@skills-dir': [{ scope: 'user' }] } }));
+    record(JSON.stringify({ version: 2, plugins: { 'eververb@skills-dir': [{ scope: 'user' }] } }));
     expect(await recordedInstalls({}, home)).toEqual([]);
   });
 
@@ -76,7 +76,12 @@ describe('recordedInstalls', () => {
       JSON.stringify({
         version: 2,
         plugins: {
-          'tenjin@tenjin': [{ scope: 'project', projectPath: '/p' }, 7, null, { scope: 'local' }],
+          'eververb@eververb-cli': [
+            { scope: 'project', projectPath: '/p' },
+            7,
+            null,
+            { scope: 'local' },
+          ],
         },
       }),
     );
@@ -96,9 +101,9 @@ describe('recordedInstalls', () => {
 describe('ownMarketplace', () => {
   it('recognises a removed runtime/claude or package folder by its path, and nothing else that is gone', async () => {
     const gone = (path: string) => ownMarketplace({ source: 'directory', path });
-    expect(await gone(join(home, '.tenjin', 'runtime', 'claude'))).toBe(true);
+    expect(await gone(join(home, '.tenjin', 'eververb-runtime', 'claude'))).toBe(true);
     expect(
-      await gone(join(home, 'lib', 'node_modules', 'tenjin-cli', 'dist', 'hosts', 'claude')),
+      await gone(join(home, 'lib', 'node_modules', 'eververb', 'dist', 'hosts', 'claude')),
     ).toBe(true);
     expect(await gone(join(home, 'elsewhere', 'claude'))).toBe(false);
     expect(await ownMarketplace({ source: 'github', path: join(home, 'runtime', 'claude') })).toBe(

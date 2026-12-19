@@ -88,7 +88,7 @@ export function policyFix(reason: string, allowlistSubject: string): string {
     case 'not_allowlisted':
       return `Add ${allowlistSubject} to allowlistCreators, or clear the allowlist.`;
     case 'session_budget_exceeded':
-      return "Today's automatic budget is spent; it comes back as the rolling 24 hours pass. Nothing more is paid without the user's yes.";
+      return "Today's automatic budget is spent; it comes back 24 hours after the first paid call of the day. Nothing more is paid without the user's yes.";
     case 'duplicate_in_flight':
       return 'Let the in-flight request finish and read its result; retrying the same request does not renew authorization.';
     default:

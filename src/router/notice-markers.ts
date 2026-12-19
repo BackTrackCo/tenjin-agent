@@ -9,10 +9,9 @@ import { PRIVATE, sweep, writePrivate } from './store-files';
 
 /**
  * WHAT A SESSION HAS ALREADY BEEN TOLD, on disk, because every hook leg is its
- * own process (or a fresh call into `tenjin mcp`) and none of them remembers
+ * own process (or a fresh call into `eververb mcp`) and none of them remembers
  * the last. Under `<dataDir>/router/notices`:
  *
- *   <sha32>              the old once-per-session marker ({@link firstNoticeFor})
  *   <sha32>-<sha8>       told this session this reason ({@link noticeFor})
  *   <sha32>.current      `${at}\n${why}`: the reason told last, or `cleared`
  *
@@ -27,8 +26,8 @@ import { PRIVATE, sweep, writePrivate } from './store-files';
  * told again.
  *
  * Every file's FIRST line is the time it was written, and pruning reads only
- * that line, so old markers, new ones and `.current` all age out the same way:
- * a week after they were last written.
+ * that line, so markers and `.current` age out the same way: a week after
+ * they were last written.
  *
  * Hook-safe: node, `./store-files`, `lib/errno` and the reason strings.
  */
@@ -40,7 +39,7 @@ const NOTICE_KEEP_MS = 7 * 86_400_000;
 const CLEARED = 'cleared';
 
 /** Every reason {@link settleCurrent} clears: the unlock reasons and the
- *  unclassified fallback, all of which "Tenjin wallet unlocked." answers. */
+ *  unclassified fallback, all of which "EverVerb wallet unlocked." answers. */
 const UNLOCK_CLASS: ReadonlyArray<UnlockReason | 'wallet_locked'> = [
   'no_wallet',
   'wallet_corrupt',
@@ -140,7 +139,7 @@ export async function noticeCleared(
 }
 
 /**
- * The router's wallet news already said `Tenjin wallet unlocked.` on this
+ * The router's wallet news already said `EverVerb wallet unlocked.` on this
  * session's leg: mark the reason told last as cleared, so a later paid call
  * does not say it twice, and drop the markers of every unlock reason, so a
  * relapse is told again.
@@ -156,25 +155,6 @@ export async function settleCurrent(
       rm(reasonMarker(dataDir, sessionId, why), { force: true }).catch(() => undefined),
     ),
   );
-}
-
-/**
- * TRUE ONCE PER SESSION: the first caller for a session id creates its marker
- * and gets true; every later one gets false. Each marker holds the time it was
- * made, and those older than a week go on the way past, so the directory does
- * not grow with every session ever run.
- */
-export async function firstNoticeFor(
-  dataDir: string,
-  sessionId: string,
-  now: number,
-): Promise<boolean> {
-  const created = await createExclusive(
-    join(noticesDir(dataDir), sessionHash(sessionId)),
-    String(now),
-  );
-  if (created) await pruneNotices(dataDir, now);
-  return created;
 }
 
 /**

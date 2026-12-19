@@ -10,7 +10,7 @@ import {
   readChannelBalanceAndTotalClaimed,
 } from '@x402/evm/batch-settlement/client';
 import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
-import { lstat, mkdir, opendir, readdir, readFile, rm } from 'node:fs/promises';
+import { lstat, mkdir, opendir, readFile, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import {
   encodeAbiParameters,
@@ -23,14 +23,11 @@ import { z } from 'zod';
 import { withHeldLock } from '../lib/held-lock';
 import { LockTimeoutError } from '../lib/lock';
 import { buildSiwxHeader, SIWX_CHAIN_ID, SIWX_HEADER } from '../lib/siwx';
+import { formatUsdDisplay, toMoney } from '../lib/money';
+import type { Money } from '../schemas';
 import { creditRefundedExposure } from '../lib/wallet/spend';
-import {
-  legacySharedInferenceChannel,
-  modelInferenceRunDir,
-  modelInferenceRunScope,
-  modelRunDepositKeys,
-} from './model-channel';
-import { payerDir } from './fee';
+import { chainCheckedStorage } from './channel-record';
+import { modelInferenceRunDir, modelInferenceRunScope, modelRunDepositKeys } from './model-channel';
 import { RPC_TIMEOUT_MS, type RoutingPayerDeps } from './routing-payer';
 import { readJsonFile, writePrivate } from './store-files';
 
@@ -102,9 +99,9 @@ const record = z.object({
   funding: z.array(funding),
   retryAfter: z.number().int().nonnegative(),
   sealed: z.boolean(),
-  /** Set only on the one-time recovery of an old shared channel (slot 0 or 1), never on a run's. */
-  legacy: z.union([z.literal(0), z.literal(1)]).optional(),
   submitted: receipt.extend({ balance: uint }).optional(),
+  /** What the channel held above its claims at the last chain read, and when (ms). */
+  held: z.object({ atomic: uint, at: z.number().int().nonnegative() }).optional(),
   state: z.enum(['pending', 'no_balance', 'closed', 'refunded']),
 });
 const settlement = z.object({
@@ -207,10 +204,7 @@ async function readRecord(path: string) {
   if (
     value.url !== exactEndpoint(origin, value.url) ||
     basename(path) !== basename(recordPath('', origin, value.runId)) ||
-    value.channel.salt !==
-      (value.legacy === undefined
-        ? modelInferenceRunScope(origin, value.runId).salt
-        : legacySharedInferenceChannel(origin, value.legacy).salt) ||
+    value.channel.salt !== modelInferenceRunScope(origin, value.runId).salt ||
     computeChannelId(value.channel, value.network) !== value.channelId ||
     (value.state === 'refunded' && !value.submitted)
   ) {
@@ -265,13 +259,16 @@ export async function hasModelRefundRecords(dataDir: string) {
  * This wallet's refunds at the configured router, and the pending ones recorded for any
  * other router (`pendingElsewhere`), which a base URL change leaves behind. Those are
  * counted and never retried: a refund request carries a wallet proof, and it goes only to
- * the router the person has configured. The journal holds no amount for a pending refund.
+ * the router the person has configured. A pending refund at the configured router that a pass
+ * read on chain is listed in `waiting`: what its channel held above its claims at that read, and
+ * why the last pass left it (its note), so a refund that cannot be signed is never just a count.
  */
 export async function readModelRefundSummary(dataDir: string, origin: string, wallet: string) {
   const canonicalOrigin = new URL(origin).origin;
   let pending = 0;
   let refunded = 0n;
   const elsewhere = new Map<string, number>();
+  const waiting: RefundWaiting[] = [];
   for await (const path of recordFiles(dataDir)) {
     const candidate = await readRecord(path).catch(() => null);
     if (candidate === null || candidate.channel.payer !== wallet.toLowerCase()) continue;
@@ -282,6 +279,16 @@ export async function readModelRefundSummary(dataDir: string, origin: string, wa
       continue;
     }
     if (candidate.state === 'pending') pending++;
+    const { held } = candidate;
+    if (candidate.state === 'pending' && held && held.atomic !== '0') {
+      const note = await readNote(path);
+      waiting.push({
+        run: candidate.runId.slice(0, 8),
+        held: toMoney(held.atomic),
+        readAt: new Date(held.at).toISOString(),
+        ...(note !== undefined ? { reason: note } : {}),
+      });
+    }
     if (candidate.state === 'refunded' && candidate.submitted) {
       refunded += BigInt(candidate.submitted.amountAtomic);
     }
@@ -292,16 +299,43 @@ export async function readModelRefundSummary(dataDir: string, origin: string, wa
     pendingElsewhere: [...elsewhere]
       .map(([recorded, count]) => ({ origin: recorded, pending: count }))
       .sort((a, b) => a.origin.localeCompare(b.origin)),
+    waiting: waiting.sort((a, b) => a.run.localeCompare(b.run)),
   };
 }
+/** A pending refund a pass read on chain: what its channel held then, and the pass's note. */
+export type RefundWaiting = { run: string; held: Money; readAt: string; reason?: string };
 export type ModelRefundSummary = Awaited<ReturnType<typeof readModelRefundSummary>>;
 export const NO_MODEL_REFUNDS: ModelRefundSummary = {
   pending: 0,
   refundedAtomic: '0',
   pendingElsewhere: [],
+  waiting: [],
 };
 
-/** What `tenjin balance` and `tenjin status` say of refunds left at another router. */
+/**
+ * The notes a pass leaves, as a person reads them. `waiting to retry` has no words of its own:
+ * the line already says that EverVerb tries again.
+ */
+const WAIT_REASONS: Record<string, string> = {
+  'no chain reads': 'no chain reads are set up',
+  'another wallet': 'another wallet paid it',
+  'another chain': 'the RPC answers for another chain',
+  'deposit not settled': 'its deposit is not settled yet',
+  'no refund receipt': 'the router gave no receipt',
+};
+
+/** What `eververb balance` and `eververb status` say of each refund a pass read on chain. */
+export function refundsWaitingLines(summary: ModelRefundSummary): string[] {
+  return summary.waiting.map(({ run, held, readAt, reason }) => {
+    const why =
+      reason === undefined || reason === 'waiting to retry'
+        ? ''
+        : ` Last try: ${reason.startsWith('failed:') ? 'the refund could not be signed or sent' : (WAIT_REASONS[reason] ?? reason)}.`;
+    return `subagent refund ${run} waiting: up to $${formatUsdDisplay(held.atomic)} is still in its channel (read ${readAt.slice(0, 10)}).${why} EverVerb tries again while a session is open.`;
+  });
+}
+
+/** What `eververb balance` and `eververb status` say of refunds left at another router. */
 export function refundsElsewhereLines(summary: ModelRefundSummary): string[] {
   return summary.pendingElsewhere.map(
     ({ origin, pending }) =>
@@ -429,81 +463,6 @@ export class ModelRefundJournal {
     await writeRecord(path, next);
   }
 
-  /**
-   * THE ONE-TIME RECOVERY of what earlier dev builds left in the two old shared inference
-   * channels: each channel that still holds credit gets a journal record (marked `legacy`,
-   * sealed, no deposit to wait for) and goes through the same refund as a run's channel, one
-   * at a time, under its own lock. A channel with nothing left, or one already refunded,
-   * returns nothing, so a second run finds nothing. Never a background pass.
-   */
-  async reclaimSharedCredit(signal?: AbortSignal) {
-    const deadline = boundedSignal(REFUND_TIMEOUT_MS * 3, signal);
-    const signer = await this.deps.getSigner();
-    const chainId = await this.deps.readChainId?.(RPC_TIMEOUT_MS);
-    const found: { slot: 0 | 1; channelId: string; result: ModelRefundResult }[] = [];
-    if (chainId === undefined) return found;
-    const network = `eip155:${chainId}`;
-    for (const slot of [0, 1] as const) {
-      const shared = legacySharedInferenceChannel(this.origin, slot);
-      const directory = join(payerDir(this.dataDir, signer.address), 'model-inference', shared.id);
-      const storage = new FileClientChannelStorage({ directory });
-      for (const name of await readdir(join(directory, 'client')).catch(() => [] as string[])) {
-        const channelId = /^(0x[0-9a-f]{64})\.json$/.exec(name)?.[1] as `0x${string}` | undefined;
-        const stored =
-          channelId === undefined ? undefined : await storage.get(channelId).catch(() => undefined);
-        if (channelId === undefined || stored === undefined) continue;
-        const left = BigInt(stored.balance ?? '0') - BigInt(stored.chargedCumulativeAmount ?? '0');
-        const runId = `legacy-${slot}-${channelId}`;
-        const path = recordPath(this.dataDir, this.origin, runId);
-        let existing = await readRecord(path).catch(() => null);
-        if (existing === null && left <= 0n) continue;
-        // Dealt with by an earlier run: nothing to report again.
-        if (existing !== null && existing.state !== 'pending') continue;
-        if (existing === null) {
-          // The channel's terms are the router's own, asked unsigned: what the refund of a
-          // run's channel is checked against, so the stored id must be the one they make.
-          const url = new URL('/api/model-proxy/messages', this.origin).href;
-          const challenge = await this.fetchImpl(url, {
-            method: 'GET',
-            redirect: 'error',
-            signal: deadline,
-          });
-          const { quote } = await Promise.resolve(readChallenge(challenge)).finally(
-            () => void challenge.body?.cancel().catch(() => undefined),
-          );
-          const config = {
-            payer: signer.address.toLowerCase() as `0x${string}`,
-            payerAuthorizer: signer.address.toLowerCase() as `0x${string}`,
-            receiver: quote.payTo,
-            receiverAuthorizer: quote.extra.receiverAuthorizer,
-            token: quote.asset,
-            withdrawDelay: quote.extra.withdrawDelay,
-            salt: shared.salt,
-          };
-          if (quote.network !== network || computeChannelId(config, network) !== channelId)
-            continue;
-          existing = {
-            v: 1,
-            runId,
-            url,
-            network,
-            channel: config,
-            channelId,
-            funding: [],
-            retryAfter: 0,
-            sealed: true,
-            legacy: slot,
-            state: 'pending',
-          };
-          await writeRecord(path, existing);
-        }
-        const result = await this.closeLocked(runId, deadline);
-        if (result.state !== 'none') found.push({ slot, channelId, result });
-      }
-    }
-    return found;
-  }
-
   async close(runId: string, signal?: AbortSignal): Promise<ModelRefundResult> {
     return this.closeLocked(runId, boundedSignal(REFUND_TIMEOUT_MS, signal));
   }
@@ -513,12 +472,7 @@ export class ModelRefundJournal {
     for await (const path of recordFiles(this.dataDir)) {
       if (deadline.aborted) return;
       const saved = await readRecord(path).catch(() => null);
-      // An old shared channel's recovery is an action the person runs, never a pass.
-      if (
-        saved?.state === 'pending' &&
-        saved.legacy === undefined &&
-        new URL(saved.url).origin === this.origin
-      ) {
+      if (saved?.state === 'pending' && new URL(saved.url).origin === this.origin) {
         await this.closeLocked(saved.runId, deadline);
       }
     }
@@ -604,20 +558,28 @@ export class ModelRefundJournal {
       saved.channelId,
     );
     if (balance === totalClaimed) return this.finish(path, saved, balance);
+    // What the channel still holds above its claims, as this read found it: `eververb status`
+    // shows it while the refund waits. Written only when it changed.
+    const held = balance > totalClaimed ? balance - totalClaimed : 0n;
+    if (saved.held?.atomic !== held.toString()) {
+      saved.held = { atomic: held.toString(), at: this.now() };
+      await writeRecord(path, saved);
+    }
     if (balance < totalClaimed || saved.submitted || saved.retryAfter > this.now()) {
       return this.wait(path, 'waiting to retry');
     }
 
-    const storage = new FileClientChannelStorage({
-      directory:
-        saved.legacy === undefined
-          ? modelInferenceRunDir(this.dataDir, signer.address, this.origin, saved.runId)
-          : join(
-              payerDir(this.dataDir, signer.address),
-              'model-inference',
-              legacySharedInferenceChannel(this.origin, saved.legacy).id,
-            ),
-    });
+    // The chain's balance, read above, is what the refund is signed against: a local record that
+    // missed a deposit is dropped and rebuilt from the chain (`chainCheckedStorage`).
+    const storage = chainCheckedStorage(
+      new FileClientChannelStorage({
+        directory: modelInferenceRunDir(this.dataDir, signer.address, this.origin, saved.runId),
+      }),
+      async (channelId) =>
+        channelId === saved.channelId
+          ? balance
+          : (await readChannelBalanceAndTotalClaimed(clientSigner, channelId))[0],
+    );
     const scheme = new BatchSettlementEvmScheme(clientSigner, {
       storage,
       salt: saved.channel.salt,

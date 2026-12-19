@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/** When armed, every provider `tenjin mcp` resolves has its `getSigner` counted,
+/** When armed, every provider `eververb mcp` resolves has its `getSigner` counted,
  *  so a test can prove the request tool's provider is not unlocked separately. */
 const providerSpy = vi.hoisted(() => ({ armed: false, getSigner: 0 }));
 vi.mock('../lib/wallet', async (importOriginal) => {
@@ -29,8 +29,6 @@ import { buildPaymentRequired, testWalletProvider } from '../lib/read-test-utils
 import type { SpendAuthorization, SpendAuthorizer } from '../lib/wallet';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { FakeRouter, payerDeps } from './fee-test-utils';
-import { runAliveHook, sessionServedByPlugin } from './alive';
-import { runHookCommand, STALE_HOOK_LINE } from './hook-command';
 import { hookToolInput } from './hook-tool';
 import type { OfferSpec } from './decision';
 import {
@@ -313,6 +311,72 @@ describe('the router MCP server', () => {
     }
   });
 
+  it.each(['claude', 'codex'] as const)(
+    'shows the Neon subagent in browse on supported hosts (%s)',
+    async (harness) => {
+      const auth = authorizer();
+      const server = buildRouterMcpServer({
+        dataDir: dir,
+        harness,
+        handlerDeps: {
+          cwd: dir,
+          provider: testWalletProvider(),
+          authorizer: auth,
+          fetchImpl: router({ schemaVersion: 1, routerVersion: 'test', rows: [] }),
+        },
+      });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const client = new Client({
+        name: harness === 'claude' ? 'claude-code' : 'codex',
+        version: '2.1.325',
+      });
+      await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+      try {
+        const supported =
+          harness === 'claude' && (process.platform === 'darwin' || process.platform === 'linux');
+        for (const browse of ['', 'Neon', 'subagent', 'Gemini 4 Neon', 'writing']) {
+          const called = await client.callTool({ name: 'request', arguments: { browse } });
+          const result = envelopeOf(called);
+          expect(called.isError).toBe(false);
+          expect(result).toMatchObject({
+            status: 'browse',
+            rows: [],
+            cost: ['provider price 0 USD'],
+          });
+          if (supported && browse !== 'writing') {
+            expect(result).toMatchObject({
+              subagents: [
+                {
+                  id: 'gemini-4-neon',
+                  label: 'Gemini 4 Neon subagent',
+                  call: 'subagent({neon: {prompt: "<task>"}})',
+                },
+              ],
+              nextStep: expect.stringContaining('subagent({neon: {prompt: "<task>"}})'),
+            });
+            expect(result).not.toMatchObject({
+              nextStep: expect.stringContaining('request({tool:'),
+            });
+            expect(called.content).toEqual(
+              expect.arrayContaining([
+                expect.objectContaining({
+                  type: 'text',
+                  text: expect.stringContaining('Gemini 4 Neon subagent'),
+                }),
+              ]),
+            );
+          } else {
+            expect(result).not.toHaveProperty('subagents');
+          }
+        }
+        expect(auth.authorize).not.toHaveBeenCalled();
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    },
+  );
+
   it('never opens the wallet when a handler signer is supplied', async () => {
     const server = buildRouterMcpServer({
       dataDir: dir,
@@ -561,7 +625,7 @@ describe('the hook tool', () => {
     prompt: 'what is the current price of ETH in USD',
   });
 
-  it('does not run Tenjin routing legs inside a model worker', async () => {
+  it('does not run EverVerb routing legs inside a model worker', async () => {
     const { homeDir, transcript } = await home('worker-hook');
     const fetchImpl = vi.fn<typeof fetch>();
     const provider = testWalletProvider();
@@ -648,41 +712,6 @@ describe('the hook tool', () => {
     }
   });
 
-  /**
-   * A MACHINE CARRYING THE PLUGIN AND A SETTINGS INSTALL runs both servers in
-   * a session. The plugin's `alive` leg marks the session first; the settings
-   * install's server, which the plugin did not launch, then says nothing there.
-   * SHIM: goes with the settings install's migration.
-   */
-  it('stays silent in a session the plugin serves, when a settings install started it', async () => {
-    const { homeDir, transcript } = await home('sess-both');
-    await runAliveHook({ session_id: 'sess-both' }, { dataDir: dir, version: 'test' });
-    const fetchImpl = vi.fn(async () => Response.json({}, { status: 400 }));
-    const server = buildRouterMcpServer({
-      dataDir: dir,
-      homeDir,
-      env: {},
-      handlerDeps: { cwd: dir, signer: await testWalletProvider().getSigner() },
-      hookDeps: {
-        baseUrl: 'https://router.test',
-        fetchImpl: fetchImpl as unknown as typeof fetch,
-        warn: () => undefined,
-      },
-    });
-    const client = await connect(server);
-    try {
-      const called = await client.callTool({
-        name: 'hook',
-        arguments: substituted('prompt', promptEvent('sess-both', transcript)),
-      });
-      expect((called.content as { text: string }[])[0]!.text).toBe('');
-      expect(fetchImpl).not.toHaveBeenCalled();
-    } finally {
-      await client.close();
-      await server.close();
-    }
-  });
-
   /** A session's first prompt fires before Claude Code writes its transcript:
    *  the swap still reads it for that session's first search, once written. */
   it('keeps the transcript path of a first prompt for the first search', async () => {
@@ -739,63 +768,6 @@ describe('the hook tool', () => {
     }
   });
 
-  it('marks its own session when the plugin started it, and still routes there', async () => {
-    const { homeDir, transcript } = await home('sess-plugin');
-    const fetchImpl = vi.fn(async () => Response.json({}, { status: 400 }));
-    const server = buildRouterMcpServer({
-      dataDir: dir,
-      homeDir,
-      env: { CLAUDE_PLUGIN_ROOT: '/plugin' },
-      handlerDeps: { cwd: dir, signer: await testWalletProvider().getSigner() },
-      hookDeps: {
-        baseUrl: 'https://router.test',
-        fetchImpl: fetchImpl as unknown as typeof fetch,
-        warn: () => undefined,
-      },
-    });
-    const client = await connect(server);
-    try {
-      await client.callTool({
-        name: 'hook',
-        arguments: substituted('prompt', promptEvent('sess-plugin', transcript)),
-      });
-      expect(fetchImpl).toHaveBeenCalled();
-      expect(await sessionServedByPlugin(dir, { session_id: 'sess-plugin' })).toBe(true);
-    } finally {
-      await client.close();
-      await server.close();
-    }
-  });
-
-  it('the command form of a settings install stays silent there too', async () => {
-    await runAliveHook({ session_id: 'sess-cmd' }, { dataDir: dir, version: 'test' });
-    const written: string[] = [];
-    const io = {
-      stdout: { write: (s: string) => written.push(s) },
-      stderr: { write: () => true },
-      isTTY: false,
-    } as unknown as Parameters<typeof runHookCommand>[0];
-    const run = (session: string) =>
-      runHookCommand(io, {
-        dataDir: dir,
-        env: {},
-        readEvent: async () =>
-          JSON.stringify({
-            hook_event_name: 'UserPromptSubmit',
-            session_id: session,
-            cwd: dir,
-            prompt: 'what is the current price of ETH in USD',
-          }),
-      });
-    await run('sess-cmd');
-    expect(written).toEqual([]);
-    // A session the plugin does not serve hears, once, to set the hooks up again.
-    await run('sess-other');
-    expect(written.map((line) => JSON.parse(line) as unknown)).toEqual([
-      { systemMessage: STALE_HOOK_LINE },
-    ]);
-  });
-
   it("tells the user once, in the hook's systemMessage, when the fee cannot be paid", async () => {
     const { homeDir, transcript } = await home('sess-told');
     // The paid route asks for the fee, and this server has no payer.
@@ -818,7 +790,7 @@ describe('the hook tool', () => {
       )[0]!.text;
     try {
       expect(JSON.parse(await call())).toEqual({
-        systemMessage: expect.stringContaining('`tenjin doctor`'),
+        systemMessage: expect.stringContaining('`eververb doctor`'),
       });
       expect(await call()).toBe('');
     } finally {
@@ -940,7 +912,7 @@ describe('the hook tool', () => {
 });
 
 /**
- * `tenjin mcp` WIRING: the payer's verdict gates the hook legs, the observer's
+ * `eververb mcp` WIRING: the payer's verdict gates the hook legs, the observer's
  * news rides on them, and the prewarm is the payer's alone. A server that only
  * answers `tools/list` (a `claude mcp get` health check) never serves a session.
  */
@@ -1001,7 +973,7 @@ describe('the payer verdict and the wallet news', () => {
   }
 
   /**
-   * One prompt leg through `tenjin mcp`'s hook tool, with `payer` and the
+   * One prompt leg through `eververb mcp`'s hook tool, with `payer` and the
    * hook env `env`. Returns the answer and how many times the hook legs asked
    * the payer for its verdict (this test's own calls left out).
    */
@@ -1226,7 +1198,7 @@ describe('what the tool tells the model to send', () => {
       // is, and the hook line names the one that fits the turn.
       expect(
         request.description?.startsWith(
-          "When a hook line names a service from Tenjin's router, call it as the line says.",
+          "When a hook line names a service from EverVerb's router, call it as the line says.",
         ),
       ).toBe(true);
       expect(request.description).not.toContain('Paid lookups');
@@ -1280,7 +1252,7 @@ describe('what the tool tells the model to send', () => {
       expect(SCOPE_RULE).not.toContain("the user's request verbatim");
       // The router quotes the fee; the only amount written here is this CLI's ceiling.
       expect(request.description).toContain(
-        'Routing fees and tool charges paid from the Tenjin balance follow the user’s spend limits. Connected-account tools bill that account’s plan. Routing top-ups count once, when sent.',
+        'Routing fees and tool charges paid from the EverVerb balance follow the user’s spend limits. Connected-account tools bill that account’s plan. Routing top-ups count once, when sent.',
       );
     } finally {
       await client.close();
@@ -1332,26 +1304,26 @@ describe('a free answer on a machine with no wallet', () => {
 
 /**
  * DISCOVERY AND THE SWAP'S OWN FORM (plan 36). The server instructions name
- * `tenjin config names <word>` and `tenjin config <command> --help` for
+ * `eververb config names <word>` and `eververb config <command> --help` for
  * settings changes, independent of whether a host defers tool descriptions;
  * the plugin's `decide` form runs only for a session this router's hook legs
  * served, and only alone.
  */
 describe('settings discovery and the decide form', () => {
-  it('names tenjin config in the server instructions and the tool description', async () => {
+  it('names eververb config in the server instructions and the tool description', async () => {
     const server = buildRouterMcpServer({ dataDir: dir, handlerDeps: { cwd: dir } });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: 'test', version: '0.0.0' });
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
     try {
       const said =
-        'find the exact name with `tenjin config names <word>`, run the operation ' +
-        '(`tenjin config <command> --help` shows its flags) and tell the user its readback';
+        'find the exact name with `eververb config names <word>`, run the operation ' +
+        '(`eververb config <command> --help` shows its flags) and tell the user its readback';
       expect(client.getInstructions()).toContain(said);
       expect(client.getInstructions()).toContain(
-        'block, prefer, limit, reset or switch what Tenjin uses',
+        'block, prefer, limit, reset or switch what EverVerb uses',
       );
-      expect(client.getInstructions()).toContain("Never change Tenjin's settings yourself.");
+      expect(client.getInstructions()).toContain("Never change EverVerb's settings yourself.");
       const tools = await client.listTools();
       expect(tools.tools.find((t) => t.name === 'request')?.description).toContain(said);
       const alone = await client.callTool({
@@ -1371,7 +1343,7 @@ describe('settings discovery and the decide form', () => {
       expect(envelopeOf(unseen)).toMatchObject({
         status: 'native',
         swap: 'handback',
-        reason: 'this session has not been seen by Tenjin yet',
+        reason: 'this session has not been seen by EverVerb yet',
       });
     } finally {
       await client.close();
@@ -1388,7 +1360,7 @@ describe('settings discovery and the decide form', () => {
  * and the request tool takes the account the user names.
  */
 describe('account discovery in a fresh session', () => {
-  it('names tenjin connect and tenjin status in the server instructions', async () => {
+  it('names eververb connect and eververb status in the server instructions', async () => {
     const { ACCOUNT_RULE } = await import('./mcp');
     const server = buildRouterMcpServer({ dataDir: dir, handlerDeps: { cwd: dir } });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -1408,11 +1380,11 @@ describe('account discovery in a fresh session', () => {
 });
 
 /**
- * THE SESSION'S FIRST TOP-UP: `tenjin mcp` funds a channel that
+ * THE SESSION'S FIRST TOP-UP: `eververb mcp` funds a channel that
  * cannot cover a fee once its prewarm unlock settles, so the first prompt
  * meets no deposit; where the router is off it sends nothing.
  */
-describe('the top-up at the start of tenjin mcp', () => {
+describe('the top-up at the start of eververb mcp', () => {
   const observers: RouterObserver[] = [];
   afterEach(() => {
     for (const o of observers.splice(0)) o.dispose();
@@ -1473,8 +1445,8 @@ describe('the top-up at the start of tenjin mcp', () => {
   });
 });
 
-// Live on alpha.70: a worker's Claude Code listed `mcp__x402__subagent` and
-// `mcp__x402__request`, from the settings install's registration of this same server.
+// Live on alpha.70: a worker's Claude Code listed this server's `subagent` and `request`
+// tools, under a registration the worker's own tool limits did not name.
 it.each(['claude', 'codex'] as const)(
   'a server started inside a %s worker has no tool but the hook legs, under any registration name, and unlocks and fetches nothing',
   async (harness) => {

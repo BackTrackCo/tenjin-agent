@@ -28,7 +28,7 @@ const NOW = Date.parse('2026-10-23T12:00:00.000Z');
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-credential-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-credential-'));
   clearVaultKeyCache();
 });
 

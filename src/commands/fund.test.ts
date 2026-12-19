@@ -8,7 +8,7 @@ import type { Address } from 'viem';
 import { CliError } from '../lib/errors';
 import { SIWX_CHAIN_ID } from '../lib/siwx';
 import type { CommandContext } from '../context';
-import type { TenjinSigner, WalletProvider } from '../lib/wallet';
+import type { EverVerbSigner, WalletProvider } from '../lib/wallet';
 
 // The only chain touch is the balance read; mock it so the suite is offline.
 vi.mock('../lib/usdc', () => ({
@@ -48,7 +48,7 @@ let dataDir: string;
 let stderr: string[];
 
 beforeEach(async () => {
-  tmp = await mkdtemp(join(tmpdir(), 'tenjin-fund-'));
+  tmp = await mkdtemp(join(tmpdir(), 'eververb-fund-'));
   dataDir = join(tmp, '.tenjin');
   stderr = [];
   mockedBalance.mockReset();
@@ -88,7 +88,7 @@ function fakeProvider(casing: 'checksum' | 'lower' = 'checksum'): {
   address: Address;
 } {
   const account = privateKeyToAccount(generatePrivateKey());
-  const signer: TenjinSigner = {
+  const signer: EverVerbSigner = {
     address: account.address,
     signMessage: (a) => account.signMessage(a),
     signTypedData: (a) => account.signTypedData(a as never),
@@ -168,11 +168,11 @@ describe('runFund', () => {
       checkoutUrl: CHECKOUT,
       funded: false,
       pollStatus: 'skipped',
-      nextStep: expect.stringContaining('same Tenjin executable and shell'),
+      nextStep: expect.stringContaining('same EverVerb executable and shell'),
     });
     // The agent waits in the background and carries on; it never asks for "done".
     const nextStep = (res.data as { nextStep: string }).nextStep;
-    expect(nextStep).toContain('`tenjin balance --wait` in the background');
+    expect(nextStep).toContain('`eververb balance --wait` in the background');
     expect(nextStep).toContain('Never ask the person to type "done"');
     expect(nextStep).toContain('at most once per session');
     expect(nextStep).toContain('Do not open another checkout');
@@ -379,7 +379,6 @@ describe('runFund', () => {
   it.each([
     ['https://tenjin.sh.evil.example/fund?amount=5#tok'],
     ['http://tenjin.sh/fund?amount=5#tok'],
-    ['https://tenjin.blog/fund?amount=5#tok'],
     ['https://evil.example/fund?amount=5#tok'],
   ])('refuses a lookalike or off-allowlist host (%s)', async (url) => {
     const { provider } = fakeProvider();
@@ -394,7 +393,7 @@ describe('runFund', () => {
     expect(stderr.join('')).not.toContain('tok');
   });
 
-  describe('the Tenjin fund page link', () => {
+  describe('the EverVerb fund page link', () => {
     const PAGE = `${EXPECTED_FUND_ORIGIN}/fund?amount=20#secret-token`;
 
     it('accepts the production host and sends the preset amount in the body', async () => {
@@ -648,7 +647,7 @@ describe('runFund', () => {
       // One baseline, then every other round (the public RPC rate-limits).
       expect(mockedBalance).toHaveBeenCalledTimes(3);
       expect(res.data).toMatchObject({ funded: false, pollStatus: 'timed-out' });
-      expect(res.humanLines?.join(' ')).toContain('`tenjin balance --wait`');
+      expect(res.humanLines?.join(' ')).toContain('`eververb balance --wait`');
     } finally {
       vi.useRealTimers();
     }
@@ -674,7 +673,7 @@ describe('runFund', () => {
   });
 });
 
-/** A Tenjin /fund link whose token expires at `exp` (ms epoch). */
+/** An EverVerb /fund link whose token expires at `exp` (ms epoch). */
 function pageLink(exp: number): string {
   const payload = Buffer.from(JSON.stringify({ address: '0xabc', exp })).toString('base64url');
   return `${EXPECTED_FUND_ORIGIN}/fund?amount=5#${payload}.c2ln`;
@@ -784,6 +783,58 @@ describe('runFund: the link, its context and its status', () => {
     expect(server.mints[1]!.body).not.toHaveProperty('machineHash');
   });
 
+  // Only the EverVerb fund page has "Have a code?"; a hosted Coinbase checkout takes a payment only.
+  it.each([
+    [
+      'the fund page, which takes a code',
+      pageLink(Date.now() + 600_000),
+      'Fund page',
+      'add funds',
+      true,
+    ],
+    ['a hosted checkout, which does not', CHECKOUT, 'Checkout', 'pay', false],
+  ])('names %s, to the person and the agent', async (_label, url, name, toDo, code) => {
+    const { provider } = fakeProvider();
+    const base = { provider, fetchImpl: fundServer([url]).fetchImpl, wait: false };
+    const res = await fund(makeCtx({ isTTY: true, json: false }), {
+      ...base,
+      openUrl: async () => true,
+    });
+    expect(stderr.join('')).toContain(`  ${name}  opened in your browser`);
+    const nextStep = (res.data as { nextStep: string }).nextStep;
+    expect(nextStep.includes('takes a payment or a code (under Have a code?)')).toBe(code);
+    expect(nextStep).not.toContain('filled in');
+
+    stderr.length = 0;
+    await fund(makeCtx({ isTTY: true, json: false }), { ...base, open: false });
+    expect(stderr.join('')).toContain(`  ${name}  open this link to ${toDo}:`);
+  });
+
+  it('ends on the code accepted, then the balance, when a code lands', async () => {
+    const { provider } = fakeProvider();
+    mockedBalance.mockResolvedValueOnce(0n).mockResolvedValueOnce(0n).mockResolvedValue(1_000_000n);
+    let clock = 1_000_000;
+    const server = fundServer(
+      [pageLink(clock + 600_000)],
+      [[200, { state: 'paying', via: 'code', updatedAt: 'x' }]],
+    );
+    const res = await fund(makeCtx({ isTTY: true, json: false }), {
+      provider,
+      fetchImpl: server.fetchImpl,
+      openUrl: async () => true,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+    });
+    const out = stderr.join('');
+    expect(out).toContain('Redeeming your code…');
+    expect(out).toContain('✓ Code accepted');
+    expect(out).not.toContain('Added to your balance');
+    expect(res.data).toMatchObject({ funded: true, added: { usd: '1' } });
+    expect(res.humanLines?.join('\n')).toContain('You can close the browser tab.');
+  });
+
   it('waits on a payment already on its way instead of opening a second checkout', async () => {
     const { provider } = fakeProvider();
     const link = pageLink(Date.now() + 600_000);
@@ -840,7 +891,7 @@ describe('runFund: the link, its context and its status', () => {
     });
     expect(server.mints).toHaveLength(2);
     expect(readKey).toHaveBeenCalledTimes(1);
-    expect(stderr.join('')).toContain('The checkout link expired. Nothing was charged.');
+    expect(stderr.join('')).toContain('The link expired. Nothing was charged.');
     expect(res.data).toMatchObject({ funded: false, checkoutUrl: pageLink(1_000_000 + 600_000) });
   });
 
@@ -856,7 +907,7 @@ describe('runFund: the link, its context and its status', () => {
       { status: 'created', address, signing: { status: 'ready', source: 'file' } },
       'unused',
       {},
-      'tenjin fund 5',
+      'eververb fund 5',
     );
     const out = await finishTerminalFunding(
       { data: { nextSteps: [offer!.step] }, humanLines: [] },
@@ -879,7 +930,7 @@ describe('runFund: the link, its context and its status', () => {
           }),
       },
     );
-    expect(stderr.join('')).toContain('The checkout link expired. Nothing was charged.');
+    expect(stderr.join('')).toContain('The link expired. Nothing was charged.');
     expect(out.humanLines).toEqual([]);
   });
 
@@ -908,7 +959,7 @@ describe('runFund: the link, its context and its status', () => {
 describe('a hosted checkout, which has no payment status', () => {
   // A Coinbase-hosted link carries no token, so nothing can report its
   // payment; the balance it was issued at is what an arrival is measured from.
-  it('counts a payment that lands before `tenjin balance --wait` starts', async () => {
+  it('counts a payment that lands before `eververb balance --wait` starts', async () => {
     const { provider } = fakeProvider();
     mockedBalance.mockResolvedValue(0n);
     const server = fundServer([CHECKOUT]);
@@ -936,7 +987,7 @@ describe('a hosted checkout, which has no payment status', () => {
 describe('a --usdc handoff, which has no link', () => {
   // Nothing reports a transfer, so the balance at the handoff is what an
   // arrival is measured from, as for a hosted link.
-  it('counts a transfer that lands before `tenjin balance --wait` starts', async () => {
+  it('counts a transfer that lands before `eververb balance --wait` starts', async () => {
     const { provider } = fakeProvider();
     mockedBalance.mockResolvedValue(0n);
     const server = fundServer([CHECKOUT]);
@@ -960,7 +1011,7 @@ describe('a --usdc handoff, which has no link', () => {
     expect(server.statusCalls()).toBe(0);
   });
 
-  it('keeps a card payment on its way, so a later `tenjin fund` opens no second checkout', async () => {
+  it('keeps a card payment on its way, so a later `eververb fund` opens no second checkout', async () => {
     const { provider } = fakeProvider();
     const link = pageLink(Date.now() + 600_000);
     mockedBalance.mockResolvedValue(0n);
@@ -991,7 +1042,7 @@ describe('a --usdc handoff, which has no link', () => {
   });
 
   // The kept card link's start is lowered to the handoff's own reading, so a
-  // transfer that lands before `tenjin balance --wait` starts still counts.
+  // transfer that lands before `eververb balance --wait` starts still counts.
   it.each([
     ['no start, its balance read having failed', undefined, 0n],
     ['a higher start, money having been spent since', 10_000_000n, 4_000_000n],

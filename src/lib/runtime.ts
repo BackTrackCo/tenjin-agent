@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { RuntimeLaunch } from '../router/plugin-files';
 import { proxyNodeStep, proxySkipped } from './env-proxy';
@@ -37,9 +38,9 @@ import { verifyBuild } from './runtime-verify';
 import { isNewer } from './version-order';
 
 /**
- * Tenjin's own runtime, `~/.tenjin/runtime`: a copy of each CLI version, the
+ * EverVerb's own runtime, `~/.tenjin/eververb-runtime`: a copy of each CLI version, the
  * pinned Node that runs it, and the plugin folder Claude Code loads, so neither
- * a Node upgrade nor `npm rm -g tenjin-cli` can take the plugin away. Only the
+ * a Node upgrade nor `npm rm -g eververb` can take the plugin away. Only the
  * default data dir has one.
  *
  * Every change runs under one lock (`withRuntimeLock`), and every step stages
@@ -68,7 +69,7 @@ export interface RuntimeSetup {
   launcher: LauncherResult | null;
   reason?: string;
   /**
-   * This machine's platform when Tenjin pins no Node for it (musl, glibc below
+   * This machine's platform when EverVerb pins no Node for it (musl, glibc below
    * 2.28, another architecture): no install here can set the runtime up, so
    * nothing tells the person to retry.
    */
@@ -125,7 +126,7 @@ async function hostsMatch(root: string, version: string, launch: RuntimeLaunch):
 }
 
 /**
- * Set up Tenjin's runtime for this build, as install runs it. `skipped` for a
+ * Set up EverVerb's runtime for this build, as install runs it. `skipped` for a
  * source checkout; a non-default data dir fails. Otherwise `current` when this
  * version is already in place, `active` once it was placed, verified and
  * switched to, `kept` when it could not be (or a newer one is there) and a
@@ -194,15 +195,15 @@ export async function setupRuntime(o: {
 
   const keptNewer = (p: RuntimePointer): RuntimeSetup => ({
     ...runs(p),
-    reason: `Tenjin ${p.cli} is already set up here; this ${o.version} did not replace it`,
+    reason: `EverVerb ${p.cli} is already set up here; this ${o.version} did not replace it`,
     newer: true,
   });
 
   const state = readRuntimeState(root);
   const usable = state !== null && runnable(root, state.current, platform) ? state.current : null;
   // An older build never replaces a newer one: npm's copy can outlive an update
-  // and still answer `tenjin`, and must not silently roll every scope back.
-  // Going back is `tenjin uninstall`, then the older install. `activate` checks
+  // and still answer `eververb`, and must not silently roll every scope back.
+  // Going back is `eververb uninstall`, then the older install. `activate` checks
   // again under the lock.
   if (usable !== null && isNewer(usable.cli, o.version)) return keptNewer(usable);
   const alreadyCurrent =
@@ -270,6 +271,8 @@ export async function setupRuntime(o: {
     }
     const next = { cli: o.version, node: pin.version };
 
+    // Staging can create the data directory before the wallet and config writers run.
+    await mkdir(o.dataDir, { recursive: true, mode: 0o700 });
     // A runtime build setting itself up is already in place.
     if (build === null || build.cli !== o.version || resolve(build.root) !== resolve(root)) {
       const stage = await within(stageSelf(root, packageRoot!), left(REFRESH_BUDGET_MS));
@@ -331,7 +334,7 @@ export async function setupRuntime(o: {
     if (skipped !== null) {
       return {
         ...failed(`${skipped}: ${message}`.slice(0, 200)),
-        fix: proxyNodeStep('tenjin install'),
+        fix: proxyNodeStep('eververb install'),
       };
     }
     return failed(message.slice(0, 200));

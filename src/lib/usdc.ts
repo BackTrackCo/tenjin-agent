@@ -9,7 +9,7 @@ import {
 } from 'viem';
 import { base } from 'viem/chains';
 import { USDC_ADDRESS as USDC } from './usdc-balance';
-import type { TenjinSigner } from './wallet/provider';
+import type { EverVerbSigner } from './wallet/provider';
 
 /** Lives in `usdc-balance.ts`, which the viem-free hooks can load. */
 export const USDC_ADDRESS: Address = USDC;
@@ -27,10 +27,10 @@ export async function getUsdcBalance(address: Address, rpcUrl: string): Promise<
   });
 }
 
-// The chain boundary for `tenjin wallet send`, two-phase around the human confirm:
+// The chain boundary for `eververb wallet send`, two-phase around the human confirm:
 // prepareUsdcSend (read-only: encode, nonce, gas, fees, ETH-for-gas balance)
 // runs BEFORE the confirm so the prompt can show the fee, broadcastUsdcSend
-// (sign via the TenjinSigner seam, broadcast, wait for the receipt) runs after.
+// (sign via the EverVerbSigner seam, broadcast, wait for the receipt) runs after.
 // Command tests mock this whole module, so no test can ever reach a real chain.
 
 /**
@@ -135,7 +135,7 @@ export async function prepareUsdcSend({
 }
 
 export interface BroadcastUsdcSendArgs {
-  signer: TenjinSigner;
+  signer: EverVerbSigner;
   prepared: PreparedUsdcSend;
   rpcUrl: string;
   /** Receipt wait bound in ms; Base blocks are ~2s, so the default is generous. */
@@ -143,7 +143,7 @@ export interface BroadcastUsdcSendArgs {
 }
 
 /**
- * Sign the prepared transfer through the TenjinSigner seam (never a raw key),
+ * Sign the prepared transfer through the EverVerbSigner seam (never a raw key),
  * broadcast it, and wait for the receipt so "sent" means mined. Throws
  * SendRevertedError (mined but failed) or SendPendingError (no receipt in time);
  * both carry the hash so the caller can report it either way.

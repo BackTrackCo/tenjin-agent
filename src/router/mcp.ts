@@ -2,6 +2,9 @@ import { sweepJobFolders } from './job-folders';
 import { isModelWorkerProcess } from './model-worker-context';
 import { registerModelTool, stopModelWorkers } from './model-mcp';
 import { ModelTransport } from './model-transport';
+import { runNeonApprove } from './neon-approve';
+import { lookupNeonTerms, NEON_CLASSIFIER_ROW_ID } from './neon-terms';
+import { NeonTransport } from './neon-transport';
 import type { ModelSession } from './model-handoff';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -22,7 +25,6 @@ import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
 import type { CommandContext, GlobalFlags } from '../context';
 import { type RouteFor } from './fee';
 import { runHookKind } from './hook-command';
-import { markSessionServed, sessionServedByPlugin } from './alive';
 import { admitCodexHookEvent, admitHookEvent } from './hook-session';
 import { observeClaudeWorkerMode } from './claude-model-policy';
 import {
@@ -41,6 +43,7 @@ import {
   chainRefundReads,
   chainReader,
   DETACHED_CEILING_MS,
+  latestBlockReader,
   RoutingPayer,
   TOP_UP_TIMEOUT_MS,
   type RoutingPayerDeps,
@@ -57,7 +60,7 @@ import {
 } from './tool';
 
 /**
- * `tenjin mcp`: the local stdio server that carries the `request` tool.
+ * `eververb mcp`: the local stdio server that carries the `request` tool.
  *
  * ONE PROCESS PER SESSION, and it unlocks the wallet in the background as soon
  * as it starts, off the tool path, so the scrypt derivation lands while the
@@ -90,36 +93,36 @@ export const SCOPE_RULE =
 /**
  * WHERE THE USER'S SETTINGS ARE CHANGED, said in the server instructions and
  * not only in a tool description: a host that defers tool descriptions behind
- * a search still shows these, so a fresh session finds `tenjin config` when
+ * a search still shows these, so a fresh session finds `eververb config` when
  * the user asks for a change. One sentence of flow: the exact name from
  * `config names`, the operation's flags from its own --help, and the
  * readback said back; an unknown name's error carries its own fix. The rules
- * govern only what Tenjin offers on its own, so a tool the user names still
+ * govern only what EverVerb offers on its own, so a tool the user names still
  * runs by its id.
  */
 const CONFIG_RULE =
-  'When the user asks to block, prefer, limit, reset or switch what Tenjin uses, find the ' +
-  'exact name with `tenjin config names <word>`, run the operation (`tenjin config <command> ' +
+  'When the user asks to block, prefer, limit, reset or switch what EverVerb uses, find the ' +
+  'exact name with `eververb config names <word>`, run the operation (`eververb config <command> ' +
   '--help` shows its flags) and tell the user its readback. A name error suggests the fix. ' +
-  'Those settings only change what Tenjin offers on its own: a tool the user asks for by name ' +
-  "still runs through `{tool}`. Never change Tenjin's settings yourself.";
+  'Those settings only change what EverVerb offers on its own: a tool the user asks for by name ' +
+  "still runs through `{tool}`. Never change EverVerb's settings yourself.";
 
 /**
  * WHERE THE USER'S OWN ACCOUNTS ARE CONNECTED (plan 37), in the server
  * instructions for the same reason as {@link CONFIG_RULE}: a fresh session
- * finds `tenjin connect` and `tenjin status` whether or not the host defers
+ * finds `eververb connect` and `eververb status` whether or not the host defers
  * tool descriptions. A sign-in waits for the user in the browser, longer than
  * a harness's default command timeout, and a key never travels through the
- * chat. An account Tenjin has no map for is reached through `{source}`.
+ * chat. An account EverVerb has no map for is reached through `{source}`.
  */
 export const ACCOUNT_RULE =
-  "To use the user's own account, run `tenjin connect <name>`. For balance, spend and " +
-  'connected accounts, run `tenjin status`. Give `tenjin connect` a command timeout of ' +
+  "To use the user's own account, run `eververb connect <name>`. For balance, spend and " +
+  'connected accounts, run `eververb status`. Give `eververb connect` a command timeout of ' +
   'about 5 minutes: the user approves the sign-in in their browser. If it says no browser ' +
-  'could open, ask the user to run `tenjin connect <name>`, or `tenjin connect <name> ' +
+  'could open, ask the user to run `eververb connect <name>`, or `eververb connect <name> ' +
   '--paste` with a key, in their own terminal. Never ask for a key or token in chat. ' +
-  'When the user names one of their connected accounts for a job Tenjin has on it, call ' +
-  '`{tool}` with the id a result named; for an account or a tool Tenjin has no job for, ' +
+  'When the user names one of their connected accounts for a job EverVerb has on it, call ' +
+  '`{tool}` with the id a result named; for an account or a tool EverVerb has no job for, ' +
   "`{source}` lists the account's tools and `{source, tool, input}` runs one there.";
 
 /**
@@ -130,7 +133,7 @@ export const ACCOUNT_RULE =
  * that, per turn, from the server that actually knows.
  */
 const INSTRUCTIONS =
-  "When a hook line names a service from Tenjin's router, call it as the line says. " +
+  "When a hook line names a service from EverVerb's router, call it as the line says. " +
   'A line comes at the start of a turn, in place of a WebSearch or WebFetch call, after ' +
   'a search or a call that comes back short, or in a delegated task. ' +
   'The line is the call to make, with its fields: fill them and call `{id, input}` once, ' +
@@ -147,17 +150,17 @@ const INSTRUCTIONS =
   'To see what is available, `{browse}` lists the tools for a need (or every tool, for ' +
   '""), and `{tool}` with a row\'s id returns its spec; both are free. ' +
   'Run the selected spec with `{id, input}`; no routing decision is needed. ' +
-  `${SCOPE_RULE} Call it alone and wait for its result. Routing fees and tool charges paid from the Tenjin balance ` +
+  `${SCOPE_RULE} Call it alone and wait for its result. Routing fees and tool charges paid from the EverVerb balance ` +
   'follow the user’s spend limits. Connected-account tools bill that account’s plan. ' +
   'Routing top-ups count once, when sent. A call whose total is over the per-call limit or remaining daily budget pays ' +
   'nothing and returns `needs_approval` with what it costs; its `nextStep` says ' +
-  'what follows. When the user asks to add funds to Tenjin, run `tenjin fund 5` (or the ' +
-  'amount they name). When the user has a promo or event code, run `tenjin fund` and tell ' +
+  'what follows. When the user asks to add funds to EverVerb, run `eververb fund 5` (or the ' +
+  'amount they name). When the user has a promo or event code, run `eververb fund` and tell ' +
   'them to enter it under Have a code? on that page; never ask them to paste the code here. ' +
   'When a paid call fails for low balance, ask the person once to add ' +
-  'funds, saying what the call is for and what it costs, and run the `tenjin fund` command it ' +
+  'funds, saying what the call is for and what it costs, and run the `eververb fund` command it ' +
   'names only on a yes. Opening checkout moves no money. Follow its `nextStep`: ' +
-  'say in a sentence or two what the money is for, run `tenjin balance --wait` in the ' +
+  'say in a sentence or two what the money is for, run `eververb balance --wait` in the ' +
   'background so you wake when the money lands, and carry on with the task then. Never ask ' +
   'the person to type "done". Offer funding at most once per session; if they decline, carry ' +
   'on without paid tools and do not offer again. A spend-limit refusal is not a funding ' +
@@ -274,7 +277,7 @@ export interface RouterMcpOptions {
   homeDir?: string;
   /** Test seam for this process's environment: whether the plugin launched it. */
   env?: NodeJS.ProcessEnv;
-  /** The host that launched this server (`tenjin mcp --harness`); absent is Claude Code. */
+  /** The host that launched this server (`eververb mcp --harness`); absent is Claude Code. */
   harness?: Harness;
 }
 
@@ -300,7 +303,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
   // not unlocked a second time beside it: both share the wallet layer's signer
   // cache, so the payer's unlock serves a paid lookup too.
   if (isModelWorkerProcess(opts.env)) {
-    // A worker's own `tenjin mcp` never unlocks or funds the wallet.
+    // A worker's own `eververb mcp` never unlocks or funds the wallet.
   } else if (opts.payer !== undefined) {
     void opts.payer.prewarm();
   } else if (opts.handlerDeps?.provider === undefined) {
@@ -318,11 +321,15 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
    */
   const sessions = new Map<string, { transcript_path?: unknown; cwd?: unknown }>();
   let modelSession: ModelSession | undefined;
-  // A `tenjin mcp` STARTED INSIDE A MODEL WORKER, under whatever name the worker's host
+  // An `eververb mcp` STARTED INSIDE A MODEL WORKER, under whatever name the worker's host
   // registered it, lists and runs one tool: `hook`, which the host's hook legs call and
   // which answers nothing there. A worker pays for nothing outside its job's budget and
   // starts no DeepSeek worker (operator ruling 2026-11-17).
   const inWorker = isModelWorkerProcess(opts.env);
+  const neonAvailable =
+    !inWorker &&
+    opts.harness !== 'codex' &&
+    (process.platform === 'darwin' || process.platform === 'linux');
   // Only Claude Code runs DeepSeek workers: a Codex host gets no `subagent` tool, no offer
   // and no fee, and its subagent calls run natively.
   if (opts.harness !== 'codex')
@@ -350,6 +357,43 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
             readContract: chainReader(settings.rpcUrl),
             ...chainRefundReads(settings.rpcUrl),
           },
+        });
+      },
+      // THE NEON WORKER'S model calls are paid by this process, from the person's wallet, to the
+      // seller the EverVerb router's provider row names for the job: the person's own limits, their
+      // daily budget, no EverVerb proxy and no routing fee.
+      neonTransport: async () => {
+        const settings = await resolveContextSettings(ctx);
+        const fetchImpl = opts.handlerDeps?.fetchImpl ?? opts.handlerDeps?.payDeps?.fetchImpl;
+        return new NeonTransport({
+          dataDir: ctx.dataDir,
+          ctx,
+          provider,
+          readContract: chainReader(settings.rpcUrl),
+          readLatestBlock: latestBlockReader(settings.rpcUrl),
+          authorizer: opts.handlerDeps?.authorizer ?? resolveSpendAuthorizer(ctx, settings.policy),
+          // The classifier's own row, looked up at a job's first side request.
+          sideTerms: () =>
+            lookupNeonTerms(
+              {
+                ctx,
+                baseUrl: settings.baseUrl,
+                ...(fetchImpl !== undefined ? { fetchImpl } : {}),
+              },
+              NEON_CLASSIFIER_ROW_ID,
+            ),
+          ...(fetchImpl !== undefined ? { fetchImpl } : {}),
+        });
+      },
+      // THE NEON DOOR'S ONE FREE LOOKUP of its provider row, through the router's `{tool}` form.
+      // A lookup that fails fails the job with nothing sent: no seller is named here.
+      neonTerms: async () => {
+        const settings = await resolveContextSettings(ctx);
+        const fetchImpl = opts.handlerDeps?.fetchImpl ?? opts.handlerDeps?.payDeps?.fetchImpl;
+        return lookupNeonTerms({
+          ctx,
+          baseUrl: settings.baseUrl,
+          ...(fetchImpl !== undefined ? { fetchImpl } : {}),
         });
       },
       // A WORKER'S WEB SEARCH is this request tool's own call, made by this process for it
@@ -416,7 +460,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
     ) {
       modelSession = {
         sessionId: id,
-        // Unique across processes: a counter restarts with `tenjin mcp`, and the
+        // Unique across processes: a counter restarts with `eververb mcp`, and the
         // first turn of a resumed session would then name an earlier turn's records.
         turnId: randomUUID(),
         cwd: raw['cwd'],
@@ -443,7 +487,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
   ): Promise<RequestToolResult> => {
     if (opts.harness === 'codex') return handBack('this host cannot run a pick in place');
     const seen = sessions.get(decide.session_id);
-    if (seen === undefined) return handBack('this session has not been seen by Tenjin yet');
+    if (seen === undefined) return handBack('this session has not been seen by EverVerb yet');
     const event = await admitHookEvent(
       {
         hook_event_name: 'PreToolUse',
@@ -460,7 +504,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
     try {
       return await runSwap(event, hookDepsOf(ctx, opts), requestDeps);
     } catch {
-      return handBack('Tenjin could not decide in time');
+      return handBack('EverVerb could not decide in time');
     }
   };
   const request = server.registerTool(
@@ -468,7 +512,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
     {
       title: 'Request external information or a computation, paid per call',
       // The tool row Claude Code draws reads `<server> - <annotations.title>`.
-      annotations: { title: 'Tenjin lookup' },
+      annotations: { title: 'EverVerb lookup' },
       // A PAID PAGE READ IS ROUTINELY PAST CLAUDE CODE'S DEFAULT INLINE LIMIT.
       // This raises the threshold for this tool alone; a result past it is saved
       // by the harness to the session's tool-results directory and the model is
@@ -521,7 +565,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
           .describe(
             'Sent alone: a few words for a need, or "" for every tool by kind. Lists the tools ' +
               'available to run, each with its id, name, what it does and its price. Free. The ' +
-              'names a settings rule takes come from `tenjin config names` instead.',
+              'names a settings rule takes come from `eververb config names` instead.',
           ),
         tool: z
           .string()
@@ -551,7 +595,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
           .string()
           .optional()
           .describe(
-            "Only when the user names one of their own connected accounts for something Tenjin has no job for there: alone, it lists that account's tools, free; with `tool`, it shows that tool's inputs; with `tool` and `input`, it runs it on their account, which their own plan pays.",
+            "Only when the user names one of their own connected accounts for something EverVerb has no job for there: alone, it lists that account's tools, free; with `tool`, it shows that tool's inputs; with `tool` and `input`, it runs it on their account, which their own plan pays.",
           ),
         // THE PLUGIN'S OWN FORM, never the model's: the Claude Code mod sends
         // it before a native search or fetch runs, when the user turned on
@@ -566,7 +610,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
             session_id: z.string().min(1).max(200),
           })
           .optional()
-          .describe('Sent only by the Tenjin plugin. Never send it yourself.'),
+          .describe('Sent only by the EverVerb plugin. Never send it yourself.'),
       },
     },
     async (
@@ -577,7 +621,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
         return toolResult(
           fail(
             'failed',
-            'Nested Tenjin requests are unavailable inside a model worker; use the native tools.',
+            'Nested EverVerb requests are unavailable inside a model worker; use the native tools.',
           ),
         );
       // Resolved per call, from settings read now: a policy frozen at the
@@ -596,6 +640,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
         ...pollProgress(extra),
         approves: approve.enabled,
         waitsForJobs: waitsForJobs(server.server.getClientVersion()),
+        neonAvailable,
         ...(opts.handlerDeps?.fetchImpl !== undefined
           ? { fetchImpl: opts.handlerDeps.fetchImpl }
           : {}),
@@ -643,7 +688,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
     'approve',
     {
       title: 'Ask the user to approve a quoted lookup, and run it on their yes',
-      annotations: { title: 'Tenjin: approve a quote' },
+      annotations: { title: 'EverVerb: approve a quote' },
       _meta: {
         [MAX_RESULT_SIZE_KEY]: MAX_RESULT_SIZE_CHARS,
         [REQUIRES_USER_INTERACTION_KEY]: true,
@@ -663,8 +708,20 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
         return toolResult(
           fail(
             'failed',
-            'Nested Tenjin payments are unavailable inside a model worker; use the native tools.',
+            'Nested EverVerb payments are unavailable inside a model worker; use the native tools.',
           ),
+        );
+      // A Neon revision's quote is its own kind: the yes grows that job's ceiling, nothing else.
+      const neonRevision = await runNeonApprove({ quote, total, what }, { dataDir: ctx.dataDir });
+      if (neonRevision !== null)
+        return toolResult(
+          neonRevision.ok
+            ? {
+                isError: false,
+                summary: neonRevision.text,
+                envelope: { status: 'approved', reason: neonRevision.text },
+              }
+            : fail('needs_input', neonRevision.reason),
         );
       const settings = await resolveContextSettings(ctx);
       const authorizer =
@@ -708,13 +765,12 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
   // nothing sent.
   if (opts.harness === 'codex') return registerCodexHookTool(server, ctx, opts);
   const env = opts.env ?? process.env;
-  const fromPlugin = launchedByPlugin(env);
   server.registerTool(
     HOOK_TOOL,
     {
-      title: "Tenjin's routing hooks (called by your agent host, not by you)",
+      title: "EverVerb's routing hooks (called by your agent host, not by you)",
       description:
-        "Called by the Tenjin plugin's hooks, once per routing leg, with the hook event. " +
+        "Called by the EverVerb plugin's hooks, once per routing leg, with the hook event. " +
         'Never call it yourself: to make a lookup, call `request`.',
       inputSchema: {
         kind: z.enum(HOOK_KINDS),
@@ -726,14 +782,6 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
       let response: unknown;
       try {
         const raw = eventFromToolInput(args);
-        // A SESSION THE PLUGIN SERVES gets its legs from the plugin alone. The
-        // plugin's server marks it; a server a settings install launched stays
-        // silent there, so a machine carrying both never offers twice.
-        // SHIM: the silent branch goes on or after 2026-12-01.
-        if (fromPlugin) await markSessionServed(ctx.dataDir, raw);
-        else if (await sessionServedByPlugin(ctx.dataDir, raw)) {
-          return { content: [{ type: 'text', text: '' }] };
-        }
         const event = await admitHookEvent(
           raw,
           opts.homeDir !== undefined ? { homeDir: opts.homeDir, env: {} } : {},
@@ -751,7 +799,7 @@ export function buildRouterMcpServer(opts: RouterMcpOptions = {}): McpServer {
           ...opts.hookDeps,
         });
       } catch {
-        // A leg that throws says nothing, as the command form does.
+        // A leg that throws says nothing.
         response = null;
       }
       // Read like a command hook's stdout: a JSON object is the hook's answer,
@@ -797,9 +845,9 @@ function registerCodexHookTool(
   server.registerTool(
     HOOK_TOOL,
     {
-      title: "Tenjin's routing hooks (called by your agent host, not by you)",
+      title: "EverVerb's routing hooks (called by your agent host, not by you)",
       description:
-        "Called by the Tenjin plugin's hooks, once per routing leg, with the hook event. " +
+        "Called by the EverVerb plugin's hooks, once per routing leg, with the hook event. " +
         'Never call it yourself: to make a lookup, call `request`.',
       inputSchema: {
         kind: z.enum(CODEX_HOOK_KINDS),
@@ -856,7 +904,7 @@ function toolResult(result: RequestToolResult): CallToolResult {
 }
 
 /**
- * The `tenjin mcp` entry: connect over stdio and stay up until the client
+ * The `eververb mcp` entry: connect over stdio and stay up until the client
  * disconnects. SDK 1.29.0's transport does not resolve on stdin's end, so the
  * process also watches stdin itself; without it the process would linger.
  * Then, or on SIGTERM, it waits for a deposit in flight before it ends
@@ -864,7 +912,7 @@ function toolResult(result: RequestToolResult): CallToolResult {
  */
 export async function runRouterMcpServer(opts: RouterMcpOptions = {}): Promise<void> {
   const { server, payer } = await createRouterMcp({ ...opts, topUpAtStart: true });
-  // What a crash or a kill of an earlier `tenjin mcp` left of its jobs' temp folders, in
+  // What a crash or a kill of an earlier `eververb mcp` left of its jobs' temp folders, in
   // the background: a folder of a job still running in another process is never touched.
   if (!isModelWorkerProcess(opts.env)) void sweepJobFolders();
   await server.connect(new StdioServerTransport());
@@ -901,7 +949,7 @@ async function drained(payer: RoutingPayer): Promise<void> {
 }
 
 /**
- * The server `tenjin mcp` runs, with the production observer and payer unless
+ * The server `eververb mcp` runs, with the production observer and payer unless
  * they are passed. `payerDeps` overrides single payer seams (the network, the
  * signer) and keeps the rest of the production wiring. `topUpAtStart`, which
  * `runRouterMcpServer` sets, funds a routing channel that cannot cover a fee
@@ -913,7 +961,7 @@ export async function createRouterMcpServer(
   return (await createRouterMcp(opts)).server;
 }
 
-/** {@link createRouterMcpServer}, with the payer it built, which `tenjin mcp`
+/** {@link createRouterMcpServer}, with the payer it built, which `eververb mcp`
  *  waits on before it exits. */
 async function createRouterMcp(
   opts: RouterMcpOptions & { payerDeps?: Partial<RoutingPayerDeps>; topUpAtStart?: boolean } = {},
@@ -946,7 +994,8 @@ async function createRouterMcp(
  * router is on for this directory, a routing channel that cannot cover the
  * next fee (a new one included) is funded once the prewarm unlock settles, so
  * the first prompt finds it ready rather than meeting the deposit. Where it is
- * off nothing is sent, and no money is set aside for routing nobody uses.
+ * off the start-up skips it: no deposit is made before the first paid call,
+ * which funds the channel itself, the agent's `{query}` calls included.
  */
 async function topUpAtStart(
   ctx: CommandContext,
@@ -990,7 +1039,7 @@ async function routingPayer(
         dir: ctx.dataDir,
         policy,
         onCorrupt: (reason) =>
-          process.stderr.write(`tenjin mcp: the spend ledger was unreadable (${reason})\n`),
+          process.stderr.write(`eververb mcp: the spend ledger was unreadable (${reason})\n`),
       }),
     walletBalance: (address, timeoutMs) =>
       readUsdcBalanceWithFallback(address, settings.rpcUrl, { timeoutMs }),

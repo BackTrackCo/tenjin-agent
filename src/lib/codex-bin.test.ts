@@ -6,7 +6,7 @@ import { resolveCodex } from './codex-bin';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-codex-bin-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-codex-bin-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });

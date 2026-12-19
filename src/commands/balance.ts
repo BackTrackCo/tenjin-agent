@@ -15,6 +15,7 @@ import {
   NO_MODEL_REFUNDS,
   readModelRefundSummary,
   refundsElsewhereLines,
+  refundsWaitingLines,
 } from '../router/model-refund';
 import { FUND_COMMAND_LINE, LEGACY_ROUTING_QUOTE_ATOMIC } from '../router/fee';
 import { limitsLine } from '../router/spend-question';
@@ -22,13 +23,13 @@ import { dollars, forgetLink, recallLink, watchFunding } from './fund-watch';
 import type { CommandContext, CommandResult } from '../context';
 
 /**
- * `tenjin balance` (and `tenjin wallet balance`): the balance in dollars, the
+ * `eververb balance` (and `eververb wallet balance`): the balance in dollars, the
  * limits that apply to it, and a word only when it needs attention. A chain
  * read: no key is unlocked and nothing is spent.
  *
  * `--wait` reads it, then watches until it rises: what an agent runs in the
  * background after opening checkout, so it wakes when the money lands. A link
- * `tenjin fund` issued recently is followed by its payment status too, and an
+ * `eververb fund` issued recently is followed by its payment status too, and an
  * arrival that already happened before the wait started still counts.
  */
 
@@ -49,7 +50,7 @@ export interface BalanceOptions extends ResolveWalletProviderOptions {
 }
 
 /** A balance is low below the per-call limit: the next automatic call may not
- *  fit. `tenjin balance` and `tenjin status` both say so by this rule. */
+ *  fit. `eververb balance` and `eververb status` both say so by this rule. */
 export function lowBalance(
   atomic: bigint,
   policy: Pick<SpendPolicy, 'maxAutoSpendAtomic'>,
@@ -62,7 +63,7 @@ export const BALANCE_READ_MS = 5_000;
 
 /**
  * THE BALANCE, READ THE ONE WAY: this wallet's address and the USDC it holds
- * on Base. `tenjin balance` and `tenjin status` both read it here, so the two
+ * on Base. `eververb balance` and `eververb status` both read it here, so the two
  * never disagree. It reads the configured RPC and, only when that is the
  * default one, retries the public Base RPCs a lookup falls back to
  * (`readUsdcBalanceWithFallback`); an RPC the user set is the only one asked.
@@ -82,7 +83,7 @@ export async function balanceReader(
     });
     if (atomic !== null) return atomic;
     throw new CliError('RPC_ERROR', `Could not read the USDC balance from ${rpcUrl}.`, {
-      fix: 'Check your network, or set a working RPC with `tenjin config set rpcUrl <url>`.',
+      fix: 'Check your network, or set a working RPC with `eververb config set rpcUrl <url>`.',
     });
   };
   return { address: desc.address, read };
@@ -103,12 +104,6 @@ export async function runBalance(
   // The routing balance is a local estimate, separate from on-chain funds.
   const creditAtomic = await channelCredit(ctx.dataDir, address).catch(() => 0n);
   const credit = toMoney(creditAtomic.toString());
-  const modelCreditAtomic = await channelCredit(
-    ctx.dataDir,
-    address,
-    'model',
-    settings.baseUrl,
-  ).catch(() => 0n);
   const modelRoutingCreditAtomic = await channelCredit(
     ctx.dataDir,
     address,
@@ -129,7 +124,6 @@ export async function runBalance(
       address,
       balance,
       routingCredit: credit,
-      modelCredit: toMoney(modelCreditAtomic.toString()),
       modelRoutingCredit: toMoney(modelRoutingCreditAtomic.toString()),
       modelInferenceRefunds: {
         pending: refunds.pending,
@@ -137,6 +131,7 @@ export async function runBalance(
         ...(refunds.pendingElsewhere.length > 0
           ? { pendingElsewhere: refunds.pendingElsewhere }
           : {}),
+        ...(refunds.waiting.length > 0 ? { waiting: refunds.waiting } : {}),
       },
       routingSpent: spent,
       limits: limitsData(policy),
@@ -157,6 +152,7 @@ export async function runBalance(
         ? [`${label('Refunds')}${refunds.pending} subagent channel refunds pending`]
         : []),
       ...refundsElsewhereLines(refunds).map((line) => `${label('Refunds')}${line}`),
+      ...refundsWaitingLines(refunds).map((line) => `${label('Refunds')}${line}`),
       ...(refunds.refundedAtomic !== '0'
         ? [`${label('Refunded')}${dollars(BigInt(refunds.refundedAtomic))} from subagent channels`]
         : []),
@@ -201,7 +197,7 @@ async function waitForFunds(
     start = await soft();
   }
 
-  // The link `tenjin fund` issued, followed by its status when it has one (a
+  // The link `eververb fund` issued, followed by its status when it has one (a
   // hosted link does not). Money that landed after that link was issued and
   // before this wait began is an arrival too.
   const link = await recallLink(ctx.dataDir, address, now());
@@ -231,7 +227,7 @@ async function waitForFunds(
       'RESOURCE_NOT_FOUND',
       `No funds arrived in ${duration(waitMs)}. Nothing went wrong: a payment still on its way lands in your balance on its own.`,
       {
-        fix: 'Run `tenjin balance` to check again later, or `tenjin fund` to add funds.',
+        fix: 'Run `eververb balance` to check again later, or `eververb fund` to add funds.',
         details: {
           arrived: false,
           balance: toMoney(start.toString()),
@@ -243,9 +239,6 @@ async function waitForFunds(
   if (link !== null) await forgetLink(ctx.dataDir);
   const creditAtomic = await channelCredit(ctx.dataDir, address).catch(() => 0n);
   const { baseUrl } = await resolveContextSettings(ctx);
-  const modelCreditAtomic = await channelCredit(ctx.dataDir, address, 'model', baseUrl).catch(
-    () => 0n,
-  );
   const modelRoutingCreditAtomic = await channelCredit(
     ctx.dataDir,
     address,
@@ -260,7 +253,6 @@ async function waitForFunds(
       added: toMoney(end.added.toString()),
       balance: toMoney(end.balance.toString()),
       routingCredit: toMoney(creditAtomic.toString()),
-      modelCredit: toMoney(modelCreditAtomic.toString()),
       modelRoutingCredit: toMoney(modelRoutingCreditAtomic.toString()),
       summary: line,
     },

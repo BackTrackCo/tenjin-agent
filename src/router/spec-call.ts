@@ -6,7 +6,7 @@ import { isAccountSpec, type AccountSpec, type ToolSpec } from './decision';
 /**
  * A REQUEST SPEC, READ AND RUN. `request({id})` shows the agent a spec as text:
  * what the service does and costs, each input with its description and allowed
- * values, the fields Tenjin sets, one example and what comes back. `request({id,
+ * values, the fields EverVerb sets, one example and what comes back. `request({id,
  * input})` merges the pinned fields over the agent's input, checks the result
  * against the spec's schema, and builds the HTTP request the spec describes.
  * Nothing here talks to the network: the caller pays through `runPay`.
@@ -126,12 +126,12 @@ function priceLine(spec: ToolSpec): string {
 
 /**
  * Who pays for a call on the user's own account, and where it runs: their
- * plan, never the Tenjin balance, and no address is shown, since the call
+ * plan, never the EverVerb balance, and no address is shown, since the call
  * goes to the server they connected. `account` is the account's name.
  */
 function accountLines(account: string): string[] {
   return [
-    `Price: billed to your ${account} account's own plan, not the Tenjin balance, and not counted in its limits.`,
+    `Price: billed to your ${account} account's own plan, not the EverVerb balance, and not counted in its limits.`,
     `Runs on: your ${account} account.`,
   ];
 }
@@ -161,7 +161,7 @@ export function specText(id: string, spec: ToolSpec | AccountSpec, account?: str
   ];
   if (Object.keys(spec.pinned).length)
     lines.push(
-      `Set by Tenjin on every call (leave these out): ${Object.entries(spec.pinned)
+      `Set by EverVerb on every call (leave these out): ${Object.entries(spec.pinned)
         .map(([name, value]) => `${name} = ${JSON.stringify(value)}`)
         .join('; ')}`,
     );

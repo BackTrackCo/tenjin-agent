@@ -14,9 +14,9 @@ const bytes = await readFile(tarball);
 const pkg = JSON.parse(
   execFileSync('tar', ['-xOf', resolve(tarball), 'package/package.json'], { encoding: 'utf8' }),
 );
-if (pkg.name !== 'tenjin-cli' || !/^\d+\.\d+\.\d+(?:-alpha\.\d+)?$/.test(pkg.version))
-  throw new Error('Not a versioned tenjin-cli tarball');
-const node = pkg.tenjinRuntime?.node;
+if (pkg.name !== 'eververb' || !/^\d+\.\d+\.\d+(?:-alpha\.\d+)?$/.test(pkg.version))
+  throw new Error('Not a versioned eververb tarball');
+const node = pkg.eververbRuntime?.node;
 if (!node || !/^\d+\.\d+\.\d+$/.test(node.version)) throw new Error('No pinned Node');
 const keys = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win-arm64', 'win-x64'];
 for (const key of keys)

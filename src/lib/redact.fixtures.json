@@ -390,8 +390,8 @@
     {
       "id": "totp-uri/pos",
       "label": "positive",
-      "input": "Backup factor: otpauth://totp/Tenjin:ops?secret=%%t25%%&issuer=Tenjin",
-      "expect_text": "Backup factor: otpauth://totp/…[redacted 27 chars] 30 chars]",
+      "input": "Backup factor: otpauth://totp/EverVerb:ops?secret=%%t25%%&issuer=EverVerb",
+      "expect_text": "Backup factor: otpauth://totp/…[redacted 29 chars] 32 chars]",
       "secret": "%%t25%%"
     },
     {
@@ -684,8 +684,8 @@
     {
       "id": "secret-assignment/neg-flag-placeholder",
       "label": "negative",
-      "input": "Run it as tenjin --token <your-token> or --api-key $API_KEY.",
-      "expect_text": "Run it as tenjin --token <your-token> or --api-key $API_KEY."
+      "input": "Run it as eververb --token <your-token> or --api-key $API_KEY.",
+      "expect_text": "Run it as eververb --token <your-token> or --api-key $API_KEY."
     },
     {
       "id": "mask/vendor-token",
@@ -738,8 +738,8 @@
     {
       "id": "mask/keeps-placeholders-and-vars",
       "label": "negative",
-      "input": "run it as tenjin --token <your-token> or password=$PASSWORD",
-      "expect_text": "run it as tenjin --token <your-token> or password=$PASSWORD"
+      "input": "run it as eververb --token <your-token> or password=$PASSWORD",
+      "expect_text": "run it as eververb --token <your-token> or password=$PASSWORD"
     },
     {
       "id": "mask/keeps-long-random-ids",

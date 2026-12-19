@@ -80,8 +80,8 @@ import {
 } from './config-readback';
 
 /**
- * `tenjin config prefer|only|block|unblock|reset|speed|replacement` (plan
- * 36): THE OPERATIONS AN AGENT RUNS WHEN A USER ASKS TO CHANGE WHAT TENJIN MAY
+ * `eververb config prefer|only|block|unblock|reset|speed|replacement` (plan
+ * 36): THE OPERATIONS AN AGENT RUNS WHEN A USER ASKS TO CHANGE WHAT EVERVERB MAY
  * USE. Each is deterministic and answers with what it actually wrote, in the
  * user's words, with the one command that undoes it; no model call configures
  * anything, and nothing here decides a call: the server applies the rules.
@@ -147,7 +147,7 @@ const WHO_KINDS: readonly TargetKind[] = ['provider', 'seller', 'service'];
 
 /** Where an operation's flags and examples are: its own `--help`. */
 const helpFor = (operation: string): string =>
-  `\`tenjin config ${operation} --help\` shows its flags and examples.`;
+  `\`eververb config ${operation} --help\` shows its flags and examples.`;
 
 const one = <T>(values: readonly T[]): T => values[0] as T;
 
@@ -161,9 +161,9 @@ async function liveIdentities(ctx: CommandContext, deps: ConfigRulesDeps): Promi
   if (!read.ok) {
     throw new CliError(
       read.unreachable === true ? 'API_UNREACHABLE' : 'NETWORK_ERROR',
-      `Tenjin couldn't look up those names right now, so nothing was saved. (${read.reason})`,
+      `EverVerb couldn't look up those names right now, so nothing was saved. (${read.reason})`,
       {
-        fix: 'Try again in a moment. Showing your settings, pausing Tenjin, unblocking and resetting all work without the network.',
+        fix: 'Try again in a moment. Showing your settings, pausing EverVerb, unblocking and resetting all work without the network.',
       },
     );
   }
@@ -230,7 +230,7 @@ function resolveAll(
       const elsewhere = found.elsewhere.filter((target) => allowed.includes(target.kind));
       const names = namesCommand(name);
       usage(
-        `Tenjin has no ${noun} named "${name}". Nothing was saved.`,
+        `EverVerb has no ${noun} named "${name}". Nothing was saved.`,
         [
           ...elsewhereHint(name, elsewhere),
           ...(elsewhere.length === 0 && found.candidates.length > 0
@@ -258,7 +258,7 @@ function savedPolicyOf(existing: PartialConfig): SavedPolicy {
   const [issue] = parsed.error.issues;
   const problem = `router.policy.${(issue?.path ?? []).join('.')}: ${issue?.message ?? 'invalid'}`;
   throw new CliError('CONFIG_INVALID', `${POLICY_INVALID_TEXT} (${problem}) Nothing was changed.`, {
-    fix: 'Clear the saved rules with `tenjin config reset --all`, then set them again.',
+    fix: 'Clear the saved rules with `eververb config reset --all`, then set them again.',
     details: { problem },
   });
 }
@@ -303,9 +303,9 @@ function checkSavable(policy: SavedPolicy): void {
   const [issue] = saved.error.issues;
   throw new CliError(
     'REFUSED',
-    `That change would leave settings Tenjin can't use (${issue?.message ?? 'invalid'}). Nothing was saved.`,
+    `That change would leave settings EverVerb can't use (${issue?.message ?? 'invalid'}). Nothing was saved.`,
     {
-      fix: 'Remove a rule you no longer need first: `tenjin config` shows what is saved.',
+      fix: 'Remove a rule you no longer need first: `eververb config` shows what is saved.',
       details: saved.error.issues,
     },
   );
@@ -358,7 +358,7 @@ function replacementNote({ router, support }: ReadBack): string {
   if (router.nativeReplacement.mode === 'off')
     return `${REPLACEMENT_NAME} is off, and this doesn't turn it on.`;
   return support.supported
-    ? `${REPLACEMENT_NAME} is on, so this also holds for the searches and fetches Tenjin runs in place.`
+    ? `${REPLACEMENT_NAME} is on, so this also holds for the searches and fetches EverVerb runs in place.`
     : `${REPLACEMENT_NAME} is on. ${support.why}`;
 }
 
@@ -473,7 +473,7 @@ const said = (rule: RuleReadback) =>
 /* ------------------------------------------------------------------ prefer */
 
 /**
- * `tenjin config prefer`: the order Tenjin tries allowed services in. With
+ * `eververb config prefer`: the order EverVerb tries allowed services in. With
  * `--task` or `--category`, that scope's ordered providers, services or
  * accounts; with `--source` alone (or `--global`), the account-wide order of
  * your accounts. Repeating it replaces the list at that scope and leaves every
@@ -575,8 +575,8 @@ export async function runConfigPrefer(
 /* -------------------------------------------------------------------- only */
 
 /**
- * `tenjin config only`: a nonempty allowed set. `--global` with categories or
- * tasks limits which tasks Tenjin does anywhere; `--task` with providers,
+ * `eververb config only`: a nonempty allowed set. `--global` with categories or
+ * tasks limits which tasks EverVerb does anywhere; `--task` with providers,
  * sellers or services limits who does that one task and leaves every other
  * task alone. Repeating it replaces the set for that scope and dimension;
  * other dimensions and blocks stay. There is no only for accounts.
@@ -588,7 +588,7 @@ export async function runConfigOnly(
 ): Promise<CommandResult> {
   if (flags.source?.length) {
     usage(
-      'There is no only for accounts: "only use my account for X" is a preference, `tenjin config prefer --category <X> --source <account>`. To stop Tenjin offering its own tools on its own: `tenjin config block --source tenjin`.',
+      'There is no only for accounts: "only use my account for X" is a preference, `eververb config prefer --category <X> --source <account>`. To stop EverVerb offering its own tools on its own: `eververb config block --source tenjin`.',
     );
   }
   const people = (['provider', 'seller', 'service'] as const).filter((kind) => flags[kind]?.length);
@@ -620,20 +620,20 @@ export async function runConfigOnly(
   } else {
     if (flags.category?.length) {
       usage(
-        'A category rule limits which tasks Tenjin does anywhere: add --global.',
-        'tenjin config only --global --category images',
+        'A category rule limits which tasks EverVerb does anywhere: add --global.',
+        'eververb config only --global --category images',
       );
     }
     const tasks = flags.task ?? [];
     if (tasks.length === 0 || people.length === 0) {
       usage(
-        'Say where the rule applies: --task "<task>" with --provider, --seller or --service limits who does that task; --global with --category or --task limits which tasks Tenjin does.',
+        'Say where the rule applies: --task "<task>" with --provider, --seller or --service limits who does that task; --global with --category or --task limits which tasks EverVerb does.',
         helpFor('only'),
       );
     }
     if (tasks.length > 1) {
       usage(
-        'A provider, seller or service rule is for one task: name it once, or use --global to limit which tasks Tenjin does.',
+        'A provider, seller or service rule is for one task: name it once, or use --global to limit which tasks EverVerb does.',
       );
     }
     dimension = one(people);
@@ -688,7 +688,7 @@ export async function runConfigOnly(
   );
 }
 
-/** What an only rule says at a terminal: what Tenjin now offers, and what still runs. */
+/** What an only rule says at a terminal: what EverVerb now offers, and what still runs. */
 function onlyReply(
   rule: OnlyRule,
   summary: { name: string; short: string },
@@ -701,7 +701,7 @@ function onlyReply(
       ),
     );
     return {
-      done: `Tenjin offers ${summary.short} on its own`,
+      done: `EverVerb offers ${summary.short} on its own`,
       said: [
         `${jobs.size > 0 ? `${jobs.size} ${jobs.size === 1 ? 'kind' : 'kinds'} of job. ` : ''}Anything else still runs when you ask for it by name.`,
       ],
@@ -711,7 +711,7 @@ function onlyReply(
   return {
     done: global ? `Only ${summary.name}, for every job` : sentence(summary.short),
     said: [
-      `If ${summary.name} can't do ${global ? 'a job' : 'it'}, Tenjin offers nothing for it. You can still ask for any tool by name.`,
+      `If ${summary.name} can't do ${global ? 'a job' : 'it'}, EverVerb offers nothing for it. You can still ask for any tool by name.`,
     ],
   };
 }
@@ -719,10 +719,10 @@ function onlyReply(
 /* ------------------------------------------------------------------- block */
 
 /**
- * `tenjin config block`: a hard restriction on any kind of target. It always
+ * `eververb config block`: a hard restriction on any kind of target. It always
  * lands, even when it leaves a saved preference or only rule unusable: the
  * block wins, and readback marks the rule it made inactive rather than
- * deleting it. `--source tenjin` turns off Tenjin's own tools, free ones too,
+ * deleting it. `--source tenjin` turns off EverVerb's own tools, free ones too,
  * and its readback is the warning.
  */
 export async function runConfigBlock(
@@ -818,7 +818,7 @@ export async function runConfigBlock(
 function blockName(target: Target, identities: Identities | undefined): string {
   if (target.kind !== 'source') return labelOf(target, identities);
   return target.id === BUILT_IN_SOURCE
-    ? "Tenjin's own tools"
+    ? "EverVerb's own tools"
     : `your ${labelOf(target, identities)} account`;
 }
 
@@ -829,23 +829,23 @@ function blockMeans(
   accounts: readonly string[],
 ): string {
   const BY_NAME = 'You can still ask for one by name.';
-  if (added.length > 1) return `Tenjin won't offer them on its own. ${BY_NAME}`;
+  if (added.length > 1) return `EverVerb won't offer them on its own. ${BY_NAME}`;
   const target = added[0]!;
   if (target.kind === 'source' && target.id === BUILT_IN_SOURCE) {
     return accounts.length > 0
-      ? `Tenjin now offers only your ${list.format(accounts)} ${accounts.length === 1 ? 'account' : 'accounts'}. Ask for one of Tenjin's tools by name to use it.`
-      : 'With no connected accounts, Tenjin offers nothing on its own for now. Ask for a tool by name to use it.';
+      ? `EverVerb now offers only your ${list.format(accounts)} ${accounts.length === 1 ? 'account' : 'accounts'}. Ask for one of EverVerb's tools by name to use it.`
+      : 'With no connected accounts, EverVerb offers nothing on its own for now. Ask for a tool by name to use it.';
   }
   if (target.kind === 'category') {
     const jobs = tasksOf(target.id, identities).length;
-    return `Tenjin won't offer ${jobs > 0 ? `its ${jobs} kinds of job` : 'anything in it'} on its own, or any added later. You can still ask by name.`;
+    return `EverVerb won't offer ${jobs > 0 ? `its ${jobs} kinds of job` : 'anything in it'} on its own, or any added later. You can still ask by name.`;
   }
   if (target.kind === 'task')
-    return "Tenjin won't offer it on its own, whoever could do it. You can still ask by name.";
+    return "EverVerb won't offer it on its own, whoever could do it. You can still ask by name.";
   const tools = target.kind === 'source' ? 0 : servicesNaming(target, identities).length;
   return tools > 1
-    ? `Tenjin won't offer its ${tools} tools on its own. ${BY_NAME}`
-    : "Tenjin won't offer it on its own. You can still ask for it by name.";
+    ? `EverVerb won't offer its ${tools} tools on its own. ${BY_NAME}`
+    : "EverVerb won't offer it on its own. You can still ask for it by name.";
 }
 
 /* ----------------------------------------------------------------- unblock */
@@ -877,7 +877,7 @@ function savedMatch(
   return undefined;
 }
 
-/** `tenjin config unblock`: removes the named blocks and nothing else, offline. */
+/** `eververb config unblock`: removes the named blocks and nothing else, offline. */
 export async function runConfigUnblock(
   flags: TargetFlags,
   ctx: CommandContext,
@@ -929,7 +929,7 @@ export async function runConfigUnblock(
       : {
           done: `Unblocked ${list.format(removed.map((target) => blockName(target, identities)))}`,
           said: [
-            `Tenjin can offer ${removed.length === 1 ? 'it' : 'them'} on its own again.`,
+            `EverVerb can offer ${removed.length === 1 ? 'it' : 'them'} on its own again.`,
             ...nothing,
           ],
         };
@@ -943,7 +943,7 @@ export async function runConfigUnblock(
       human,
       removed,
       ...(removed.length > 0
-        ? { reset: `tenjin config block ${removed.map((target) => flagFor(target)).join(' ')}` }
+        ? { reset: `eververb config block ${removed.map((target) => flagFor(target)).join(' ')}` }
         : {}),
       extra: { missing },
     },
@@ -972,7 +972,7 @@ function savedScope(
 }
 
 /**
- * `tenjin config reset`: removes exactly the rule it names, offline.
+ * `eververb config reset`: removes exactly the rule it names, offline.
  * `--preference`: a task's or category's preference, or the account-wide one
  * (`--global`), or with `--source` (or `--provider`, `--service`) just those
  * targets from it. `--restriction`: a task's (or `--global`) only rules, or
@@ -992,7 +992,7 @@ export async function runConfigReset(
   if (modes.length !== 1) {
     usage(
       'Say what to reset: --preference, --restriction, --capabilities or --all.',
-      'tenjin config reset --task "web research" --preference',
+      'eververb config reset --task "web research" --preference',
     );
   }
   const mode = one(modes);
@@ -1007,7 +1007,7 @@ export async function runConfigReset(
   if (dimension !== undefined && !ONLY_DIMENSIONS.includes(dimension)) {
     usage(
       `--dimension is one of ${ONLY_DIMENSIONS.join(', ')}; got "${flags.dimension}".`,
-      'tenjin config reset --task "web research" --restriction --dimension provider',
+      'eververb config reset --task "web research" --restriction --dimension provider',
     );
   }
   if (mode === 'all' && (scopes.length > 0 || targets.length > 0 || flags.global === true))
@@ -1076,7 +1076,7 @@ export async function runConfigReset(
             : (named?.name ?? 'every task');
         missing =
           mode === 'capabilities'
-            ? 'There is no saved limit on which tasks Tenjin does to reset.'
+            ? 'There is no saved limit on which tasks EverVerb does to reset.'
             : `There is no saved ${want !== undefined ? `${want} ` : ''}restriction for ${where} to reset.`;
         return existing;
       }
@@ -1171,10 +1171,10 @@ export async function runConfigReset(
 /** The command that saves a rule again exactly as it was. */
 function recreate(rule: OnlyRule | PreferRule): string {
   const targets = rule.targets.map((target) => flagFor(target)).join(' ');
-  if ('dimension' in rule) return `tenjin config only ${scopeFlag(rule.scope)} ${targets}`;
+  if ('dimension' in rule) return `eververb config only ${scopeFlag(rule.scope)} ${targets}`;
   // An account-wide preference is `--source` alone, with no `--global`.
   const where = rule.scope.kind === 'global' ? '' : scopeFlag(rule.scope);
-  return ['tenjin config prefer', where, targets].filter((part) => part.length > 0).join(' ');
+  return ['eververb config prefer', where, targets].filter((part) => part.length > 0).join(' ');
 }
 
 function describeRemoved(
@@ -1199,7 +1199,7 @@ function describeRemoved(
           ? ''
           : ` for ${labelOf({ kind: rule.scope.kind, id: rule.scope.id }, identities)}`;
       return rule.dimension === 'capability'
-        ? 'the limit on which tasks Tenjin does'
+        ? 'the limit on which tasks EverVerb does'
         : `the ${rule.dimension} restriction${where}`;
     }),
   );
@@ -1208,9 +1208,9 @@ function describeRemoved(
 /* ------------------------------------------------------------------- speed */
 
 /**
- * `tenjin config speed on|off`: whether Tenjin also offers paid tools for
+ * `eververb config speed on|off`: whether EverVerb also offers paid tools for
  * jobs where a measured paid tool is as accurate as the agent's own and
- * clearly faster. One switch, written offline; it changes when Tenjin offers,
+ * clearly faster. One switch, written offline; it changes when EverVerb offers,
  * never which service it picks, and raises no limit. `on` reads back the
  * kinds of job it changes from a fresh identities read when the router
  * answers, else from the copy last read.
@@ -1221,7 +1221,7 @@ export async function runConfigSpeed(
   deps: ConfigRulesDeps = {},
 ): Promise<CommandResult> {
   if (args.state !== 'on' && args.state !== 'off')
-    usage(`speed takes on or off; got "${args.state}".`, 'tenjin config speed on');
+    usage(`speed takes on or off; got "${args.state}".`, 'eververb config speed on');
   const on = args.state === 'on';
   /** The switch as this write found it, read inside the lock. */
   let was = false;
@@ -1242,7 +1242,7 @@ export async function runConfigSpeed(
   const explanation = on
     ? [`${SAVED_PREFIX} ${effective.text}`]
     : [
-        `${SAVED_PREFIX} Tenjin offers a paid tool only when your agent's own tools can't do the job as well. Your other rules stay as they are.`,
+        `${SAVED_PREFIX} EverVerb offers a paid tool only when your agent's own tools can't do the job as well. Your other rules stay as they are.`,
       ];
   const marked = speedTasks(identities)?.map(
     (label) => label.charAt(0).toLowerCase() + label.slice(1),
@@ -1254,15 +1254,17 @@ export async function runConfigSpeed(
           done: 'Speed on',
           said: [
             marked === undefined
-              ? "Tenjin also offers faster paid tools where they're as accurate. Your limits still apply."
+              ? "EverVerb also offers faster paid tools where they're as accurate. Your limits still apply."
               : marked.length === 0
                 ? 'No jobs are marked faster yet, so nothing changes for now.'
-                : `Tenjin also offers faster paid tools for ${list.format(marked)}. Your limits still apply.`,
+                : `EverVerb also offers faster paid tools for ${list.format(marked)}. Your limits still apply.`,
           ],
         }
       : {
           done: 'Speed off',
-          said: ["Tenjin offers a paid tool only when your agent's own can't do the job as well."],
+          said: [
+            "EverVerb offers a paid tool only when your agent's own can't do the job as well.",
+          ],
         };
   return answer(
     {
@@ -1274,7 +1276,7 @@ export async function runConfigSpeed(
       human,
       ...(on ? { effective: [effective] } : {}),
       // Only a change has an undo, and it puts the switch back as it was.
-      ...(changed ? { reset: `tenjin config speed ${was ? 'on' : 'off'}` } : {}),
+      ...(changed ? { reset: `eververb config speed ${was ? 'on' : 'off'}` } : {}),
     },
     ctx,
     deps,
@@ -1287,15 +1289,15 @@ export async function runConfigSpeed(
 /** The command that puts automatic use back as `before` had it. A scope kept
  *  while it is off is not put back: turning it on always names one. */
 function restoreReplacement(before: ReplacementSetting): string {
-  if (before.mode === 'off') return 'tenjin config replacement off';
+  if (before.mode === 'off') return 'eververb config replacement off';
   return before.providers !== undefined
-    ? `tenjin config replacement on ${before.providers.map((target) => flagFor(target)).join(' ')}`
-    : 'tenjin config replacement on --all-providers';
+    ? `eververb config replacement on ${before.providers.map((target) => flagFor(target)).join(' ')}`
+    : 'eververb config replacement on --all-providers';
 }
 
 /**
- * `tenjin config replacement on|off`: "Run Tenjin's picks automatically",
- * whether a host that supports it may run Tenjin's pick in place of the
+ * `eververb config replacement on|off`: "Run EverVerb's picks automatically",
+ * whether a host that supports it may run EverVerb's pick in place of the
  * agent's own web search or page fetch. `on` needs `--provider` (a nonempty
  * scope) or `--all-providers` (which removes any saved scope), and writes mode
  * and scope in one write; `off` keeps a saved scope for inspection. The scope
@@ -1309,13 +1311,13 @@ export async function runConfigReplacement(
 ): Promise<CommandResult> {
   const providers = args.provider ?? [];
   if (args.state !== 'on' && args.state !== 'off')
-    usage(`replacement takes on or off; got "${args.state}".`, 'tenjin config replacement off');
+    usage(`replacement takes on or off; got "${args.state}".`, 'eververb config replacement off');
   if (args.state === 'off' && (providers.length > 0 || args.allProviders === true))
     usage('replacement off takes nothing else; a saved provider choice is kept.');
   if (args.state === 'on' && providers.length > 0 === (args.allProviders === true)) {
     usage(
       'Say which providers: --provider <provider> (repeatable), or --all-providers for any allowed provider.',
-      'tenjin config replacement on --provider exa',
+      'eververb config replacement on --provider exa',
     );
   }
   const narrowed = args.state === 'on' && providers.length > 0;
@@ -1378,12 +1380,12 @@ export async function runConfigReplacement(
   const explanation =
     args.state === 'off'
       ? [
-          `${SAVED_PREFIX} ${effective.text} Tenjin's offers and the requests you make stay available; to stop Tenjin altogether, run \`tenjin config set router.enabled false\`.`,
+          `${SAVED_PREFIX} ${effective.text} EverVerb's offers and the requests you make stay available; to stop every offer, run \`eververb config set router.enabled false\`.`,
         ]
       : [
-          `${SAVED_PREFIX} ${REPLACEMENT_NAME} is on${scope !== undefined ? `, only when Tenjin picks ${either.format(scope.map((target) => labelOf(target, identities)))}` : ' for any allowed provider'}.`,
-          'When Tenjin picks a service for a web search or page fetch your agent is about to make, it runs that pick in place of the search or fetch instead of offering it first, so each one is a charge you are not asked about separately. Each one names the service, its price and the search or fetch it answered.',
-          `Your limits still apply (${limits.perCall} a call, ${limits.daily === null ? 'no daily limit' : `${limits.daily} a day`}, Tenjin balance): a call over them is not run in place; it is offered as usual and asks first.`,
+          `${SAVED_PREFIX} ${REPLACEMENT_NAME} is on${scope !== undefined ? `, only when EverVerb picks ${either.format(scope.map((target) => labelOf(target, identities)))}` : ' for any allowed provider'}.`,
+          'When EverVerb picks a service for a web search or page fetch your agent is about to make, it runs that pick in place of the search or fetch instead of offering it first, so each one is a charge you are not asked about separately. Each one names the service, its price and the search or fetch it answered.',
+          `Your limits still apply (${limits.perCall} a call, ${limits.daily === null ? 'no daily limit' : `${limits.daily} a day`}, EverVerb balance): a call over them is not run in place; it is offered as usual and asks first.`,
           accountsNote(router, scope !== undefined),
           'This picks no provider ahead of another and changes nothing about what is allowed: add a preference or a rule for that.',
           support.why,
@@ -1398,10 +1400,10 @@ export async function runConfigReplacement(
       ? {
           done: `Automatic picks on${named}`,
           said: [
-            'In Claude Code, Tenjin now runs its pick in place of a web search or page fetch, and says what it ran and what it cost. Your limits still apply.',
+            'In Claude Code, EverVerb now runs its pick in place of a web search or page fetch, and says what it ran and what it cost. Your limits still apply.',
           ],
         }
-      : { done: 'Automatic picks off', said: ['Tenjin goes back to offering its picks first.'] };
+      : { done: 'Automatic picks off', said: ['EverVerb goes back to offering its picks first.'] };
   return answer(
     {
       operation: 'replacement',
@@ -1441,19 +1443,19 @@ function accountsNote(router: RouterSettings, narrowed: boolean): string {
     .map(({ label }) => label);
   const within = narrowed ? ' within the same provider choice' : '';
   if (names.length === 0)
-    return `An account you connect with \`tenjin connect\` runs this way too${within}, and its own plan pays, not the Tenjin balance.`;
+    return `An account you connect with \`eververb connect\` runs this way too${within}, and its own plan pays, not the EverVerb balance.`;
   const yours = `your ${new Intl.ListFormat('en', { type: 'conjunction' }).format(names)} ${names.length === 1 ? 'account' : 'accounts'}`;
-  return `It also runs ${yours} this way${within}: those calls bill your own plan, not the Tenjin balance, and don't count toward these limits.`;
+  return `It also runs ${yours} this way${within}: those calls bill your own plan, not the EverVerb balance, and don't count toward these limits.`;
 }
 
 /* ---------------------------------------------------------------- fallback */
 
 /**
- * `tenjin config fallback on|off --source <account>`: what happens when one
+ * `eververb config fallback on|off --source <account>`: what happens when one
  * of the user's connected accounts refuses a call (its sign-in expired, or its
  * plan or rate limit ran out). Off, the default: the call stops and offers
- * Tenjin's own tool for the job with its price, which runs only when the user
- * picks it. On: that tool runs in its place, from the Tenjin balance within
+ * EverVerb's own tool for the job with its price, which runs only when the user
+ * picks it. On: that tool runs in its place, from the EverVerb balance within
  * its limits, and the receipt says so. Saved on the account's own entry, so it
  * stays across a reconnect and goes with a disconnect. Works offline.
  */
@@ -1465,11 +1467,14 @@ export async function runConfigFallback(
   if (args.state !== 'on' && args.state !== 'off')
     usage(
       `fallback takes on or off; got "${args.state}".`,
-      'tenjin config fallback on --source apify',
+      'eververb config fallback on --source apify',
     );
   const names = (args.source ?? []).map((name) => name.trim()).filter((name) => name.length > 0);
   if (names.length !== 1)
-    usage('Name one connected account with --source.', 'tenjin config fallback on --source apify');
+    usage(
+      'Name one connected account with --source.',
+      'eververb config fallback on --source apify',
+    );
   const wanted = names[0]!.toLowerCase();
   const find = (router: unknown) =>
     savedAccountsIn(router).find(
@@ -1479,7 +1484,7 @@ export async function runConfigFallback(
   if (before === undefined) {
     usage(
       `"${names[0]}" isn't one of your connected accounts, so nothing was saved.`,
-      'Connect it first with `tenjin connect <name>`.',
+      'Connect it first with `eververb connect <name>`.',
     );
   }
   const on = args.state === 'on';
@@ -1503,22 +1508,22 @@ export async function runConfigFallback(
       ? {
           done: `Fallback on for ${label}`,
           said: [
-            `When ${label} refuses a call, Tenjin's own tool runs instead, on your Tenjin balance.`,
+            `When ${label} refuses a call, EverVerb's own tool runs instead, on your EverVerb balance.`,
           ],
         }
       : {
           done: `Fallback off for ${label}`,
           said: [
-            `When ${label} refuses a call, Tenjin offers its own tool and runs it only when you say so.`,
+            `When ${label} refuses a call, EverVerb offers its own tool and runs it only when you say so.`,
           ],
         };
   const explanation = on
     ? [
-        `${SAVED_PREFIX} when your ${label} account refuses a call (its sign-in expired, or its plan or rate limit ran out), Tenjin runs its own tool for the same job instead. It is paid from your Tenjin balance within your limits, and the receipt says so.`,
-        `A call your ${label} account ran and then failed is never run again on Tenjin's tool: your ${label} plan may already have paid for it.`,
+        `${SAVED_PREFIX} when your ${label} account refuses a call (its sign-in expired, or its plan or rate limit ran out), EverVerb runs its own tool for the same job instead. It is paid from your EverVerb balance within your limits, and the receipt says so.`,
+        `A call your ${label} account ran and then failed is never run again on EverVerb's tool: your ${label} plan may already have paid for it.`,
       ]
     : [
-        `${SAVED_PREFIX} when your ${label} account refuses a call, Tenjin stops and offers its own tool for the job with its price, and runs it only when you say so.`,
+        `${SAVED_PREFIX} when your ${label} account refuses a call, EverVerb stops and offers its own tool for the job with its price, and runs it only when you say so.`,
       ];
   return answer(
     {
@@ -1527,7 +1532,7 @@ export async function runConfigFallback(
       scope: 'user',
       explanation,
       human,
-      ...(on ? { reset: `tenjin config fallback off --source ${id}` } : {}),
+      ...(on ? { reset: `eververb config fallback off --source ${id}` } : {}),
       extra: { account: { id, label, onRefusal: on ? 'tenjin' : 'ask' } },
     },
     ctx,

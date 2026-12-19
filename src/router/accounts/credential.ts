@@ -21,7 +21,7 @@ import {
  * just refused it.
  *
  * A REFRESH IS ONE AT A TIME, ACROSS PROCESSES. Firecrawl's refresh tokens
- * work once, and every `tenjin mcp` a session starts can call the same
+ * work once, and every `eververb mcp` a session starts can call the same
  * account, so a refresh runs under the account's lock beside the vault, the
  * one connect and disconnect hold too (`vault.ts`), and reads the vault again
  * inside it: a token another process, or another call in this one, already
@@ -33,7 +33,7 @@ import {
  * A REFRESH THE AUTHORIZATION SERVER REFUSES marks the vault `expired`, so
  * every later call refuses at once with the reconnect step and sends nothing;
  * one that could not reach it changes nothing. Nothing here opens a browser:
- * only `tenjin connect` signs in.
+ * only `eververb connect` signs in.
  */
 
 /** Why a call on an account did not run, or did not finish. */

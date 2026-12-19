@@ -7,11 +7,9 @@ import type { CommandContext } from '../context';
 import { testCtx } from '../context-test-utils';
 import { aliveDir, runAliveHook } from './alive';
 import { fakeClaude, listed, type FakeClaude } from './claude-test-utils';
-import { hookToolInput, type HookKind } from './hook-tool';
-import { NEW_SESSION_STEP, RELOAD_STEP, runRouterInstall } from './install';
+import { NEW_SESSION_STEP, RELOAD_STEP, runRouterInstall, withTermsRelay } from './install';
 import { installSandbox, probe400 } from './install-test-utils';
 import { fileURLToPath } from 'node:url';
-import { RECONNECT_FIX } from './mcp-processes';
 import {
   MOD_FILES,
   PLUGIN_DIR,
@@ -25,10 +23,9 @@ import { runRouterUninstall } from './uninstall';
 
 /**
  * THE PLUGIN INSTALL, END TO END THROUGH A FAKE `claude`: what `install`,
- * `install --refresh` (which `tenjin update` runs), `uninstall` and `doctor`
+ * `install --refresh` (which `eververb update` runs), `uninstall` and `doctor`
  * ask Claude Code to do, in order, and what they write themselves, which is
- * nothing in Claude Code's config except the folder fallback and the guarded
- * removal of a settings install.
+ * nothing in Claude Code's config except the folder fallback.
  */
 
 let root: string;
@@ -97,70 +94,21 @@ async function exists(path: string): Promise<boolean> {
   return (await stat(path).catch(() => null)) !== null;
 }
 
-/** One settings-install leg, as alpha.26 wrote it. */
-const legacyLeg = (kind: HookKind, timeout = 5) => [
-  { type: 'mcp_tool', server: 'x402', tool: 'hook', input: hookToolInput(kind), timeout },
-];
-
-/** A settings file as an alpha.26 install left it, with the user's own entries beside ours. */
-function legacySettings(): Record<string, unknown> {
-  return {
-    model: 'opus',
-    hooks: {
-      UserPromptSubmit: [{ hooks: legacyLeg('prompt') }],
-      PreToolUse: [
-        { matcher: 'Bash', hooks: [{ type: 'command', command: 'my-bash-guard' }] },
-        {
-          matcher: 'WebSearch|WebFetch',
-          hooks: [...legacyLeg('native'), { type: 'command', command: 'my-fetch-logger' }],
-        },
-        { matcher: 'Agent|Task', hooks: legacyLeg('agent') },
-        { matcher: 'AskUserQuestion', hooks: legacyLeg('ask') },
-        {
-          matcher: 'Read',
-          hooks: [{ type: 'command', command: '~/bin/notify.sh; tenjin hook prompt' }],
-        },
-      ],
-      PostToolUse: [
-        { matcher: 'WebSearch|WebFetch', hooks: legacyLeg('shortfall', 15) },
-        { matcher: 'AskUserQuestion', hooks: legacyLeg('answer') },
-      ],
-      PostToolUseFailure: [{ matcher: 'WebSearch|WebFetch', hooks: legacyLeg('shortfall', 15) }],
-    },
-    permissions: {
-      allow: ['mcp__x402__request', 'Bash(git status)'],
-      deny: ['mcp__x402__hook', 'Bash(rm:*)'],
-    },
-    statusLine: { type: 'command', command: 'tenjin status-line', refreshInterval: 1 },
-  };
-}
-
-async function writeLegacy(mcpCommand = 'tenjin'): Promise<void> {
-  await mkdir(cfg, { recursive: true });
-  await writeFile(join(cfg, 'settings.json'), `${JSON.stringify(legacySettings(), null, 2)}\n`);
-  await writeFile(
-    join(cfg, '.claude.json'),
-    `${JSON.stringify({ mcpServers: { x402: { command: mcpCommand, args: ['mcp'] } } }, null, 2)}\n`,
-  );
-}
-
 const pluginOf = (result: { data: unknown }) =>
   (result.data as { plugin: Record<string, unknown> }).plugin;
-const migrationOf = (result: { data: unknown }) =>
-  (result.data as { migration: Record<string, unknown> }).migration;
 
-describe('tenjin install registers the plugin through Claude Code', () => {
+describe('eververb install registers the plugin through Claude Code', () => {
   it('runs the plugin commands in order and writes no settings of its own', async () => {
     const result = await runRouterInstall({}, ctx(), deps());
     expect(await fake.calls()).toEqual([
       '--version',
       'plugin marketplace list --json',
       `plugin marketplace add ${hosts} --json`,
-      'plugin install tenjin@tenjin --scope user --json',
+      'plugin install eververb@eververb-cli --scope user --json',
     ]);
     expect(pluginOf(result)).toMatchObject({
       method: 'plugin',
-      id: 'tenjin@tenjin',
+      id: 'eververb@eververb-cli',
       state: 'installed',
       path: hosts,
       version: pkg.version,
@@ -180,11 +128,11 @@ describe('tenjin install registers the plugin through Claude Code', () => {
       deps({ env: env({ CLAUDECODE: '1' }) }),
     );
     const next = (result.data as { next: string }).next;
-    expect(next).toBe(RELOAD_STEP);
+    expect(next).toBe(withTermsRelay(RELOAD_STEP));
     const text = [next, ...(result.humanLines ?? [])].join('\n');
     expect(text).not.toMatch(/terminal|restart Claude Code|run the command above|by hand/i);
     expect(result.humanLines).toContain(
-      `✓ Tenjin is set up for Claude Code (plugin tenjin@tenjin)`,
+      `✓ EverVerb is set up for Claude Code (plugin eververb@eververb-cli)`,
     );
   });
 
@@ -198,10 +146,12 @@ describe('tenjin install registers the plugin through Claude Code', () => {
   it('updates the plugin when Claude Code holds an older version of it', async () => {
     await fake.respond(
       'install',
-      `${JSON.stringify({ command: 'install', outcome: 'ok', installedVersion: '0.0.1', availableVersion: pkg.version })}\n`,
+      `${JSON.stringify({ command: 'install', outcome: 'ok', installedVersion: '0.0.0', availableVersion: pkg.version })}\n`,
     );
     const result = await runRouterInstall({}, ctx(), deps());
-    expect((await fake.calls()).at(-1)).toBe('plugin update tenjin@tenjin --scope user --json');
+    expect((await fake.calls()).at(-1)).toBe(
+      'plugin update eververb@eververb-cli --scope user --json',
+    );
     expect(pluginOf(result)).toMatchObject({ state: 'updated' });
   });
 
@@ -211,7 +161,9 @@ describe('tenjin install registers the plugin through Claude Code', () => {
       `${JSON.stringify({ command: 'install', outcome: 'ok', installedVersion: pkg.version, availableVersion: pkg.version })}\n`,
     );
     const result = await runRouterInstall({}, ctx(), deps());
-    expect(await fake.calls()).not.toContain('plugin update tenjin@tenjin --scope user --json');
+    expect(await fake.calls()).not.toContain(
+      'plugin update eververb@eververb-cli --scope user --json',
+    );
     expect(pluginOf(result)).toMatchObject({ state: 'current' });
   });
 
@@ -221,7 +173,9 @@ describe('tenjin install registers the plugin through Claude Code', () => {
       ctx(),
       deps({ env: env({ PATH: await emptyPath(), CLAUDE_CODE_EXECPATH: fake.bin }) }),
     );
-    expect(await fake.calls()).toContain('plugin install tenjin@tenjin --scope user --json');
+    expect(await fake.calls()).toContain(
+      'plugin install eververb@eververb-cli --scope user --json',
+    );
     expect(result.data).toMatchObject({
       claudeCode: { binary: fake.bin, source: 'execpath' },
       plugin: { method: 'plugin' },
@@ -229,7 +183,7 @@ describe('tenjin install registers the plugin through Claude Code', () => {
   });
 
   it('writes the plugin folder under CLAUDE_CONFIG_DIR when there is no claude at all', async () => {
-    const hosted = join(cfg, 'skills', 'tenjin');
+    const hosted = join(cfg, 'skills', 'eververb');
     await mkdir(hosted, { recursive: true });
     await writeFile(join(hosted, 'SKILL.md'), 'the hosted skill');
     const result = await runRouterInstall(
@@ -237,10 +191,10 @@ describe('tenjin install registers the plugin through Claude Code', () => {
       ctx(),
       deps({ env: env({ PATH: await emptyPath() }) }),
     );
-    const folder = join(cfg, 'skills', 'tenjin-router');
+    const folder = join(cfg, 'skills', 'eververb-router');
     expect(pluginOf(result)).toMatchObject({
       method: 'skills-dir',
-      id: 'tenjin@skills-dir',
+      id: 'eververb@skills-dir',
       state: 'written',
       path: folder,
     });
@@ -271,7 +225,7 @@ describe('tenjin install registers the plugin through Claude Code', () => {
       deps({ env: env({ PATH: await emptyPath() }) }),
     );
     expect(pluginOf(result)).toMatchObject({ method: 'skills-dir', state: 'written' });
-    const folder = join(cfg, 'skills', 'tenjin-router');
+    const folder = join(cfg, 'skills', 'eververb-router');
     expect(await exists(join(folder, 'hooks', 'register.tsx'))).toBe(false);
     // Its hooks file names no module that is not there.
     const hooks = JSON.parse(await readFile(join(folder, 'hooks', 'hooks.json'), 'utf8'));
@@ -287,12 +241,14 @@ describe('tenjin install registers the plugin through Claude Code', () => {
     const result = await runRouterInstall({}, ctx(), deps());
     expect(pluginOf(result)).toMatchObject({ method: 'skills-dir', state: 'written' });
     expect(String(pluginOf(result).fallbackReason)).toContain('denied by policy');
-    expect(await fake.calls()).not.toContain('plugin install tenjin@tenjin --scope user --json');
+    expect(await fake.calls()).not.toContain(
+      'plugin install eververb@eververb-cli --scope user --json',
+    );
   });
 
   it('removes a folder an earlier fallback wrote once the commands register the plugin', async () => {
     await runRouterInstall({}, ctx(), deps({ env: env({ PATH: await emptyPath() }) }));
-    const folder = join(cfg, 'skills', 'tenjin-router');
+    const folder = join(cfg, 'skills', 'eververb-router');
     await mkdir(join(folder, 'skills'), { recursive: true });
     await writeFile(join(folder, 'skills', 'mine.md'), 'mine');
     const result = await runRouterInstall({}, ctx(), deps());
@@ -305,9 +261,9 @@ describe('tenjin install registers the plugin through Claude Code', () => {
   });
 
   it('refuses a plugin folder it did not write, and says what to do in the session', async () => {
-    const folder = join(cfg, 'skills', 'tenjin-router');
+    const folder = join(cfg, 'skills', 'eververb-router');
     await mkdir(join(folder, '.claude-plugin'), { recursive: true });
-    await writeFile(join(folder, '.claude-plugin', 'plugin.json'), '{"name":"tenjin"}');
+    await writeFile(join(folder, '.claude-plugin', 'plugin.json'), '{"name":"eververb"}');
     const result = await runRouterInstall(
       {},
       ctx(),
@@ -315,30 +271,30 @@ describe('tenjin install registers the plugin through Claude Code', () => {
     );
     expect(pluginOf(result)).toMatchObject({ method: 'none', state: 'failed' });
     expect((result.data as { next: string }).next).toBe(
-      `Move ${folder} aside, then run \`tenjin install\` again.`,
+      `Move ${folder} aside, then run \`eververb install\` again.`,
     );
     expect(await readFile(join(folder, '.claude-plugin', 'plugin.json'), 'utf8')).toBe(
-      '{"name":"tenjin"}',
+      '{"name":"eververb"}',
     );
   });
 
-  it('leaves a marketplace named tenjin that it did not add, and writes no second copy', async () => {
+  it('leaves a marketplace named eververb-cli that it did not add, and writes no second copy', async () => {
     await fake.respond(
       'mkt-list',
-      `${JSON.stringify([{ name: 'tenjin', source: 'github', repo: 'someone/else' }])}\n`,
+      `${JSON.stringify([{ name: 'eververb-cli', source: 'github', repo: 'someone/else' }])}\n`,
     );
-    await fake.respond('list', listed('tenjin@tenjin', '0.9.0'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.9.0'));
     const result = await runRouterInstall({}, ctx(), deps());
     expect((await fake.calls()).some((c) => c.startsWith('plugin marketplace add'))).toBe(false);
-    expect(pluginOf(result)).toMatchObject({ method: 'none', id: 'tenjin@tenjin' });
-    expect(await exists(join(cfg, 'skills', 'tenjin-router'))).toBe(false);
+    expect(pluginOf(result)).toMatchObject({ method: 'none', id: 'eververb@eververb-cli' });
+    expect(await exists(join(cfg, 'skills', 'eververb-router'))).toBe(false);
   });
 
   it('writes no second copy when a refresh cannot update the plugin Claude Code already has', async () => {
-    await fake.respond('list', listed('tenjin@tenjin', '0.0.1'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.0.0'));
     await fake.respond(
       'install',
-      `${JSON.stringify({ command: 'install', outcome: 'ok', installedVersion: '0.0.1', availableVersion: pkg.version })}\n`,
+      `${JSON.stringify({ command: 'install', outcome: 'ok', installedVersion: '0.0.0', availableVersion: pkg.version })}\n`,
     );
     await fake.respond(
       'update',
@@ -349,7 +305,7 @@ describe('tenjin install registers the plugin through Claude Code', () => {
     expect(out).toBeInstanceOf(CliError);
     expect((out as CliError).message).toContain('claude plugin update failed: network down');
     expect((out as CliError).message).toContain('no second copy was written');
-    expect(await exists(join(cfg, 'skills', 'tenjin-router'))).toBe(false);
+    expect(await exists(join(cfg, 'skills', 'eververb-router'))).toBe(false);
   });
 
   it('writes no second copy when the list cannot be read but Claude Code recorded the plugin', async () => {
@@ -362,20 +318,20 @@ describe('tenjin install registers the plugin through Claude Code', () => {
     await mkdir(join(cfg, 'plugins'), { recursive: true });
     await writeFile(
       join(cfg, 'plugins', 'installed_plugins.json'),
-      JSON.stringify({ version: 2, plugins: { 'tenjin@tenjin': [{ scope: 'user' }] } }),
+      JSON.stringify({ version: 2, plugins: { 'eververb@eververb-cli': [{ scope: 'user' }] } }),
     );
     const result = await runRouterInstall({}, ctx(), deps());
     expect(pluginOf(result)).toMatchObject({
       method: 'none',
-      id: 'tenjin@tenjin',
+      id: 'eververb@eververb-cli',
       state: 'failed',
     });
-    expect(await exists(join(cfg, 'skills', 'tenjin-router'))).toBe(false);
+    expect(await exists(join(cfg, 'skills', 'eververb-router'))).toBe(false);
   });
 
   it('still refreshes its own folder when a command fails and only that folder is loaded', async () => {
     await runRouterInstall({}, ctx(), deps({ env: env({ PATH: await emptyPath() }) }));
-    await fake.respond('list', listed('tenjin@skills-dir', '0.0.1'));
+    await fake.respond('list', listed('eververb@skills-dir', '0.0.0'));
     await fake.respond(
       'mkt-add',
       '{"command":"marketplace-add","outcome":"failed","message":"denied by policy"}\n',
@@ -399,14 +355,14 @@ describe('tenjin install registers the plugin through Claude Code', () => {
       expect(String(pluginOf(result).fallbackReason)).toContain(
         'claude plugin marketplace list could not be read',
       );
-      // Nothing of Claude Code's holds a Tenjin plugin, so the folder is the registration.
+      // Nothing of Claude Code's holds an EverVerb plugin, so the folder is the registration.
       expect(pluginOf(result)).toMatchObject({ method: 'skills-dir', state: 'written' });
     },
   );
 
   it('changes nothing when the marketplace list is unreadable and the plugin is already enabled', async () => {
     await fake.respond('mkt-list', 'garbage', 0);
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
+    await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
     const funding = vi.fn(async () => undefined);
     const result = await runRouterInstall(
       { yes: true },
@@ -416,17 +372,17 @@ describe('tenjin install registers the plugin through Claude Code', () => {
     expect((await fake.calls()).some((c) => c.startsWith('plugin marketplace add'))).toBe(false);
     expect(pluginOf(result)).toMatchObject({
       method: 'none',
-      id: 'tenjin@tenjin',
+      id: 'eververb@eververb-cli',
       state: 'failed',
     });
     expect(funding).not.toHaveBeenCalled();
-    expect(await exists(join(cfg, 'skills', 'tenjin-router'))).toBe(false);
+    expect(await exists(join(cfg, 'skills', 'eververb-router'))).toBe(false);
   });
 
   it('repoints its own marketplace after the package moved', async () => {
     await fake.respond(
       'mkt-list',
-      `${JSON.stringify([{ name: 'tenjin', source: 'directory', path: '/gone/node_modules/tenjin-cli/dist/hosts/claude' }])}\n`,
+      `${JSON.stringify([{ name: 'eververb-cli', source: 'directory', path: '/gone/node_modules/eververb/dist/hosts/claude' }])}\n`,
     );
     await runRouterInstall({}, ctx(), deps());
     expect(await fake.calls()).toContain(`plugin marketplace add ${hosts} --json`);
@@ -452,16 +408,16 @@ describe('tenjin install registers the plugin through Claude Code', () => {
       '--version',
       'plugin marketplace list --json',
       `plugin marketplace add ${hosts} --json --scope local`,
-      'plugin install tenjin@tenjin --scope local --json',
+      'plugin install eververb@eververb-cli --scope local --json',
     ]);
     expect(result.data).toMatchObject({
       plugin: { scope: 'local' },
-      doctor: 'tenjin doctor --project',
+      doctor: 'eververb doctor --project',
     });
     expect(result.humanLines).toContain(
-      '  For this project only; check it with: tenjin doctor --project',
+      '  For this project only; check it with: eververb doctor --project',
     );
-    // Recorded, so `tenjin update`, which refreshes from home, reaches it.
+    // Recorded, so `eververb update`, which refreshes from home, reaches it.
     const config = JSON.parse(await readFile(join(data, 'config.json'), 'utf8')) as {
       install?: { routerProjects?: string[] };
     };
@@ -502,237 +458,52 @@ describe('the mod in the registered plugin', () => {
       deps({ env: env({ PATH: await emptyPath() }) }),
     );
     expect(pluginOf(result)).toMatchObject({ method: 'skills-dir', state: 'written' });
-    await expectMod(join(cfg, 'skills', 'tenjin-router'));
+    await expectMod(join(cfg, 'skills', 'eververb-router'));
   });
 });
 
-describe('the settings install of an earlier release', () => {
-  it('stays until the plugin has loaded, then only its exact shapes are removed', async () => {
-    await writeLegacy();
-    const before = await readFile(join(cfg, 'settings.json'), 'utf8');
-    const first = await runRouterInstall({}, ctx(), deps());
-    expect(migrationOf(first)).toMatchObject({
-      state: 'pending',
-      reason: 'Claude Code does not list the plugin as enabled yet',
-    });
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    const second = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(migrationOf(second)).toMatchObject({
-      state: 'pending',
-      reason: 'the plugin has not loaded in a Claude Code session on this machine yet',
-    });
-    expect(await readFile(join(cfg, 'settings.json'), 'utf8')).toBe(before);
-    expect(await fake.calls()).not.toContain('mcp remove x402 -s user');
-
-    // A session loads the plugin: its SessionStart leg stamps the machine.
-    await runAliveHook({ session_id: 'sess-1' }, { dataDir: data, version: pkg.version });
-    const third = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(migrationOf(third)).toMatchObject({
-      state: 'done',
-      removed: { allowRule: true, denyRule: true, statusLine: 'removed', mcp: 'removed' },
-    });
-    expect(await fake.calls()).toContain('mcp remove x402 -s user');
-    const settings = JSON.parse(await readFile(join(cfg, 'settings.json'), 'utf8')) as Record<
-      string,
-      unknown
-    >;
-    expect(settings).toEqual({
-      model: 'opus',
-      hooks: {
-        PreToolUse: [
-          { matcher: 'Bash', hooks: [{ type: 'command', command: 'my-bash-guard' }] },
-          {
-            matcher: 'WebSearch|WebFetch',
-            hooks: [{ type: 'command', command: 'my-fetch-logger' }],
-          },
-          {
-            matcher: 'Read',
-            hooks: [{ type: 'command', command: '~/bin/notify.sh; tenjin hook prompt' }],
-          },
-        ],
-      },
-      permissions: { allow: ['Bash(git status)'], deny: ['Bash(rm:*)'] },
-    });
-  });
-
-  it('is never removed below the Claude Code floor, even with the stamp', async () => {
-    await writeLegacy();
-    await fake.respond('version', '2.1.200 (Claude Code)\n');
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
-    const result = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(migrationOf(result)).toMatchObject({ state: 'pending' });
-    expect(String(migrationOf(result).reason)).toContain('older than the plugin needs');
-  });
-
-  /**
-   * BELOW THE FLOOR THE SETTINGS INSTALL KEEPS ROUTING. Registering the plugin
-   * there would load its `alive` command leg, which silences the settings
-   * install in every session, while its `mcp_tool` legs need 2.1.287: the
-   * machine would route nothing. So nothing is registered until `claude update`.
-   */
-  it('registers nothing below the floor while a settings install routes, and says so', async () => {
-    await writeLegacy();
-    await fake.respond('version', '2.1.200 (Claude Code)\n');
-    const before = await readFile(join(cfg, 'settings.json'), 'utf8');
-    const funding = vi.fn(async () => undefined);
-    const install = await runRouterInstall(
-      { yes: true },
-      ctx(),
-      deps({ env: env({ CLAUDECODE: '1' }), funding }),
-    );
-    const refresh = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(await fake.calls()).toEqual(['--version', '--version']);
-    for (const result of [install, refresh]) {
-      expect(pluginOf(result)).toMatchObject({ method: 'none', state: 'deferred' });
-      expect(migrationOf(result)).toMatchObject({ state: 'pending' });
-    }
-    expect(await readFile(join(cfg, 'settings.json'), 'utf8')).toBe(before);
-    expect(await exists(join(cfg, 'skills', 'tenjin-router'))).toBe(false);
-    expect(funding).not.toHaveBeenCalled();
-    expect((install.data as { next: string }).next).toBe(
-      'run `claude update`, then run `tenjin install` again; until then the earlier Tenjin setup stays as it is',
-    );
-    expect(install.humanLines![0]).toBe(
-      '! Tenjin keeps its earlier Claude Code setup until Claude Code is updated',
-    );
-    // `tenjin update` prints the refresh's notices, since it shows nothing else of a success.
-    expect((refresh.data as { notices: string[] }).notices).toEqual([
-      'Claude Code 2.1.200 is older than 2.1.287, so the Tenjin plugin was not registered and the earlier settings setup stays as it is. Run `claude update`, then `tenjin install`.',
-    ]);
-  });
-
-  /**
-   * /reload-plugins RECONNECTS PLUGIN SERVERS ONLY, and does not run the
-   * plugin's `SessionStart`. In the session the upgrade ran in, the settings
-   * install's `x402` server still runs the old build, which knows no marker,
-   * so loading the plugin beside it would route every event twice. A settings
-   * upgrade still needs a new session; a fresh install can reload.
-   */
-  it('asks for a new session, never /reload-plugins, while a settings install stays', async () => {
-    await writeLegacy();
-    const stale = {
-      listMcpProcesses: async () => [{ pid: 9044, startedAt: 1 }],
-      installedAt: async () => 2,
-    };
-    const agent = {
-      ...stale,
-      env: env({ CLAUDECODE: '1' }),
-      walletBalance: async () => 1_000_000n,
-    };
-    const install = await runRouterInstall({ yes: true }, ctx(), deps(agent));
-    const next = (install.data as { next: string }).next;
-    expect(next).toBe(NEW_SESSION_STEP);
-    const text = [next, ...(install.humanLines ?? [])].join('\n');
-    expect(text).not.toContain('/reload-plugins in this');
-    expect(install.data).toMatchObject({
-      mcpServer: {
-        status: 'warn',
-        fix: RECONNECT_FIX,
-      },
-    });
-    const refresh = await runRouterInstall({ refresh: true }, ctx(), deps(stale));
-    expect((refresh.data as { notices: string[] }).notices).toEqual([
-      'Start a new Claude Code session so the Tenjin plugin loads; the earlier settings setup is removed by the next `tenjin update` or `tenjin install` after that.',
-    ]);
-    // With the settings install gone, the plugin can reload in this conversation.
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
-    await runRouterInstall({ refresh: true }, ctx(), deps());
-    const after = await runRouterInstall({ yes: true }, ctx(), deps(agent));
-    expect((after.data as { next: string }).next).toBe(RELOAD_STEP);
-  });
-
-  it('names the Tenjin status line it removes, in install and in the notices update prints', async () => {
-    await writeLegacy();
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
-    const line =
-      'Removed the Tenjin status line (`tenjin status-line`) with the earlier settings setup; the plugin sets none. To keep it, set `tenjin status-line` as your Claude Code status line command.';
-    const refresh = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(migrationOf(refresh)).toMatchObject({
-      state: 'done',
-      removed: { statusLine: 'removed' },
-    });
-    expect((refresh.data as { notices: string[] }).notices).toEqual([line]);
-    await writeLegacy();
-    const install = await runRouterInstall({}, ctx(), deps());
-    expect(install.humanLines).toContain(`  ${line}`);
-  });
-
-  it('is what `tenjin update` moves to the plugin: a refresh registers it', async () => {
-    await writeLegacy();
-    const result = await runRouterInstall({ refresh: true }, ctx(), deps());
-    expect(await fake.calls()).toContain('plugin install tenjin@tenjin --scope user --json');
-    expect(result.data).toMatchObject({ refresh: true, migration: { state: 'pending' } });
-  });
-
-  it("leaves an x402 server that is not Tenjin's, and the rules beside it", async () => {
-    await mkdir(cfg, { recursive: true });
-    const settings = `${JSON.stringify({ permissions: { allow: ['mcp__x402__request'] } }, null, 2)}\n`;
-    await writeFile(join(cfg, 'settings.json'), settings);
-    await writeFile(
-      join(cfg, '.claude.json'),
-      JSON.stringify({ mcpServers: { x402: { command: 'my-x402', args: [] } } }),
-    );
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
-    const result = await runRouterInstall({ refresh: true }, ctx(), deps()).catch(
-      (e: unknown) => e,
-    );
-    expect(result).not.toBeInstanceOf(Error);
-    expect(await readFile(join(cfg, 'settings.json'), 'utf8')).toBe(settings);
-    expect(await fake.calls()).not.toContain('mcp remove x402 -s user');
-    await runRouterUninstall({ target: { kind: 'user' } }, ctx(), {
-      homeDir: home,
-      cwd: work,
-      env: env(),
-    });
-    expect(await readFile(join(cfg, 'settings.json'), 'utf8')).toBe(settings);
-  });
-
+describe('eververb install --refresh', () => {
   it('a refresh refuses on a machine with nothing of ours', async () => {
     const out = await runRouterInstall({ refresh: true }, ctx(), deps()).catch((e: unknown) => e);
     expect(out).toBeInstanceOf(CliError);
     expect((out as CliError).message).toContain('Nothing to refresh');
-    expect(await fake.calls()).not.toContain('plugin install tenjin@tenjin --scope user --json');
+    expect(await fake.calls()).not.toContain(
+      'plugin install eververb@eververb-cli --scope user --json',
+    );
   });
 });
 
-describe('tenjin uninstall', () => {
+describe('eververb uninstall', () => {
   const user = { target: { kind: 'user' as const } };
   const where = (cwd = work) => ({ homeDir: home, cwd, env: env() });
 
-  it('removes the plugin and its marketplace through Claude Code, and the settings install, keeping the wallet', async () => {
-    await writeLegacy();
+  it('removes the plugin and its marketplace through Claude Code, keeping the wallet', async () => {
     await writeFile(join(data, 'wallet.json'), '{"keep":true}');
     await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
     await fake.respond(
       'mkt-list',
-      `${JSON.stringify([{ name: 'tenjin', source: 'directory', path: hosts }])}\n`,
+      `${JSON.stringify([{ name: 'eververb-cli', source: 'directory', path: hosts }])}\n`,
     );
     const result = await runRouterUninstall(user, ctx(), where());
     expect(await fake.calls()).toEqual([
-      'plugin uninstall tenjin@tenjin --scope user --json',
+      'plugin uninstall eververb@eververb-cli --scope user --json',
       'plugin marketplace list --json',
-      'plugin marketplace remove tenjin --json',
-      'mcp remove x402 -s user',
+      'plugin marketplace remove eververb-cli --json',
     ]);
     expect(result.data).toMatchObject({
       removals: [{ scope: 'user', projectPath: null, state: 'removed' }],
       remaining: [],
       marketplace: 'removed',
-      settings: [{ found: true, removed: { allowRule: true, statusLine: 'removed' } }],
       aliveRemoved: true,
     });
     expect(await readFile(join(data, 'wallet.json'), 'utf8')).toBe('{"keep":true}');
     expect(await exists(aliveDir(data))).toBe(false);
   });
 
-  it('keeps a marketplace named tenjin that install did not add', async () => {
+  it('keeps a marketplace named eververb-cli that install did not add', async () => {
     await fake.respond(
       'mkt-list',
-      `${JSON.stringify([{ name: 'tenjin', source: 'github', repo: 'someone/else' }])}\n`,
+      `${JSON.stringify([{ name: 'eververb-cli', source: 'github', repo: 'someone/else' }])}\n`,
     );
     const result = await runRouterUninstall(user, ctx(), where());
     expect((await fake.calls()).some((c) => c.startsWith('plugin marketplace remove'))).toBe(false);
@@ -745,7 +516,7 @@ describe('tenjin uninstall', () => {
     await mkdir(join(work, '.claude'), { recursive: true });
     await writeFile(
       join(work, '.claude', 'settings.local.json'),
-      JSON.stringify({ enabledPlugins: { 'tenjin@tenjin': true } }),
+      JSON.stringify({ enabledPlugins: { 'eververb@eververb-cli': true } }),
     );
     await persistRouterProject(data, work);
     const sub = join(work, 'src', 'deep');
@@ -753,16 +524,20 @@ describe('tenjin uninstall', () => {
     const target = await resolveUninstallTarget({}, ctx(), where(sub));
     expect(target).toMatchObject({ kind: 'project' });
     const result = await runRouterUninstall({ target }, ctx(), where(sub));
-    expect(await fake.calls()).toContain('plugin uninstall tenjin@tenjin --scope local --json');
-    expect(await fake.calls()).not.toContain('plugin uninstall tenjin@tenjin --scope user --json');
+    expect(await fake.calls()).toContain(
+      'plugin uninstall eververb@eververb-cli --scope local --json',
+    );
+    expect(await fake.calls()).not.toContain(
+      'plugin uninstall eververb@eververb-cli --scope user --json',
+    );
     expect(result.data).toMatchObject({ removals: [{ scope: 'local', state: 'removed' }] });
     // Away from the project, the bare run is the user's.
     expect(await resolveUninstallTarget({}, ctx(), where(root))).toEqual({ kind: 'user' });
   });
 
-  it("unlinks the plugin folder's listed files and keeps what is not Tenjin's", async () => {
+  it("unlinks the plugin folder's listed files and keeps what is not EverVerb's", async () => {
     await runRouterInstall({}, ctx(), deps({ env: env({ PATH: await emptyPath() }) }));
-    const folder = join(cfg, 'skills', 'tenjin-router');
+    const folder = join(cfg, 'skills', 'eververb-router');
     await mkdir(join(folder, 'commands'), { recursive: true });
     await writeFile(join(folder, 'commands', 'mine.md'), 'mine');
     const result = await runRouterUninstall(user, ctx(), {
@@ -777,7 +552,7 @@ describe('tenjin uninstall', () => {
   });
 });
 
-describe('tenjin doctor', () => {
+describe('eververb doctor', () => {
   async function checks(over: Record<string, unknown> = {}) {
     const { runRouterDoctor } = await import('./doctor');
     const out = await runRouterDoctor(ctx(), {
@@ -825,7 +600,7 @@ describe('tenjin doctor', () => {
   }
 
   it('passes an enabled plugin at this version whose server connects, and writes nothing', async () => {
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
+    await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
     await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
     await mkdir(cfg, { recursive: true });
     const before = await snapshot(root);
@@ -833,10 +608,9 @@ describe('tenjin doctor', () => {
     expect(c['claude code']).toMatchObject({ status: 'ok', detail: '2.1.296' });
     expect(c['plugin']).toMatchObject({
       status: 'ok',
-      detail: `tenjin@tenjin ${pkg.version} enabled, and a session has started it`,
+      detail: `eververb@eververb-cli ${pkg.version} enabled, and a session has started it`,
     });
     expect(c['router server']).toMatchObject({ status: 'ok' });
-    expect(c['settings install']).toBeUndefined();
     const after = await snapshot(root);
     // Only the fake's own logs changed.
     const changed = Object.keys(after).filter(
@@ -850,9 +624,9 @@ describe('tenjin doctor', () => {
 
   describe('whether a session has started the plugin, with a claude binary present', () => {
     // The PATH layout's fixes: this data dir is not the default, so it has no
-    // runtime, and none offers a move `tenjin install` would not make here.
+    // runtime, and none offers a move `eververb install` would not make here.
     const STAMP_FIX =
-      "Start a new Claude Code session and run `tenjin doctor` again: `/reload-plugins` does not run the plugin's `SessionStart`, so only a new session writes the stamp. If it still warns, run `node --version` in that session's shell: Claude Code starts the plugin with the Node on its own PATH, and it must be 22 or newer. After installing or updating Node, quit Claude Code fully, then start a new session.";
+      "Start a new Claude Code session and run `eververb doctor` again: `/reload-plugins` does not run the plugin's `SessionStart`, so only a new session writes the stamp. If it still warns, run `node --version` in that session's shell: Claude Code starts the plugin with the Node on its own PATH, and it must be 22 or newer. After installing or updating Node, quit Claude Code fully, then start a new session.";
     const NODE_FIX =
       'Claude Code starts the plugin with the `node` on its own PATH, which must be 22 or newer: run `node --version` in the shell it starts from, then quit Claude Code fully and start a new session.';
     const INSTALLED = 1_800_000_000_000;
@@ -871,52 +645,52 @@ describe('tenjin doctor', () => {
     });
 
     it('passes as pending when nothing has started since the install', async () => {
-      await fake.respond('list', listed('tenjin@tenjin', pkg.version));
+      await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
       const c = await checks(processes([INSTALLED - 60_000]));
       expect(c['plugin']).toMatchObject({
         status: 'ok',
-        detail: `tenjin@tenjin ${pkg.version} enabled; the next Claude Code session starts it`,
+        detail: `eververb@eververb-cli ${pkg.version} enabled; the next Claude Code session starts it`,
       });
       expect(c['router server']).toMatchObject({ status: 'ok' });
     });
 
     it('warns, with the Node fix, when a Claude Code started since did not start it', async () => {
-      await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-      await runAliveHook({ session_id: 's' }, { dataDir: data, version: '0.0.1' });
+      await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
+      await runAliveHook({ session_id: 's' }, { dataDir: data, version: '0.0.0' });
       const c = await checks(processes([INSTALLED + 60_000]));
       expect(c['plugin']).toMatchObject({ status: 'warn', fix: NODE_FIX });
-      expect(c['plugin']?.detail).toContain('(last 0.0.1, at ');
+      expect(c['plugin']?.detail).toContain('(last 0.0.0, at ');
     });
 
     it('passes when a plugin router under Claude Code started since the install', async () => {
-      await fake.respond('list', listed('tenjin@tenjin', pkg.version));
+      await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
       const c = await checks(processes([INSTALLED + 1], [{ startedAt: INSTALLED + 2 }]));
       expect(c['plugin']).toMatchObject({
         status: 'ok',
-        detail: `tenjin@tenjin ${pkg.version} enabled, and a session has started it`,
+        detail: `eververb@eververb-cli ${pkg.version} enabled, and a session has started it`,
       });
     });
 
     it('says not checked, never ok, with no stamp and no process list', async () => {
-      await fake.respond('list', listed('tenjin@tenjin', pkg.version));
+      await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
       const c = await checks({ listMcpProcesses: async () => null });
       expect(c['plugin']).toMatchObject({ status: 'warn', checked: false, fix: STAMP_FIX });
     });
 
     it('passes when a session started this version', async () => {
-      await fake.respond('list', listed('tenjin@tenjin', pkg.version));
+      await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
       await runAliveHook({ session_id: 's' }, { dataDir: data, version: pkg.version });
       const c = await checks(processes([INSTALLED + 60_000]));
       expect(c['plugin']).toMatchObject({
         status: 'ok',
-        detail: `tenjin@tenjin ${pkg.version} enabled, and a session has started it`,
+        detail: `eververb@eververb-cli ${pkg.version} enabled, and a session has started it`,
       });
     });
   });
 
   it('fails a machine with no plugin, with the install to run', async () => {
     const c = await checks();
-    expect(c['plugin']).toMatchObject({ status: 'fail', fix: 'Run `tenjin install`.' });
+    expect(c['plugin']).toMatchObject({ status: 'fail', fix: 'Run `eververb install`.' });
   });
 
   it('checks a project install it finds here without --project', async () => {
@@ -933,10 +707,10 @@ describe('tenjin doctor', () => {
   });
 
   it('fails a disabled plugin, with the command that enables it at its scope', async () => {
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version, false));
+    await fake.respond('list', listed('eververb@eververb-cli', pkg.version, false));
     const c = await checks();
     expect(c['plugin']?.status).toBe('fail');
-    expect(c['plugin']?.fix).toContain('claude plugin enable tenjin@tenjin --scope user');
+    expect(c['plugin']?.fix).toContain('claude plugin enable eververb@eververb-cli --scope user');
   });
 
   it('names the project a local install was made for, and enables nothing from elsewhere', async () => {
@@ -944,13 +718,13 @@ describe('tenjin doctor', () => {
     await mkdir(other, { recursive: true });
     await fake.respond(
       'list',
-      listed('tenjin@tenjin', pkg.version, false, { scope: 'local', projectPath: other }),
+      listed('eververb@eververb-cli', pkg.version, false, { scope: 'local', projectPath: other }),
     );
     const c = await checks();
     expect(c['plugin']).toMatchObject({
       status: 'fail',
-      detail: `tenjin@tenjin is installed for ${other} only, so nothing is routed from ${work}`,
-      fix: `To check that install, run \`tenjin doctor\` from ${other}.`,
+      detail: `eververb@eververb-cli is installed for ${other} only, so nothing is routed from ${work}`,
+      fix: `To check that install, run \`eververb doctor\` from ${other}.`,
     });
     for (const check of Object.values(c)) {
       expect(check.fix ?? '', check.name).not.toContain('claude plugin enable');
@@ -960,19 +734,19 @@ describe('tenjin doctor', () => {
   it('enables a local install disabled in its own project at its own scope', async () => {
     await fake.respond(
       'list',
-      listed('tenjin@tenjin', pkg.version, false, { scope: 'local', projectPath: work }),
+      listed('eververb@eververb-cli', pkg.version, false, { scope: 'local', projectPath: work }),
     );
     const c = await checks();
     expect(c['plugin']?.status).toBe('fail');
-    expect(c['plugin']?.fix).toContain('claude plugin enable tenjin@tenjin --scope local');
+    expect(c['plugin']?.fix).toContain('claude plugin enable eververb@eververb-cli --scope local');
   });
 
   it('warns about a plugin registered at another version', async () => {
-    await fake.respond('list', listed('tenjin@tenjin', '0.0.1'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.0.0'));
     const c = await checks();
     expect(c['plugin']).toMatchObject({
       status: 'warn',
-      fix: 'Run `tenjin install --refresh` to register this version.',
+      fix: 'Run `eververb install --refresh` to register this version.',
     });
   });
 
@@ -984,20 +758,11 @@ describe('tenjin doctor', () => {
   });
 
   it('fails a router server that does not connect', async () => {
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    await fake.respond('mcp-get', 'plugin:tenjin:router:\n  Status: ✘ Failed to connect\n');
+    await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
+    await fake.respond('mcp-get', 'plugin:eververb:router:\n  Status: ✘ Failed to connect\n');
     const c = await checks();
     expect(c['router server']).toMatchObject({ status: 'fail' });
     expect(c['router server']?.detail).toContain('Failed to connect');
-  });
-
-  it('reports a pending settings install, and warns rather than fails while it is still here', async () => {
-    await writeLegacy();
-    const c = await checks();
-    expect(c['plugin']?.status).toBe('warn');
-    expect(c['settings install']).toMatchObject({ status: 'warn' });
-    expect(c['settings install']?.detail).toContain('kept until the plugin loads');
-    expect(c['settings install']?.detail).toContain("not Tenjin's and left alone");
   });
 
   it('checks the folder and its stamp when there is no claude to ask', async () => {
@@ -1019,7 +784,6 @@ describe('tenjin doctor', () => {
   const OUT_OF_SESSION = /terminal|by hand/i;
 
   it('never sends anyone out of the session to fix a check', async () => {
-    await writeLegacy();
     await fake.respond('version', '2.1.100 (Claude Code)\n');
     const c = await checks();
     for (const check of Object.values(c)) {
@@ -1028,8 +792,8 @@ describe('tenjin doctor', () => {
   });
 
   it('keeps the plugin and router server fixes inside the session', async () => {
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
-    await fake.respond('mcp-get', 'plugin:tenjin:router:\n  Status: ✘ Failed to connect\n');
+    await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
+    await fake.respond('mcp-get', 'plugin:eververb:router:\n  Status: ✘ Failed to connect\n');
     const c = await checks({
       env: env({ CLAUDECODE: '1' }),
       installedAt: async () => 1_000,
@@ -1051,9 +815,9 @@ describe('packageCliEntry', () => {
     const { packageCliEntry } = await import('./plugin-registration');
     expect(packageCliEntry(join(root, 'pkg', 'dist'))).toBe(join(root, 'pkg', 'dist', 'index.js'));
     const modules = join(root, 'global', 'node_modules');
-    const pinned = join(modules, '.pnpm', 'tenjin-cli@1.0.0', 'node_modules', 'tenjin-cli', 'dist');
-    await mkdir(join(modules, 'tenjin-cli', 'dist'), { recursive: true });
-    await writeFile(join(modules, 'tenjin-cli', 'dist', 'index.js'), '');
-    expect(packageCliEntry(pinned)).toBe(join(modules, 'tenjin-cli', 'dist', 'index.js'));
+    const pinned = join(modules, '.pnpm', 'eververb@1.0.0', 'node_modules', 'eververb', 'dist');
+    await mkdir(join(modules, 'eververb', 'dist'), { recursive: true });
+    await writeFile(join(modules, 'eververb', 'dist', 'index.js'), '');
+    expect(packageCliEntry(pinned)).toBe(join(modules, 'eververb', 'dist', 'index.js'));
   });
 });

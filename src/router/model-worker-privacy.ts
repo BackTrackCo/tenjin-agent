@@ -33,7 +33,7 @@ export const SECRET_HOME_PATHS = [
  * The OS credential stores a working directory that covers the home folder would reach:
  * the macOS keychain files (the `security` command opens them itself, so a sandbox that
  * cannot read them finds no item) and the desktop-Linux keyring files and its D-Bus
- * sockets. Closing the folder closes the Tenjin and GitHub items with every other.
+ * sockets. Closing the folder closes the EverVerb and GitHub items with every other.
  */
 export function osCredentialStorePaths(
   home: string,
@@ -62,6 +62,12 @@ export function secretHomePaths(home: string): string[] {
 export const CLAUDE_WORKER_READABLE = ['projects', 'history.jsonl'] as const;
 /** In the Claude config folder: the user's settings files, read as a native subagent reads them. */
 export const CLAUDE_WORKER_SETTINGS = ['settings.json', 'settings.local.json'] as const;
+/**
+ * In the Claude config folder: personal skills and the installed plugins' code, whose own
+ * scripts a skill tells the worker to run. Not `plugins` whole: its `data` folder holds the
+ * plugins' own state.
+ */
+export const CLAUDE_WORKER_SCRIPT_FOLDERS = [['skills'], ['plugins', 'cache']] as const;
 
 /** Native support files remain usable; credentials and cross-session state do not. */
 export function claudePrivatePaths(configDir: string): string[] {

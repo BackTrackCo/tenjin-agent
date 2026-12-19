@@ -6,7 +6,7 @@ import { CliError } from './errors';
 import { proxyVariable } from './env-proxy';
 
 /**
- * What the runtime downloads, and how: Node's release archive and a tenjin-cli
+ * What the runtime downloads, and how: Node's release archive and an eververb
  * npm tarball, over https only, hashed while streamed to disk, capped in size
  * and time, and unpacked by the system's `tar` in exec form. The checksums are
  * the caller's: the pin in `package.json` for Node, `dist.integrity` for a
@@ -35,7 +35,7 @@ function glibcAtLeast(glibc: string, min: readonly [number, number]): boolean {
 }
 
 /**
- * The release-archive key for this machine, or null where Tenjin pins no Node:
+ * The release-archive key for this machine, or null where EverVerb pins no Node:
  * musl (no glibc version at all), a glibc older than 2.28, and every platform
  * and architecture outside the six keys. A Rosetta x64 Node asks for
  * `darwin-x64`, which runs under Rosetta too.
@@ -55,7 +55,7 @@ export function nodeKey(
 }
 
 /**
- * Why Tenjin pins no Node for this machine, or null when it pins one: the
+ * Why EverVerb pins no Node for this machine, or null when it pins one: the
  * platform and architecture, and on Linux the C library that rules it out.
  * Said by install and doctor so the cause is named, never a pinned key.
  */
@@ -224,8 +224,8 @@ export async function downloadViaCurl(
           file,
           url,
         ],
-        // In Tenjin's own tmp folder: Windows looks for `curl.exe` in the
-        // working directory before PATH, and Tenjin runs from whatever folder
+        // In EverVerb's own tmp folder: Windows looks for `curl.exe` in the
+        // working directory before PATH, and EverVerb runs from whatever folder
         // the person is in, a cloned repository included. The output path is
         // already absolute.
         { cwd: o.dir, env, stdio: 'ignore', windowsHide: true, timeout: o.timeoutMs + 1000 },

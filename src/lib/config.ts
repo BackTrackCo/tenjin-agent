@@ -38,7 +38,6 @@ export type RouterContext = (typeof ROUTER_CONTEXTS)[number];
 export const RouterLayerSchema = z.object({
   enabled: z.boolean().optional(),
   context: z.enum(ROUTER_CONTEXTS).optional(),
-  subagents: z.boolean().optional(),
 });
 export type RouterLayer = z.infer<typeof RouterLayerSchema>;
 /**
@@ -52,7 +51,7 @@ const RouterConfigSchema = RouterGlobalSchema.required();
 
 /**
  * ONE SAVED ACCOUNT DESCRIPTOR (`router.sources`, plan 37): a safe id, and
- * whatever else `tenjin connect` wrote beside it (its name, its server, how
+ * whatever else `eververb connect` wrote beside it (its name, its server, how
  * it signs in), read leniently by `accounts/saved.ts`. Never a credential: a
  * descriptor alone connects nothing, and whether an account is connected is
  * this machine's own state, its vault (`accounts/presence.ts`). User scope,
@@ -78,7 +77,7 @@ const SourcesSchema = z
 /**
  * The global file's personal router keys, read one by one and never through
  * {@link RawConfigSchema}: a hand edit this build cannot read fails only what
- * reads rules (fail closed), while `tenjin config`, pause and reset keep
+ * reads rules (fail closed), while `eververb config`, pause and reset keep
  * working on the rest of the file.
  */
 export interface PersonalRouter {
@@ -144,7 +143,7 @@ export function savedDescriptors(router: unknown): SourceDescriptor[] {
     throw new CliError(
       'CONFIG_INVALID',
       `Your saved accounts can't be read (${sources.problem}), so nothing was changed.`,
-      { fix: 'Fix or remove router.sources in your Tenjin config, then run the command again.' },
+      { fix: 'Fix or remove router.sources in your EverVerb config, then run the command again.' },
     );
   }
   return sources.saved;
@@ -185,10 +184,9 @@ export function parseRouterLayer(json: unknown, path: string): RouterLayer {
       details: parsed.error.issues,
     });
   }
-  const { enabled, context, subagents } = parsed.data;
+  const { enabled, context } = parsed.data;
   return {
     ...(enabled !== undefined ? { enabled } : {}),
-    ...(subagents !== undefined ? { subagents } : {}),
     ...(context !== undefined ? { context } : {}),
   };
 }
@@ -196,13 +194,13 @@ export function parseRouterLayer(json: unknown, path: string): RouterLayer {
 /**
  * What the daily update check is allowed to do about a newer version.
  *
- * `auto` installs it in the background where Tenjin's runtime is set up for the
+ * `auto` installs it in the background where EverVerb's runtime is set up for the
  * default data dir (see lib/auto-update), and elsewhere behaves as `nudge`: the
  * runtime is the deferred-activation window a self-update needs, since versions
  * sit side by side and a running session keeps the one it started on. `nudge`
  * only reports it — one dim line for a human at a terminal, and an
  * `updateAvailable` field on the JSON envelope for everyone else, which is how
- * an agent learns to run `tenjin update` itself. `off` neither reports nor asks
+ * an agent learns to run `eververb update` itself. `off` neither reports nor asks
  * npm.
  */
 export const UpdateModeSchema = z.enum(['auto', 'nudge', 'off']);
@@ -213,7 +211,7 @@ export type OnOff = z.infer<typeof OnOffSchema>;
 
 /**
  * `experimental.*`: features that ship off. `bazaar` widens the third-party
- * services the router may offer from Tenjin's reviewed list (always on) to the
+ * services the router may offer from EverVerb's reviewed list (always on) to the
  * open x402 Bazaar: unreviewed sellers. Off, the client never asks for them.
  */
 export const ExperimentalConfigSchema = z.object({ bazaar: OnOffSchema });
@@ -244,19 +242,17 @@ export function parseUpdateModeFlag(value: string, flagName: string): UpdateMode
 /** What `install` records about itself. Written by `install`, not a `config set` key. */
 const InstallConfigSchema = z.object({
   /**
-   * Absolute directories a `tenjin install --project` wired, so `tenjin update`
+   * Absolute directories an `eververb install --project` wired, so `eververb update`
    * can refresh them. It spawns `install --refresh` from the HOME directory,
    * which is the one place a project install can never be found by looking
    * around: without this list a project-only machine refreshed nothing and
    * reported success while its hooks stayed on the old build.
    *
    * A LIST, because one machine can wire several projects, and entries are
-   * dropped by `tenjin uninstall --project` and by any refresh that finds the
+   * dropped by `eververb uninstall --project` and by any refresh that finds the
    * project's settings file no longer carries our entries.
    */
   routerProjects: z.array(z.string()),
-  /** A new profile whose subagent question is still to be asked; neither consent nor an enabled feature. */
-  freshSetup: z.literal(true).optional(),
 });
 
 /**
@@ -268,17 +264,17 @@ export const ConfigSchema = z.object({
   maxAutoSpend: atomicString,
   sessionBudget: z.union([atomicString, z.literal('none')]),
   /**
-   * Hard per-send cap for `tenjin wallet send`, NOT satisfiable by --yes or a prompt
+   * Hard per-send cap for `eververb wallet send`, NOT satisfiable by --yes or a prompt
    * (the spend-policy posture): an atomic amount caps each send, "0" disables
    * the verb entirely, and "none" = explicitly uncapped (send exists to drain
    * the wallet, but uncapped is an opt-in, never a default). The key has NO
-   * usable default: absent from config.json, `tenjin wallet send` refuses until it is
+   * usable default: absent from config.json, `eververb wallet send` refuses until it is
    * set (see resolveSendMaxAmount). Client-enforced like every spend key (see
    * the note above).
    */
   sendMaxAmount: z.union([z.literal('none'), atomicString]),
   allowlistCreators: z.array(z.string()),
-  /** The router's base URL: the Tenjin deployment every router call goes to. */
+  /** The router's base URL: the EverVerb deployment every router call goes to. */
   baseUrl: z.url(),
   rpcUrl: z.url(),
   /** x402 discovery registries (facilitator base URLs) the direct pay lane
@@ -294,11 +290,9 @@ export type Config = z.infer<typeof ConfigSchema>;
 /**
  * Values as they may appear in config.json — every known key optional; absent =
  * default. `.passthrough()` PRESERVES unknown keys through load + persist: a key
- * a newer CLI wrote survives an older binary's `config set`, and so does a key
- * an earlier release wrote and this one no longer reads (the shelf's `publish`,
- * `hooks`, `loop`, `team`, `publicShelfUrl`, `shelfBypassSecret`, `evalCohort`,
- * and `install.harness`/`install.grantDeclined`). Known keys are still
- * validated; unknown keys ride along untouched and are never read.
+ * a newer CLI wrote survives an older binary's `config set`, and so does any
+ * other key this build does not read. Known keys are still validated; unknown
+ * keys ride along untouched and are never read.
  */
 export const RawConfigSchema = ConfigSchema.partial()
   // Each block is itself partial + passthrough, for the same reason: `config
@@ -310,9 +304,6 @@ export const RawConfigSchema = ConfigSchema.partial()
     // `readPersonalRouter`, so one this build cannot read never makes the
     // whole file unreadable.
     router: RouterGlobalSchema.extend({
-      subagents: z.unknown().optional(),
-      subagentConsent: z.unknown().optional(),
-      windowsWorker: z.unknown().optional(),
       policy: z.unknown().optional(),
       nativeReplacement: z.unknown().optional(),
       nativeReplacementProviders: z.unknown().optional(),
@@ -328,7 +319,7 @@ export type PartialConfig = z.infer<typeof RawConfigSchema>;
 /**
  * The resolved-view sentinel for an absent sendMaxAmount. Never a persistable
  * value (ConfigSchema rejects it, and `config set` has no way to produce it);
- * while the resolved value is this sentinel, `tenjin wallet send` refuses —
+ * while the resolved value is this sentinel, `eververb wallet send` refuses —
  * require-set-before-first-send.
  */
 export const SEND_MAX_UNSET = 'unset';
@@ -337,8 +328,8 @@ export const SEND_MAX_UNSET = 'unset';
  * Registries verified keyless (CDP/UV on 2026-08-14, PayAI on 2026-08-18): all
  * answer GET /discovery/resources with no credential in the Bazaar envelope
  * the sweep parses. CDP's Bazaar is settlement-derived (it indexes what its
- * facilitator settles, Tenjin's endpoints included); UltraVioleta is the
- * registry Tenjin also announces to; PayAI's facilitator is settlement-derived
+ * facilitator settles, EverVerb's endpoints included); UltraVioleta is the
+ * registry EverVerb also announces to; PayAI's facilitator is settlement-derived
  * like CDP's (26k+ listings at verification). PayAI's /discovery/search is
  * keyword-only (measured 2026-10-02), so a natural-language query finds nothing
  * there. It also ignores payTo filters, as UV and CDP do, which the query
@@ -365,7 +356,7 @@ export const CONFIG_DEFAULTS: Config = {
   sessionBudget: DEFAULT_SESSION_BUDGET,
   // A type placeholder only, never honored: Config requires every key (and
   // CONFIG_KEYS derives from these). resolveSendMaxAmount never reads it — an
-  // absent key resolves to SEND_MAX_UNSET and `tenjin wallet send` refuses until the
+  // absent key resolves to SEND_MAX_UNSET and `eververb wallet send` refuses until the
   // cap is set. '0' (send disabled) rather than 'none' (uncapped) so that if a
   // future caller ever DOES read the cap through loadConfig/fileOrDefault, the
   // leak fails closed instead of silently running uncapped.
@@ -376,7 +367,7 @@ export const CONFIG_DEFAULTS: Config = {
   bazaarRegistries: DEFAULT_BAZAAR_REGISTRIES,
   install: { routerProjects: [] },
   update: { mode: 'auto' },
-  router: { enabled: true, context: 'session', improve: false, subagents: false },
+  router: { enabled: true, context: 'session', improve: false },
   experimental: { bazaar: 'off' },
 };
 
@@ -410,14 +401,9 @@ export type ExperimentalConfigKey = (typeof EXPERIMENTAL_CONFIG_KEYS)[number];
 
 /** The dotted keys `config get/set` accept for the router block. The rules
  *  and automatic use are not among them: they change only through their own
- *  operations (`tenjin config prefer|only|block|unblock|reset|speed|
+ *  operations (`eververb config prefer|only|block|unblock|reset|speed|
  *  replacement`), which validate what they couple. */
-export const ROUTER_CONFIG_KEYS = [
-  'router.enabled',
-  'router.context',
-  'router.improve',
-  'router.subagents',
-] as const;
+export const ROUTER_CONFIG_KEYS = ['router.enabled', 'router.context', 'router.improve'] as const;
 export type RouterConfigKey = (typeof ROUTER_CONFIG_KEYS)[number];
 
 /** The personal router keys that only their own operations write. */
@@ -448,14 +434,6 @@ export const SETTING_SCOPES = {
   sessionBudget: 'machine',
   allowlistCreators: 'machine',
 } as const satisfies Record<string, SettingScope>;
-
-export const RETIRED_PAYMENT_KEYS = ['bazaarPay', 'confirm'] as const;
-export const RETIRED_PAYMENT_GUIDANCE =
-  'Retired payment settings no longer control payments. Use router.enabled, maxAutoSpend and sessionBudget for automatic routing; manual pay always requires consent. Run tenjin install to remove retired keys.';
-
-export function retiredPaymentKeys(raw: PartialConfig): string[] {
-  return RETIRED_PAYMENT_KEYS.filter((key) => Object.hasOwn(raw, key));
-}
 
 /**
  * Read and validate config.json WITHOUT applying defaults, so provenance can
@@ -497,8 +475,7 @@ export async function loadRawConfig(dir: string): Promise<PartialConfig> {
  *  nested block is merged per-subkey, so a file that sets one subkey keeps the
  *  defaults of its siblings (a shallow spread would drop them). */
 export async function loadConfig(dir: string): Promise<Config> {
-  const raw = { ...(await loadRawConfig(dir)) };
-  for (const key of retiredPaymentKeys(raw)) delete raw[key];
+  const raw = await loadRawConfig(dir);
   // loadConfig's job is the effective Config object, so an absent key is its
   // default here; the provenance question lives in resolve* below.
   return {
@@ -509,7 +486,6 @@ export async function loadConfig(dir: string): Promise<Config> {
     },
     update: { mode: raw.update?.mode ?? CONFIG_DEFAULTS.update.mode },
     router: {
-      subagents: raw.router?.subagents === true,
       enabled: raw.router?.enabled ?? CONFIG_DEFAULTS.router.enabled,
       context: raw.router?.context ?? CONFIG_DEFAULTS.router.context,
       improve: raw.router?.improve ?? CONFIG_DEFAULTS.router.improve,
@@ -592,7 +568,7 @@ function resolveUpdateMode(config: PartialConfig): ResolvedSetting<UpdateMode> {
  * sendMaxAmount deliberately bypasses fileOrDefault: it has no usable default
  * (the operator's require-set-before-first-send posture). Absent from
  * config.json it resolves to the SEND_MAX_UNSET sentinel with source 'default',
- * which `tenjin wallet send` refuses outright — the cap must be set to an amount, "0"
+ * which `eververb wallet send` refuses outright — the cap must be set to an amount, "0"
  * (disable), or an explicit "none" (uncapped opt-in) before the first send.
  */
 function resolveSendMaxAmount(config: PartialConfig): ResolvedSetting<string> {

@@ -24,13 +24,15 @@ import { readSpendSummary, spentOf } from '../lib/spend-ledger';
 import { createLocalSpendAuthorizer } from '../lib/wallet/spend';
 import { SIWX_HEADER } from '../lib/siwx';
 import { MISMATCH, TEST_POLICY, testSigner } from './fee-test-utils';
-import { legacySharedInferenceChannel, modelInferenceRunScope } from './model-channel';
+import { modelInferenceRunDir, modelInferenceRunScope } from './model-channel';
 import {
   ModelRefundJournal,
   hasModelRefundRecords,
   modelRefundRunLock,
+  NO_MODEL_REFUNDS,
   readModelRefundResult,
   readModelRefundSummary,
+  refundsWaitingLines,
   readModelRefundNote,
 } from './model-refund';
 
@@ -77,7 +79,7 @@ function challenge(
   return new Response(null, { status: 402, headers });
 }
 
-async function fixture(shared?: 0 | 1) {
+async function fixture() {
   const dataDir = await mkdtemp(join(tmpdir(), 'model-refund-'));
   dirs.push(dataDir);
   const runId = randomUUID();
@@ -94,10 +96,7 @@ async function fixture(shared?: 0 | 1) {
     receiverAuthorizer: requirements.extra.receiverAuthorizer as `0x${string}`,
     token: requirements.asset as `0x${string}`,
     withdrawDelay: requirements.extra.withdrawDelay as number,
-    salt:
-      shared === undefined
-        ? modelInferenceRunScope(origin, runId).salt
-        : legacySharedInferenceChannel(origin, shared).salt,
+    salt: modelInferenceRunScope(origin, runId).salt,
   };
   const channelId = computeChannelId(channelConfig, network);
   const signed = await createBatchSettlementEIP3009DepositPayload(
@@ -245,6 +244,7 @@ it('journals only channel metadata and refunds the unspent amount with the pinne
     pending: 0,
     refundedAtomic: '700',
     pendingElsewhere: [],
+    waiting: [],
   });
   await expect(
     readModelRefundSummary(dataDir, 'https://different.test', signer.address),
@@ -252,6 +252,7 @@ it('journals only channel metadata and refunds the unspent amount with the pinne
     pending: 0,
     refundedAtomic: '0',
     pendingElsewhere: [],
+    waiting: [],
   });
   await journal.recoverPending();
   await expect(journal.close(runId)).resolves.toEqual(result);
@@ -307,7 +308,7 @@ it('leaves the record byte-identical and writes no note when a recovery could no
   expect(await readdir(dir)).toEqual([file]);
 });
 
-// After a base URL change `tenjin balance` showed nothing of these. A refund request carries
+// After a base URL change `eververb balance` showed nothing of these. A refund request carries
 // a wallet proof, so one for a router the person no longer configured is counted, not sent.
 it('counts a pending refund recorded for an earlier router origin, and sends that router nothing', async () => {
   const { dataDir, record, signer, fetchImpl } = await fixture();
@@ -317,6 +318,7 @@ it('counts a pending refund recorded for an earlier router origin, and sends tha
     pending: 0,
     refundedAtomic: '0',
     pendingElsewhere: [{ origin, pending: 1 }],
+    waiting: [],
   });
   await new ModelRefundJournal(dataDir, moved, {
     getSigner: async () => signer,
@@ -457,6 +459,7 @@ it('does not report a discrepant refund receipt as verified', async () => {
     pending: 0,
     refundedAtomic: '0',
     pendingElsewhere: [],
+    waiting: [],
   });
 });
 
@@ -474,57 +477,71 @@ it('lets the SDK correct a stale voucher once under a new wallet proof', async (
   expect(nonces[0]).not.toBe(nonces[1]);
 });
 
-// Earlier dev builds parked credit in two shared channels that nothing refunded. A one-time
-// action refunds each through the run-channel refund, once.
-const parkLegacyCredit = async (f: Awaited<ReturnType<typeof fixture>>, slot: 0 | 1) => {
+// A client that left a stream before its settlement event never learned the run's deposit: the
+// SDK's local record stayed at what it read from the chain before the deposit landed. The
+// refund then failed before sending anything, on every pass, while the chain held the money.
+const missedDeposit = async (f: Awaited<ReturnType<typeof fixture>>) => {
   const { FileClientChannelStorage } =
     await import('@x402/evm/batch-settlement/client/file-storage');
-  const { payerDir } = await import('./fee');
-  const directory = join(
-    payerDir(f.dataDir, f.signer.address),
-    'model-inference',
-    legacySharedInferenceChannel(origin, slot).id,
-  );
-  await new FileClientChannelStorage({ directory }).set(f.channelId, {
-    balance: '1000',
-    chargedCumulativeAmount: '300',
-  });
-  return directory;
+  await new FileClientChannelStorage({
+    directory: modelInferenceRunDir(f.dataDir, f.signer.address, origin, f.runId),
+  }).set(f.channelId, { chargedCumulativeAmount: '0', balance: '0', totalClaimed: '0' });
 };
 
-it('refunds the credit parked in an old shared channel once, and a second run finds nothing', async () => {
-  const f = await fixture(0);
-  const directory = await parkLegacyCredit(f, 0);
-  const first = await f.journal.reclaimSharedCredit();
-  expect(first).toEqual([
+it('refunds a run whose local channel record missed its deposit, from the chain', async () => {
+  const f = await fixture();
+  await f.record();
+  await missedDeposit(f);
+  await expect(f.journal.close(f.runId)).resolves.toEqual({
+    state: 'refunded',
+    amountAtomic: '700',
+    transaction,
+  });
+});
+
+it('keeps what a waiting refund holds on chain for status, written once', async () => {
+  const f = await fixture();
+  await f.record();
+  f.state.probe = () => new Response(null, { status: 503 });
+  await expect(f.journal.close(f.runId)).resolves.toEqual({ state: 'pending' });
+  const [name] = (await readdir(join(f.dataDir, 'model-refunds'))).filter((n) =>
+    n.endsWith('.json'),
+  );
+  const path = join(f.dataDir, 'model-refunds', name!);
+  expect(JSON.parse(await readFile(path, 'utf8')).held).toMatchObject({ atomic: '700' });
+  const written = (await stat(path)).mtimeMs;
+  await f.journal.close(f.runId);
+  expect((await stat(path)).mtimeMs).toBe(written);
+  // `eververb status` and `eververb balance` said only "1 subagent channel refunds pending": no
+  // amount and no reason, so a refund that could never be signed looked like one in flight.
+  const summary = await readModelRefundSummary(f.dataDir, origin, f.signer.address);
+  expect(summary.waiting).toEqual([
     {
-      slot: 0,
-      channelId: f.channelId,
-      result: { state: 'refunded', amountAtomic: '700', transaction },
+      run: f.runId.slice(0, 8),
+      held: { atomic: '700', usd: '0.0007' },
+      readAt: expect.any(String),
+      reason: expect.stringMatching(/^failed: /),
     },
   ]);
-  const paidRequests = f.fetchImpl.mock.calls.length;
-  expect(await f.newJournal().reclaimSharedCredit()).toEqual([]);
-  expect(f.fetchImpl.mock.calls.length).toBe(paidRequests);
-  // The recovery never runs as a background pass.
-  await f.journal.recoverPending();
-  expect(directory).toContain('model-inference');
+  expect(refundsWaitingLines(summary)[0]).toContain('up to $0.0007 is still in its channel');
 });
 
-it('finds nothing parked and asks the router nothing', async () => {
-  const f = await fixture(0);
-  expect(await f.journal.reclaimSharedCredit()).toEqual([]);
-  expect(f.fetchImpl).not.toHaveBeenCalled();
-});
-
-it('leaves the old channel and the journal unchanged when the router gives no refund challenge', async () => {
-  const f = await fixture(1);
-  const directory = await parkLegacyCredit(f, 1);
-  const before = await readFile(join(directory, 'client', `${f.channelId}.json`), 'utf8');
-  f.state.probe = () => new Response(null, { status: 500 });
-  await expect(f.journal.reclaimSharedCredit()).rejects.toThrow(
-    /did not provide an inference refund challenge/,
-  );
-  expect(await readFile(join(directory, 'client', `${f.channelId}.json`), 'utf8')).toBe(before);
-  await expect(readdir(join(f.dataDir, 'model-refunds'))).rejects.toMatchObject({ code: 'ENOENT' });
+// Wording change from vraspar's human review: for a refund that waits to be tried again, "Last
+// try: it waits to be tried again" said the same as the next sentence, so it is left out.
+it('says a refund that waits to be tried again once, and keeps the last try of any other', () => {
+  const waiting = (reason?: string) => ({
+    run: 'abcd1234',
+    held: { atomic: '700', usd: '0.0007' },
+    readAt: '2026-12-08T10:00:00.000Z',
+    ...(reason !== undefined ? { reason } : {}),
+  });
+  const lines = refundsWaitingLines({
+    ...NO_MODEL_REFUNDS,
+    waiting: [waiting('waiting to retry'), waiting('deposit not settled'), waiting()],
+  });
+  expect(lines).toEqual([
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). EverVerb tries again while a session is open.',
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). Last try: its deposit is not settled yet. EverVerb tries again while a session is open.',
+    'subagent refund abcd1234 waiting: up to $0.0007 is still in its channel (read 2026-12-08). EverVerb tries again while a session is open.',
+  ]);
 });

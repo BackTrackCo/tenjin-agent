@@ -25,7 +25,7 @@ import {
 } from './uninstall';
 
 /**
- * `tenjin uninstall` for where you are: which install a bare run, `--project`
+ * `eververb uninstall` for where you are: which install a bare run, `--project`
  * and `--all` take, from Claude Code's own record and `routerProjects`; that
  * each removal runs in exactly its project's folder; and that the marketplace
  * goes only once no install is left anywhere. `claude` is a seam that edits
@@ -79,7 +79,7 @@ async function writeRecords(entries: Record<string, unknown>[]): Promise<void> {
     recordsFile(),
     JSON.stringify({
       version: 2,
-      plugins: { 'tenjin@tenjin': entries, 'other@market': [{ scope: 'user' }] },
+      plugins: { 'eververb@eververb-cli': entries, 'other@market': [{ scope: 'user' }] },
     }),
   );
 }
@@ -112,25 +112,32 @@ const fakeRun: NonNullable<RouterUninstallDeps['runClaude']> = async (_bin, args
     const raw = JSON.parse(await readFile(recordsFile(), 'utf8').catch(() => '{"plugins":{}}')) as {
       plugins: Record<string, Record<string, unknown>[]>;
     };
-    const entries = raw.plugins['tenjin@tenjin'] ?? [];
+    const entries = raw.plugins['eververb@eververb-cli'] ?? [];
     const keep = entries.filter((e) =>
       scope === 'user' ? e.scope !== 'user' : !(e.scope === 'local' && e.projectPath === opts.cwd),
     );
     if (keep.length === entries.length) {
       return { code: 1, stdout: '{"outcome":"error","failureCode":"not_installed"}\n', stderr: '' };
     }
-    raw.plugins['tenjin@tenjin'] = keep;
+    raw.plugins['eververb@eververb-cli'] = keep;
     await writeFile(recordsFile(), JSON.stringify(raw));
     return ok('{"outcome":"ok"}\n');
   }
-  if (args.join(' ') === 'plugin marketplace remove tenjin --json' && marketplaceRemoveFails) {
+  if (
+    args.join(' ') === 'plugin marketplace remove eververb-cli --json' &&
+    marketplaceRemoveFails
+  ) {
     return { code: 1, stdout: '{"outcome":"error","message":"EBUSY"}\n', stderr: '' };
   }
   if (args.join(' ') === 'plugin marketplace list --json') {
     if (marketplaceListFails) return { code: 1, stdout: '', stderr: 'settings unreadable' };
     return ok(
       JSON.stringify([
-        { name: 'tenjin', source: 'directory', path: join(home, '.tenjin', 'runtime', 'claude') },
+        {
+          name: 'eververb-cli',
+          source: 'directory',
+          path: join(home, '.tenjin', 'eververb-runtime', 'claude'),
+        },
       ]),
     );
   }
@@ -165,10 +172,10 @@ describe('which install a run removes', () => {
     await writeRecords([userEntry(), localEntry(other)]);
     const { out } = await uninstall({ all: true }, elsewhere);
     expect(calls).toEqual([
-      { args: 'plugin uninstall tenjin@tenjin --scope user --json', cwd: home },
-      { args: 'plugin uninstall tenjin@tenjin --scope local --json', cwd: other },
+      { args: 'plugin uninstall eververb@eververb-cli --scope user --json', cwd: home },
+      { args: 'plugin uninstall eververb@eververb-cli --scope local --json', cwd: other },
       { args: 'plugin marketplace list --json', cwd: home },
-      { args: 'plugin marketplace remove tenjin --json', cwd: home },
+      { args: 'plugin marketplace remove eververb-cli --json', cwd: home },
     ]);
     expect(out.data).toMatchObject({ remaining: [], marketplace: 'removed' });
   });
@@ -178,14 +185,14 @@ describe('which install a run removes', () => {
     const { target, out } = await uninstall({}, elsewhere);
     expect(target).toEqual({ kind: 'user' });
     expect(calls.map((c) => c.args)).toEqual([
-      'plugin uninstall tenjin@tenjin --scope user --json',
+      'plugin uninstall eververb@eververb-cli --scope user --json',
     ]);
     expect(out.data).toMatchObject({
       remaining: [other],
       marketplace: 'kept',
       marketplaceKeptFor: [other],
     });
-    expect(out.humanLines).toContain(`Kept the tenjin marketplace: still used by ${other}.`);
+    expect(out.humanLines).toContain(`Kept the eververb-cli marketplace: still used by ${other}.`);
   });
 
   it("bare from a project's subfolder: that project, removed in its own folder", async () => {
@@ -195,7 +202,7 @@ describe('which install a run removes', () => {
     const { target, out } = await uninstall({}, deeper);
     expect(target).toEqual({ kind: 'project', path: other });
     expect(calls).toEqual([
-      { args: 'plugin uninstall tenjin@tenjin --scope local --json', cwd: other },
+      { args: 'plugin uninstall eververb@eververb-cli --scope local --json', cwd: other },
     ]);
     expect(out.data).toMatchObject({ remaining: ['user'] });
   });
@@ -206,11 +213,11 @@ describe('which install a run removes', () => {
     await writeRecords([localEntry(p), userEntry()]);
     const { out } = await uninstall({ project: p }, elsewhere);
     expect(calls).toEqual([
-      { args: 'plugin uninstall tenjin@tenjin --scope local --json', cwd: p },
+      { args: 'plugin uninstall eververb@eververb-cli --scope local --json', cwd: p },
     ]);
     expect(out.data).toMatchObject({ remaining: ['user'], marketplace: 'kept' });
     expect(out.humanLines).toContain(
-      'Kept the tenjin marketplace: still used by your user install.',
+      'Kept the eververb-cli marketplace: still used by your user install.',
     );
   });
 
@@ -219,7 +226,7 @@ describe('which install a run removes', () => {
     await mkdir(join(q, '.claude'), { recursive: true });
     await writeFile(
       join(q, '.claude', 'settings.local.json'),
-      JSON.stringify({ enabledPlugins: { 'tenjin@tenjin': true } }),
+      JSON.stringify({ enabledPlugins: { 'eververb@eververb-cli': true } }),
     );
     await persistRouterProject(data, q);
     // A project routerProjects names that holds no install any more is stale.
@@ -256,10 +263,10 @@ describe('which install a run removes', () => {
     expect(target).toEqual({ kind: 'user' });
     expect(calls).toEqual([]);
     expect(out.humanLines).toEqual([
-      `No Tenjin install for your user, so nothing was removed. Still installed: ${other}. Run \`tenjin uninstall --project <path>\` for one of them, or \`tenjin uninstall --all\`.`,
+      `No EverVerb install for your user, so nothing was removed. Still installed: ${other}. Run \`eververb uninstall --project <path>\` for one of them, or \`eververb uninstall --all\`.`,
     ]);
     const here = await uninstall({ project: true }, elsewhere);
-    expect(here.out.humanLines?.[0]).toMatch(/^No Tenjin install for this folder's project,/);
+    expect(here.out.humanLines?.[0]).toMatch(/^No EverVerb install for this folder's project,/);
   });
 });
 
@@ -269,7 +276,7 @@ describe('a user install Claude Code does not record', () => {
   beforeEach(async () => {
     const written = await writePluginFolder(
       userFolder(),
-      renderPluginFiles('0.1.0-alpha.32', '/h/.tenjin/runtime/versions/x/dist/index.js', {
+      renderPluginFiles('0.1.0-alpha.32', '/h/.tenjin/eververb-runtime/versions/x/dist/index.js', {
         node: '/n',
       }),
     );
@@ -282,7 +289,7 @@ describe('a user install Claude Code does not record', () => {
     expect(target).toEqual({ kind: 'project', path: other });
     expect(out.data).toMatchObject({ remaining: ['user'], marketplace: 'kept' });
     expect(out.humanLines).toContain(
-      'Kept the tenjin marketplace: still used by your user install.',
+      'Kept the eververb-cli marketplace: still used by your user install.',
     );
     expect(calls.some((c) => c.args.startsWith('plugin marketplace'))).toBe(false);
     expect(await stat(userFolder()).catch(() => null)).not.toBeNull();
@@ -325,7 +332,7 @@ describe('all or nothing', () => {
     expect((err as CliError).details).toMatchObject({ removed: ['user'], left: [other] });
     expect(calls.some((c) => c.args.startsWith('plugin marketplace'))).toBe(false);
     expect((err as CliError).fix).toBe(
-      `Run \`tenjin uninstall --all\` again; if it still fails, type /plugin uninstall tenjin@tenjin in a Claude Code session started in ${other}.`,
+      `Run \`eververb uninstall --all\` again; if it still fails, type /plugin uninstall eververb@eververb-cli in a Claude Code session started in ${other}.`,
     );
   });
 
@@ -358,7 +365,7 @@ describe('all or nothing', () => {
       deps(home),
     ).catch((e: unknown) => e);
     expect((project as CliError).fix).toBe(
-      `Run \`tenjin uninstall --project ${other}\` again; if it still fails, type /plugin uninstall tenjin@tenjin in a Claude Code session started in ${other}.`,
+      `Run \`eververb uninstall --project ${other}\` again; if it still fails, type /plugin uninstall eververb@eververb-cli in a Claude Code session started in ${other}.`,
     );
     failIn = new Set([home]);
     const user = await runRouterUninstall(
@@ -367,7 +374,7 @@ describe('all or nothing', () => {
       deps(elsewhere),
     ).catch((e: unknown) => e);
     expect((user as CliError).fix).toBe(
-      'Run `tenjin uninstall` again; if it still fails, type /plugin uninstall tenjin@tenjin in a Claude Code session.',
+      'Run `eververb uninstall` again; if it still fails, type /plugin uninstall eververb@eververb-cli in a Claude Code session.',
     );
   });
 
@@ -401,9 +408,9 @@ describe('all or nothing', () => {
     expect((err as CliError).exitCode).toBe(3);
     expect(err).toMatchObject({
       message:
-        'The tenjin marketplace could not be removed (claude plugin marketplace remove: EBUSY). Removed: your user install. Kept the tenjin marketplace.',
-      details: { removed: ['user'], left: ['tenjin marketplace'] },
-      fix: 'Run `tenjin uninstall` again; if it still fails, run `claude plugin marketplace remove tenjin`, then `tenjin uninstall`.',
+        'The eververb-cli marketplace could not be removed (claude plugin marketplace remove: EBUSY). Removed: your user install. Kept the eververb-cli marketplace.',
+      details: { removed: ['user'], left: ['eververb-cli marketplace'] },
+      fix: 'Run `eververb uninstall` again; if it still fails, run `claude plugin marketplace remove eververb-cli`, then `eververb uninstall`.',
     });
     expect(sharedRemoved).toBe(0);
     // The retry it names finds the marketplace with no plugin left, and finishes.
@@ -437,12 +444,14 @@ describe('all or nothing', () => {
     expect((err as CliError).exitCode).toBe(3);
     expect(err).toMatchObject({
       message:
-        'The tenjin marketplace could not be checked (claude plugin marketplace list: settings unreadable). Removed: your user install. Kept the tenjin marketplace.',
-      details: { removed: ['user'], left: ['tenjin marketplace'] },
-      fix: 'Run `tenjin uninstall` again.',
+        'The eververb-cli marketplace could not be checked (claude plugin marketplace list: settings unreadable). Removed: your user install. Kept the eververb-cli marketplace.',
+      details: { removed: ['user'], left: ['eververb-cli marketplace'] },
+      fix: 'Run `eververb uninstall` again.',
     });
     expect(sharedRemoved).toBe(0);
-    expect(calls.some((c) => c.args === 'plugin marketplace remove tenjin --json')).toBe(false);
+    expect(calls.some((c) => c.args === 'plugin marketplace remove eververb-cli --json')).toBe(
+      false,
+    );
   });
 
   it('removes nothing with no claude binary while installs are recorded', async () => {
@@ -453,7 +462,7 @@ describe('all or nothing', () => {
     }).catch((e: unknown) => e);
     expect(err).toMatchObject({
       code: 'REFUSED',
-      message: "Tenjin's plugin could not be checked, so nothing was removed",
+      message: "EverVerb's plugin could not be checked, so nothing was removed",
     });
     expect(calls).toEqual([]);
   });
@@ -468,7 +477,7 @@ describe('all or nothing', () => {
     const folder = folderFor('local', env, home, other);
     const written = await writePluginFolder(
       folder,
-      renderPluginFiles('0.1.0-alpha.32', '/h/.tenjin/runtime/versions/x/dist/index.js', {
+      renderPluginFiles('0.1.0-alpha.32', '/h/.tenjin/eververb-runtime/versions/x/dist/index.js', {
         node: '/n',
       }),
     );
@@ -508,7 +517,7 @@ describe('what the receipt says it keeps', () => {
     const where = describeStoreLocation('keychain', ADDRESS.toLowerCase(), data);
     const { out } = await uninstall({}, elsewhere);
     expect(out.humanLines?.slice(-2)).toEqual([
-      `Kept ${data}: your wallet ${ADDRESS} (it may hold funds; move them with \`tenjin wallet send\` before you delete it), the spend ledger and the config.`,
+      `Kept ${data}: your wallet ${ADDRESS} (it may hold funds; move them with \`eververb wallet send\` before you delete it), the spend ledger and the config.`,
       `The wallet passphrase stays in ${where}.`,
     ]);
     expect(out.data).toMatchObject({
@@ -536,18 +545,18 @@ describe('the kept line names the runtime only where there is one', () => {
         deps(elsewhere),
       );
     };
-    // A platform Tenjin pins no Node for, or a fallback install: no runtime.
+    // A platform EverVerb pins no Node for, or a fallback install: no runtime.
     expect((await project()).humanLines).toContain(
-      'Kept the tenjin marketplace: still used by your user install.',
+      'Kept the eververb-cli marketplace: still used by your user install.',
     );
     expect(runtimeKeptFor(dataDir, home, ['Codex'])).toBeNull();
-    await mkdir(join(dataDir, 'runtime'), { recursive: true });
-    await writeFile(join(dataDir, 'runtime', 'state.json'), '{}');
+    await mkdir(join(dataDir, 'eververb-runtime'), { recursive: true });
+    await writeFile(join(dataDir, 'eververb-runtime', 'state.json'), '{}');
     expect((await project()).humanLines).toContain(
-      "Kept the tenjin marketplace, Tenjin's runtime and its launcher: still used by your user install.",
+      "Kept the eververb-cli marketplace, EverVerb's runtime and its launcher: still used by your user install.",
     );
     expect(runtimeKeptFor(dataDir, home, ['Codex'])).toBe(
-      "Kept Tenjin's runtime and its launcher: still used by Codex.",
+      "Kept EverVerb's runtime and its launcher: still used by Codex.",
     );
   });
 });
@@ -555,16 +564,16 @@ describe('the kept line names the runtime only where there is one', () => {
 describe('a Codex-only uninstall', () => {
   it('removes the runtime, its Codex folder included, and the launcher with the last host', async () => {
     const dataDir = join(home, '.tenjin');
-    const runtime = join(dataDir, 'runtime');
-    await mkdir(join(runtime, 'codex', 'tenjin', 'bin'), { recursive: true });
+    const runtime = join(dataDir, 'eververb-runtime');
+    await mkdir(join(runtime, 'codex', 'eververb', 'bin'), { recursive: true });
     await writeFile(join(runtime, 'state.json'), '{}');
     await writeFile(
-      join(runtime, 'codex', 'tenjin', 'bin', 'tenjin'),
+      join(runtime, 'codex', 'eververb', 'bin', 'eververb'),
       `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`,
     );
     const bin = join(home, '.local', 'bin');
     await mkdir(bin, { recursive: true });
-    await writeFile(join(bin, 'tenjin'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
+    await writeFile(join(bin, 'eververb'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
     await recordInstalledHost(dataDir, 'codex', async () => false);
     const codex: string[] = [];
     const out = await uninstallEach(
@@ -589,12 +598,12 @@ describe('a Codex-only uninstall', () => {
       },
     );
     expect(codex).toEqual([
-      'plugin remove tenjin@tenjin --json',
-      'plugin marketplace remove tenjin',
+      'plugin remove eververb@eververb-cli --json',
+      'plugin marketplace remove eververb-cli',
     ]);
     expect(out.data).toMatchObject({ runtime: { root: runtime, removed: true } });
     expect(await stat(runtime).catch(() => null)).toBeNull();
-    expect(await stat(join(bin, 'tenjin')).catch(() => null)).toBeNull();
+    expect(await stat(join(bin, 'eververb')).catch(() => null)).toBeNull();
   });
 });
 
@@ -613,17 +622,17 @@ describe('removeRuntimeAndLaunchers', () => {
 
   it('removes the marked launcher and the runtime, then says to remove npm’s copy after', async () => {
     const dataDir = join(home, '.tenjin');
-    const runtime = join(dataDir, 'runtime');
+    const runtime = join(dataDir, 'eververb-runtime');
     await mkdir(join(runtime, 'versions', '0.1.0'), { recursive: true });
     await writeFile(join(dataDir, 'wallet.json'), '{"keep":true}');
     const bin = join(home, '.local', 'bin');
     await mkdir(bin, { recursive: true });
-    await writeFile(join(bin, 'tenjin'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
+    await writeFile(join(bin, 'eververb'), `#!/bin/sh\n# ${LAUNCHER_MARKER}\n`);
     const out = await removeRuntimeAndLaunchers(dataDir, home, { platform: 'darwin' });
     expect(out.humanLines).toEqual([
-      'removed the launcher ~/.local/bin/tenjin',
-      "removed Tenjin's runtime ~/.tenjin/runtime",
-      'To remove the CLI too, run `npm uninstall -g tenjin-cli` now: always after `tenjin uninstall`, never before.',
+      'removed the launcher ~/.local/bin/eververb',
+      "removed EverVerb's runtime ~/.tenjin/eververb-runtime",
+      'To remove the CLI too, run `npm uninstall -g eververb` now: always after `eververb uninstall`, never before.',
     ]);
     expect(await stat(runtime).catch(() => null)).toBeNull();
     expect(await readFile(join(dataDir, 'wallet.json'), 'utf8')).toBe('{"keep":true}');

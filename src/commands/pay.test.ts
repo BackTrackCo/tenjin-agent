@@ -18,7 +18,6 @@ import { saveSweepListings } from '../lib/bazaar';
 import { CliError } from '../lib/errors';
 import lowFundsFixtures from '../lib/fixtures/low-funds.json';
 import { MAX_BODY_BYTES } from '../lib/request-schema';
-import { knownDeploymentOrigins } from '../lib/production-origin';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
   decodePaymentRequiredHeader,
@@ -45,7 +44,7 @@ import type { CommandContext, GlobalFlags } from '../context';
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-pay-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-pay-'));
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -61,7 +60,7 @@ function makeCtx(flags: Partial<GlobalFlags> = {}, isTTY = false): CommandContex
   };
 }
 
-const TENJIN_URL = 'https://tenjin.blog/api/answer';
+const TENJIN_URL = 'https://tenjin.sh/api/answer';
 const FOREIGN_URL = 'https://seller.example/api/enrich';
 const REGISTRY = 'https://registry.test';
 
@@ -238,7 +237,7 @@ async function writeConfig(over: Record<string, unknown> = {}): Promise<void> {
   );
 }
 
-describe('runPay, tenjin lane', () => {
+describe('runPay, eververb lane', () => {
   it('delivers a free 2xx without touching the wallet', async () => {
     const { fetch, calls } = scriptedFetch([json(200, { answer: 42 })]);
     const result = await runPay({ url: TENJIN_URL }, makeCtx(), {
@@ -249,24 +248,7 @@ describe('runPay, tenjin lane', () => {
     expect(data.paid).toBe(false);
     expect(data.status).toBe(200);
     expect(data.body).toEqual({ answer: 42 });
-    expect(data.lane).toBe('tenjin');
-    expect(calls).toHaveLength(1);
-  });
-
-  // tenjin#738: at the cutover a Tenjin URL arrives on the deployment other
-  // origin while the config still names the old one. It must stay in this lane.
-  // The Bazaar lane is off here, so a fall-through would refuse outright.
-  it('keeps a URL on the deployment other origin in this lane', async () => {
-    const sibling = knownDeploymentOrigins().find((o) => o !== new URL(TENJIN_URL).origin);
-    expect(sibling).toBeDefined();
-    const { fetch, calls } = scriptedFetch([json(200, { answer: 42 })]);
-    const result = await runPay({ url: `${sibling}/api/answer` }, makeCtx(), {
-      ...PUBLIC_DNS,
-      fetchImpl: fetch,
-    });
-    const data = result.data as { lane: string; status: number };
-    expect(data.lane).toBe('tenjin');
-    expect(data.status).toBe(200);
+    expect(data.lane).toBe('eververb');
     expect(calls).toHaveLength(1);
   });
 
@@ -305,7 +287,11 @@ describe('runPay, tenjin lane', () => {
     const authorizer = fakeAuthorizer('allow');
     await expect(
       runPay(
-        { url: TENJIN_URL, terms: { source: 'router', maxAmountAtomic: '99999' }, admit: planned },
+        {
+          url: TENJIN_URL,
+          terms: { source: 'router', maxAmountAtomic: '99999' },
+          admit: planned,
+        },
         makeCtx(),
         { ...PUBLIC_DNS, fetchImpl: fetch, provider: testWalletProvider(), authorizer },
       ),
@@ -331,7 +317,11 @@ describe('runPay, tenjin lane', () => {
       const authorizer = fakeAuthorizer('allow');
       await expect(
         runPay(
-          { url: TENJIN_URL, terms: { source: 'free docs', maxAmountAtomic: '0' }, admit: planned },
+          {
+            url: TENJIN_URL,
+            terms: { source: 'free docs', maxAmountAtomic: '0' },
+            admit: planned,
+          },
           makeCtx(),
           { ...PUBLIC_DNS, fetchImpl: fetch, provider: { ...provider, getSigner }, authorizer },
         ),
@@ -562,11 +552,11 @@ describe('runPay, paid-leg timeout', () => {
     const { err, calls } = await longJob('/jobs/42');
     expect(err).toBeInstanceOf(CliError);
     expect(err.message).toBe(
-      'The seller is still working on this: no result within 1 s, and it named a status URL to check: https://tenjin.blog/jobs/42',
+      'The seller is still working on this: no result within 1 s, and it named a status URL to check: https://tenjin.sh/jobs/42',
     );
     expect(err.fix).toContain('Do not pay again: check the status URL for the result.');
     expect(err.details).toMatchObject({
-      statusUrl: 'https://tenjin.blog/jobs/42',
+      statusUrl: 'https://tenjin.sh/jobs/42',
       settlement: 'unknown',
     });
     expect(calls).toEqual(['probe', 'paid']);
@@ -656,7 +646,7 @@ describe('runPay, builder-code attribution', () => {
 
   // The SDK's own default since @x402/core 2.21: every registered client
   // extension enriches every payment, so a seller that never declared
-  // builder-code still gets Tenjin's service code, with no seller field.
+  // builder-code still gets EverVerb's service code, with no seller field.
   it("sends the SDK's builder-code entry to a seller that did not advertise it", async () => {
     const fixture = buildPaymentRequired();
     const { fetch, calls } = scriptedFetch([
@@ -674,7 +664,7 @@ describe('runPay, builder-code attribution', () => {
     });
   });
 
-  // The lane the Tenjin server actually takes: it always declares
+  // The lane the EverVerb server actually takes: it always declares
   // sign-in-with-x, so the payment is built from the FRESH challenge the
   // entitlement re-check returned rather than the first look. Pin that the
   // builder-code entry survives that swap.
@@ -791,7 +781,7 @@ describe('runPay, the sign-in-with-x extension', () => {
     const siwx = calls[1]!.headers['sign-in-with-x'];
     expect(siwx).toBeDefined();
     const payload = parseSIWxHeader(siwx!) as { domain: string };
-    expect(payload.domain).toBe('tenjin.blog');
+    expect(payload.domain).toBe('tenjin.sh');
     expect(calls[1]!.headers['payment-signature']).toBeUndefined();
     expect(authorizer.authorize).not.toHaveBeenCalled(); // nothing to spend
   });
@@ -934,7 +924,7 @@ describe('runPay, the sign-in-with-x extension', () => {
 describe('runPay, a seller that asks only for a sign-in', () => {
   const POLL_URL = 'https://seller.example/v1/runs/R1';
 
-  /** Pays FOREIGN_URL once, as `tenjin pay` paid Monid's run: the paid ledger
+  /** Pays FOREIGN_URL once, as `eververb pay` paid Monid's run: the paid ledger
    *  then holds this wallet's payment to the host. */
   async function payTheRun(): Promise<void> {
     await writeConfig();
@@ -952,7 +942,7 @@ describe('runPay, a seller that asks only for a sign-in', () => {
     });
   }
 
-  // Monid's async runs: `tenjin pay` stopped at the empty `accepts`, so a run
+  // Monid's async runs: `eververb pay` stopped at the empty `accepts`, so a run
   // it paid for could not be collected. Only a payment this version recorded
   // counts: runs paid with an earlier one have no ledger row.
   /** A ledger row for the run's host, as a release of any age wrote it. */
@@ -1484,7 +1474,7 @@ describe('runPay, a paid call that failed', () => {
     });
     expect(err.message).not.toMatch(/^The payment was charged/);
     expect(err.message).toContain(TX);
-    expect(err.message).toContain('`tenjin payments`');
+    expect(err.message).toContain('`eververb payments`');
     expect(err.details).not.toHaveProperty('settlementTxHash');
     const [record] = await readPaidRecords(dir);
     expect(record).toMatchObject({ settlement: 'unknown', reportedTxHash: TX });
@@ -1547,7 +1537,7 @@ describe('runPay, a paid call that failed', () => {
       settlement: 'settled',
       sellerReason: 'The seller said the wallet does not hold enough USDC for this payment.',
     });
-    expect(err.fix).not.toContain('tenjin fund');
+    expect(err.fix).not.toContain('eververb fund');
   });
 
   it('leaves an authorization the chain shows unused unknown, never not charged', async () => {
@@ -1575,7 +1565,10 @@ describe('runPay, usage errors', () => {
   it('rejects a non-JSON --data before any network', async () => {
     const { fetch, calls } = scriptedFetch([]);
     await expect(
-      runPay({ url: TENJIN_URL, data: 'not json' }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
+      runPay({ url: TENJIN_URL, data: 'not json' }, makeCtx(), {
+        ...PUBLIC_DNS,
+        fetchImpl: fetch,
+      }),
     ).rejects.toMatchObject({ code: 'USAGE' });
     expect(calls).toHaveLength(0);
   });
@@ -1717,7 +1710,7 @@ describe('runPay, --quote', () => {
     expect(calls[0]!.headers['x-api-beta']).toBe('1');
     expect(calls[0]!.headers['payment-signature']).toBeUndefined();
     expect(result.humanLines?.[0]).toMatch(
-      /^quote: .* USD to tenjin\.blog on eip155:8453 \(nothing paid\)$/,
+      /^quote: .* USD to tenjin\.sh on eip155:8453 \(nothing paid\)$/,
     );
   });
 
@@ -1759,7 +1752,7 @@ describe('runPay, --quote', () => {
     expect(accepts[0]).not.toHaveProperty('payable');
     expect(accepts[1]).toMatchObject({ usd: '0.01', payable: true, network: 'eip155:8453' });
     expect(result.humanLines?.[0]).toBe(
-      'quote: 0.01 USD to tenjin.blog on eip155:8453 (nothing paid)',
+      'quote: 0.01 USD to tenjin.sh on eip155:8453 (nothing paid)',
     );
   });
 
@@ -1850,7 +1843,10 @@ describe('runPay, operator headers (-H)', () => {
     ]) {
       const { fetch, calls } = scriptedFetch([]);
       await expect(
-        runPay({ url: TENJIN_URL, header: [line] }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
+        runPay({ url: TENJIN_URL, header: [line] }, makeCtx(), {
+          ...PUBLIC_DNS,
+          fetchImpl: fetch,
+        }),
       ).rejects.toMatchObject({ code: 'USAGE' });
       expect(calls).toHaveLength(0);
     }
@@ -1868,7 +1864,10 @@ describe('runPay, operator headers (-H)', () => {
     ]) {
       const { fetch, calls } = scriptedFetch([]);
       await expect(
-        runPay({ url: TENJIN_URL, header: lines }, makeCtx(), { ...PUBLIC_DNS, fetchImpl: fetch }),
+        runPay({ url: TENJIN_URL, header: lines }, makeCtx(), {
+          ...PUBLIC_DNS,
+          fetchImpl: fetch,
+        }),
       ).rejects.toMatchObject({ code: 'USAGE' });
       expect(calls).toHaveLength(0);
     }
@@ -2074,7 +2073,7 @@ describe('runPay, bazaar lane', () => {
     const err = await rejectedWith(undefined, 'PAYMENT-RESPONSE', json(402, fixture.body, headers));
     expect(err.code).toBe('PAYMENT_FAILED');
     expect(err.message).toBe('The wallet does not hold enough USDC for this payment.');
-    expect(err.fix).toContain('Ask the person once to add funds; on yes, run `tenjin fund`.');
+    expect(err.fix).toContain('Ask the person once to add funds; on yes, run `eververb fund`.');
     expect(err.fix).toContain('stays counted until it expires');
     expect(err.fix).toContain('Do not simply retry');
     expect(err.fix).not.toContain('different service');
@@ -3525,7 +3524,7 @@ describe('settlementTx', () => {
   });
 });
 
-it('refuses inherited-worker Tenjin CLI payments before any fetch, wallet access or spend authorization', async () => {
+it('refuses inherited-worker EverVerb CLI payments before any fetch, wallet access or spend authorization', async () => {
   vi.stubEnv('TENJIN_MODEL_WORKER', '1');
   const provider = testWalletProvider();
   const getSigner = vi.spyOn(provider, 'getSigner');

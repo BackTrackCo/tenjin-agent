@@ -7,7 +7,6 @@ import { HARNESSES, type Harness } from '../router/names';
 import type { TargetKind } from '../router/settings-wire';
 import { SETUP, WALLET, collect, type Registration } from './registration';
 import { installOutput } from '../router/install-output';
-import type { SubagentConfigFlags } from '../commands/config-subagents';
 
 /**
  * The core product: setting this machine up, the wallet, and the one standard
@@ -17,42 +16,42 @@ import type { SubagentConfigFlags } from '../commands/config-subagents';
 export function registerCore(reg: Registration): void {
   const { runCommand, leaf, addGlobalFlags } = reg;
 
-  leaf(SETUP, 'install', 'set up Tenjin for Claude Code or Codex')
+  leaf(SETUP, 'install', 'set up EverVerb for Claude Code or Codex')
     .description(
-      'Install the Tenjin plugin, create a local wallet if needed, and choose spending limits. Your agent sets itself up; a terminal detects Claude Code and Codex and lets you choose when both are present. Funding is optional. Codex supports user scope only.',
+      'Install the EverVerb plugin, create a local wallet if needed, and choose spending limits. Your agent sets itself up; a terminal detects Claude Code and Codex and lets you choose when both are present. Funding is optional. Codex supports user scope only.',
     )
     .addOption(hostOverride())
     .option('--project', 'register the plugin for this project only')
     .option('--no-wallet', 'create no wallet')
     .option('--refresh', 'bring the plugin this machine already has up to this version')
-    .option(
-      '--yes',
-      'accept setup and spending defaults ($5 a day, $1 a call). Subagents require their own choice',
-    )
-    .addOption(
-      new Option(
-        '--subagents <on|off>',
-        'answer the DeepSeek subagent question, where no answer is saved yet',
-      ).choices(['on', 'off']),
-    )
+    .option('--yes', 'accept setup and spending defaults ($5 a day, $1 a call)')
     .option('--session-budget <usd|none>', 'your own daily budget shared across chats, or none')
     .option(
       '--max-auto-spend <usd>',
       'your own non-negative per-call limit (default 1.00; 0 blocks positive automatic payments)',
     )
+    .option('--no-router', 'install with router.enabled false')
+    .option(
+      '--fund <usd>',
+      'the amount the funding step adds, offered also when the wallet already has a balance',
+    )
     .addHelpText(
       'after',
       `
 Examples:
-  $ tenjin install
-  $ tenjin install --project
-  $ tenjin install --yes --subagents off
-  $ tenjin install --max-auto-spend 0.50 --session-budget 10
+  $ eververb install
+  $ eververb install --fund 5
+  $ eververb install --yes --fund 5
+  $ eververb install --max-auto-spend 0.50 --session-budget 10 --fund 5
+  $ eververb install --project
+  $ eververb install --yes
+  $ eververb install --max-auto-spend 0.50 --session-budget 10
+  $ eververb install --yes --no-router
 
 The daily budget is shared across chats. Its spending counter resets 24 hours after its window starts;
 opening a new chat does not reset it. The per-call limit bounds each call, and the wallet balance is
-the hard stop. To disable Tenjin requests and automatic routing here:
-  $ tenjin config set router.enabled false
+the hard stop. To turn off automatic routing here:
+  $ eververb config set router.enabled false
 
 Learn more:
   What the router may spend, and what leaves this machine:
@@ -63,15 +62,9 @@ Learn more:
       await runCommand('install', this, async (ctx) => {
         const o = this.opts();
         const harness = o.harness as Harness | undefined;
-        // A bare `--refresh` refreshes the Codex plugin (`refreshCodexPlugin`).
         if (harness === 'codex' && o.refresh === true) {
           throw new CliError('USAGE', 'The Codex plugin has no refresh; omit --refresh.');
         }
-        if (o.refresh === true && o.subagents !== undefined) {
-          throw new CliError('USAGE', 'Omit --refresh when choosing whether to enable subagents.');
-        }
-        const { captureNewInstall, finishNewInstall } = await import('../router/new-install');
-        const newInstall = await captureNewInstall(ctx.dataDir);
         const { installHosts, otherHostNote, recordInstalledHost, runEach, withNote } =
           await import('../router/hosts');
         const hostArgs = {
@@ -80,9 +73,22 @@ Learn more:
           ...(o.refresh === true ? { refresh: true } : {}),
           ...(o.yes === true ? { yes: true } : {}),
         };
-        const hosts = await installHosts(hostArgs, ctx);
-        const { fundingOncePerRun, finishTerminalFunding } =
+        const { fundingOncePerRun, finishTerminalFunding, namedFund } =
           await import('../router/install-funding');
+        // A bad amount, or one with a flag that never funds, stops before anything asks or writes.
+        const fundUsd = namedFund({
+          fundUsd: typeof o.fund === 'string' ? o.fund : undefined,
+          refresh: o.refresh === true,
+          noWallet: o.wallet === false,
+        });
+        // Where Tenjin is set up, what would stop EverVerb replacing it stops here, before any write.
+        const tenjin =
+          o.refresh === true
+            ? null
+            : await (await import('../router/tenjin-swap')).checkTenjin(ctx);
+        // Then each rule and agent tool list names EverVerb's tool beside Tenjin's, whatever stops the run.
+        if (tenjin !== null) await (await import('../router/tenjin-swap')).coverBoth(tenjin);
+        const hosts = await installHosts(hostArgs, ctx);
         const funding = fundingOncePerRun();
         // Both hosts run from the same runtime: it is set up, and said, once.
         const runtime = (await import('../router/install')).runtimeOncePerRun();
@@ -92,7 +98,7 @@ Learn more:
               host === 'codex'
                 ? await (
                     await import('../router/codex-install')
-                  ).runCodexInstall(codexArgs(o), ctx, { runtime, funding, newInstall })
+                  ).runCodexInstall(codexArgs(o), ctx, { runtime, funding })
                 : await (
                     await import('../router/install')
                   ).runRouterInstall(
@@ -101,57 +107,48 @@ Learn more:
                       ...(o.refresh === true ? { refresh: true } : {}),
                       ...(o.yes === true ? { yes: true } : {}),
                       ...(o.wallet === false ? { noWallet: true } : {}),
+                      ...(o.router === false ? { noRouter: true } : {}),
                       ...(typeof o.maxAutoSpend === 'string'
                         ? { maxAutoSpend: o.maxAutoSpend }
                         : {}),
                       ...(typeof o.sessionBudget === 'string'
                         ? { sessionBudget: o.sessionBudget }
                         : {}),
+                      ...(fundUsd !== undefined ? { fundUsd } : {}),
                     },
                     ctx,
-                    { runtime, funding, newInstall },
+                    { runtime, funding },
                   );
             if (o.refresh !== true) await recordInstalledHost(ctx.dataDir, host);
             return one;
           });
-        if (o.refresh !== true || harness !== undefined) {
-          const installed = await installAll();
-          // DeepSeek workers run on Claude Code only: with no Claude Code among the hosts of
-          // this run, nothing is asked and nothing is saved, and a later Claude Code setup asks.
-          const result =
-            o.refresh === true || !hosts.includes('claude')
-              ? installed
-              : await finishNewInstall(installed, newInstall, ctx, {
-                  ...(o.subagents !== undefined ? { choice: o.subagents } : {}),
-                  ...(harness !== undefined ? { harness } : {}),
-                  yes: o.yes === true,
-                });
-          const finished =
-            o.refresh === true
-              ? result
-              : await finishTerminalFunding(result, ctx, { yes: o.yes === true });
-          const note = await otherHostNote(hostArgs, ctx.dataDir);
-          return installOutput(withNote(finished, note), ctx, o.refresh === true);
-        }
-        // `tenjin update` runs this refresh in the new build: a Codex that
-        // already has the plugin gets the new hooks too, whatever Claude Code's
-        // refresh found.
-        const { alongsideCodexRefresh, refreshCodexPlugin } =
-          await import('../router/codex-install');
-        return alongsideCodexRefresh(installAll, () => refreshCodexPlugin(ctx));
+        // EverVerb's own install, then it takes Tenjin's place, before any funding step.
+        const { installThenReplace, replaceTenjin } = await import('../router/tenjin-swap');
+        const swapped = await installThenReplace(tenjin, installAll, (installed, setup) =>
+          replaceTenjin(installed, ctx, setup, hosts, { runtime }),
+        );
+        const finished =
+          o.refresh === true
+            ? swapped
+            : await finishTerminalFunding(swapped, ctx, {
+                yes: o.yes === true,
+                ...(fundUsd !== undefined ? { amountUsd: fundUsd } : {}),
+              });
+        const note = await otherHostNote(hostArgs, ctx.dataDir);
+        return installOutput(withNote(finished, note), ctx, o.refresh === true);
       });
     });
 
   leaf(SETUP, 'uninstall', 'remove what install wrote; the wallet is kept')
     .description(
-      'Remove Tenjin from this project, or from your agent when there is no project install. Keep your wallet, funds, spending history and config. Shared runtime files stay while another Tenjin install needs them. Run this before `npm uninstall -g tenjin-cli`.',
+      'Remove EverVerb from this project, or from your agent when there is no project install. Keep your wallet, funds, spending history and config. Shared runtime files stay while another EverVerb install needs them. Run this before `npm uninstall -g eververb`.',
     )
     .addOption(hostOverride())
     .option(
       '--project [path]',
       "remove that project's install (this folder's when no path is given), from any folder",
     )
-    .option('--all', "remove every Tenjin install: your user install and each project's")
+    .option('--all', "remove every EverVerb install: your user install and each project's")
     .action(async function (this: Command) {
       await runCommand('uninstall', this, async (ctx) => {
         const o = this.opts();
@@ -202,7 +199,7 @@ Learn more:
 
   leaf(SETUP, 'doctor', 'show setup status and routing readiness')
     .description(
-      'Check the agents Tenjin installed, without making a paid call. Show setup status, session evidence and routing readiness, followed by diagnostics and fixes. Codex checks plugin hooks only; it does not verify the current chat, wallet or funds. A required failure shows its error and fix instead of the summary, and exits nonzero. An unknown check remains a warning. Use --json for structured results.',
+      'Check the agents EverVerb installed, without making a paid call. Show setup status, session evidence and routing readiness, followed by diagnostics and fixes. Codex checks plugin hooks only; it does not verify the current chat, wallet or funds. A required failure shows its error and fix instead of the summary, and exits nonzero. An unknown check remains a warning. Use --json for structured results.',
     )
     .addOption(hostOverride())
     .option('--project', 'check the project-only install, as --project registered it')
@@ -210,9 +207,9 @@ Learn more:
       'after',
       `
 Examples:
-  $ tenjin doctor
-  $ tenjin doctor --project
-  $ tenjin doctor --json
+  $ eververb doctor
+  $ eververb doctor --project
+  $ eververb doctor --json
 `,
     )
     .action(async function (this: Command) {
@@ -235,9 +232,9 @@ Examples:
       });
     });
 
-  leaf(SETUP, 'update', 'update tenjin-cli to the newest published version')
+  leaf(SETUP, 'update', 'update eververb to the newest published version')
     .description(
-      "Update Tenjin to the newest version on npm's latest tag, without npm: it downloads the release, checks it, and switches only once it runs; the previous version stays as the fallback.",
+      "Update EverVerb to the newest version on npm's latest tag, without npm: it downloads the release, checks it, and switches only once it runs; the previous version stays as the fallback.",
     )
     .option('--check', 'report whether a newer version exists without installing it')
     // Started by lib/auto-update, detached, at the start of a session.
@@ -266,49 +263,20 @@ Examples:
         return runConfigList(ctx, this.opts().all === true ? { all: true } : {});
       });
     });
-  addGlobalFlags(config.command('subagents [mode]'))
-    .summary('show DeepSeek subagents, turn them on or off, or list why calls got no offer')
-    .option(
-      '--repository <path...>',
-      'limit the consent to these directories and their subfolders; without it, on covers every workspace',
-    )
-    .option(
-      '--max-job <USD>',
-      'a lower ceiling per job than your per-call spend limit, which is the default cap',
-    )
-    .option('--windows-worker-sid <sid>', 'SID of the dedicated standard Windows worker account')
-    .option('--windows-launcher <path>', 'absolute local path to the Windows worker launcher .exe')
-    .option('--windows-claude <path>', 'absolute local path to the native Claude Code .exe')
-    .option(
-      '--windows-config-dir <path>',
-      'separate shared Claude configuration directory on Windows',
-    )
-    .option(
-      '--accept-windows-shell-access',
-      'allow the unsandboxed Windows worker to share results from files and networks its account can reach with Tenjin and DeepSeek',
-    )
-    .addHelpText(
-      'after',
-      configExamples(
-        [
-          'subagents',
-          'subagents on',
-          'subagents on --max-job 0.50',
-          'subagents on --repository ~/work ~/notes',
-          'subagents off',
-          'subagents why',
-        ],
-        'Details and recipients: https://github.com/BackTrackCo/tenjin-agent/blob/main/docs/subagents.md',
-      ),
-    )
-    .action(async function (this: Command, mode: string | undefined, options: SubagentConfigFlags) {
-      await runCommand('config subagents', this, async (ctx) =>
-        (await import('../commands/config-subagents')).runConfigSubagents(mode, options, ctx),
-      );
-    });
+  // A hidden dev door for the Neon evaluation; it refuses unless TENJIN_NEON_PROBE=1.
+  addGlobalFlags(config.command('neon-probe [file]', { hidden: true })).action(async function (
+    this: Command,
+    file: string | undefined,
+  ) {
+    await runCommand('config neon-probe', this, async (ctx) =>
+      (await import('../commands/config-neon-probe')).runNeonProbe(file, {}, ctx),
+    );
+  });
   addGlobalFlags(config.command('get <key>'))
     .summary('print one value')
-    .description("Print one setting's value as Tenjin uses it, defaults and environment included.")
+    .description(
+      "Print one setting's value as EverVerb uses it, defaults and environment included.",
+    )
     .addHelpText('after', configExamples(['get maxAutoSpend', 'get router.enabled'], EVERY_KEY))
     .action(async function (this: Command, key: string) {
       await runCommand('config.get', this, async (ctx) => {
@@ -373,8 +341,8 @@ Examples:
   // made after, and the operations keep commander's own layout.
   config.configureHelp({ formatHelp: () => CONFIG_HELP });
 
-  // The two everyday money commands, by their plain names. `tenjin wallet
-  // fund` and `tenjin wallet balance` stay, the same commands under the group.
+  // The two everyday money commands, by their plain names. `eververb wallet
+  // fund` and `eververb wallet balance` stay, the same commands under the group.
   fundCommand(
     leaf(WALLET, 'fund [amountUsd]', 'add funds in your browser, and watch them land'),
     'fund',
@@ -386,18 +354,18 @@ Examples:
     runCommand,
   );
 
-  // Group-level flags so `tenjin wallet --json show` parses like the config group.
+  // Group-level flags so `eververb wallet --json show` parses like the config group.
   const wallet = leaf(
     WALLET,
     'wallet',
     'create, show, fund, repair and send from the local wallet',
   ).description(
-    'Manage the local x402 payment wallet the router and `tenjin pay` spend from. The private key is generated on this machine, stored encrypted, and never printed.',
+    'Manage the local x402 payment wallet the router and `eververb pay` spend from. The private key is generated on this machine, stored encrypted, and never printed.',
   );
   addGlobalFlags(wallet.command('create'))
     .summary('create a new local wallet')
     .description(
-      'Create a new local wallet and store its keystore encrypted under your Tenjin data dir. It refuses when one already exists, so replacing an active wallet is the deliberate --replace.',
+      'Create a new local wallet and store its keystore encrypted under your EverVerb data dir. It refuses when one already exists, so replacing an active wallet is the deliberate --replace.',
     )
     .option(
       '--replace',
@@ -449,14 +417,14 @@ Examples:
     });
   balanceCommand(
     addGlobalFlags(wallet.command('balance'), ['--timeout']).summary(
-      'show your balance and spending limits (same as `tenjin balance`)',
+      'show your balance and spending limits (same as `eververb balance`)',
     ),
     'wallet.balance',
     runCommand,
   );
   fundCommand(
     addGlobalFlags(wallet.command('fund [amountUsd]')).summary(
-      'add funds in your browser (same as `tenjin fund`)',
+      'add funds in your browser (same as `eververb fund`)',
     ),
     'wallet.fund',
     runCommand,
@@ -476,7 +444,7 @@ Examples:
       'after',
       `
 Examples:
-  $ tenjin wallet send 5 USDC 0x1234abcd...
+  $ eververb wallet send 5 USDC 0x1234abcd...
 `,
     )
     .action(async function (this: Command, amount: string, token: string, to: string) {
@@ -487,20 +455,14 @@ Examples:
       });
     });
 
-  // A one-time recovery for machines that ran a dev build of the DeepSeek subagents: delete it
-  // with `modelCredit` once no such state remains.
-  leaf(
-    WALLET,
-    'reclaim-subagent-credit',
-    'return credit parked in the old shared subagent channels',
-  )
+  leaf(WALLET, 'refund', 'get back what a Neon job left in its payment channel')
     .description(
-      'One time, for a machine that ran an early build of DeepSeek subagents: refund to your wallet the credit that build left in its two shared inference channels (shown as `modelCredit` by `tenjin balance --json`). It asks the router for the same cooperative refund a worker run gets at its end and prints what came back with its transaction. Run it twice and the second finds nothing.',
+      "Ask again for the money a Neon job left in its payment channel. Each channel is asked from the seller and payee its job was paid under, so a change in the catalog never moves a refund. A job's end already asks once. Where a seller does not answer, this starts the channel's timed withdrawal on chain, which costs a little gas and waits the channel's delay (900 seconds or more) before a second run finishes it.",
     )
     .action(async function (this: Command) {
-      await runCommand('wallet.reclaim-subagent-credit', this, async (ctx) => {
-        const { runReclaimSubagentCredit } = await import('../commands/reclaim-subagent-credit');
-        return runReclaimSubagentCredit(ctx);
+      await runCommand('wallet.refund', this, async (ctx) => {
+        const { runRefund } = await import('../commands/refund');
+        return runRefund(ctx);
       });
     });
 
@@ -534,13 +496,13 @@ Examples:
       'after',
       `
 Examples:
-  $ tenjin pay https://api.example.com/quote --max-price 0.05
-  $ tenjin pay https://api.example.com/quote --json --max-price 0.05 --ignore-warnings --yes
-  $ tenjin pay https://api.example.com/quote -d '{"symbol":"ETH"}' --yes
-  $ tenjin pay https://api.example.com/search -d '{"q":"x"}' --quote
-  $ tenjin pay https://api.example.com/search -d '{"q":"x"}' -H 'X-Api-Beta: 2026-08-28' --yes
-  $ tenjin pay https://api.example.com/items/7 -X PATCH -d '{"name":"y"}' --max-price 0.05 --yes
-  $ tenjin pay https://api.example.com/form --data-raw 'a=1' -H 'Content-Type: application/x-www-form-urlencoded' --quote
+  $ eververb pay https://api.example.com/quote --max-price 0.05
+  $ eververb pay https://api.example.com/quote --json --max-price 0.05 --ignore-warnings --yes
+  $ eververb pay https://api.example.com/quote -d '{"symbol":"ETH"}' --yes
+  $ eververb pay https://api.example.com/search -d '{"q":"x"}' --quote
+  $ eververb pay https://api.example.com/search -d '{"q":"x"}' -H 'X-Api-Beta: 2026-08-28' --yes
+  $ eververb pay https://api.example.com/items/7 -X PATCH -d '{"name":"y"}' --max-price 0.05 --yes
+  $ eververb pay https://api.example.com/form --data-raw 'a=1' -H 'Content-Type: application/x-www-form-urlencoded' --quote
 `,
     )
     .action(async function (this: Command, url: string) {
@@ -569,7 +531,7 @@ Examples:
 }
 
 /**
- * `tenjin fund` and `tenjin wallet fund`. A checkout link moves no money; the
+ * `eververb fund` and `eververb wallet fund`. A checkout link moves no money; the
  * person completes payment in the browser, and the command watches for it.
  */
 function fundCommand(cmd: Command, name: string, runCommand: Registration['runCommand']): void {
@@ -595,10 +557,10 @@ function fundCommand(cmd: Command, name: string, runCommand: Registration['runCo
       'after',
       `
 Examples:
-  $ tenjin fund
-  $ tenjin fund 10
-  $ tenjin fund 5 --for "X post read" --price 0.006
-  $ tenjin fund --usdc
+  $ eververb fund
+  $ eververb fund 10
+  $ eververb fund 5 --for "X post read" --price 0.006
+  $ eververb fund --usdc
 `,
     )
     .action(async function (this: Command, amountUsd: string | undefined) {
@@ -622,13 +584,13 @@ Examples:
 }
 
 /**
- * `tenjin balance` and `tenjin wallet balance`. Its `--timeout` is the wait's,
+ * `eververb balance` and `eververb wallet balance`. Its `--timeout` is the wait's,
  * as a duration, in place of the global request timeout.
  */
 function balanceCommand(cmd: Command, name: string, runCommand: Registration['runCommand']): void {
   cmd
     .description(
-      'Show your Tenjin balance and the spending limits your agent works within. It is a read: no key is unlocked and nothing is spent. With --wait, watch until funds arrive, then print what was added: what your agent runs in the background after opening checkout.',
+      'Show your EverVerb balance and the spending limits your agent works within. It is a read: no key is unlocked and nothing is spent. With --wait, watch until funds arrive, then print what was added: what your agent runs in the background after opening checkout.',
     )
     .option('--wait', 'wait until the balance rises, then print what arrived')
     // Shown here for its meaning with --wait; the root's --timeout takes the
@@ -638,9 +600,9 @@ function balanceCommand(cmd: Command, name: string, runCommand: Registration['ru
       'after',
       `
 Examples:
-  $ tenjin balance
-  $ tenjin balance --wait
-  $ tenjin balance --wait --timeout 30m
+  $ eververb balance
+  $ eververb balance --wait
+  $ eververb balance --wait --timeout 30m
 `,
     )
     .action(async function (this: Command) {
@@ -670,28 +632,30 @@ function codexArgs(o: Record<string, unknown>): import('../router/codex-install'
     ...(o.project === true ? { project: true } : {}),
     ...(o.yes === true ? { yes: true } : {}),
     ...(o.wallet === false ? { noWallet: true } : {}),
+    ...(o.router === false ? { noRouter: true } : {}),
     ...(typeof o.maxAutoSpend === 'string' ? { maxAutoSpend: o.maxAutoSpend } : {}),
     ...(typeof o.sessionBudget === 'string' ? { sessionBudget: o.sessionBudget } : {}),
+    ...(typeof o.fund === 'string' ? { fundUsd: o.fund } : {}),
   };
 }
 
 /**
- * `tenjin config --help`, laid out by hand the way gh and kubectl lay out a
+ * `eververb config --help`, laid out by hand the way gh and kubectl lay out a
  * command group (clig.dev): what it is in a line, its commands grouped by
  * what they are for, a few examples, and where to learn more. The fine print
  * lives in the settings docs, and each operation's flags in its own --help.
  * cli.test.ts checks that every operation registered here is listed.
  */
-const CONFIG_HELP = `Usage: tenjin config [command] [options]
+const CONFIG_HELP = `Usage: eververb config [command] [options]
 
-Your rules for what Tenjin offers on its own, plus your limits and settings.
+Your rules for what EverVerb offers on its own, plus your limits and settings.
 
 Show
-  tenjin config                 your rules, limits and what you changed
-  tenjin config --all           every setting, with its default
-  tenjin config names [word]    every name you can use in a rule
+  eververb config                 your rules, limits and what you changed
+  eververb config --all           every setting, with its default
+  eververb config names [word]    every name you can use in a rule
 
-Change what Tenjin offers on its own
+Change what EverVerb offers on its own
   block / unblock               never offer something, or undo that
   prefer                        try something first
   only                          offer only what you name
@@ -699,46 +663,45 @@ Change what Tenjin offers on its own
 
 Switches
   speed on|off                  also offer faster paid tools
-  replacement on|off            run Tenjin's picks automatically (Claude Code)
-  fallback on|off               use Tenjin's tool when your account refuses
-  subagents [on|off|why]        DeepSeek for eligible subagent jobs; why: calls with no offer
+  replacement on|off            run EverVerb's picks automatically (Claude Code)
+  fallback on|off               use EverVerb's tool when your account refuses
 
 Values
   get <key> / set <key> <value>
 
 Examples
-  tenjin config names firecrawl
-  tenjin config block --provider firecrawl
-  tenjin config prefer --task "web research" --provider exa
+  eververb config names firecrawl
+  eververb config block --provider firecrawl
+  eververb config prefer --task "web research" --provider exa
 
 A tool you or your agent asks for by name always runs.
-Learn more: tenjin config <command> --help · docs: ${SETTINGS_DOC_URL}
+Learn more: eververb config <command> --help · docs: ${SETTINGS_DOC_URL}
 `;
 
 /** The last line of an operation's help: where its names, keys or fine print are. */
-const FIND_NAMES = 'Find names: tenjin config names <word>';
-const EVERY_KEY = 'Every key, with what it does: tenjin config --all';
+const FIND_NAMES = 'Find names: eververb config names <word>';
+const EVERY_KEY = 'Every key, with what it does: eververb config --all';
 const SETTINGS_DOCS = `Learn more: ${SETTINGS_DOC_URL}`;
 
 /** A config operation's help tail: two or three examples, then one pointer. */
 function configExamples(examples: readonly string[], footer = FIND_NAMES): string {
   return `
 Examples:
-${examples.map((example) => `  $ tenjin config ${example}`).join('\n')}
+${examples.map((example) => `  $ eververb config ${example}`).join('\n')}
 
 ${footer}
 `;
 }
 
-/** `tenjin config blok`: the operations it could mean, like git's "Did you mean". */
+/** `eververb config blok`: the operations it could mean, like git's "Did you mean". */
 function unknownConfigCommand(typed: string, config: Command): CliError {
   const operations = config.commands.map((command) => ({
     id: command.name(),
     label: command.name(),
   }));
   const near = closestNames(operations, typed).map(({ id }) => id);
-  return new CliError('USAGE', `tenjin config has no command "${typed}".`, {
-    fix: `${near.length > 0 ? `Did you mean: ${near.join(', ')}? ` : ''}See tenjin config --help.`,
+  return new CliError('USAGE', `eververb config has no command "${typed}".`, {
+    fix: `${near.length > 0 ? `Did you mean: ${near.join(', ')}? ` : ''}See eververb config --help.`,
   });
 }
 
@@ -748,7 +711,7 @@ const TARGET_FLAGS: Record<TargetKind, string> = {
   provider: 'a provider, such as exa (repeatable)',
   seller: 'who sells the call, such as stableenrich (repeatable)',
   service: 'one service, such as exa-search (repeatable)',
-  source: "one of your accounts, or tenjin for Tenjin's own tools (repeatable)",
+  source: "one of your accounts, or tenjin for EverVerb's own tools (repeatable)",
 };
 
 /**
@@ -779,7 +742,7 @@ function targetFlags(o: Record<string, unknown>): Partial<Record<TargetKind, str
 }
 
 /**
- * THE SETTINGS OPERATIONS, under `tenjin config` (plan 36). Each answers with
+ * THE SETTINGS OPERATIONS, under `eververb config` (plan 36). Each answers with
  * what it saved in the user's words and the command that undoes it, so an
  * agent reports the readback rather than assuming the write worked.
  */
@@ -825,9 +788,9 @@ function registerConfigRules(config: Command, reg: Registration): void {
   ])
     .summary('offer only what you name')
     .description(
-      'Offer only what you name: with --global, which tasks Tenjin does; with --task, who does that one task. Anything else still runs when asked for by name.',
+      'Offer only what you name: with --global, which tasks EverVerb does; with --task, who does that one task. Anything else still runs when asked for by name.',
     )
-    .option('--global', 'apply everywhere: with --category or --task, which tasks Tenjin does')
+    .option('--global', 'apply everywhere: with --category or --task, which tasks EverVerb does')
     .addHelpText(
       'after',
       configExamples([
@@ -898,7 +861,7 @@ function registerConfigRules(config: Command, reg: Registration): void {
       '--dimension <dimension>',
       'with --restriction: capability, provider, seller or service',
     )
-    .option('--capabilities', 'reset which tasks Tenjin may do')
+    .option('--capabilities', 'reset which tasks EverVerb may do')
     .option('--all', 'reset every saved routing rule')
     .addHelpText(
       'after',
@@ -939,11 +902,11 @@ function registerConfigRules(config: Command, reg: Registration): void {
     });
 
   addGlobalFlags(config.command('replacement <state>'))
-    .summary("run Tenjin's picks automatically: on or off")
+    .summary("run EverVerb's picks automatically: on or off")
     .description(
-      "Run Tenjin's pick in place of your agent's web search or page fetch, within your limits, instead of offering it first. Claude Code with the Tenjin plugin only; off by default.",
+      "Run EverVerb's pick in place of your agent's web search or page fetch, within your limits, instead of offering it first. Claude Code with the EverVerb plugin only; off by default.",
     )
-    .option('--provider <name>', 'only when Tenjin picks this provider (repeatable)', collect)
+    .option('--provider <name>', 'only when EverVerb picks this provider (repeatable)', collect)
     .option('--all-providers', 'for any allowed provider')
     .addHelpText(
       'after',
@@ -968,9 +931,9 @@ function registerConfigRules(config: Command, reg: Registration): void {
     });
 
   addGlobalFlags(config.command('fallback <state>'))
-    .summary("use Tenjin's tool when your account refuses: on or off")
+    .summary("use EverVerb's tool when your account refuses: on or off")
     .description(
-      "When one of your accounts refuses a call, on runs Tenjin's own tool in its place, from your Tenjin balance within your limits. off (the default) offers it and asks first.",
+      "When one of your accounts refuses a call, on runs EverVerb's own tool in its place, from your EverVerb balance within your limits. off (the default) offers it and asks first.",
     )
     .option('--source <account>', 'the connected account, such as apify', collect)
     .addHelpText(

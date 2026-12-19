@@ -41,7 +41,7 @@ const pending = [
         id: 'default',
         label: 'Use the defaults',
         recommended: true,
-        command: "'/private runtime/tenjin' install --yes",
+        command: "'/private runtime/eververb' install --yes",
       },
       {
         id: 'custom',
@@ -49,7 +49,7 @@ const pending = [
         recommended: false,
         ask: ['Daily budget in USD', 'Per-call limit in USD'],
         command:
-          "'/private runtime/tenjin' install --max-auto-spend <usd> --session-budget <usd|none>",
+          "'/private runtime/eververb' install --max-auto-spend <usd> --session-budget <usd|none>",
       },
     ],
     next: 'Ask this question, then run the selected command.',
@@ -59,13 +59,12 @@ const full = () => ({
   next: 'Ask the pending question, then run /reload-plugins and verify its tools.',
   nextSteps: structuredClone(pending),
   plugin: {
-    id: 'tenjin@tenjin',
+    id: 'eververb@eververb-cli',
     state: 'installed',
     scope: 'user',
     steps: [{ stdout: 'registration diagnostics' }],
   },
   claudeCode: { binary: '/usr/local/bin/claude', version: '2.1.311', meetsFloor: true },
-  migration: { state: 'absent' },
   spend: { set: [], kept: [], effective: { maxAutoSpend: '1', sessionBudget: '5' } },
   wallet: {
     status: 'created',
@@ -86,19 +85,19 @@ const full = () => ({
   },
   runtime: {
     state: 'active',
-    root: '/home/dev/.tenjin/runtime',
+    root: '/home/dev/.tenjin/eververb-runtime',
     cli: 'test',
     nodeVersion: '24.22.1',
   },
   launcher: { state: 'written', onPath: false, pathLine: 'edit your shell profile' },
-  disclosure: ['Relevant task context is sent to Tenjin for routing.'],
+  disclosure: ['Relevant task context is sent to EverVerb for routing.'],
   fundingWarning: 'Could not check funds; this does not mean another payment is needed.',
 });
 
 let sandbox: string;
 const stdinTTY = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
 beforeEach(async () => {
-  sandbox = await mkdtemp(join(tmpdir(), 'tenjin-install-output-'));
+  sandbox = await mkdtemp(join(tmpdir(), 'eververb-install-output-'));
   vi.stubEnv('CI', '1');
   vi.stubEnv('HOME', sandbox);
   vi.stubEnv('TENJIN_DATA_DIR', join(sandbox, '.tenjin'));
@@ -112,7 +111,7 @@ beforeEach(async () => {
     vi.stubEnv(key, '');
   stubs.otherHostNote.mockResolvedValue(undefined);
   stubs.install.mockResolvedValue({ data: full(), humanLines: ['Installed.'] });
-  stubs.codex.mockResolvedValue({ data: { ...full(), plugin: 'tenjin' } });
+  stubs.codex.mockResolvedValue({ data: { ...full(), plugin: 'eververb' } });
   stubs.doctor.mockResolvedValue({ data: full() });
   stubs.select.mockImplementation(
     async (options: { initialValue: string }) => options.initialValue,
@@ -136,7 +135,7 @@ async function installedWithFunding() {
     data.wallet as WalletOutcome,
     'unused',
     {},
-    "'/private runtime/tenjin' fund 5",
+    "'/private runtime/eververb' fund 5",
   );
   stubs.install.mockResolvedValueOnce({
     data: { ...data, nextSteps: [funding!.step], next: 'Open a new Claude Code session.' },
@@ -186,7 +185,7 @@ describe('terminal installation funding through the CLI', () => {
     const balance = out.stdout.indexOf('Balance   $5.00');
     expect(out.stdout.indexOf('Installed.')).toBeLessThan(balance);
     expect(balance).toBeLessThan(out.stdout.indexOf('Next: Open a new Claude Code session.'));
-    expect(out.stdout).not.toContain('`tenjin');
+    expect(out.stdout).not.toContain('`eververb');
   });
 
   it('does not treat install --yes as consent to open checkout', async () => {
@@ -250,7 +249,7 @@ describe('the default agent install handoff', () => {
   it('keeps the informational host note in the compact handoff without adding a setup step', async () => {
     vi.stubEnv('CLAUDECODE', '1');
     const note =
-      'Codex is also installed. To add Tenjin there (experimental support), ask Codex to install it.';
+      'Codex is also installed. To add EverVerb there (experimental support), ask Codex to install it.';
     stubs.otherHostNote.mockResolvedValueOnce(note);
     const out = await run(['install']);
     const data = JSON.parse(out.stdout).data;

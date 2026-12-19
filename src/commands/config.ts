@@ -4,8 +4,6 @@ import { CliError } from '../lib/errors';
 import { PRODUCTION_ORIGIN } from '../lib/production-origin';
 import {
   CONFIG_KEYS,
-  RETIRED_PAYMENT_GUIDANCE,
-  retiredPaymentKeys,
   RawConfigSchema,
   SEND_MAX_UNSET,
   UPDATE_CONFIG_KEYS,
@@ -88,21 +86,21 @@ const KEY_DESCRIPTIONS: Record<string, string> = {
   sessionBudget:
     'automatic router daily budget shared across chats (5 by default): 0 blocks automatic spend, none removes the ceiling',
   sendMaxAmount:
-    'hard cap per tenjin wallet send; unset = send refuses until set, 0 disables send, none = uncapped; never bypassed by --yes',
+    'hard cap per eververb wallet send; unset = send refuses until set, 0 disables send, none = uncapped; never bypassed by --yes',
   allowlistCreators: 'only auto-pay these creators (empty = any)',
-  baseUrl: 'Tenjin API base URL the router asks',
+  baseUrl: 'EverVerb API base URL the router asks',
   rpcUrl: 'Base RPC endpoint for balance reads',
   bazaarRegistries: 'x402 registries used to verify direct-payment listings',
   'update.mode':
-    "auto=update in the background where Tenjin's runtime is set up (else as nudge), nudge=report a newer version (stderr line, JSON envelope, hook output), off=neither report nor ask npm",
+    "auto=update in the background where EverVerb's runtime is set up (else as nudge), nudge=report a newer version (stderr line, JSON envelope, hook output), off=neither report nor ask npm",
   'router.enabled':
-    'false stops every router hook and the request tool; --project sets it for this repository, --project --local for you alone in it',
+    'false stops every router hook; --project sets it for this repository, --project --local for you alone in it',
   'router.context':
     'session=a hook packet carries up to six prior messages, turn=the current turn only; --project and --local as for router.enabled',
   'router.improve':
-    'Help improve routing: true=Tenjin keeps the secret-masked text of turns the router sees, to grade its offers; false (the default) keeps none, and turning it off deletes what was kept; this machine only, never --project',
+    'Help improve routing: true=EverVerb keeps the secret-masked text of turns the router sees, to grade its offers; false (the default) keeps none, and turning it off deletes what was kept; this machine only, never --project',
   'experimental.bazaar':
-    "EXPERIMENTAL. on=the router may also suggest unreviewed sellers from Coinbase's open x402 Bazaar, off=curated services and Tenjin's reviewed list only",
+    "EXPERIMENTAL. on=the router may also suggest unreviewed sellers from Coinbase's open x402 Bazaar, off=curated services and EverVerb's reviewed list only",
 };
 
 /**
@@ -111,11 +109,11 @@ const KEY_DESCRIPTIONS: Record<string, string> = {
  */
 export const EXPERIMENTAL_BAZAAR_WARNING =
   "Experimental: the router may now also suggest sellers from Coinbase's open x402 Bazaar. " +
-  'They are unreviewed third parties, Tenjin has not checked them, matches can be noisy, ' +
+  'They are unreviewed third parties, EverVerb has not checked them, matches can be noisy, ' +
   'prices can vary with the input, and payments are real, under your spend limits. ' +
   "To find them, short snippets of your prompts are sent to Coinbase's public Bazaar search. " +
-  "Tenjin's reviewed list stays on either way. Turn this off with " +
-  '`tenjin config set experimental.bazaar off`.';
+  "EverVerb's reviewed list stays on either way. Turn this off with " +
+  '`eververb config set experimental.bazaar off`.';
 
 function isExperimentalKey(key: string): key is ExperimentalConfigKey {
   return (EXPERIMENTAL_CONFIG_KEYS as readonly string[]).includes(key);
@@ -128,13 +126,11 @@ function isRouterKey(key: string): key is RouterConfigKey {
 /** The list/get shape for a router key, with the file that set it. */
 function renderRouterSetting(key: RouterConfigKey, settings: RouterSettings): RenderedSetting {
   const { value, source, path } =
-    key === 'router.subagents'
-      ? settings.subagents
-      : key === 'router.enabled'
-        ? settings.enabled
-        : key === 'router.context'
-          ? settings.context
-          : settings.improve;
+    key === 'router.enabled'
+      ? settings.enabled
+      : key === 'router.context'
+        ? settings.context
+        : settings.improve;
   return { value, source, ...(path !== undefined ? { path } : {}) };
 }
 
@@ -143,8 +139,8 @@ function renderRouterSetting(key: RouterConfigKey, settings: RouterSettings): Re
  * what is kept, and how to stop it.
  */
 export const IMPROVE_ON_NOTE =
-  'Help improve routing is on: Tenjin keeps the secret-masked text of turns the router sees, including anything pasted into them, to check and improve its offers. ' +
-  'Turn it off any time with `tenjin config set router.improve false`, which also deletes what was kept.';
+  'Help improve routing is on: EverVerb keeps the secret-masked text of turns the router sees, including anything pasted into them, to check and improve its offers. ' +
+  'Turn it off any time with `eververb config set router.improve false`, which also deletes what was kept.';
 
 /** Router keys resolve against the directory the command runs in, as a hook would. */
 async function resolveRouterFromContext(ctx: CommandContext): Promise<RouterSettings> {
@@ -156,7 +152,7 @@ function isUpdateKey(key: string): key is UpdateConfigKey {
 }
 
 /**
- * `tenjin config`: WHAT THE USER SET, AND NOTHING ELSE. Their rules, each
+ * `eververb config`: WHAT THE USER SET, AND NOTHING ELSE. Their rules, each
  * with the command that undoes it, automatic picks, the limits, and the keys
  * they changed from the default. `--all` prints every key with its value,
  * provenance and description, then the readback in full sentences, as the
@@ -166,7 +162,7 @@ function isUpdateKey(key: string): key is UpdateConfigKey {
  * resolveSettings over the *raw* file (not the defaults-merged config), so a
  * key the user never set reads `default`, not `file`. `data.settings` is the
  * readback of the user's own settings: saved rules in their words, automatic
- * use and the limits on the Tenjin balance. All of it is local: names come
+ * use and the limits on the EverVerb balance. All of it is local: names come
  * from the identities last read, and nothing here asks the network.
  */
 export async function runConfigList(
@@ -259,7 +255,7 @@ function listingLines(
     .map(({ label, reset }) => ({
       mark: '↻',
       name: label,
-      does: "Tenjin's tool steps in when it refuses",
+      does: "EverVerb's tool steps in when it refuses",
       inactive: undefined,
       undo: reset,
     }));
@@ -271,8 +267,8 @@ function listingLines(
   if (!enabled.value) {
     lines.push(
       enabled.source === 'project' || enabled.source === 'local'
-        ? `○ Tenjin is paused here by ${enabled.path ?? 'a project file'}, so none of this applies`
-        : '○ Tenjin is paused, so none of this applies: tenjin config set router.enabled true',
+        ? `○ EverVerb is paused here by ${enabled.path ?? 'a project file'}`
+        : '○ EverVerb is paused: eververb config set router.enabled true',
       '',
     );
   }
@@ -280,10 +276,10 @@ function listingLines(
   if (router.policy.status === 'invalid') {
     lines.push(
       `  ${yellow(`! Your rules can't be read (${router.policy.problem})`)}`,
-      `${under}${dim('fix: tenjin config reset --all')}`,
+      `${under}${dim('fix: eververb config reset --all')}`,
     );
   } else if (rows.length === 0) {
-    lines.push('  none yet, so Tenjin uses its defaults');
+    lines.push('  none yet, so EverVerb uses its defaults');
   }
   for (const row of rows) {
     lines.push(
@@ -294,7 +290,7 @@ function listingLines(
   const replacement = router.nativeReplacement;
   lines.push(`${under}${AUTOMATIC.padEnd(width)}${replacementShort(replacement, identities)}`);
   if (replacement.problem !== undefined)
-    lines.push(`${under}${dim('fix: tenjin config replacement off')}`);
+    lines.push(`${under}${dim('fix: eververb config replacement off')}`);
   const { perCall, daily } = readback.limits;
   lines.push(
     '',
@@ -314,7 +310,10 @@ function listingLines(
       lines.push(`${under}${key.padEnd(KEY_WIDTH + 3)}${shortValue(entry)}${where}`);
     }
   }
-  lines.push('', dim('Every setting: tenjin config --all · How to change: tenjin config --help'));
+  lines.push(
+    '',
+    dim('Every setting: eververb config --all · How to change: eververb config --help'),
+  );
   return lines;
 }
 
@@ -362,7 +361,7 @@ export async function runConfigSet(
 ): Promise<CommandResult> {
   if (local === true && project !== true) {
     throw new CliError('USAGE', '--local names the personal project file, so it needs --project', {
-      fix: `Run \`tenjin config set --project --local ${key} ${value}\`.`,
+      fix: `Run \`eververb config set --project --local ${key} ${value}\`.`,
     });
   }
   if (key === 'router.improve') {
@@ -430,11 +429,7 @@ async function setExperimentalKey(
 
 /** The router keys a project file may carry: both only ever tighten. */
 type ProjectRouterKey = Exclude<RouterConfigKey, 'router.improve'>;
-const PROJECT_ROUTER_KEYS: readonly ProjectRouterKey[] = [
-  'router.enabled',
-  'router.context',
-  'router.subagents',
-];
+const PROJECT_ROUTER_KEYS: readonly ProjectRouterKey[] = ['router.enabled', 'router.context'];
 
 function isProjectRouterKey(key: string): key is ProjectRouterKey {
   return (PROJECT_ROUTER_KEYS as readonly string[]).includes(key);
@@ -470,8 +465,8 @@ async function setImprove(value: string, ctx: CommandContext): Promise<CommandRe
   const { baseUrl } = await resolveFromContext(ctx);
   const forget = await requestForget({ baseUrl: baseUrl.value });
   const said = forget.ok
-    ? 'Tenjin was asked to delete the turns it kept for this machine.'
-    : `Tenjin could not be asked to delete the turns it kept (${forget.reason}); run \`tenjin config set router.improve false\` again to retry.`;
+    ? 'EverVerb was asked to delete the turns it kept for this machine.'
+    : `EverVerb could not be asked to delete the turns it kept (${forget.reason}); run \`eververb config set router.improve false\` again to retry.`;
   return {
     data: { key, ...written, forget: forget.ok ? 'sent' : 'failed', note: said },
     humanLines: [formatLine(key, written), forget.ok ? said : style('yellow', said)],
@@ -492,8 +487,7 @@ async function setRouterKey(
   ctx: CommandContext,
   project: { local: boolean } | undefined,
 ): Promise<CommandResult> {
-  const field =
-    key === 'router.enabled' ? 'enabled' : key === 'router.subagents' ? 'subagents' : 'context';
+  const field = key === 'router.enabled' ? 'enabled' : 'context';
   const parsed = field !== 'context' ? parseBoolean(value) : parseRouterContext(value);
   let written: RenderedSetting;
   if (project === undefined) {
@@ -537,7 +531,7 @@ function parseRouterContext(value: string): RouterContext {
  */
 async function persistProjectRouter(
   path: string,
-  field: 'enabled' | 'context' | 'subagents',
+  field: 'enabled' | 'context',
   value: boolean | RouterContext,
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true, mode: 0o755 });
@@ -547,7 +541,7 @@ async function persistProjectRouter(
   } catch (err) {
     if (err instanceof LockTimeoutError) {
       throw new CliError('INTERNAL', err.message, {
-        fix: `If no other tenjin process is running, remove ${lockPath} and retry.`,
+        fix: `If no other eververb process is running, remove ${lockPath} and retry.`,
         cause: err,
       });
     }
@@ -557,7 +551,7 @@ async function persistProjectRouter(
 
 async function mergeProjectRouter(
   path: string,
-  field: 'enabled' | 'context' | 'subagents',
+  field: 'enabled' | 'context',
   value: boolean | RouterContext,
 ): Promise<void> {
   // Through the one parser: a file that is not an object, or whose block is
@@ -577,7 +571,7 @@ async function mergeProjectRouter(
 
 /**
  * Remember, or forget, a project directory this machine wired with
- * `install --project`. `tenjin update` spawns its refresh from the HOME
+ * `install --project`. `eververb update` spawns its refresh from the HOME
  * directory, so a project install is unfindable by looking around; this list is
  * how a later refresh reaches it. Absolute paths, de-duplicated, and pruned
  * when a project is uninstalled or its settings file stops carrying our
@@ -604,12 +598,10 @@ export interface RouterDefaultsResult {
   set: string[];
   /** Keys the operator had already written, left exactly as they are. */
   kept: string[];
-  removed: string[];
 }
 
-/** Remove/report retired keys in the same locked write. Refresh preserves absent
- * current settings; a fresh install fills only missing automatic limits, with the
- * values the person approved or chose. A key `limits` leaves out stays absent,
+/** Refresh writes nothing; a fresh install fills only missing automatic limits,
+ * with the values the person approved or chose. A key `limits` leaves out stays absent,
  * and the code default ($1 a call, $5 a day) holds for it: that is an install
  * nobody answered. A key in `chosen` is an amount the
  * user named for this install (`--max-auto-spend`, `--session-budget`), so it
@@ -620,13 +612,10 @@ export async function persistRouterDefaults(
   limits: Partial<RouterLimits> = ROUTER_DEFAULTS,
   chosen: readonly (keyof RouterLimits)[] = [],
 ): Promise<RouterDefaultsResult> {
-  const result: RouterDefaultsResult = { set: [], kept: [], removed: [] };
-  if (refresh && retiredPaymentKeys(await loadRawConfig(dir)).length === 0) return result;
+  const result: RouterDefaultsResult = { set: [], kept: [] };
+  if (refresh) return result;
   await persist(dir, (existing) => {
     const next: PartialConfig = { ...existing };
-    result.removed = retiredPaymentKeys(existing);
-    for (const key of result.removed) delete next[key];
-    if (refresh) return next;
     for (const key of Object.keys(ROUTER_DEFAULTS) as (keyof RouterLimits)[]) {
       const value = limits[key];
       if (existing[key] !== undefined && !chosen.includes(key)) result.kept.push(key);
@@ -640,6 +629,18 @@ export async function persistRouterDefaults(
   return result;
 }
 
+/**
+ * `eververb install --no-router`: write `router.enabled false` in the same locked
+ * merge every set uses. Only false is ever written here; an install without
+ * the flag, and `--refresh`, leave a saved value as it is.
+ */
+export async function persistRouterEnabledOff(dir: string): Promise<void> {
+  await persist(dir, (existing) => ({
+    ...existing,
+    router: { ...existing.router, enabled: false },
+  }));
+}
+
 /** The effective settings: the global file, `--base-url` and the env. */
 export async function resolveFromContext(ctx: CommandContext): Promise<EffectiveSettings> {
   const config = await loadRawConfig(ctx.dataDir);
@@ -647,15 +648,12 @@ export async function resolveFromContext(ctx: CommandContext): Promise<Effective
 }
 
 function assertKey(key: string): ScalarConfigKey {
-  if (key === 'bazaarPay' || key === 'confirm') {
-    throw new CliError('USAGE', `Retired config key: ${key}`, { fix: RETIRED_PAYMENT_GUIDANCE });
-  }
   if ((CONFIG_KEYS as string[]).includes(key)) return key as ScalarConfigKey;
   if ((PERSONAL_ROUTER_KEYS as readonly string[]).includes(key)) {
     // Coupled settings: a generic set could skip the checks that keep them
     // consistent, so only their own operations write them.
     throw new CliError('USAGE', `${key} changes only through its own operations`, {
-      fix: '`tenjin config` shows it; `tenjin config --help` lists the operations that change it.',
+      fix: '`eververb config` shows it; `eververb config --help` lists the operations that change it.',
     });
   }
   const keys = [
@@ -814,7 +812,7 @@ export async function persist(
     // the one manual step (there is no auto-steal), keeping the JSON error contract.
     if (err instanceof LockTimeoutError) {
       throw new CliError('INTERNAL', err.message, {
-        fix: `If no other tenjin process is running, remove ${lockPath} and retry.`,
+        fix: `If no other eververb process is running, remove ${lockPath} and retry.`,
         cause: err,
       });
     }

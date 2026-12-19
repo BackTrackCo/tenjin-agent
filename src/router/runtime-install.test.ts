@@ -14,7 +14,6 @@ import type { CommandContext } from '../context';
 import { testCtx } from '../context-test-utils';
 import { fakeClaude, listed, type FakeClaude } from './claude-test-utils';
 import { runCodexInstall } from './codex-install';
-import { hookToolInput } from './hook-tool';
 import {
   continuationCommand,
   runRouterInstall,
@@ -25,7 +24,7 @@ import { installSandbox, probe400 } from './install-test-utils';
 import { renderLauncherSh, renderPluginFiles, shQuote } from './plugin-files';
 
 /**
- * INSTALL ON TENJIN'S RUNTIME, through a fake `claude` and an injected
+ * INSTALL ON EVERVERB'S RUNTIME, through a fake `claude` and an injected
  * `setupRuntime`: which folder the plugin is registered from for each runtime
  * outcome, which version it carries, what is put back when registration
  * fails, the lines a person sees, and the project installs Claude Code records
@@ -49,7 +48,7 @@ beforeEach(async () => {
     dataInHome: true,
   }));
   hosts = join(root, 'pkg', 'dist', 'hosts', 'claude');
-  runtimeRoot = join(data, 'runtime');
+  runtimeRoot = join(data, 'eververb-runtime');
   fake = await fakeClaude(root);
   vi.stubGlobal('fetch', probe400);
 });
@@ -63,7 +62,7 @@ function ctx(): CommandContext {
 }
 
 const launcherOk: LauncherResult = {
-  paths: ['/h/.local/bin/tenjin'],
+  paths: ['/h/.local/bin/eververb'],
   state: 'written',
   onPath: true,
 };
@@ -111,14 +110,14 @@ const runtimeOf = (result: { data: unknown }) =>
 const pluginOf = (result: { data: unknown }) =>
   (result.data as { plugin: Record<string, unknown> }).plugin;
 const runsLines = (lines: string[]) => lines.filter((l) => l.startsWith('  Runs from '));
-/** Claude Code's `installed_plugins.json`, with these `tenjin@tenjin` entries. */
+/** Claude Code's `installed_plugins.json`, with these `eververb@eververb-cli` entries. */
 async function recordInstalls(entries: Record<string, unknown>[] | string): Promise<void> {
   await mkdir(join(cfg, 'plugins'), { recursive: true });
   await writeFile(
     join(cfg, 'plugins', 'installed_plugins.json'),
     typeof entries === 'string'
       ? entries
-      : JSON.stringify({ version: 2, plugins: { 'tenjin@tenjin': entries } }),
+      : JSON.stringify({ version: 2, plugins: { 'eververb@eververb-cli': entries } }),
   );
 }
 
@@ -126,7 +125,7 @@ async function routerProjects(): Promise<string[]> {
   return (await loadRawConfig(data)).install?.routerProjects ?? [];
 }
 
-describe('install registers the plugin from Tenjin’s runtime', () => {
+describe('install registers the plugin from EverVerb’s runtime', () => {
   it('registers the active runtime and keeps successful runtime details in diagnostics', async () => {
     const runtime = vi.fn(async () => setup());
     const result = await runRouterInstall({}, ctx(), deps(runtime));
@@ -159,7 +158,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
     async (args, expected, onPath) => {
       const entry = join(root, "runner's folder", 'index.mjs');
       const receipt = join(root, 'continued.json');
-      const launcher = join(home, '.local', 'bin', 'tenjin');
+      const launcher = join(home, '.local', 'bin', 'eververb');
       await mkdir(dirname(entry), { recursive: true });
       await mkdir(dirname(launcher), { recursive: true });
       await writeFile(
@@ -177,7 +176,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
         });
       const foreignBin = join(root, 'earlier-bin');
       await mkdir(foreignBin);
-      await writeFile(join(foreignBin, 'tenjin'), '#!/bin/sh\nexit 99\n', { mode: 0o755 });
+      await writeFile(join(foreignBin, 'eververb'), '#!/bin/sh\nexit 99\n', { mode: 0o755 });
       const path = onPath ? `${foreignBin}:${dirname(launcher)}:/usr/bin:/bin` : '/usr/bin:/bin';
       const env = { ...fake.env, CLAUDE_CONFIG_DIR: cfg, CLAUDECODE: '1', PATH: path };
       const run = async (args: { yes?: boolean }) =>
@@ -196,7 +195,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
   it('executes funding-link and project-check instructions with a minimal PATH', async () => {
     const entry = join(root, 'terminal-entry.mjs');
     const receipt = join(root, 'continued.json');
-    const launcher = join(home, '.local', 'bin', 'tenjin');
+    const launcher = join(home, '.local', 'bin', 'eververb');
     await mkdir(dirname(launcher), { recursive: true });
     await writeFile(
       entry,
@@ -254,7 +253,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
         setup({
           node: process.execPath,
           entry,
-          launcher: { paths: ['/foreign/tenjin'], state, onPath: true },
+          launcher: { paths: ['/foreign/eververb'], state, onPath: true },
         });
       const result = await runRouterInstall({}, ctx(), deps(runtime));
       const command = (result.data as { nextSteps: { options: { command: string }[] }[] })
@@ -263,7 +262,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
         env: { PATH: '/usr/bin:/bin', CONTINUATION_RECEIPT: receipt },
       });
       expect(JSON.parse(await readFile(receipt, 'utf8'))).toEqual(['install', '--yes']);
-      expect(command).not.toContain('/foreign/tenjin');
+      expect(command).not.toContain('/foreign/eververb');
     },
   );
 
@@ -344,7 +343,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
   it('a registration that fails after activation restores the runtime', async () => {
     await fake.respond('mkt-add', 'boom', 1);
     // An enabled copy already in Claude Code: no folder fallback, so the run fails.
-    await fake.respond('list', listed('tenjin@tenjin', '0.0.1'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.0.0'));
     const restore = vi.fn(async () => undefined);
     const result = await runRouterInstall(
       {},
@@ -357,11 +356,11 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
 
   /**
    * Claude Code reads `runtime/claude` in place once `add` repointed its one
-   * `tenjin` row there. On a first activation the restore would delete every
+   * `eververb` row there. On a first activation the restore would delete every
    * file in it, leaving the row on an empty folder and no router at all.
    */
   it('keeps the activated render when `add` repointed the marketplace and install or update then fails', async () => {
-    await fake.respond('list', listed('tenjin@tenjin', '0.0.1'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.0.0'));
     await fake.respond('install', '{"outcome":"error","message":"timed out"}\n', 1);
     const restore = vi.fn(async () => undefined);
     const failedInstall = await runRouterInstall(
@@ -375,7 +374,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
     );
     await fake.respond(
       'install',
-      `${JSON.stringify({ outcome: 'ok', installedVersion: '0.0.1', availableVersion: pkg.version })}\n`,
+      `${JSON.stringify({ outcome: 'ok', installedVersion: '0.0.0', availableVersion: pkg.version })}\n`,
     );
     await fake.respond('update', '{"outcome":"error","message":"timed out"}\n', 1);
     const failedUpdate = await runRouterInstall(
@@ -401,9 +400,9 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
   it('--refresh from an alpha.30 install moves the marketplace to the runtime', async () => {
     await fake.respond(
       'mkt-list',
-      `${JSON.stringify([{ name: 'tenjin', source: 'directory', path: '/gone/lib/node_modules/tenjin-cli/dist/hosts/claude' }])}\n`,
+      `${JSON.stringify([{ name: 'eververb-cli', source: 'directory', path: '/gone/lib/node_modules/eververb/dist/hosts/claude' }])}\n`,
     );
-    await fake.respond('list', listed('tenjin@tenjin', '0.1.0-alpha.30'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.1.0-alpha.30'));
     const runtime = vi.fn(async () => setup({ state: 'current', firstTime: false }));
     const result = await runRouterInstall({ refresh: true }, ctx(), deps(runtime));
     expect(await fake.calls()).toContain(
@@ -450,7 +449,7 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
       JSON.stringify({ schemaVersion: 1, current: { cli: pkg.version, node: NODE_V } }),
     );
     const project = join(root, 'proj');
-    const folder = join(project, '.claude', 'skills', 'tenjin-router');
+    const folder = join(project, '.claude', 'skills', 'eververb-router');
     const files = renderPluginFiles('0.1.0-alpha.20', versionEntry(runtimeRoot, '0.1.0-alpha.20'), {
       node: nodeBinPath(runtimeRoot, '22.0.0'),
     });
@@ -484,45 +483,15 @@ describe('install registers the plugin from Tenjin’s runtime', () => {
       `plugin marketplace add ${join(runtimeRoot, 'claude')} --json --scope local`,
     );
   });
-
-  it('below the Claude Code floor with a settings install routing, no runtime is set up', async () => {
-    await fake.respond('version', '2.1.200 (Claude Code)\n');
-    await mkdir(cfg, { recursive: true });
-    await writeFile(
-      join(cfg, 'settings.json'),
-      JSON.stringify({
-        hooks: {
-          UserPromptSubmit: [
-            {
-              hooks: [
-                {
-                  type: 'mcp_tool',
-                  server: 'x402',
-                  tool: 'hook',
-                  input: hookToolInput('prompt'),
-                  timeout: 5,
-                },
-              ],
-            },
-          ],
-        },
-      }),
-    );
-    const runtime = vi.fn(async () => setup());
-    const result = await runRouterInstall({}, ctx(), deps(runtime));
-    expect(pluginOf(result)).toMatchObject({ state: 'deferred' });
-    expect(runtime).not.toHaveBeenCalled();
-    expect(runtimeOf(result)).toBeNull();
-  });
 });
 
 /**
- * `tenjin uninstall --harness claude` keeps the runtime and its launcher while
- * Codex still runs them, and `tenjin update` refreshes that runtime through
+ * `eververb uninstall --harness claude` keeps the runtime and its launcher while
+ * Codex still runs them, and `eververb update` refreshes that runtime through
  * the new build's `install --refresh`. With no Claude Code install to refresh,
  * the refresh runs the runtime step alone instead of refusing.
  */
-describe('a refresh where only Tenjin’s runtime is left (Codex kept it)', () => {
+describe('a refresh where only EverVerb’s runtime is left (Codex kept it)', () => {
   const state = (cli: string, previous: string | null) =>
     writeFile(
       join(runtimeRoot, 'state.json'),
@@ -555,7 +524,7 @@ describe('a refresh where only Tenjin’s runtime is left (Codex kept it)', () =
     // No plugin command, no plugin folder, no settings, no spend write.
     const calls = await fake.calls();
     expect(calls.filter((c) => /^plugin (marketplace add|install|update)/.test(c))).toEqual([]);
-    expect(existsSync(join(cfg, 'skills', 'tenjin-router'))).toBe(false);
+    expect(existsSync(join(cfg, 'skills', 'eververb-router'))).toBe(false);
     expect(existsSync(join(cfg, 'settings.json'))).toBe(false);
     expect(existsSync(join(data, 'config.json'))).toBe(false);
   });
@@ -582,7 +551,7 @@ describe('install records the project installs Claude Code lists', () => {
 
   it('adds a recorded project missing from routerProjects', async () => {
     await recordInstalls([
-      { projectPath: project, scope: 'local', installPath: '/stale', version: '0.0.1' },
+      { projectPath: project, scope: 'local', installPath: '/stale', version: '0.0.0' },
       { scope: 'user', installPath: '/stale' },
       { scope: 'local', projectPath: join(root, 'gone') },
     ]);
@@ -650,18 +619,18 @@ describe('the launcher lines', () => {
       pathLine: 'fish_add_path ~/.local/bin',
     });
     expect(warnings(result.humanLines!)).toEqual([
-      "! ~/.local/bin is not on your PATH, so a terminal will not find `tenjin` once npm's copy is gone (inside Claude Code the plugin's own `tenjin` is on the Bash tool's PATH). Add it: fish_add_path ~/.local/bin",
+      "! ~/.local/bin is not on your PATH, so a terminal will not find `eververb` once npm's copy is gone (inside Claude Code the plugin's own `eververb` is on the Bash tool's PATH). Add it: fish_add_path ~/.local/bin",
     ]);
   });
 
-  it('names a file in its place that is not Tenjin’s', async () => {
+  it('names a file in its place that is not EverVerb’s', async () => {
     const result = await run({
       ...launcherOk,
       state: 'foreign',
-      reason: "/h/.local/bin/tenjin is not Tenjin's",
+      reason: "/h/.local/bin/eververb is not EverVerb's",
     });
     expect(warnings(result.humanLines!)).toEqual([
-      "! /h/.local/bin/tenjin is not Tenjin's, so it was left as it is, and `tenjin` there runs that file instead of Tenjin's runtime. Move it aside and run `tenjin install` again to put Tenjin's there.",
+      "! /h/.local/bin/eververb is not EverVerb's, so it was left as it is, and `eververb` there runs that file instead of EverVerb's runtime. Move it aside and run `eververb install` again to put EverVerb's there.",
     ]);
   });
 
@@ -678,7 +647,7 @@ describe('the launcher lines', () => {
   });
 
   it('a refresh hands the launcher line to update’s parent as a notice', async () => {
-    await fake.respond('list', listed('tenjin@tenjin', pkg.version));
+    await fake.respond('list', listed('eververb@eververb-cli', pkg.version));
     const result = await runRouterInstall(
       { refresh: true },
       ctx(),
@@ -689,7 +658,7 @@ describe('the launcher lines', () => {
     const notices = (result.data as { notices: string[] }).notices;
     expect(notices.filter((n) => n.includes('could not be written'))).toHaveLength(1);
     expect(notices).toContain(
-      `Tenjin runs from ~/.tenjin/runtime on its own Node ${NODE_V}, so a Node upgrade or \`npm rm -g tenjin-cli\` no longer stops it.`,
+      `EverVerb runs from ~/.tenjin/eververb-runtime on its own Node ${NODE_V}, so a Node upgrade or \`npm rm -g eververb\` no longer stops it.`,
     );
   });
 });
@@ -705,7 +674,7 @@ describe('an install run over two hosts', () => {
     );
     await writeFile(
       join(versionDir(runtimeRoot, pkg.version), 'package.json'),
-      JSON.stringify({ name: 'tenjin-cli', version: pkg.version }),
+      JSON.stringify({ name: 'eververb', version: pkg.version }),
     );
     await writeFile(
       join(versionDir(runtimeRoot, pkg.version), '.complete'),
@@ -738,14 +707,16 @@ describe('an install run over two hosts', () => {
       expect(await fake.calls()).toContain(
         `plugin marketplace add ${join(runtimeRoot, 'claude')} --json`,
       );
-      expect(await fake.calls()).toContain('plugin install tenjin@tenjin --scope user --json');
-      const launcher = join(home, '.local', 'bin', 'tenjin');
-      const mcp = join(runtimeRoot, 'claude', 'tenjin', '.mcp.json');
+      expect(await fake.calls()).toContain(
+        'plugin install eververb@eververb-cli --scope user --json',
+      );
+      const launcher = join(home, '.local', 'bin', 'eververb');
+      const mcp = join(runtimeRoot, 'claude', 'eververb', '.mcp.json');
       const paths = [
         join(runtimeRoot, 'state.json'),
         join(runtimeRoot, 'claude', '.claude-plugin', 'marketplace.json'),
-        join(runtimeRoot, 'claude', 'tenjin', '.claude-plugin', 'plugin.json'),
-        join(runtimeRoot, 'claude', 'tenjin', 'hooks', 'hooks.json'),
+        join(runtimeRoot, 'claude', 'eververb', '.claude-plugin', 'plugin.json'),
+        join(runtimeRoot, 'claude', 'eververb', 'hooks', 'hooks.json'),
         mcp,
         launcher,
       ];
@@ -788,7 +759,7 @@ describe('an install run over two hosts', () => {
       expect(steps).toEqual([
         `plugin marketplace add ${join(runtimeRoot, 'codex')} --json`,
         ...(failure === 'plugin'
-          ? ['plugin add tenjin@tenjin --json', 'plugin marketplace remove tenjin']
+          ? ['plugin add eververb@eververb-cli --json', 'plugin marketplace remove eververb-cli']
           : []),
       ]);
     },
@@ -811,14 +782,14 @@ describe('an install run over two hosts', () => {
     expect(existsSync(join(runtimeRoot, 'claude', '.claude-plugin', 'marketplace.json'))).toBe(
       false,
     );
-    expect(existsSync(join(home, '.local', 'bin', 'tenjin'))).toBe(false);
+    expect(existsSync(join(home, '.local', 'bin', 'eververb'))).toBe(false);
   });
 
   it('activates again for Codex after Claude actually rolled the first activation back', async () => {
     const setUp = await stagedRuntime();
     const runtime = runtimeOncePerRun(setUp);
     await fake.respond('mkt-add', 'Claude registration failed', 1);
-    await fake.respond('list', listed('tenjin@tenjin', '0.0.1'));
+    await fake.respond('list', listed('eververb@eververb-cli', '0.0.0'));
     const first = await runRouterInstall({ yes: true, noWallet: true }, ctx(), deps(runtime));
     expect(pluginOf(first)).toMatchObject({ state: 'failed' });
     expect(readRuntimeState(runtimeRoot)).toBeNull();
@@ -834,7 +805,7 @@ describe('an install run over two hosts', () => {
     expect(setUp).toHaveBeenCalledTimes(2);
     expect(readRuntimeState(runtimeRoot)?.current).toEqual({ cli: pkg.version, node: NODE_V });
     expect(
-      execFileSync(join(home, '.local', 'bin', 'tenjin'), ['--version'], {
+      execFileSync(join(home, '.local', 'bin', 'eververb'), ['--version'], {
         encoding: 'utf8',
         env: { PATH: '/usr/bin:/bin' },
       }),

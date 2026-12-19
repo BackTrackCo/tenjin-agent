@@ -1,5 +1,4 @@
 import { formatUsdDisplay, toMoney } from '../lib/money';
-import { loadRawConfig, retiredPaymentKeys, RETIRED_PAYMENT_GUIDANCE } from '../lib/config';
 import { paint } from '../lib/output';
 import { spentOf } from '../lib/spend-ledger';
 import { resolveContextSettings } from '../lib/settings';
@@ -8,30 +7,34 @@ import { readSpendSummary } from '../lib/wallet/spend';
 import type { CommandContext, CommandResult } from '../context';
 import { balanceReader, lowBalance } from '../commands/balance';
 import { connectedLabels, describeRules, summarizeRule } from '../commands/config-readback';
-import { subagentsStatusValue } from './subagents-shown';
 import { dollars } from '../commands/fund-watch';
 import { channelCredit, routingSpent } from './channel-credit';
 import { ROUTING_DEPOSIT_KEY, SUGGESTED_FUND_USD } from './fee';
 import { accountJobs, cachedIdentities, labelOf, type Identities } from './identities';
-import { NO_MODEL_REFUNDS, readModelRefundSummary, refundsElsewhereLines } from './model-refund';
+import {
+  NO_MODEL_REFUNDS,
+  readModelRefundSummary,
+  refundsElsewhereLines,
+  refundsWaitingLines,
+} from './model-refund';
 import { readVaultHeader } from './accounts/vault';
 import { routerSettings, type RouterSettings } from './settings';
 import { BUILT_IN_SOURCE, type Target } from './settings-wire';
 
 /**
- * `tenjin status`: THE FOUR THINGS A USER SEES (plan 37), led by one line
- * saying whether Tenjin is on: the balance, today's spend against the daily
- * limit with the per-call limit beside it (both on the Tenjin balance only),
+ * `eververb status`: THE FOUR THINGS A USER SEES (plan 37), led by one line
+ * saying whether EverVerb is on: the balance, today's spend against the daily
+ * limit with the per-call limit beside it (both on the EverVerb balance only),
  * the connected accounts, and the settings in a few words. Each row is one
  * line, a dim command beside it only where there is a next step, and each
  * problem one `! ` line at the end with its fix. What lookups cost, the
  * routing credit and the requests still open are in `--json`.
  *
  * ON OR PAUSED is read the way both hooks read it, from this directory, so a
- * project file that pauses Tenjin here shows here. A setting that can't be
+ * project file that pauses EverVerb here shows here. A setting that can't be
  * read is off, as the hooks treat it.
  *
- * THE BALANCE is read the way `tenjin balance` reads it
+ * THE BALANCE is read the way `eververb balance` reads it
  * (`commands/balance.ts`), so the two never disagree. A read that does not
  * answer says so rather than failing the readout, and no wallet means no read
  * at all.
@@ -43,23 +46,22 @@ import { BUILT_IN_SOURCE, type Target } from './settings-wire';
  * daily limit, like any automatic payment.
  *
  * THE USER'S OWN ACCOUNTS are listed with who pays for them: their own plans,
- * never counted in the limits on the Tenjin balance. Read from the config,
+ * never counted in the limits on the EverVerb balance. Read from the config,
  * each sign-in's plaintext header and the identities read kept on disk, with
  * no key, keychain or network.
  */
 
 export interface StatusDeps {
   now?: () => number;
-  /** The directory whose project files can pause Tenjin; the process's own by default. */
+  /** The directory whose project files can pause EverVerb; the process's own by default. */
   cwd?: string;
   /** Seam for funds set aside for routing; production reads local channel files. */
   routingCredit?: (ctx: CommandContext) => Promise<bigint>;
-  modelCredit?: (ctx: CommandContext) => Promise<bigint>;
   modelRoutingCredit?: (ctx: CommandContext) => Promise<bigint>;
   /** Local lifetime routing-cost estimate, separate from the rolling daily budget. */
   routingSpent?: (ctx: CommandContext) => Promise<bigint>;
   /** Seam for the wallet and its USDC balance (null when the read failed);
-   *  null with no wallet. Production reads it as `tenjin balance` does. */
+   *  null with no wallet. Production reads it as `eververb balance` does. */
   wallet?: (ctx: CommandContext) => Promise<{ address: string; atomic: bigint | null } | null>;
 }
 
@@ -82,7 +84,7 @@ async function walletBalance(
  *  this cannot read without a prompt. */
 async function walletRoutingCredit(
   ctx: CommandContext,
-  lane: 'tool' | 'model' | 'model-routing' = 'tool',
+  lane: 'tool' | 'model-routing' = 'tool',
   origin?: string,
 ): Promise<bigint> {
   try {
@@ -103,7 +105,7 @@ async function walletRoutingSpent(ctx: CommandContext): Promise<bigint> {
   }
 }
 
-/** Whether Tenjin routes from here, the lines that say so when it doesn't,
+/** Whether EverVerb routes from here, the lines that say so when it doesn't,
  *  and the settings read with it. */
 async function onOrPaused(
   ctx: CommandContext,
@@ -119,27 +121,27 @@ async function onOrPaused(
       paused:
         enabled.source === 'project' || enabled.source === 'local'
           ? [
-              '○ Tenjin is paused here',
+              '○ EverVerb is paused here',
               `  It offers nothing here until router.enabled is true in ${enabled.path ?? 'its project file'}.`,
             ]
           : [
-              '○ Tenjin is paused',
+              '○ EverVerb is paused',
               '  It offers nothing until you turn it back on:',
-              '  tenjin config set router.enabled true',
+              '  eververb config set router.enabled true',
             ],
     };
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
     return {
       enabled: false,
-      paused: ['○ Tenjin is off here', `  Its on/off setting can't be read (${why}).`],
+      paused: ['○ EverVerb is off here', `  Its on/off setting can't be read (${why}).`],
     };
   }
 }
 
 const list = new Intl.ListFormat('en', { type: 'conjunction' });
 const either = new Intl.ListFormat('en', { type: 'disjunction' });
-/** The saved settings, one short phrase each, in the order `tenjin config`
+/** The saved settings, one short phrase each, in the order `eververb config`
  *  reads them back: blocks, only rules, preferences, then the switches. What
  *  `--json` carries; the human row is {@link settingsRow}'s. */
 export function settingsPhrases(
@@ -162,11 +164,11 @@ export function settingsPhrases(
   const phrases: string[] = [];
   if (policy.status === 'ok') {
     const { block = [], only = [], prefer = [], preferSpeed } = policy.saved;
-    // A block stops only what Tenjin offers on its own; asked by name, it runs.
+    // A block stops only what EverVerb offers on its own; asked by name, it runs.
     for (const target of block) {
       const named =
         target.kind === 'source' && target.id === BUILT_IN_SOURCE
-          ? "Tenjin's own tools"
+          ? "EverVerb's own tools"
           : name(target);
       phrases.push(`never offer ${named} unless asked`);
     }
@@ -174,7 +176,7 @@ export function settingsPhrases(
       const names = either.format(rule.targets.map(name));
       phrases.push(
         rule.dimension === 'capability'
-          ? `Tenjin only for ${names}`
+          ? `EverVerb only for ${names}`
           : `only ${names}${scoped(rule.scope)}`,
       );
     }
@@ -188,7 +190,7 @@ export function settingsPhrases(
     }
     if (preferSpeed === true) phrases.push('faster paid tools where they are as accurate');
   }
-  if (router.nativeReplacement.mode !== 'off') phrases.push("Tenjin's picks run automatically");
+  if (router.nativeReplacement.mode !== 'off') phrases.push("EverVerb's picks run automatically");
   return { status: 'ok', phrases };
 }
 
@@ -257,7 +259,7 @@ function accountsRow(
 ): { row: Row; problems: string[] } {
   if (accounts.length === 0)
     return {
-      row: { label: 'Accounts', value: 'none yet', hint: 'tenjin connect fal' },
+      row: { label: 'Accounts', value: 'none yet', hint: 'eververb connect fal' },
       problems: [],
     };
   const needs = (account: AccountStatus) =>
@@ -283,9 +285,9 @@ function accountsRow(
     },
     problems: accounts.flatMap(({ id, label, signIn }) =>
       signIn === 'expired'
-        ? [`${label}'s sign-in expired: tenjin connect ${id}`]
+        ? [`${label}'s sign-in expired: eververb connect ${id}`]
         : signIn === 'signed_out'
-          ? [`${label} isn't signed in on this machine: tenjin connect ${id}`]
+          ? [`${label} isn't signed in on this machine: eververb connect ${id}`]
           : [],
     ),
   };
@@ -295,7 +297,7 @@ function accountsRow(
 const SETTINGS_PHRASES = 3;
 const SETTINGS_WIDTH = 60;
 
-/** The settings in a few words, from the readback `tenjin config` lists. */
+/** The settings in a few words, from the readback `eververb config` lists. */
 function settingsRow(
   router: RouterSettings | undefined,
   identities: Identities | undefined,
@@ -304,7 +306,7 @@ function settingsRow(
   if (router === undefined || router.policy.status === 'invalid') {
     return {
       row: { label, value: "can't be read" },
-      problems: ["Your settings can't be read, so Tenjin won't route: tenjin config shows why"],
+      problems: ["Your settings can't be read, so EverVerb won't route: eververb config shows why"],
     };
   }
   const rules =
@@ -315,7 +317,7 @@ function settingsRow(
   const automatic = router.nativeReplacement.mode !== 'off' ? ['automatic picks on'] : [];
   const all = [...phrases, ...automatic];
   if (all.length === 0)
-    return { row: { label, value: "Tenjin's defaults", hint: 'tenjin config' }, problems: [] };
+    return { row: { label, value: "EverVerb's defaults", hint: 'eververb config' }, problems: [] };
   const spelled = all.join(' · ');
   const value =
     all.length <= SETTINGS_PHRASES && spelled.length <= SETTINGS_WIDTH
@@ -354,12 +356,7 @@ export async function runRouterStatus(
     (sum, r) => sum + BigInt(r.amountAtomic),
     0n,
   );
-  const config = await loadRawConfig(ctx.dataDir);
   const power = await onOrPaused(ctx, deps.cwd ?? process.cwd());
-  const retired = retiredPaymentKeys(config);
-  const warnings = retired.length
-    ? [`Ignored retired keys: ${retired.join(', ')}. ${RETIRED_PAYMENT_GUIDANCE}`]
-    : [];
   // THE USER'S OWN ACCOUNTS AND SETTINGS, from local state: their plans pay,
   // so the limits above never count them.
   const identities = await cachedIdentities(ctx.dataDir);
@@ -375,18 +372,14 @@ export async function runRouterStatus(
     .reduce((sum, e) => sum + BigInt(e.amountAtomic), 0n);
   // Never below zero, whatever an older ledger holds.
   const lookupsAtomic = committedAtomic > depositedAtomic ? committedAtomic - depositedAtomic : 0n;
-  const [creditAtomic, spentAtomic, wallet, modelCreditAtomic, modelRoutingCreditAtomic] =
-    await Promise.all([
-      (deps.routingCredit ?? walletRoutingCredit)(ctx),
-      (deps.routingSpent ?? walletRoutingSpent)(ctx),
-      (deps.wallet ?? walletBalance)(ctx).catch(() => null),
-      deps.modelCredit
-        ? deps.modelCredit(ctx)
-        : walletRoutingCredit(ctx, 'model', settings.baseUrl),
-      deps.modelRoutingCredit
-        ? deps.modelRoutingCredit(ctx)
-        : walletRoutingCredit(ctx, 'model-routing', settings.baseUrl),
-    ]);
+  const [creditAtomic, spentAtomic, wallet, modelRoutingCreditAtomic] = await Promise.all([
+    (deps.routingCredit ?? walletRoutingCredit)(ctx),
+    (deps.routingSpent ?? walletRoutingSpent)(ctx),
+    (deps.wallet ?? walletBalance)(ctx).catch(() => null),
+    deps.modelRoutingCredit
+      ? deps.modelRoutingCredit(ctx)
+      : walletRoutingCredit(ctx, 'model-routing', settings.baseUrl),
+  ]);
   const refunds = wallet
     ? await readModelRefundSummary(ctx.dataDir, settings.baseUrl, wallet.address).catch(
         () => NO_MODEL_REFUNDS,
@@ -397,7 +390,6 @@ export async function runRouterStatus(
   const data = {
     enabled: power.enabled,
     baseUrl: settings.baseUrl,
-    warnings,
     wallet:
       wallet === null
         ? null
@@ -418,7 +410,6 @@ export async function runRouterStatus(
       remaining: toMoney(creditAtomic.toString()),
       spent: toMoney(spentAtomic.toString()),
     },
-    modelCredit: { remaining: toMoney(modelCreditAtomic.toString()) },
     modelRoutingCredit: { remaining: toMoney(modelRoutingCreditAtomic.toString()) },
     modelInferenceRefunds: {
       pending: refunds.pending,
@@ -426,6 +417,7 @@ export async function runRouterStatus(
       ...(refunds.pendingElsewhere.length > 0
         ? { pendingElsewhere: refunds.pendingElsewhere }
         : {}),
+      ...(refunds.waiting.length > 0 ? { waiting: refunds.waiting } : {}),
     },
     caps: { maxAutoSpend: toMoney(capAtomic.toString()) },
     accounts,
@@ -441,8 +433,8 @@ export async function runRouterStatus(
   const head = !power.enabled
     ? power.paused
     : low
-      ? [yellow('! Tenjin is on, but your balance is low')]
-      : [`${paint(ctx.io, 'green', '●')} Tenjin is on`];
+      ? [yellow('! EverVerb is on, but your balance is low')]
+      : [`${paint(ctx.io, 'green', '●')} EverVerb is on`];
   const balance: Row[] =
     wallet === null
       ? []
@@ -453,7 +445,7 @@ export async function runRouterStatus(
               label: 'Balance',
               value: dollars(wallet.atomic),
               styled: paint(ctx.io, 'bold', dollars(wallet.atomic)),
-              ...(low ? { hint: `tenjin fund ${SUGGESTED_FUND_USD}` } : {}),
+              ...(low ? { hint: `eververb fund ${SUGGESTED_FUND_USD}` } : {}),
             },
           ];
   const today: Row = {
@@ -473,11 +465,10 @@ export async function runRouterStatus(
   const settingsShown = settingsRow(power.router, identities);
   const problems = [
     ...(wallet !== null && wallet.atomic === null
-      ? ["Your balance couldn't be read just now: tenjin balance tries again"]
+      ? ["Your balance couldn't be read just now: eververb balance tries again"]
       : []),
     ...accountsShown.problems,
     ...settingsShown.problems,
-    ...warnings,
   ];
   return {
     data,
@@ -487,11 +478,6 @@ export async function runRouterStatus(
       ...rowLines(ctx, [
         ...balance,
         today,
-        {
-          // Whether DeepSeek subagents are on and where.
-          label: 'Subagents',
-          value: subagentsStatusValue(config),
-        },
         ...(modelRoutingCreditAtomic > 0n
           ? [
               {
@@ -504,6 +490,7 @@ export async function runRouterStatus(
           ? [{ label: 'Refunds', value: `${refunds.pending} subagent channel refunds pending` }]
           : []),
         ...refundsElsewhereLines(refunds).map((value) => ({ label: 'Refunds', value })),
+        ...refundsWaitingLines(refunds).map((value) => ({ label: 'Refunds', value })),
         accountsShown.row,
         settingsShown.row,
       ]),

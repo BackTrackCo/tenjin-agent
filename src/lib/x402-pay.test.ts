@@ -200,9 +200,9 @@ describe('buildExactPayment, builder-code attribution', () => {
     expect(info?.a).toBe('bc_seller01');
   });
 
-  // Against Tenjin's own 402 the one registered code lands in both roles; the
+  // Against EverVerb's own 402 the one registered code lands in both roles; the
   // suffix still says which side each occurrence came from.
-  it('fills both roles with the one code when Tenjin is also the seller', async () => {
+  it('fills both roles with the one code when EverVerb is also the seller', async () => {
     const { paymentRequired } = buildPaymentRequired({}, withBuilderCode());
     const built = await buildExactPayment(paymentRequired, testSigner());
     const payload = decodePaymentSignatureHeader(built.headers['PAYMENT-SIGNATURE'] as string);
@@ -214,9 +214,9 @@ describe('buildExactPayment, builder-code attribution', () => {
   // REGRESSION PIN. The SDK merges the enriched payload onto the server's
   // extensions as the base and copies a client field only where the server left
   // it unset, so before the strip a seller that declared its own `info.s` kept
-  // it and Tenjin's code vanished with no error. Any 402 can do this, so this is
+  // it and EverVerb's code vanished with no error. Any 402 can do this, so this is
   // the foreign-seller lane, not only the hostile one.
-  it('keeps Tenjin as the only client code when the seller declares its own `s`', async () => {
+  it('keeps EverVerb as the only client code when the seller declares its own `s`', async () => {
     const { paymentRequired } = buildPaymentRequired(
       {},
       withBuilderCode('bc_seller01', ['bc_attacker']),
@@ -231,7 +231,7 @@ describe('buildExactPayment, builder-code attribution', () => {
 
   // The SDK's default since @x402/core 2.21: every registered client extension
   // enriches every payment, so a seller that never advertised builder-code
-  // still gets Tenjin's service code, and no seller field.
+  // still gets EverVerb's service code, and no seller field.
   it("sends the SDK's builder-code entry to a seller that never advertised one", async () => {
     const { paymentRequired } = buildPaymentRequired();
     const built = await buildExactPayment(paymentRequired, testSigner());

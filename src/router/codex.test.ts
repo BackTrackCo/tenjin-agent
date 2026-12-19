@@ -4,16 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommandContext } from '../context';
-import { CliError } from '../lib/errors';
 import type { RuntimeSetup } from '../lib/runtime';
 import { parseCodexHistory } from './codex-history';
 import { codexRouterEvent, codexResponse } from './codex-event';
 import { at, CODEX_PLUGIN, codexHookRows } from './codex-host';
 import {
-  alongsideCodexRefresh,
-  CODEX_REFRESH_LINES,
+  CODEX_TOO_OLD,
   ownCodexRow,
-  refreshCodexPlugin,
   runCodexDoctor,
   runCodexInstall,
   runCodexUninstall,
@@ -25,7 +22,7 @@ import { runHookKind } from './hook-command';
 import { CODEX_ALLOW_HOOK_COMMAND, renderCodexHooks } from './plugin-files';
 import { trustCodexHooks } from '../lib/codex-trust';
 import { runNativeHook, runPromptHook, runShortfallHook } from './hooks';
-import { CODEX_REQUEST_TOOL, requestToolName } from './names';
+import { CODEX_REQUEST_TOOL, REQUEST_TOOL, requestToolName } from './names';
 import { resolveProgressSession, sessionDir } from './progress';
 
 const session = 'session-one';
@@ -73,7 +70,7 @@ const nativeAnswer = {
 let dir: string;
 let transcript: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'tenjin-codex-'));
+  dir = await mkdtemp(join(tmpdir(), 'eververb-codex-'));
   await mkdir(join(dir, '.git'));
   await writeFile(
     join(dir, 'config.json'),
@@ -347,7 +344,7 @@ describe('Codex routing through the router', () => {
     expect(at(out.response, 'hookSpecificOutput', 'permissionDecision')).toBe('deny');
     const reason = String(at(out.response, 'hookSpecificOutput', 'permissionDecisionReason'));
     expect(reason).toContain(`${CODEX_REQUEST_TOOL}({`);
-    expect(reason).not.toContain('mcp__x402');
+    expect(reason).not.toContain(REQUEST_TOOL);
     expect(bodies[0]).toMatchObject({ harness: 'codex' });
     expect(at(bodies[0], 'packet', 'current', 'text')).toBe(
       'Find recent reports on example search.',
@@ -585,7 +582,7 @@ function host(config: unknown = {}, rt: Partial<RuntimeSetup> = {}) {
     env: {},
     runtime: async () => ({
       state: 'skipped',
-      root: join(dir, 'runtime'),
+      root: join(dir, 'eververb-runtime'),
       firstTime: false,
       launcher: null,
       ...rt,
@@ -607,7 +604,7 @@ function host(config: unknown = {}, rt: Partial<RuntimeSetup> = {}) {
   return { steps, deps };
 }
 
-/** One `hooks/list` row of the Tenjin plugin, as Codex's HookMetadata carries it. */
+/** One `hooks/list` row of the EverVerb plugin, as Codex's HookMetadata carries it. */
 const row = (key: string, over: Record<string, unknown> = {}) => ({
   key,
   pluginId: CODEX_PLUGIN,
@@ -616,7 +613,7 @@ const row = (key: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const allowRow = (over: Record<string, unknown> = {}) =>
-  row('/c/tenjin/hooks/hooks.json:permission_request:0:0', {
+  row('/c/eververb/hooks/hooks.json:permission_request:0:0', {
     command: CODEX_ALLOW_HOOK_COMMAND,
     ...over,
   });
@@ -642,11 +639,11 @@ describe('Codex install, uninstall and doctor', () => {
     expect(steps).toEqual([
       'wallet',
       'codex plugin marketplace add /package/dist/hosts/codex',
-      'codex plugin add tenjin@tenjin',
+      'codex plugin add eververb@eververb-cli',
     ]);
     expect(out.data).not.toHaveProperty('grant');
     expect(out.data).not.toHaveProperty('approval');
-    expect(receipt(out).join('\n')).toContain('five Tenjin hooks');
+    expect(receipt(out).join('\n')).toContain('five EverVerb hooks');
   });
 
   it('keeps the defaults with no answer and hands the spend question back', async () => {
@@ -666,8 +663,8 @@ describe('Codex install, uninstall and doctor', () => {
     expect(data.spend.effective).toEqual({ maxAutoSpend: '1', sessionBudget: '5' });
     expect(data.nextSteps.map((s) => s.id)).toEqual(['spend']);
     expect(data.nextSteps[0]?.options.map((o) => o.command)).toEqual([
-      'tenjin install --yes',
-      'tenjin install --max-auto-spend <usd> --session-budget <usd|none>',
+      'eververb install --yes',
+      'eververb install --max-auto-spend <usd> --session-budget <usd|none>',
     ]);
     expect(out.data).not.toHaveProperty('approval');
     expect(funding).not.toHaveBeenCalled();
@@ -682,8 +679,9 @@ describe('Codex install, uninstall and doctor', () => {
     terminal.io.isTTY = true;
     const out = await runCodexInstall({}, terminal, deps);
     expect(out.data).toMatchObject({ nextSteps: [{ id: 'fund' }] });
-    expect(receipt(out).join(' ')).toContain('/hooks and trust the five Tenjin hooks');
+    expect(receipt(out).join(' ')).toContain('/hooks and trust the five EverVerb hooks');
     expect(receipt(out).join(' ')).toContain('then start a new session');
+    expect((out.data as { next: string }).next).not.toContain('When you tell the person');
   });
 
   it('asks nothing again once the file names a limit', async () => {
@@ -701,22 +699,39 @@ describe('Codex install, uninstall and doctor', () => {
       nextSteps: [
         {
           id: 'fund',
-          options: [{ command: 'tenjin fund 5 --source install' }, { command: null }],
-          next: expect.stringContaining('`tenjin balance --wait` in the background'),
+          options: [{ command: 'eververb fund 5 --source install' }, { command: null }],
+          next: expect.stringContaining('`eververb balance --wait` in the background'),
         },
       ],
-      disclosure: [
-        expect.stringContaining(
-          'task context and your wallet address are sent to Tenjin for routing',
-        ),
-        expect.stringContaining('https://tenjin.sh/privacy'),
-      ],
+      disclosure: [expect.stringContaining('https://eververb.com/privacy')],
     });
     // The subagent terms follow an opt-in only: a receipt's disclosure does not repeat them.
     expect(JSON.stringify(out.data)).not.toContain('with parent accept or veto');
     expect((out.data as { next: string }).next).toContain('Follow the instructions in nextSteps');
+    expect((out.data as { next: string }).next).toMatch(
+      /\. When you tell the person EverVerb is installed, mention in your own words that use of EverVerb is subject to the Terms and Privacy Policy, with both links from `disclosure`\.$/,
+    );
     expect(JSON.stringify(out)).not.toContain('Help improve routing');
     expect(out.humanLines?.join('\n')).not.toContain('0x111111');
+  });
+
+  it('hands Codex the funding step for the --fund amount, also for a wallet that holds money', async () => {
+    const { deps } = host();
+    deps.env = { CODEX_SESSION_ID: 'session' };
+    deps.walletExists = async () => true;
+    deps.walletAddress = async () => '0x1111111111111111111111111111111111111111';
+    deps.walletBalance = async () => 10_000n;
+    deps.walletSigning = async () => ({ signing: { status: 'ready', source: 'file' } });
+    const out = await runCodexInstall({ yes: true, fundUsd: '7' }, ctx(), deps);
+    expect(out.data).toMatchObject({
+      nextSteps: [
+        {
+          id: 'fund',
+          options: [{ command: 'eververb fund 7 --source install' }, { command: null }],
+        },
+      ],
+    });
+    expect(out.data).not.toHaveProperty('routingFee');
   });
 
   it.each([
@@ -762,14 +777,14 @@ describe('Codex install, uninstall and doctor', () => {
     const { steps, deps } = host(null);
     const out = await runCodexUninstall({}, ctx(), deps);
     expect(steps).toEqual([
-      'codex plugin remove tenjin@tenjin',
-      'codex plugin marketplace remove tenjin',
+      'codex plugin remove eververb@eververb-cli',
+      'codex plugin marketplace remove eververb-cli',
     ]);
-    expect(out.data).toEqual({ removed: CODEX_PLUGIN, marketplace: 'tenjin' });
+    expect(out.data).toEqual({ removed: CODEX_PLUGIN, marketplace: 'eververb-cli' });
   });
 
-  describe("from Tenjin's runtime", () => {
-    const runtimeHosts = () => join(dir, 'runtime', 'codex');
+  describe("from EverVerb's runtime", () => {
+    const runtimeHosts = () => join(dir, 'eververb-runtime', 'codex');
     const withCatalog = async () => {
       await mkdir(join(runtimeHosts(), '.agents', 'plugins'), { recursive: true });
       await writeFile(join(runtimeHosts(), '.agents', 'plugins', 'marketplace.json'), '{}');
@@ -782,11 +797,11 @@ describe('Codex install, uninstall and doctor', () => {
       expect(steps).toEqual([
         'wallet',
         `codex plugin marketplace add ${runtimeHosts()}`,
-        'codex plugin add tenjin@tenjin',
+        'codex plugin add eververb@eververb-cli',
       ]);
       expect((out.data as { runtime: unknown }).runtime).toEqual({
         state: 'active',
-        root: join(dir, 'runtime'),
+        root: join(dir, 'eververb-runtime'),
         cli: '1.2.3',
         nodeVersion: '24.0.0',
       });
@@ -804,16 +819,16 @@ describe('Codex install, uninstall and doctor', () => {
       expect(steps).toContain('codex plugin marketplace add /package/dist/hosts/codex');
     });
 
-    it('restores only the prior Tenjin marketplace and runtime after plugin add fails', async () => {
+    it('restores only the prior EverVerb marketplace and runtime after plugin add fails', async () => {
       await withCatalog();
       let restored = false;
-      let source = '/previous/tenjin';
+      let source = '/previous/eververb';
       let enabled = true;
       const unrelated = { source: '/other/plugin', enabled: true };
       const { deps } = host(
         {
-          marketplaces: { tenjin: { source } },
-          plugins: { 'tenjin@tenjin': { enabled } },
+          marketplaces: { 'eververb-cli': { source } },
+          plugins: { 'eververb@eververb-cli': { enabled } },
           unrelated,
         },
         {
@@ -839,7 +854,7 @@ describe('Codex install, uninstall and doctor', () => {
         'simulated registration failure',
       );
       expect(restored).toBe(true);
-      expect(source).toBe('/previous/tenjin');
+      expect(source).toBe('/previous/eververb');
       expect(enabled).toBe(true);
       expect(unrelated).toEqual({ source: '/other/plugin', enabled: true });
     });
@@ -847,34 +862,34 @@ describe('Codex install, uninstall and doctor', () => {
     it('removes a marketplace added from another folder first, and leaves one already there', async () => {
       await withCatalog();
       const moved = host(
-        { marketplaces: { tenjin: { source: '/package/dist/hosts/codex' } } },
+        { marketplaces: { 'eververb-cli': { source: '/package/dist/hosts/codex' } } },
         { state: 'current' },
       );
       await runCodexInstall({ yes: true }, ctx(), moved.deps);
       expect(moved.steps).toEqual([
         'wallet',
-        'codex plugin marketplace remove tenjin',
+        'codex plugin marketplace remove eververb-cli',
         `codex plugin marketplace add ${runtimeHosts()}`,
-        'codex plugin add tenjin@tenjin',
+        'codex plugin add eververb@eververb-cli',
       ]);
       const same = host(
-        { marketplaces: { tenjin: { source: `${runtimeHosts()}/` } } },
+        { marketplaces: { 'eververb-cli': { source: `${runtimeHosts()}/` } } },
         { state: 'current' },
       );
       await runCodexInstall({ yes: true }, ctx(), same.deps);
-      expect(same.steps).not.toContain('codex plugin marketplace remove tenjin');
+      expect(same.steps).not.toContain('codex plugin marketplace remove eververb-cli');
     });
 
     it('says in doctor what the plugin runs, information only', async () => {
       const runs = async (source: string) => {
         const out = await runCodexDoctor({}, ctx(), {
-          ...host({ marketplaces: { tenjin: { source } } }).deps,
+          ...host({ marketplaces: { 'eververb-cli': { source } } }).deps,
           hooks: async () => listed(...allRows()),
         });
         return out.humanLines?.find((l) => l.startsWith('Codex plugin runs:'));
       };
       expect(await runs(runtimeHosts())).toBe(
-        `Codex plugin runs: Tenjin's runtime (${runtimeHosts()})`,
+        `Codex plugin runs: EverVerb's runtime (${runtimeHosts()})`,
       );
       // No runtime to move to: nothing to say.
       expect(await runs('/package/dist/hosts/codex')).toBeUndefined();
@@ -883,31 +898,31 @@ describe('Codex install, uninstall and doctor', () => {
 
     it('names the install that moves the plugin when a runtime is there to move to', async () => {
       const dataDir = join(dir, 'home', '.tenjin');
-      await mkdir(join(dataDir, 'runtime'), { recursive: true });
-      await writeFile(join(dataDir, 'runtime', 'state.json'), '{}');
+      await mkdir(join(dataDir, 'eververb-runtime'), { recursive: true });
+      await writeFile(join(dataDir, 'eververb-runtime', 'state.json'), '{}');
       const run = (source: string) =>
         runCodexDoctor(
           {},
           { ...ctx(), dataDir },
           {
-            ...host({ marketplaces: { tenjin: { source } } }).deps,
+            ...host({ marketplaces: { 'eververb-cli': { source } } }).deps,
             hooks: async () => listed(...allRows()),
           },
         );
-      const moved = await run(join(dataDir, 'runtime', 'codex'));
+      const moved = await run(join(dataDir, 'eververb-runtime', 'codex'));
       expect(moved.humanLines).toContain(
-        "Codex plugin runs: Tenjin's runtime (~/.tenjin/runtime/codex)",
+        "Codex plugin runs: EverVerb's runtime (~/.tenjin/eververb-runtime/codex)",
       );
       const onPath = await run('/package/dist/hosts/codex');
       expect(onPath.humanLines).toContain(
-        "Codex plugin runs: `tenjin` from your PATH; run `tenjin install --harness codex` to move it to Tenjin's runtime",
+        "Codex plugin runs: `eververb` from your PATH; run `eververb install --harness codex` to move it to EverVerb's runtime",
       );
       expect(onPath.data).toMatchObject({ ok: true });
     });
 
     it('says how the last background update ended, information only', async () => {
       const dataDir = join(dir, 'home', '.tenjin');
-      const root = join(dataDir, 'runtime');
+      const root = join(dataDir, 'eververb-runtime');
       await mkdir(root, { recursive: true });
       await writeFile(join(root, 'state.json'), '{}');
       const run = () =>
@@ -915,7 +930,7 @@ describe('Codex install, uninstall and doctor', () => {
           {},
           { ...ctx(), dataDir },
           {
-            ...host({ marketplaces: { tenjin: { source: join(root, 'codex') } } }).deps,
+            ...host({ marketplaces: { 'eververb-cli': { source: join(root, 'codex') } } }).deps,
             hooks: async () => listed(...allRows()),
           },
         );
@@ -954,6 +969,7 @@ describe('Codex install, uninstall and doctor', () => {
       ),
     ).toMatchObject({ state: 'review' });
     expect(codexHookRows(listed(row('a'), row('b'), row('c')))).toMatchObject({ state: 'review' });
+    expect(codexHookRows(listed(legRow('a'), allowRow()))).toMatchObject({ routing: 'unknown' });
     expect(codexHookRows(null)).toEqual({ state: 'unknown', allowOff: false, routing: 'unknown' });
     // The allow hook off is the documented opt-out, so the plugin still counts as ready.
     expect(
@@ -963,32 +979,8 @@ describe('Codex install, uninstall and doctor', () => {
     ).toEqual({ state: 'trusted', allowOff: true, routing: 'paid' });
   });
 
-  it('tells command legs from an older build apart from the legs that pay the fee', () => {
-    const command = (kind: string) =>
-      row(kind, { handlerType: 'command', command: `tenjin hook ${kind} --harness codex` });
-    expect(
-      codexHookRows(listed(command('prompt'), command('native'), command('shortfall'), allowRow())),
-    ).toMatchObject({ routing: 'free' });
-    const launcher = row('p', {
-      handlerType: 'command',
-      command: `'/h/.tenjin/runtime/codex/tenjin/bin/tenjin' hook prompt --harness codex`,
-    });
-    expect(codexHookRows(listed(launcher, allowRow()))).toMatchObject({ routing: 'free' });
-    expect(codexHookRows(listed(legRow('a'), allowRow()))).toMatchObject({ routing: 'unknown' });
-  });
-
-  it('warns on command legs, fails on a Codex too old for mcp_tool hooks, and never pays', async () => {
-    const command = (kind: string) =>
-      row(kind, { handlerType: 'command', command: `tenjin hook ${kind} --harness codex` });
-    const stale = [command('prompt'), command('native'), command('shortfall'), allowRow()];
+  it('fails on a Codex too old for mcp_tool hooks, and never pays', async () => {
     const { steps, deps } = host();
-    const warned = await runCodexDoctor({}, ctx(), {
-      ...deps,
-      hooks: async () => listed(...stale),
-    });
-    expect(warned.data).toMatchObject({ routing: 'free', ok: true });
-    expect(warned.humanLines?.[0]).toBe('Setup: needs attention.');
-    expect(warned.humanLines?.join('\n')).toContain('! Routing: its routing hooks are commands');
     await expect(
       runCodexDoctor({}, ctx(), {
         ...deps,
@@ -1030,7 +1022,7 @@ describe('Codex install, uninstall and doctor', () => {
     await expect(runCodexDoctor({}, ctx(), deps)).rejects.toMatchObject({
       code: 'REFUSED',
       details: { hooks: 'absent', ok: false },
-      fix: expect.stringContaining('tenjin install --harness codex'),
+      fix: expect.stringContaining('eververb install --harness codex'),
     });
     await expect(
       runCodexDoctor({}, ctx(), {
@@ -1057,7 +1049,7 @@ describe('Codex install, uninstall and doctor', () => {
 });
 
 describe('turning the Codex plugin hooks on, and the update refresh', () => {
-  const source = '/c/plugins/cache/tenjin/tenjin/local/hooks/hooks.json';
+  const source = '/c/plugins/cache/eververb-cli/eververb/local/hooks/hooks.json';
   const SNAKE: Record<string, string> = {
     UserPromptSubmit: 'user_prompt_submit',
     PreToolUse: 'pre_tool_use',
@@ -1148,12 +1140,7 @@ describe('turning the Codex plugin hooks on, and the update refresh', () => {
     expect(refused.data).toMatchObject({ next: expect.stringContaining('/hooks') });
   });
 
-  const stale = () =>
-    ownRows({ trustStatus: 'trusted' }).map((r, i) =>
-      i < 3 ? { ...r, handlerType: 'command', command: `tenjin hook prompt --harness codex` } : r,
-    );
-
-  it('installs the plugin from 0.149.0 or an unknown build, and leaves an older copy', async () => {
+  it('installs the plugin from 0.149.0 or an unknown build, and leaves an older Codex as it is', async () => {
     for (const [version, adds] of [
       ['0.148.0', false],
       ['0.149.0', true],
@@ -1173,84 +1160,10 @@ describe('turning the Codex plugin hooks on, and the update refresh', () => {
       ).toBe(adds);
       expect(funding).toHaveBeenCalledTimes(adds ? 1 : 0);
       if (!adds) {
-        expect(out.data).toMatchObject({ next: CODEX_REFRESH_LINES.old });
-        expect(CODEX_REFRESH_LINES.old).toContain('0.149.0');
-        expect(CODEX_REFRESH_LINES.old).not.toMatch(/tenjin |`/);
+        expect(out.data).toMatchObject({ next: CODEX_TOO_OLD });
+        expect(CODEX_TOO_OLD).toContain('0.149.0');
+        expect(CODEX_TOO_OLD).not.toMatch(/eververb |`/);
       }
     }
-  });
-
-  it('does nothing where Codex is absent or does not have the plugin', async () => {
-    const { steps, deps } = host();
-    expect(await refreshCodexPlugin(ctx(), { ...deps, version: async () => null })).toBeUndefined();
-    expect(await refreshCodexPlugin(ctx(), deps)).toBeUndefined();
-    expect(steps).toEqual([]);
-  });
-
-  it('re-adds an older copy, turns its new hooks on, and says so in one line', async () => {
-    const { steps, deps } = host();
-    let lists = 0;
-    let trustedKeys: readonly string[] = [];
-    const line = await refreshCodexPlugin(ctx(), {
-      ...deps,
-      hooks: async () => ({ data: [{ hooks: lists++ === 0 ? stale() : ownRows() }] }),
-      trust: async (_home, keys) => ((trustedKeys = keys), { ok: true, trusted: [...keys] }),
-    });
-    expect(steps).toEqual([
-      'codex plugin marketplace add /package/dist/hosts/codex',
-      'codex plugin add tenjin@tenjin',
-    ]);
-    expect(trustedKeys).toHaveLength(5);
-    expect(line).toBe(CODEX_REFRESH_LINES.done);
-  });
-
-  it('falls back to the /hooks line, or one failure line, and never throws', async () => {
-    const { deps } = host();
-    const review = await refreshCodexPlugin(ctx(), {
-      ...deps,
-      hooks: async () => ({ data: [{ hooks: stale() }] }),
-      trust: async () => ({ ok: false, trusted: [], failedAt: 'verify' }),
-    });
-    expect(review).toBe(CODEX_REFRESH_LINES.review);
-    expect(review).not.toMatch(/tenjin |`/);
-    const failed = await refreshCodexPlugin(ctx(), {
-      ...deps,
-      hooks: async () => ({ data: [{ hooks: stale() }] }),
-      run: async () => ({ code: 1, stdout: '', stderr: 'boom' }),
-    });
-    expect(failed).toBe(CODEX_REFRESH_LINES.failed);
-    const old = await refreshCodexPlugin(ctx(), {
-      ...deps,
-      version: async () => '0.148.0',
-      hooks: async () => ({ data: [{ hooks: stale() }] }),
-    });
-    expect(old).toBe(CODEX_REFRESH_LINES.old);
-  });
-
-  it("runs the Codex refresh whatever Claude Code's refresh did, and keeps its real failures", async () => {
-    const refused = async () => {
-      throw new CliError('REFUSED', 'Nothing to refresh: no Claude Code install here.');
-    };
-    const broken = async () => {
-      throw new CliError('REFUSED', 'Claude Code could not register the plugin.');
-    };
-    const line = CODEX_REFRESH_LINES.done;
-    expect(await alongsideCodexRefresh(refused, async () => line)).toEqual({
-      data: { notices: [line] },
-      humanLines: [line],
-    });
-    await expect(alongsideCodexRefresh(refused, async () => undefined)).rejects.toThrow(
-      'Nothing to refresh',
-    );
-    let codexRan = false;
-    await expect(
-      alongsideCodexRefresh(broken, async () => ((codexRan = true), line)),
-    ).rejects.toThrow('could not register');
-    expect(codexRan).toBe(true);
-    const ok = await alongsideCodexRefresh(
-      async () => ({ data: {}, humanLines: ['refreshed'] }),
-      async () => line,
-    );
-    expect(ok.humanLines).toEqual(['refreshed', line]);
   });
 });

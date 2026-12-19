@@ -97,7 +97,7 @@ var bridgeKeys = map[string]bool{
 	"TENJIN_MODEL_WORKER":                      true,
 }
 
-// Do not carry provider, proxy or Tenjin wallet environment variables over from
+// Do not carry provider, proxy or EverVerb wallet environment variables over from
 // the alternate profile. Other values come exclusively from that profile.
 var excludedProfileKeys = map[string]bool{
 	"ALL_PROXY":                        true,

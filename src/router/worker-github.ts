@@ -37,7 +37,7 @@ export type WorkerGithub = {
   /** Per-job directory; the worker's sandbox may read and write it. Removed by close. */
   directory: string;
   /**
-   * Every job's folder that Tenjin makes in the temp folder (`tenjin-worker-*`), by each
+   * Every job's folder that EverVerb makes in the temp folder (`tenjin-worker-*`), by each
    * spelling of it: this directory, which holds gh caches and run logs, and the folder of the
    * worker's settings file, which holds its bridge token and GitHub token
    * (`claude-worker-process`). The sandbox denies them all and re-allows this job's directory.
@@ -62,7 +62,7 @@ const exec: Exec = (file, args, env) =>
 
 /**
  * A token the person names for workers wins: TENJIN_WORKER_GITHUB_TOKEN, or a file at
- * TENJIN_WORKER_GITHUB_TOKEN_FILE. Tenjin never stores it. A named token that cannot be
+ * TENJIN_WORKER_GITHUB_TOKEN_FILE. EverVerb never stores it. A named token that cannot be
  * read gives no token, never the broader gh login. Otherwise this server process asks
  * `gh auth token`; the worker itself never can.
  */

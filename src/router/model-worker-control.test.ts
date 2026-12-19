@@ -1,9 +1,16 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { workerFailure } from './model-worker-diagnostics';
+import { neonPaymentNotTaken } from './neon-transport';
 import {
   ModelCallFailed,
   modelCallStop,
+  retryableModelCall,
   ModelWorkerStopped,
   timedOut,
+  neonPaymentEnd,
+  unsentCall,
   WorkerRepeatReminder,
   withModelRetry,
   WORKER_ENDS,
@@ -194,6 +201,71 @@ it('turns a failed model call into a stop of fixed codes, and leaves every other
   expect(workerStop(modelCallStop(failed))).not.toHaveProperty('message');
   const other = new Error('Model consent revoked or origin changed');
   expect(modelCallStop(other)).toBe(other);
+});
+
+// Failure caught by a live run: a refusal by the spend limits, before anything was sent, ended the
+// job as `model_call_failed` ("returned no result; that call stays reserved") after six identical
+// tries. It is a budget stop, never tried again, and says that nothing was sent, charged or held.
+it('ends a call the limits refused before it was sent as a budget stop, without a retry, and says nothing was sent', () => {
+  const refused = new ModelCallFailed(
+    'The Neon call was not sent to its seller: Your spend limits admit a deposit of $0.0793 at most, and this call needs a channel deposit of at least $0.3229',
+    { cause: 'budget', uncharged: true },
+  );
+  expect(retryableModelCall(refused)).toBe(false);
+  const stopped = modelCallStop(refused);
+  expect(workerStop(stopped)).toEqual({ kind: 'harness_limit', reason: 'budget_guard' });
+  expect(unsentCall(stopped)).toBe(
+    'Your spend limits admit a deposit of $0.0793 at most, and this call needs a channel deposit of at least $0.3229. Nothing was sent, nothing was charged and nothing is reserved.',
+  );
+  // A failure that may have been charged says nothing of the kind.
+  expect(unsentCall(modelCallStop(new ModelCallFailed('x', { cause: 'failed' })))).toBeUndefined();
+  expect(unsentCall(new Error('x'))).toBeUndefined();
+});
+
+// Review finding: a Neon reply that ended after the payment window, and a voucher the seller
+// refused, ended the worker with the fixed `model_call_failed` text ("that call stays reserved").
+// For a call the chain proves not charged that is false, and the reply did arrive.
+it("gives the parent a Neon call's own words when it ended on its payment, and only then", () => {
+  const late = new ModelCallFailed('The seller could not take the payment for this reply.', {
+    cause: 'failed',
+    code: 'payment_not_taken',
+  });
+  const refused = new ModelCallFailed('The seller refused the payment for this call.', {
+    cause: 'failed',
+    status: 402,
+    code: 'voucher_refused',
+  });
+  expect(neonPaymentEnd(modelCallStop(late))).toBe(late.message);
+  expect(neonPaymentEnd(modelCallStop(refused))).toBe(refused.message);
+  // The stop itself is unchanged: the end code stays `model_call_failed`, with the call's code.
+  expect(workerStop(modelCallStop(refused))).toEqual({
+    kind: 'execution_failure',
+    reason: 'model_call_failed',
+    status: 402,
+    code: 'voucher_refused',
+  });
+  // Any other failure keeps the fixed end text.
+  expect(neonPaymentEnd(modelCallStop(new ModelCallFailed('x', { cause: 'failed' })))).toBe(
+    undefined,
+  );
+  expect(neonPaymentEnd(new Error('x'))).toBeUndefined();
+});
+
+// Review finding: the late-reply text named its file only as "the EverVerb data folder". It now
+// names the full path, which can be long: the handback and the failure record keep it whole.
+it('keeps the whole late-reply text with a long path, the same in the handback and the record', () => {
+  const path = join(tmpdir(), 'd'.repeat(900), 'model-jobs', 'job.neon-partial-1.txt');
+  const late = modelCallStop(
+    new ModelCallFailed(neonPaymentNotTaken(path), { cause: 'failed', code: 'payment_not_taken' }),
+  );
+  const ended = neonPaymentEnd(late)!;
+  expect(ended).toBe(neonPaymentNotTaken(path));
+  expect(ended).toContain(`Its text is kept in \`${path}\`.`);
+  const record = workerFailure('model_call_failed', late);
+  expect(record.errors.map((e) => e.message)).toContain(ended);
+  // Any other error keeps only the start of its message.
+  const other = workerFailure('x', new Error('e'.repeat(900)));
+  expect(other.errors[0]!.message).toHaveLength(300);
 });
 
 it("tells a timer's abort from another failure, also as a cause", () => {

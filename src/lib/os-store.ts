@@ -258,7 +258,7 @@ export function classifyStoreFailure(
   if (!(err instanceof StoreExecError)) {
     return {
       kind: 'locked',
-      detail: `the ${storeNoun(store)} failed for a reason Tenjin could not classify`,
+      detail: `the ${storeNoun(store)} failed for a reason EverVerb could not classify`,
     };
   }
   if (err.killed || err.signal !== null) {
