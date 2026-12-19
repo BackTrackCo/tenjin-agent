@@ -2,7 +2,7 @@
 
 EverVerb suggests tools for your task and runs chosen tools through a local `router` MCP server. Your wallet and spending policy stay on your machine. This guide covers normal setup; the [CLI/MCP reference](./router-reference.md) holds detailed contracts.
 
-Your agent can also browse and choose a tool directly. Browsing and inspection are free; selected Context7 docs run without a wallet or payment. Paid tools keep the same spending checks.
+Your agent can also browse and choose an operation directly. Browsing, reading an operation and offers are free, and an operation run pays the routing fee when it is routed and its provider when it runs. Selected Context7 docs run without a wallet or payment. Paid tasks keep the same spending checks, applied once to the fee and the provider's allowed maximum together.
 
 ## Install and activate
 
@@ -46,7 +46,7 @@ Ordinary spending defaults apply before any answer. Explicit amount flags replac
 
 Changing global limits is a normal config write: the CLI does not distinguish a person from an agent. Your host's permissions and filesystem access protect those writes. Authorize limit changes deliberately; the request tool itself cannot raise them.
 
-A routing decision and a provider call are separate charges. Routing fees vary by answer. Routing funds are deposited in bounded amounts and counted toward automatic spending once; fees drawn from that deposit are not counted again. Unused routing funds remain yours. [How a deposit is sized and counted →](./router-reference.md#routing-fee-and-deposit)
+EverVerb charges 15% of the estimated tool cost to route a paid run. A routing top-up can grow to cover the fee, up to your per-call limit and remaining daily budget. It counts toward automatic spending once. Fees paid from routing credit still respect your per-call limit and do not use daily funds a second time. Unused credit remains yours. [How a deposit is sized and counted →](./router-reference.md#routing-fee-and-deposit)
 
 A call over its automatic allowance pays nothing and returns `needs_approval`. Claude Code offers a host-enforced approval prompt for that exact quote; an approved call is manual spending outside the automatic budget, still bounded by the balance, and does not change your limits. Codex and other hosts without that prompt refuse the call.
 

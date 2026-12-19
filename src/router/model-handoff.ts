@@ -23,7 +23,7 @@ import type { ModelJob } from './model-job';
 import { claudeWorkerPermissionMode, type ClaudeWorkerPermissionMode } from './claude-model-policy';
 import parentPolicy from './model-parent-policy.json';
 import { RouteSkipped } from './decision';
-import { FEE_ABOVE_CEILING, ROUTING_FEE_CEILING_ATOMIC } from './fee';
+import { FEE_ABOVE_CEILING, MODEL_ROUTING_FEE_CEILING_ATOMIC } from './fee';
 import { ModelConversationStore, workerHandleFor } from './model-conversations';
 import { claudeWorkerConfigDir, prepareClaudeWorkerSession } from './claude-worker-session';
 import {
@@ -747,12 +747,12 @@ export class ModelHandoff {
     // What the routing call's own payment could charge, as this client measured it.
     let authorizedAtomic: bigint;
     // What the router's 402 stated for this call, and the most the person's own job cap leaves
-    // for it beside one model call: the fee ceiling is the tool router's, with no cap of its own.
+    // for it beside one model call: the model router keeps its own ceiling.
     const capAtomic =
       BigInt(job.capAtomic) < settings.maxJobAtomic ? BigInt(job.capAtomic) : settings.maxJobAtomic;
     const roomAtomic = capAtomic - MODEL_MINIMUM_CALL_ATOMIC;
     const limitAtomic =
-      roomAtomic < ROUTING_FEE_CEILING_ATOMIC ? roomAtomic : ROUTING_FEE_CEILING_ATOMIC;
+      roomAtomic < MODEL_ROUTING_FEE_CEILING_ATOMIC ? roomAtomic : MODEL_ROUTING_FEE_CEILING_ATOMIC;
     // Consent read again just before the routing fee is paid: what it then lacked.
     let changedBeforeFee: NoOffer['code'] | null = null;
     try {
@@ -804,7 +804,10 @@ export class ModelHandoff {
       // A fee stated above what may be paid is skipped, as the tool router skips such an answer.
       if (error instanceof RouteSkipped && error.why === FEE_ABOVE_CEILING) {
         // Within the fee ceiling, the fee is skipped for want of room in the job's cap.
-        if (error.quotedAtomic !== undefined && error.quotedAtomic <= ROUTING_FEE_CEILING_ATOMIC)
+        if (
+          error.quotedAtomic !== undefined &&
+          error.quotedAtomic <= MODEL_ROUTING_FEE_CEILING_ATOMIC
+        )
           await native('job_cap_too_low');
         else
           await native('fee_above_ceiling', {

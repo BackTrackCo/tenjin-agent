@@ -49,7 +49,7 @@ import {
 } from './neon-seller';
 import { NeonRefunds } from './neon-refund';
 import { runRefund } from '../commands/refund';
-import { MAX_CHANNEL_DEPOSIT_ATOMIC } from './fee';
+import { ROUTING_DEPOSIT_TARGET_ATOMIC } from './fee';
 import { channelConfigOf } from './neon-withdraw';
 import { FileClientChannelStorage } from '@x402/evm/batch-settlement/client/file-storage';
 import { appendPaidRecord, reconcilePayments } from './paid';
@@ -799,7 +799,7 @@ it('deposits $0.25 at a time, more only for a turn that needs more, inside the r
     ...extra,
   });
   // The routing channel's own top-up size.
-  expect(MAX_CHANNEL_DEPOSIT_ATOMIC).toBe(250_000n);
+  expect(ROUTING_DEPOSIT_TARGET_ATOMIC).toBe(250_000n);
   expect(await channelDeposit(at('0'), admit)).toBe(250_000n);
   expect(admitted).toEqual([250_000n]);
   // A channel part full gets the same $0.25, and a nearly full one only what its room leaves.

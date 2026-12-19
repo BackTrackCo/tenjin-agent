@@ -2,7 +2,6 @@ import { envProxySupported, proxyVariable } from '../lib/env-proxy';
 import { httpRequest, type HttpResponse } from '../lib/http';
 import { PRODUCTION_ORIGIN } from '../lib/production-origin';
 import { ROUTE_PAID_PATH } from './decision';
-import { ROUTING_FEE_CEILING_ATOMIC, usd } from './fee';
 
 export interface RouterCheck {
   name: string;
@@ -15,12 +14,10 @@ export interface RouterCheck {
 }
 
 /**
- * One cheap request to the paid route every routing call takes, in the server's
- * `warm` form, which asks for no routing decision: this probe signs nothing and
- * sends no prompt. The paywall answers a request with no payment 402 before it
- * reads the body, so a 402 is the route live and charging, and its quote is
- * read: one above `ROUTING_FEE_CEILING_ATOMIC` warns, since every routing call
- * is then skipped. A 200 is the route live with the fee off, and a 400 one with
+ * The paid route's `warm` form asks for no routing decision. This probe signs
+ * nothing and sends no prompt. A readable 402 proves reachability and gives
+ * doctor a sample quote to check against the person's limits.
+ * A 200 is the route live with the fee off, and a 400 one with
  * no `warm` form refusing the body; a 404 is the route switched off, and a 5xx
  * a route erroring. `doctor` fails on it; `install` only warns.
  *
@@ -38,7 +35,7 @@ export async function probeRouter(
     /** Test seam; production asks this Node whether it can use the proxy. */
     proxySupported?: boolean;
   },
-): Promise<RouterCheck> {
+): Promise<RouterCheck & { quoteAtomic?: bigint }> {
   const fail = (detail: string, fix: string): RouterCheck => ({
     name: 'router',
     status: 'fail',
@@ -119,16 +116,13 @@ export async function probeRouter(
         fix: checkBase,
       };
     }
-    if (quoted > ROUTING_FEE_CEILING_ATOMIC) {
-      return {
-        name: 'router',
-        status: 'warn',
-        required: true,
-        detail: `${url} quotes $${usd(quoted)} a routing call, above this CLI’s current routing limit, so this fee is not paid`,
-        fix: 'Paid routing resumes once the router quotes within that limit. Free routing still works.',
-      };
-    }
-    return { name: 'router', status: 'ok', required: true, detail: `${url} is live` };
+    return {
+      name: 'router',
+      status: 'ok',
+      required: true,
+      detail: `${url} is live`,
+      quoteAtomic: quoted,
+    };
   }
   // 429 is the route's own rate limit: proof the router is there.
   if (probe.status === 200 || probe.status === 400 || probe.status === 429) {

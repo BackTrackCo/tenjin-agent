@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testCtx } from '../../context-test-utils';
 import {
   buildPaymentRequired,
@@ -11,10 +11,13 @@ import {
 } from '../../lib/read-test-utils';
 import { sourceVaultPath } from '../../lib/paths';
 import { MAX_CALL_WAIT_MS } from '../jobs';
+import { clearRouterMemo, writeRouterMemo } from '../router-memo';
+import { legacyFree } from '../fee-test-utils';
 import { readPaidRecords, type MediaTransport } from '../paid';
 import { acceptsFor, type AccountOfferSpec, type OfferSpec } from '../decision';
 import { personalSettingsAt } from '../settings';
 import { storeAccountOffer } from '../specs';
+import { runOperation } from '../operation-run';
 import { runRequestTool, type RequestToolDeps } from '../tool';
 import { AccountRefused, AccountLimited, type AccountCallResult } from './client';
 import { fakeAccountServer, fakeKeychain } from './test-support';
@@ -58,6 +61,11 @@ const LEAD: AccountOfferSpec = {
 };
 const FAL_LEAD: AccountOfferSpec = { ...FAL.spec, id: FAL.id };
 
+vi.mock('../operation-run', async (original) => {
+  const real = await original<typeof import('../operation-run')>();
+  return { ...real, runOperation: vi.fn(real.runOperation) };
+});
+
 const ROUTER = 'https://router.example.test';
 const ISSUER = 'https://auth.example.test';
 // The clock the sign-ins are dated from: a fixed day would expire them an
@@ -70,6 +78,8 @@ let keychain: ReturnType<typeof fakeKeychain>;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'eververb-account-run-'));
   await mkdir(join(dir, '.git'));
+  // These tests are about today's paid flow: the router predates routed tasks.
+  await writeRouterMemo(dir, 'operation-absent', ROUTER, { now: Date.now(), ttlMs: 10 ** 12 });
   keychain = fakeKeychain();
   clearVaultKeyCache();
 });
@@ -938,6 +948,40 @@ describe('when the account refuses', () => {
     expect(session.tools()).toEqual(['call-actor']);
   });
 
+  it('keeps the receipt and cost of a stop on changed fields after the fee was paid', async () => {
+    // The user's own choice for this account ran EverVerb's task, which paid its
+    // routing fee and then stopped on the service's new fields. That stop is
+    // the answer: never "nothing charged", with the current fields kept.
+    await settings([{ ...APIFY_ACCOUNT, onRefusal: 'tenjin' }]);
+    await signedIn(APIFY_ACCOUNT, { state: 'expired' });
+    await offered(LEAD);
+    const stopped = {
+      isError: false,
+      summary: 'The service now takes these fields: query, region.',
+      envelope: {
+        status: 'needs_input',
+        reason: 'The service now takes these fields: query, region.',
+        cost: ['routing fee 0.003 USD'],
+        receipt: { routingFee: { paid: true } },
+      },
+    };
+    vi.mocked(runOperation).mockResolvedValueOnce(stopped as never);
+    const router = { ...read<Record<string, unknown>>('wire-operation-offer.json') };
+    const { fetchImpl } = network(undefined, { ...router, settingsHash: await hashNow() });
+    const result = await runRequestTool(
+      { id: LEAD.id, input: INPUT },
+      deps(fetchImpl, account({})),
+    );
+    expect(runOperation).toHaveBeenCalledTimes(1);
+    expect(result.envelope).toMatchObject({
+      status: 'needs_input',
+      cost: ['routing fee 0.003 USD'],
+      receipt: { routingFee: { paid: true } },
+    });
+    expect(result.summary).toContain('now takes these fields: query, region');
+    expect(JSON.stringify(result.envelope)).not.toContain('nothing charged');
+  });
+
   it('with the opt-in and other inputs, hands the agent the offer’s spec to run now', async () => {
     await apifyConnected({ onRefusal: 'tenjin' });
     const session = apifyScript({ 'call-actor': [new AccountLimited(429)] });
@@ -995,6 +1039,27 @@ describe('a query answered with a map this account lacks', () => {
     expect(result.envelope).toMatchObject({ status: 'spec', id: REPLACEMENT.id });
     expect(result.summary).toMatch(/^This fal account doesn't have what this job needs/);
     expect(session.opened).toEqual([]);
+  });
+
+  it('on a cold first call asks the free route once, then the paid route, as before', async () => {
+    await clearRouterMemo(dir, 'operation-absent', ROUTER);
+    await settings([FAL_ACCOUNT]);
+    await signedIn(FAL_ACCOUNT, { missingTools: ['run_model'] });
+    const answer = read<{ decision: { id: string } }>('wire-lookup-spec-account.json');
+    const { fetchImpl, reasked } = network(undefined, await reaskOffering(), {
+      ...answer,
+      settingsHash: await hashNow(),
+    });
+    const seen: string[] = [];
+    const result = await runRequestTool(
+      { query: 'a photo of a lighthouse at dusk' },
+      deps(legacyFree(fetchImpl, seen), account({})),
+    );
+    // The query tries the free route once; the re-ask then goes straight to the
+    // paid route, since the router is known to predate routed tasks.
+    expect(seen).toEqual(['free']);
+    expect(reasked).toMatchObject([{ refused: answer.decision.id }]);
+    expect(result.envelope).toMatchObject({ status: 'spec', id: REPLACEMENT.id });
   });
 });
 

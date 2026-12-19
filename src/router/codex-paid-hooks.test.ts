@@ -15,6 +15,7 @@ import { createRouterMcpServer } from './mcp';
 import { renderProgress } from './progress';
 import { createRouterObserver } from './router-observer';
 import type { RoutingPayerDeps } from './routing-payer';
+import { TERMS_CHANGED_SENTENCE } from './terms-notice';
 
 /**
  * CODEX'S AUTOMATIC HOOKS ON THE PAID PATH (eververb-cli#502). Each test reads
@@ -250,7 +251,7 @@ describe('Codex automatic hooks', () => {
           // (balance_unreadable): no unpaid notice is said to the person. The
           // new routing terms are told once, on this first routing call.
           expect(out?.systemMessage ?? '').not.toContain('could not pay');
-          expect(out?.systemMessage).toContain('Routing fees now vary');
+          expect(out?.systemMessage).toContain(TERMS_CHANGED_SENTENCE);
           expect(fake.paidRequests()).toBe(0);
           expect(await readSpendSummary(dir)).toBeNull();
         }
@@ -293,8 +294,11 @@ describe('Codex automatic hooks', () => {
         'POST /api/x402-router/route unpaid',
         'POST /api/x402-router/route paid',
       ]);
-      // The web call ran with the prompt's offer untaken: one free outcome report.
+      // A cold start asks the free route once and is told `fee_required`, as the
+      // live router answers; then the web call ran with the prompt's offer
+      // untaken: one free outcome report.
       expect(fake.log.filter((line) => !line.includes('/route'))).toEqual([
+        'POST /api/x402-router unpaid',
         'POST /api/x402-router unpaid',
       ]);
       expect(fake.depositedOn).toEqual(['warm']);
@@ -314,8 +318,10 @@ describe('Codex automatic hooks', () => {
     try {
       const out = await server.run(await handler('UserPromptSubmit'), codexEvent('prompt'));
       expect(out).toEqual({ systemMessage: expect.stringContaining('balance was too low') });
-      // The leg's 402, and the top-up's, which read the balance and stopped.
+      // The one free try (`fee_required`), the leg's 402, and the top-up's, which
+      // read the balance and stopped.
       expect(fake.log).toEqual([
+        'POST /api/x402-router unpaid',
         'POST /api/x402-router/route unpaid',
         'POST /api/x402-router/route warm unpaid',
       ]);

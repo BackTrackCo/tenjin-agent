@@ -4,7 +4,6 @@ import { KEYCHAIN_LOCKED_FIX, REPAIR_CLAUSE } from '../lib/wallet-unlock';
 import {
   CHANNEL_DEPOSIT_ATOMIC,
   depositSentence,
-  MAX_CHANNEL_DEPOSIT_ATOMIC,
   routingDepositAtomic,
   unpaid,
   unpaidSentence,
@@ -36,7 +35,7 @@ describe('routingDepositAtomic', () => {
       neededAtomic: o.needed ?? 600n,
       balanceAtomic: o.balance === undefined ? 1_000_000n : o.balance,
       perCallAtomic: o.perCall ?? 250_000n,
-      maxAtomic: MAX_CHANNEL_DEPOSIT_ATOMIC,
+      maxAtomic: 5_000_000n,
     });
   it.each<[string, Parameters<typeof size>[0], bigint]>([
     ['a funded wallet keeps the SDK buffer', {}, 50_000n],
@@ -65,7 +64,21 @@ describe('routingDepositAtomic', () => {
       5_000n,
     ],
     ['a per-call bound reduces the buffer', { perCall: 15_000n }, 15_000n],
-    ['an oversized hint still meets the deposit ceiling', { suggested: 1_000_000n }, 250_000n],
+    [
+      'an oversized hint leaves a modest buffer',
+      { suggested: 1_000_000n, perCall: 1_000_000n },
+      250_000n,
+    ],
+    [
+      'only the required deficit may exceed the buffer',
+      { suggested: 1_500_000n, needed: 300_000n, perCall: 1_000_000n },
+      300_000n,
+    ],
+    [
+      'a deficit larger than the available limit cannot be funded',
+      { needed: 300_000n, perCall: 299_999n },
+      0n,
+    ],
   ])('%s', (_label, o, amount) => {
     expect(size(o)).toBe(amount);
   });

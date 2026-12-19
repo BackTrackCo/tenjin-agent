@@ -1,7 +1,7 @@
 import type { ChainRead, LatestBlockRead } from './routing-payer';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { MAX_CHANNEL_DEPOSIT_ATOMIC } from './fee';
+import { ROUTING_DEPOSIT_TARGET_ATOMIC } from './fee';
 import { x402Client } from '@x402/core/client';
 import { toClientEvmSigner } from '@x402/evm';
 import {
@@ -210,7 +210,7 @@ export const neonVoucherKey = (voucher: { channelId: string; maxClaimableAtomic:
 
 /**
  * HOW MUCH A DEPOSIT PUTS INTO THE CHANNEL: $0.25 at a time, as the routing channel tops up
- * ({@link MAX_CHANNEL_DEPOSIT_ATOMIC}), and more only where one turn needs more: the call's own
+ * ({@link ROUTING_DEPOSIT_TARGET_ATOMIC}), and more only where one turn needs more: the call's own
  * ceiling less what the channel holds, or the long turn a funding call pays for. It is never
  * less than the seller's own minimum, and never puts more in the channel than the call's room:
  * the person's limit for one call (or what they approved for it), stepped down by the job's
@@ -251,7 +251,7 @@ export async function channelDeposit(
       `The seller takes a deposit of at least ${dollars(seller)}, more than your limits leave for this call (${dollars(room)})`,
     );
   const want = ctx.wantAtomic ?? 0n;
-  let deposit = MAX_CHANNEL_DEPOSIT_ATOMIC;
+  let deposit = ROUTING_DEPOSIT_TARGET_ATOMIC;
   if (needed > deposit) deposit = needed;
   if (want > deposit) deposit = want;
   if (deposit > room) deposit = room;

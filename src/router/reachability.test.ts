@@ -59,18 +59,14 @@ describe('probeRouter on the paid route', () => {
     });
   });
 
-  it('passes on a 402 quoting within the ceiling, and on the fee off', async () => {
+  it('passes on a readable 402 and on the fee off', async () => {
     expect(await probe(charging('1000'))).toMatchObject({ status: 'ok' });
     expect(await probe(charging('3000'))).toMatchObject({ status: 'ok' });
     expect(await probe(answer(200))).toMatchObject({ status: 'ok' });
   });
 
-  it('warns on a quote above the ceiling, naming it, or a 402 it cannot read', async () => {
-    const above = await probe(charging('250001'));
-    expect(above).toMatchObject({ status: 'warn', required: true });
-    expect(above.detail).toContain(
-      'quotes $0.250001 a routing call, above this CLI’s current routing limit',
-    );
+  it('passes a large quote to doctor and warns only if the 402 is unreadable', async () => {
+    expect(await probe(charging('250001'))).toMatchObject({ status: 'ok', quoteAtomic: 250_001n });
     expect(await probe(answer(402))).toMatchObject({ status: 'warn' });
   });
 

@@ -48,6 +48,7 @@ export interface SignFacts {
 }
 
 export interface RoutingFacts {
+  quoteAtomic?: bigint;
   feeRefusal: string | null;
   sign: SignVerdict;
   creditAtomic: bigint | null;
@@ -155,7 +156,7 @@ export function canSign(f: SignFacts): SignVerdict {
 export function canPayRouting(r: RoutingFacts): Verdict {
   if (r.feeRefusal !== null) return moneyBlocked(r.feeRefusal);
   if (r.sign.status === 'blocked') return r.sign;
-  if ((r.creditAtomic ?? 0n) >= LEGACY_ROUTING_QUOTE_ATOMIC) return r.sign;
+  if ((r.creditAtomic ?? 0n) >= (r.quoteAtomic ?? LEGACY_ROUTING_QUOTE_ATOMIC)) return r.sign;
   if (r.depositRefusal !== null) return moneyBlocked(r.depositRefusal);
   if (r.balanceAtomic !== null && (r.depositAtomic === 0n || r.balanceAtomic < r.depositAtomic)) {
     return moneyBlocked('wallet_low');
