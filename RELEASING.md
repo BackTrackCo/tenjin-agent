@@ -11,6 +11,8 @@ pnpm lint && pnpm typecheck && pnpm format:check
 
 Run only affected test files locally; CI runs the full suite and packed-artifact checks. Replace the example test path with the files the change affects.
 
+After `pnpm build`, `pnpm size` prints what the published package weighs: tarball, files, the files over 256 KiB and the bytes each bundled package adds. Run it before and after a dependency change.
+
 Add a changeset in the same PR as any shippable change:
 
 ```sh
